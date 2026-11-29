@@ -176,6 +176,88 @@ export async function externalizeBase64Image(
 }
 
 /**
+ * Ensures an order asset lives in its own isolated per-order folder
+ * (`orders/<orderId>/<role>.<ext>`) so deleting or modifying one order
+ * can NEVER affect any other order or studio generation job.
+ */
+export async function isolateOrderAsset(
+  inputUrl: string | null | undefined,
+  orderId: string,
+  role: "pet" | "artwork" | "master" | "proof",
+  options?: { maxDimension?: number; quality?: number },
+): Promise<string | null> {
+  if (!inputUrl || typeof inputUrl !== "string") return null;
+  const trimmed = inputUrl.trim();
+  if (!trimmed) return null;
+
+  const cleanOrderId = orderId.replace(/[^a-zA-Z0-9_-]/g, "");
+  if (!cleanOrderId) return trimmed;
+
+  // 1. Base64 upload -> optimize and write directly into orders/<orderId>/<role>.jpg
+  if (trimmed.startsWith("data:image/")) {
+    try {
+      const commaIdx = trimmed.indexOf(",");
+      if (commaIdx === -1) return trimmed;
+      const rawBuffer = Buffer.from(trimmed.substring(commaIdx + 1), "base64");
+      const maxDim =
+        options?.maxDimension ?? (role === "master" ? 2048 : 1200);
+      const quality = options?.quality ?? (role === "master" ? 88 : 82);
+      const optimizedBuffer = await sharp(rawBuffer)
+        .resize(maxDim, maxDim, {
+          fit: "inside",
+          withoutEnlargement: true,
+        })
+        .jpeg({ quality, mozjpeg: true })
+        .toBuffer();
+
+      return await uploadBufferToStorage(
+        optimizedBuffer,
+        `orders/${cleanOrderId}`,
+        `${role}.jpg`,
+        "image/jpeg",
+      );
+    } catch (err) {
+      console.warn(`[isolateOrderAsset:${role}] base64 warning:`, err);
+      return await externalizeBase64Image(trimmed, `orders/${cleanOrderId}`, options);
+    }
+  }
+
+  // 2. Existing Supabase Storage URL -> server-side copy into orders/<orderId>/<role>.<ext>
+  const marker = `/storage/v1/object/public/${SUPABASE_MEDIA_BUCKET}/`;
+  const markerIdx = trimmed.indexOf(marker);
+  if (markerIdx !== -1 && isSupabaseConfigured && supabase) {
+    const srcPath = trimmed.slice(markerIdx + marker.length).split("?")[0];
+    if (srcPath && !srcPath.startsWith(`orders/${cleanOrderId}/`)) {
+      const extMatch = srcPath.match(/\.([a-zA-Z0-9]{2,5})$/);
+      const ext = extMatch ? extMatch[1].toLowerCase() : "jpg";
+      const destPath = `orders/${cleanOrderId}/${role}.${ext}`;
+      try {
+        const { error } = await supabase.storage
+          .from(SUPABASE_MEDIA_BUCKET)
+          .copy(srcPath, destPath);
+        if (!error) {
+          const { data } = supabase.storage
+            .from(SUPABASE_MEDIA_BUCKET)
+            .getPublicUrl(destPath);
+          if (data?.publicUrl) {
+            return data.publicUrl;
+          }
+        } else {
+          console.warn(
+            `[isolateOrderAsset:${role}] Supabase copy warning:`,
+            error.message,
+          );
+        }
+      } catch (copyErr) {
+        console.warn(`[isolateOrderAsset:${role}] Supabase copy error:`, copyErr);
+      }
+    }
+  }
+
+  return trimmed;
+}
+
+/**
  * Removes any residual base64 blobs from an object before storing in `email_queue.data`
  * so email logs remain tiny (< 2 KB per row).
  */

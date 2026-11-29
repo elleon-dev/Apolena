@@ -15,6 +15,7 @@ import { dispatchEmailWithResend } from "@/lib/email-service";
 import { resolveAppUrl } from "@/lib/app-url";
 import {
   externalizeBase64Image,
+  isolateOrderAsset,
   stripHeavyFieldsForEmailData,
 } from "@/lib/image-storage";
 import {
@@ -2352,6 +2353,11 @@ export async function createOrderWithSplitPayment(input: {
     tax_address?: string;
   };
 }): Promise<OrderRecord> {
+  // Cada orden posee su propio ID y carpeta aislada en Storage (orders/<orderId>/*)
+  // para que ninguna orden comparta ni afecte los archivos de otra orden.
+  const orderId = crypto.randomUUID();
+  const packageId = crypto.randomUUID();
+
   const [
     settings,
     dbOrderCount,
@@ -2374,19 +2380,19 @@ export async function createOrderWithSplitPayment(input: {
           .findUnique({ where: { id: input.generation_job_id } })
           .catch(() => null)
       : Promise.resolve(null),
-    externalizeBase64Image(input.pet_photo_url, "pets", {
+    isolateOrderAsset(input.pet_photo_url, orderId, "pet", {
       maxDimension: 1200,
       quality: 82,
     }),
-    externalizeBase64Image(input.generated_art_url, "previews", {
+    isolateOrderAsset(input.generated_art_url, orderId, "artwork", {
       maxDimension: 900,
       quality: 80,
     }),
-    externalizeBase64Image(input.proof_image_url, "proofs", {
+    isolateOrderAsset(input.proof_image_url, orderId, "proof", {
       maxDimension: 1200,
       quality: 82,
     }),
-    externalizeBase64Image(input.customizations?.master_art_url, "artworks", {
+    isolateOrderAsset(input.customizations?.master_art_url, orderId, "master", {
       maxDimension: 2048,
       quality: 88,
     }),
@@ -2460,9 +2466,6 @@ export async function createOrderWithSplitPayment(input: {
   const estimatedDelivery = new Date(
     Date.now() + 4 * 24 * 60 * 60 * 1000,
   ).toISOString();
-
-  const orderId = crypto.randomUUID();
-  const packageId = crypto.randomUUID();
 
   const bankCfg = settings.PAYMENT_METHODS_CONFIG.bank_transfer;
   const yapeCfg = settings.PAYMENT_METHODS_CONFIG.yape;
