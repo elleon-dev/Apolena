@@ -18,6 +18,10 @@ export interface OrderStatusUpdatedEmailProps {
   tracking_id: string;
   status: string;
   status_label: string;
+  courier?: string | null;
+  tracking_number?: string | null;
+  courier_tracking_url?: string | null;
+  carrier_phone?: string | null;
   app_url?: string;
 }
 
@@ -25,10 +29,14 @@ export default function OrderStatusUpdatedEmail({
   order_code = "AP-94812",
   tracking_id = "TRK-2026-94812",
   status = "in_transit",
-  status_label = "En Camino a tu Domicilio (Paso 2 de 3)",
+  status_label = "En Camino a tu Domicilio",
+  courier = null,
+  tracking_number = null,
+  courier_tracking_url = null,
+  carrier_phone = null,
   app_url = "https://www.apolena.shop",
 }: OrderStatusUpdatedEmailProps) {
-  const trackingUrl = `${app_url}/track/${tracking_id}`;
+  const trackingUrl = `${app_url}/track/${tracking_id || order_code}`;
 
   const isManufacturing = status === "manufacturing";
   const isCompleted = status === "completed" || status === "delivered";
@@ -37,14 +45,19 @@ export default function OrderStatusUpdatedEmail({
   return (
     <Html lang="es">
       <Head />
-      <Preview>Actualización de tu pedido #{order_code}: {status_label}</Preview>
+      <Preview>Actualización de tu orden {order_code}: {status_label}</Preview>
       <Body style={main}>
         <Container style={container}>
           <Section style={headerSection}>
             <Text style={brandTag}>APOLENA · SEGUIMIENTO EN VIVO</Text>
             <Heading style={mainHeading}>¡Tu cuadro personalizado tiene novedades!</Heading>
             <Text style={subheading}>
-              Orden <strong>#{order_code}</strong> · Tracking ID: <strong>{tracking_id}</strong>
+              Código de Orden: <strong>{order_code}</strong>
+              {isInTransit && tracking_id ? (
+                <>
+                  {" · "}Tracking ID: <strong>{tracking_id}</strong>
+                </>
+              ) : null}
             </Text>
           </Section>
 
@@ -58,9 +71,42 @@ export default function OrderStatusUpdatedEmail({
               </Text>
             )}
             {isInTransit && (
-              <Text style={statusDescription}>
-                Tu lienzo está en manos de nuestro courier asignado y en ruta a tu dirección de entrega.
-              </Text>
+              <>
+                <Text style={statusDescription}>
+                  Tu lienzo está en camino hacia tu dirección de entrega. Puedes rastrearlo en nuestra web usando tu Tracking ID definitivo o tu Código de Orden ({order_code}).
+                </Text>
+                <Section style={trackingDetailsBox}>
+                  <Text style={trackingDetailLine}>
+                    <strong>Tracking ID Oficial:</strong> {tracking_id}
+                  </Text>
+                  {courier && (
+                    <Text style={trackingDetailLine}>
+                      <strong>Empresa Courier:</strong> {courier}
+                    </Text>
+                  )}
+                  {tracking_number && tracking_number !== tracking_id && (
+                    <Text style={trackingDetailLine}>
+                      <strong>Nro. de Guía:</strong> {tracking_number}
+                    </Text>
+                  )}
+                  {carrier_phone && (
+                    <Text style={trackingDetailLine}>
+                      <strong>Teléfono Courier:</strong> {carrier_phone}
+                    </Text>
+                  )}
+                  {courier_tracking_url &&
+                    /^https?:\/\//i.test(courier_tracking_url) && (
+                      <Text style={trackingDetailLine}>
+                        <Link
+                          href={courier_tracking_url}
+                          style={{ color: "#c6a26c", textDecoration: "underline" }}
+                        >
+                          Rastrear directamente en el sitio del courier
+                        </Link>
+                      </Text>
+                    )}
+                </Section>
+              </>
             )}
             {isCompleted && (
               <Text style={statusDescription}>
@@ -68,14 +114,16 @@ export default function OrderStatusUpdatedEmail({
               </Text>
             )}
             <Button style={button} href={trackingUrl}>
-              Ver Detalle y Ruta con Tracking ID
+              {isInTransit
+                ? "Rastrear Envío en Vivo"
+                : "Ver Estado de mi Orden"}
             </Button>
           </Section>
 
           <Section style={footerSection}>
             <Text style={footerBrand}>Apolena · Cuadros Artísticos Personalizados</Text>
             <Text style={footerLinks}>
-              <Link href={`${app_url}/track/${tracking_id}`} style={footerLink}>Rastrear Pedido</Link>
+              <Link href={`${app_url}/track/${order_code}`} style={footerLink}>Rastrear Pedido</Link>
               {" · "}
               <Link href={`${app_url}/terminos`} style={footerLink}>Términos</Link>
               {" · "}
@@ -164,6 +212,21 @@ const statusDescription = {
   fontSize: "12px",
   lineHeight: "1.5",
   margin: "0 0 18px",
+};
+
+const trackingDetailsBox = {
+  backgroundColor: "rgba(255, 255, 255, 0.08)",
+  borderRadius: "12px",
+  padding: "12px 16px",
+  margin: "0 0 18px",
+  textAlign: "left" as const,
+};
+
+const trackingDetailLine = {
+  color: "#FFFFFF",
+  fontSize: "12px",
+  lineHeight: "1.6",
+  margin: "2px 0",
 };
 
 const button = {

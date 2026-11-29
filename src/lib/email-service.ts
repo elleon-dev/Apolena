@@ -85,6 +85,10 @@ export async function renderEmailHtml(
           tracking_id: data.tracking_id,
           status: data.status,
           status_label: data.status_label || data.status,
+          courier: data.courier || null,
+          tracking_number: data.tracking_number || null,
+          courier_tracking_url: data.courier_tracking_url || null,
+          carrier_phone: data.carrier_phone || null,
           app_url: appUrl,
         }),
       );

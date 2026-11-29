@@ -400,7 +400,9 @@ function CheckoutContent() {
                 <CheckCircle2 className="w-8 h-8" />
               </div>
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sage-50 text-sage-700 border border-sage-100 text-xs font-medium">
-                Orden Generada · Paso 1: En Fabricación
+                {createdOrder.payment_status === "paid_full"
+                  ? "Orden Generada · Verificada"
+                  : "Orden Generada · Paso 1: Pendiente"}
               </span>
               <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-stone-900">
                 ¡Gracias por tu compra, {createdOrder.shipping?.name}!
@@ -410,31 +412,29 @@ function CheckoutContent() {
                 <strong className="text-stone-900">
                   {createdOrder.shipping?.email}
                 </strong>{" "}
-                y notificado a nuestro equipo de administradores para iniciar la
-                fabricación de tu cuadro.
+                y notificado a nuestro equipo para preparar tu cuadro personalizado.
               </p>
             </div>
 
-            {/* Tracking ID Card */}
+            {/* Order ID Card (Principal al crear la orden; el Tracking ID definitivo se envía por email al despachar) */}
             <div className="p-6 rounded-2xl bg-cream-50 border border-cream-200 flex flex-col sm:flex-row items-center justify-between gap-4">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-                  Tu Código Único de Seguimiento (Tracking ID)
+                  Tu Código de Orden (Order ID)
                 </p>
                 <p className="font-mono text-2xl font-bold text-terracotta-600 mt-1">
-                  {createdOrder.tracking_id}
+                  {createdOrder.order_code}
                 </p>
-                <p className="text-xs text-stone-500 mt-0.5">
-                  Orden #{createdOrder.order_code} · 3 pasos: Fabricación → En
-                  camino → Entregado
+                <p className="text-xs text-stone-500 mt-1">
+                  Usa este código para rastrear tu pedido en vivo. Al despachar tu cuadro, recibirás el Tracking ID definitivo y los datos del courier por correo.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => copyToClipboard(createdOrder.tracking_id)}
-                className="px-4 py-2.5 rounded-full bg-white border border-cream-200 hover:border-stone-300 text-xs font-medium text-stone-800 flex items-center gap-2 shadow-soft"
+                onClick={() => copyToClipboard(createdOrder.order_code)}
+                className="px-4 py-2.5 rounded-full bg-white border border-cream-200 hover:border-stone-300 text-xs font-medium text-stone-800 flex items-center gap-2 shadow-soft shrink-0 cursor-pointer"
               >
-                {copiedText === createdOrder.tracking_id ? (
+                {copiedText === createdOrder.order_code ? (
                   <>
                     <Check className="w-3.5 h-3.5 text-sage-600" />
                     <span>Copiado</span>
@@ -442,7 +442,7 @@ function CheckoutContent() {
                 ) : (
                   <>
                     <Copy className="w-3.5 h-3.5" />
-                    <span>Copiar Tracking ID</span>
+                    <span>Copiar Order ID</span>
                   </>
                 )}
               </button>
@@ -517,7 +517,7 @@ function CheckoutContent() {
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
               <Link
-                href={`/track/${createdOrder.tracking_id}`}
+                href={`/track/${createdOrder.order_code}`}
                 className="w-full sm:w-auto px-6 py-3.5 rounded-full bg-terracotta-500 hover:bg-terracotta-600 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-soft transition-all"
               >
                 <PackageSearch className="w-4 h-4" />

@@ -60,13 +60,13 @@ export default function OrderCreatedBuyerEmail({
   },
   app_url = "https://www.apolena.shop",
 }: OrderCreatedBuyerEmailProps) {
-  const trackingUrl = `${app_url}/track/${tracking_id}`;
+  const trackingUrl = `${app_url}/track/${order_code}`;
   const petName = customizations.pet_inscription?.pet_name;
 
   return (
     <Html lang="es">
       <Head />
-      <Preview>¡Tu orden #{order_code} está en fabricación! · Tracking ID: {tracking_id}</Preview>
+      <Preview>¡Recibimos tu orden {order_code}! Sigue tu pedido en vivo en Apolena.</Preview>
       <Body style={main}>
         <Container style={container}>
           {/* Header Brand */}
@@ -76,19 +76,18 @@ export default function OrderCreatedBuyerEmail({
                 <Text style={brandTag}>APOLENA</Text>
                 <Heading style={mainHeading}>¡Gracias por tu compra, {buyer_name}!</Heading>
                 <Text style={subheading}>
-                  Hemos recibido tu orden <strong>#{order_code}</strong> y el registro de tu pago total (100%).
-                  Nuestro taller artesanal ya inició el <strong>Paso 1: Fabricación</strong> de tu cuadro personalizado.
+                  Hemos recibido tu orden <strong>{order_code}</strong>. Nuestro equipo revisará tu pedido y te avisaremos por correo cuando pase a fabricación y despacho.
                 </Text>
               </Column>
             </Row>
           </Section>
 
-          {/* Tracking ID Hero Card */}
+          {/* Order ID Hero Card */}
           <Section style={trackingCard}>
-            <Text style={trackingLabel}>CÓDIGO ÚNICO DE SEGUIMIENTO (TRACKING ID)</Text>
-            <Text style={trackingCode}>{tracking_id}</Text>
+            <Text style={trackingLabel}>TU CÓDIGO DE ORDEN (ORDER ID)</Text>
+            <Text style={trackingCode}>{order_code}</Text>
             <Text style={trackingHelp}>
-              Sigue en tiempo real los 3 pasos: Fabricación → En camino → Entregado
+              Usa este código para rastrear tu pedido. Al despacharlo con el courier recibirás tu Tracking ID definitivo por correo.
             </Text>
             <Button style={goldButton} href={trackingUrl}>
               Rastrear mi Pedido en Vivo

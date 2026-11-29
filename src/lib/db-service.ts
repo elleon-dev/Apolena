@@ -2877,7 +2877,8 @@ export async function findOrderById(
 export async function findOrderByTrackingId(
   trackingId: string,
 ): Promise<OrderRecord | null> {
-  const clean = trackingId.trim().toUpperCase();
+  const clean = trackingId.trim().replace(/^#/, "").toUpperCase();
+  if (!clean) return null;
   if (isDatabaseConfigured()) {
     try {
       const row = await prisma.order.findFirst({
@@ -2886,6 +2887,13 @@ export async function findOrderByTrackingId(
           OR: [
             { tracking_id: { equals: clean, mode: "insensitive" } },
             { order_code: { equals: clean, mode: "insensitive" } },
+            {
+              packages: {
+                some: {
+                  tracking_number: { equals: clean, mode: "insensitive" },
+                },
+              },
+            },
           ],
         },
         include: {
@@ -2906,7 +2914,10 @@ export async function findOrderByTrackingId(
     db.orders.find(
       (o) =>
         o.tracking_id.toUpperCase() === clean ||
-        o.order_code.toUpperCase() === clean,
+        o.order_code.toUpperCase() === clean ||
+        (o.packages || []).some(
+          (p) => (p.tracking_number || "").toUpperCase() === clean,
+        ),
     ) || null
   );
 }
@@ -3472,11 +3483,19 @@ export async function updateOrderAdminLifecycle(input: {
     writeLocalDb(db);
   });
 
-  // 3. Encolar email de notificación de cambio de estado al comprador en segundo plano
+  // 3. Encolar email de notificación de cambio de estado / envío definitivo al comprador
+  const trackingIdChanged =
+    input.action === "edit_tracking_courier" &&
+    Boolean(input.tracking_id) &&
+    input.tracking_id!.trim().toUpperCase() !==
+      (existingOrder.tracking_id || "").trim().toUpperCase();
+
   const shouldNotifyCustomer =
     order.shipping?.email &&
     input.action !== "edit_order_details" &&
-    (input.action !== "edit_tracking_courier" || input.changeStatusToInTransit);
+    (input.action !== "edit_tracking_courier" ||
+      input.changeStatusToInTransit ||
+      trackingIdChanged);
 
   if (shouldNotifyCustomer && order.shipping?.email) {
     const stepLabels: Record<OrderStatus, string> = {
@@ -3488,6 +3507,7 @@ export async function updateOrderAdminLifecycle(input: {
       cancelled: "Orden Cancelada",
     };
     const effectiveAppUrl = resolveAppUrl(input.app_url);
+    const firstPkg = order.packages?.[0];
     try {
       await enqueueEmail({
         to_email: order.shipping.email,
@@ -3499,8 +3519,12 @@ export async function updateOrderAdminLifecycle(input: {
           status: order.status,
           status_label: stepLabels[order.status],
           payment_status: order.payment_status,
+          courier: firstPkg?.courier || null,
+          tracking_number: firstPkg?.tracking_number || null,
+          courier_tracking_url: firstPkg?.tracking_url || null,
+          carrier_phone: firstPkg?.carrier_phone || null,
           app_url: effectiveAppUrl,
-          tracking_url: `${effectiveAppUrl}/track/${order.tracking_id}`,
+          tracking_url: `${effectiveAppUrl}/track/${order.status === "in_transit" ? order.tracking_id : order.order_code}`,
         },
       });
     } catch (err) {

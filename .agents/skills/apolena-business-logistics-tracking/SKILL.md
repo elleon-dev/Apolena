@@ -17,9 +17,9 @@ Este skill define la arquitectura de órdenes, paquetes y el flujo de seguimient
 Toda orden generada en `orders` posee:
 
 - `id`: UUID interno.
-- `order_code`: Código correlativo legible de orden (ej. `ORD-2026-0001`).
-- `tracking_id`: Código único e indexado de seguimiento (ej. `APO-849201` o `TRK-APOLENA-XXXX`) entregado al usuario por email y visible en su panel de administración (`/dashboard/orders`).
-- Cualquier usuario puede consultar el progreso de su orden mediante su `tracking_id` tanto desde la vista pública de tracking (`/track/[trackingId]`) como desde su panel privado (`/dashboard/orders/[id]`).
+- `order_code`: Código correlativo legible de orden (ej. `ORD-2026-0001`). **Identificador principal mostrado al comprador inmediatamente después de generar la orden** (en la pantalla de éxito de `/checkout` y en el correo `order_created_buyer`), ya que el `tracking_id` puede ser modificado por administración al momento de despachar con el courier.
+- `tracking_id`: Código único e indexado de seguimiento (ej. `APO-2026-849201`), editable por el administrador al registrar la empresa courier y enviado al cliente por correo electrónico (`order_status_updated`) al despachar (`in_transit`) o actualizar el Tracking ID definitivo.
+- **Rastreo Dual (`order_code` + `tracking_id` + guía courier):** Cualquier usuario puede consultar el progreso de su orden en `/track` y `/track/[trackingId]` (resuelto por `findOrderByTrackingId`) ingresando indistintamente su **Código de Orden (`Order ID`)**, su **Tracking ID** o su número de guía courier.
 
 ---
 
