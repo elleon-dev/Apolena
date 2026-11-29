@@ -325,7 +325,7 @@ export function MobileStep3AppShell({
                 />
 
                 {hasName && (
-                  <div className="absolute bottom-9 right-4 z-20 pointer-events-none select-none max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
+                  <div className="absolute bottom-9 right-7 z-20 pointer-events-none select-none max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
                     <span
                       className={`font-brush ${
                         petInscriptionName.trim().length > 14
@@ -1292,7 +1292,7 @@ export function MobileStep3AppShell({
                       className="rounded-none block"
                     />
                     {hasName && (
-                      <div className="absolute bottom-10 right-5 z-20 pointer-events-none select-none max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
+                      <div className="absolute bottom-10 right-9 z-20 pointer-events-none select-none max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
                         <span
                           className={`font-brush ${
                             petInscriptionName.trim().length > 14

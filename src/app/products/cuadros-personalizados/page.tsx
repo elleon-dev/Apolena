@@ -3252,7 +3252,7 @@ export default function personalizedWallArt() {
 
                           {/* Nombre de la mascota en tipografía Brush en color blanco estilo autógrafo (esquina inferior derecha en diagonal) */}
                           {includePetInscription && petInscriptionName.trim() && (
-                            <div className="absolute bottom-12 right-6 sm:bottom-16 sm:right-8 z-20 pointer-events-none select-none max-w-[75%] sm:max-w-[70%] text-right transform -rotate-[6deg] sm:-rotate-[7deg] origin-bottom-right">
+                            <div className="absolute bottom-12 right-9 sm:bottom-16 sm:right-12 z-20 pointer-events-none select-none max-w-[75%] sm:max-w-[70%] text-right transform -rotate-[6deg] sm:-rotate-[7deg] origin-bottom-right">
                               <span
                                 className={`font-brush ${
                                   petInscriptionName.trim().length > 16
@@ -3423,7 +3423,7 @@ export default function personalizedWallArt() {
                           {/* Nombre de la mascota si está activo */}
                           {includePetInscription &&
                             petInscriptionName.trim() && (
-                              <div className="absolute bottom-1 right-1.5 sm:bottom-2 sm:right-2 z-20 pointer-events-none select-none max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
+                              <div className="absolute bottom-1 right-2.5 sm:bottom-2 sm:right-3.5 z-20 pointer-events-none select-none max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
                                 <span
                                   style={{
                                     fontFamily:

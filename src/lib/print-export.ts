@@ -452,7 +452,7 @@ export async function exportPrintReadyImage(
           faceCtx.font = `400 ${fontSize}px 'Kaushan Script', 'Caveat', 'Brush Script MT', cursive`;
         }
 
-        const x = faceW - Math.round(faceW * 0.045);
+        const x = faceW - Math.round(faceW * 0.095);
         const y = faceH - Math.round(faceH * 0.085);
         faceCtx.translate(x, y);
         faceCtx.rotate((-6 * Math.PI) / 180);
@@ -737,7 +737,7 @@ export async function exportWatermarkedPreviewImage(
       fontSize = Math.max(16, Math.floor(fontSize * (maxTextWidth / ctx.measureText(previewInscription).width)));
       ctx.font = `400 ${fontSize}px 'Kaushan Script', 'Caveat', 'Brush Script MT', cursive`;
     }
-    ctx.translate(targetW - Math.round(targetW * 0.014), targetH - Math.round(targetH * 0.085));
+    ctx.translate(targetW - Math.round(targetW * 0.095), targetH - Math.round(targetH * 0.085));
     ctx.rotate((-6 * Math.PI) / 180);
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";

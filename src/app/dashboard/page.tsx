@@ -6668,7 +6668,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                   />
                   {voucherPreviewModal.petInscriptionName && (
                     <span
-                      className="font-brush pointer-events-none select-none absolute bottom-4 right-5 sm:bottom-6 sm:right-7 -rotate-[6.5deg] text-white text-2xl sm:text-4xl tracking-wide leading-none"
+                      className="font-brush pointer-events-none select-none absolute bottom-4 right-9 sm:bottom-6 sm:right-12 -rotate-[6.5deg] text-white text-2xl sm:text-4xl tracking-wide leading-none"
                       style={{
                         textShadow:
                           "0 2px 10px rgba(0,0,0,0.85), 0 1px 3px rgba(0,0,0,0.9)",
