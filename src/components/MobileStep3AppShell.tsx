@@ -754,9 +754,7 @@ export function MobileStep3AppShell({
             className="flex-1 py-3.5 px-4 rounded-full bg-[#174B3D] hover:bg-[#123B30] active:scale-[0.99] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-card transition-all"
           >
             <ShoppingBag className="w-4 h-4 text-[#c6a26c] shrink-0" />
-            <span className="truncate">
-              Continuar · S/ {currentUnitPrice.toFixed(2)}
-            </span>
+            <span className="truncate">Continuar</span>
           </button>
         </div>
       </div>
