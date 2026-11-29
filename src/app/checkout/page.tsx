@@ -814,6 +814,21 @@ function CheckoutContent() {
                   </span>
                 </div>
 
+                {/* Cupón visible antes de los métodos de pago en Mobile para ocultar el voucher al instante al aplicar 100% */}
+                <div className="lg:hidden">
+                  <CouponInputBox
+                    subtotal={subtotal}
+                    appliedCoupon={
+                      appliedCoupon
+                        ? { ...appliedCoupon, discountAmount }
+                        : null
+                    }
+                    onApply={(coupon) => setAppliedCoupon(coupon)}
+                    onRemove={() => setAppliedCoupon(null)}
+                    compact
+                  />
+                </div>
+
                 {isCourtesyOrder ? (
                   <div className="p-5 rounded-2xl bg-emerald-50/80 border border-emerald-200 flex items-start gap-3.5 text-xs">
                     <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
