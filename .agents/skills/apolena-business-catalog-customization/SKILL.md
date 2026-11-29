@@ -39,6 +39,9 @@ Este skill define la arquitectura de productos y personalizaciones en Apolena, g
 - **Sección Home "Encuentra su estilo" y Deep-linking (`?character=<slug>`)**:
   - La página de inicio (`/`) cuenta con la sección destacada **"Encuentra su estilo"** (`#estilos`), que consulta dinámicamente la base de datos PostgreSQL (`character_templates` ordenados por `position` y `customization_config.characters`) para renderizar directamente los personajes activos (ej. `realeza`, `jack-sparrow`, `faraon-de-las-arenas-eternas`, `sapa-inca-imperial`, `chef`, etc.).
   - Al hacer clic en cualquier tarjeta, el cliente es redirigido directamente al estudio de personalización (`/products/cuadros-personalizados?character=<id>`), donde el personaje seleccionado se preselecciona de forma automática en el Paso 2 listo para personalizar.
+- **Interacciones Sociales en Personajes (Likes + Compartir estilo TikTok):**
+  - Barra vertical flotante reutilizable (`src/components/CharacterSocialActions.tsx` + `src/hooks/useCharacterEngagement.ts`) presente en Estudio IA Paso 1, Carrusel Home (`#estilos`) y Vista Ampliada de personaje.
+  - Abierta a cualquier visitante sin login (1 like por navegador/personaje guardado en `localStorage` bajo `apolena_liked_characters`) con actualización optimista instantánea y persistencia en PostgreSQL (`platform_settings.CHARACTER_ENGAGEMENT` vía `GET/POST /api/characters/engagement` y `src/lib/character-engagement.ts`). Compartir usa `navigator.share` en móvil o copia el enlace directo `?character=<slug>` al portapapeles en escritorio.
 
 - **`ProductImage` (`@@map("product_images")`)**:
   - Galería de imágenes de muestra del producto (`product_id`, `url`, `position`, `alt_text`).

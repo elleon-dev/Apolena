@@ -14,6 +14,8 @@ import {
 } from "@/components/CouponInputBox";
 import { MobileStep3AppShell } from "@/components/MobileStep3AppShell";
 import SocialShareModal from "@/components/SocialShareModal";
+import { CharacterSocialActions } from "@/components/CharacterSocialActions";
+import { useCharacterEngagement } from "@/hooks/useCharacterEngagement";
 import { FAMOUS_CHARACTERS, FamousCharacter } from "@/data/characters";
 import {
   AIProviderId,
@@ -432,6 +434,13 @@ export default function personalizedWallArt() {
   const customizationsSectionRef = useRef<HTMLDivElement>(null);
   const [previewCharacterModal, setPreviewCharacterModal] =
     useState<FamousCharacter | null>(null);
+  const {
+    getCounts: getCharCounts,
+    isLiked: isCharLiked,
+    copiedSlug: copiedCharSlug,
+    toggleLike: toggleCharLike,
+    shareCharacter,
+  } = useCharacterEngagement();
   const [showNoCustomizationModal, setShowNoCustomizationModal] =
     useState<boolean>(false);
   const [showPhotoGuideModal, setShowPhotoGuideModal] =
@@ -1998,7 +2007,7 @@ export default function personalizedWallArt() {
                               </div>
                             )}
 
-                            {/* Botón flotante para ver imagen en tamaño completo */}
+                            {/* Botón flotante para ver imagen en tamaño completo (inferior izquierda) */}
                             <button
                               type="button"
                               onClick={(e) => {
@@ -2007,10 +2016,29 @@ export default function personalizedWallArt() {
                               }}
                               aria-label={`Ver imagen completa de ${char.name}`}
                               title="Ver imagen en tamaño completo"
-                              className="absolute bottom-1.5 right-1.5 w-6 h-6 rounded-full bg-black/60 hover:bg-black/90 text-white flex items-center justify-center backdrop-blur-xs shadow-md transition-all duration-150 hover:scale-110 z-10"
+                              className="absolute bottom-1.5 left-1.5 w-6 h-6 rounded-full bg-black/55 hover:bg-black/85 text-white flex items-center justify-center backdrop-blur-xs shadow-md transition-all duration-150 hover:scale-110 z-20 cursor-pointer"
                             >
                               <Maximize2 className="w-3 h-3" />
                             </button>
+
+                            {/* Barra vertical estilo TikTok (Likes + Compartir) */}
+                            <CharacterSocialActions
+                              characterId={char.id}
+                              characterName={char.name}
+                              likes={getCharCounts(char.id).likes}
+                              shares={getCharCounts(char.id).shares}
+                              liked={isCharLiked(char.id)}
+                              copied={copiedCharSlug === char.id.toLowerCase()}
+                              onToggleLike={() => void toggleCharLike(char.id)}
+                              onShare={() =>
+                                void shareCharacter({
+                                  id: char.id,
+                                  name: char.name,
+                                })
+                              }
+                              size="sm"
+                              className="absolute bottom-1.5 right-1.5"
+                            />
                           </div>
 
                           {/* Pie Compacto */}
@@ -2667,12 +2695,33 @@ export default function personalizedWallArt() {
                 </button>
               </div>
 
-              {/* Imagen completa en alta fidelidad sin recortes */}
+              {/* Imagen completa en alta fidelidad sin recortes + Barra TikTok (Likes y Compartir) */}
               <div className="relative flex-1 min-h-0 bg-stone-950/80 flex items-center justify-center p-3 sm:p-5 overflow-auto">
                 <img
                   src={previewCharacterModal.characterImageUrl}
                   alt={previewCharacterModal.name}
                   className="max-h-[62vh] sm:max-h-[68vh] w-auto max-w-full object-contain rounded-xl shadow-lg border border-stone-800"
+                />
+                <CharacterSocialActions
+                  characterId={previewCharacterModal.id}
+                  characterName={previewCharacterModal.name}
+                  likes={getCharCounts(previewCharacterModal.id).likes}
+                  shares={getCharCounts(previewCharacterModal.id).shares}
+                  liked={isCharLiked(previewCharacterModal.id)}
+                  copied={
+                    copiedCharSlug === previewCharacterModal.id.toLowerCase()
+                  }
+                  onToggleLike={() =>
+                    void toggleCharLike(previewCharacterModal.id)
+                  }
+                  onShare={() =>
+                    void shareCharacter({
+                      id: previewCharacterModal.id,
+                      name: previewCharacterModal.name,
+                    })
+                  }
+                  size="lg"
+                  className="absolute bottom-4 right-4"
                 />
               </div>
 

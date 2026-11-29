@@ -9,6 +9,8 @@ import type { Swiper as SwiperInstance } from "swiper";
 import "swiper/css";
 import { ChevronLeft, ChevronRight, Sparkles, ArrowRight } from "lucide-react";
 import type { FamousCharacter } from "@/data/characters";
+import { CharacterSocialActions } from "@/components/CharacterSocialActions";
+import { useCharacterEngagement } from "@/hooks/useCharacterEngagement";
 
 interface StyleSelectionSectionProps {
   initialCharacters?: FamousCharacter[];
@@ -20,6 +22,8 @@ export default function StyleSelectionSection({
   initialCharacters,
 }: StyleSelectionSectionProps) {
   const swiperRef = useRef<SwiperInstance | null>(null);
+  const { getCounts, isLiked, copiedSlug, toggleLike, shareCharacter } =
+    useCharacterEngagement();
 
   // Solo mostrar personajes provenientes de la base de datos (jamás fallbacks locales)
   const [characters, setCharacters] = useState<FamousCharacter[]>(
@@ -164,6 +168,22 @@ export default function StyleSelectionSection({
 
                       {/* Sombra degradada inferior para legibilidad de la píldora */}
                       <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/70 via-black/20 to-transparent pointer-events-none opacity-85 group-hover:opacity-65 transition-opacity" />
+
+                      {/* Barra vertical flotante estilo TikTok (Likes + Compartir) */}
+                      <CharacterSocialActions
+                        characterId={char.id}
+                        characterName={displayName}
+                        likes={getCounts(char.id).likes}
+                        shares={getCounts(char.id).shares}
+                        liked={isLiked(char.id)}
+                        copied={copiedSlug === char.id.toLowerCase()}
+                        onToggleLike={() => void toggleLike(char.id)}
+                        onShare={() =>
+                          void shareCharacter({ id: char.id, name: displayName })
+                        }
+                        size="md"
+                        className="absolute right-2.5 bottom-16"
+                      />
 
                       {/* Badge / Píldora de Nombre de Estilo */}
                       <div className="absolute bottom-3.5 inset-x-3 z-10 flex justify-center">
