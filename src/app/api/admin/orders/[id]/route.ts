@@ -319,15 +319,76 @@ export async function DELETE(
       });
     });
 
-    // Eliminar archivos multimedia en Supabase Storage (best-effort)
+    // Protección de referencias cruzadas: NUNCA borrar un archivo de Supabase Storage
+    // si otra orden, generación o transacción todavía lo referencia (ej. misma foto de mascota reutilizada).
     let deletedStorageCount = 0;
-    const pathsArray = Array.from(storagePaths);
-    if (pathsArray.length > 0 && isSupabaseConfigured && supabase) {
+    const candidatePaths = Array.from(storagePaths);
+    if (candidatePaths.length > 0 && isSupabaseConfigured && supabase) {
       try {
-        const { data: removed } = await supabase.storage
-          .from("apolena-media")
-          .remove(pathsArray);
-        deletedStorageCount = removed?.length ?? 0;
+        const stillReferencedPaths = new Set<string>();
+        const markIfReferenced = (url?: string | null) => {
+          if (!url || typeof url !== "string") return;
+          const marker = "/storage/v1/object/public/apolena-media/";
+          const idx = url.indexOf(marker);
+          if (idx !== -1) {
+            const p = url.slice(idx + marker.length).split("?")[0];
+            if (p) stillReferencedPaths.add(p);
+          }
+        };
+
+        const [remainingItems, remainingJobs, remainingTxs] = await Promise.all([
+          prisma.orderItem.findMany({
+            select: {
+              pet_photo_url: true,
+              generated_art_url: true,
+              customizations: true,
+            },
+          }),
+          prisma.generationJob.findMany({
+            select: {
+              pet_image_url: true,
+              second_pet_image_url: true,
+              output_image_url: true,
+              hd_output_image_url: true,
+              variants: true,
+            },
+          }),
+          prisma.paymentTransaction.findMany({
+            select: { proof_image_url: true },
+          }),
+        ]);
+
+        for (const it of remainingItems) {
+          markIfReferenced(it.pet_photo_url);
+          markIfReferenced(it.generated_art_url);
+          const cust = it.customizations as Record<string, any> | null;
+          if (cust?.master_art_url) markIfReferenced(cust.master_art_url);
+        }
+        for (const job of remainingJobs) {
+          markIfReferenced(job.pet_image_url);
+          markIfReferenced(job.second_pet_image_url);
+          markIfReferenced(job.output_image_url);
+          markIfReferenced(job.hd_output_image_url);
+          if (Array.isArray(job.variants)) {
+            for (const v of job.variants as any[]) {
+              if (v?.imageUrl) markIfReferenced(v.imageUrl);
+            }
+          }
+        }
+        for (const ptx of remainingTxs) {
+          markIfReferenced(ptx.proof_image_url);
+        }
+
+        const safePathsToDelete = candidatePaths.filter(
+          (p) => !stillReferencedPaths.has(p),
+        );
+
+        if (safePathsToDelete.length > 0) {
+          const { data: removed } = await supabase.storage
+            .from("apolena-media")
+            .remove(safePathsToDelete);
+          deletedStorageCount = removed?.length ?? 0;
+        }
       } catch (storageErr) {
         console.warn("Storage cleanup warning on order delete:", storageErr);
       }
