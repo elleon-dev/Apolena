@@ -4,6 +4,7 @@ import {
   normalizeCharacterSlug,
   recordCharacterEngagement,
 } from "@/lib/character-engagement";
+import { invalidateProductsCache } from "@/lib/db-service";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,9 @@ export async function POST(request: NextRequest) {
     }
 
     const updated = await recordCharacterEngagement(slug, action);
+    if (action === "like" || action === "unlike") {
+      invalidateProductsCache();
+    }
     return NextResponse.json({
       success: true,
       slug,

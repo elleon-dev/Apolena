@@ -11,6 +11,7 @@ import type { DiscountCoupon } from "@/lib/coupons";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { OrderTrackingStepper } from "@/components/OrderTrackingStepper";
 import { parseDeliveryPinFromOrder } from "@/lib/delivery-location";
+import { useCharacterEngagement } from "@/hooks/useCharacterEngagement";
 import {
   Shield,
   ShieldCheck,
@@ -61,6 +62,8 @@ import {
   Maximize2,
   GripVertical,
   Ticket,
+  Heart,
+  Pin,
 } from "lucide-react";
 import type {
   OrderRecord,
@@ -1148,24 +1151,73 @@ export default function AdminDashboardPage() {
   const [draggedCharId, setDraggedCharId] = useState<string | null>(null);
   const [dragOverCharId, setDragOverCharId] = useState<string | null>(null);
   const [isReorderingChars, setIsReorderingChars] = useState(false);
+  const [pinnedCharIds, setPinnedCharIds] = useState<string[]>([]);
   const reorderTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reorderRevisionRef = useRef(0);
+  const { getCounts: getCharEngagementCounts } = useCharacterEngagement();
+
+  useEffect(() => {
+    fetch("/api/admin/characters/reorder", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.pinnedIds)) {
+          setPinnedCharIds(data.pinnedIds);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const applyServerOrderedIds = (orderedIds: string[]) => {
+    if (!wallArtProduct || orderedIds.length === 0) return;
+    const rankMap = new Map(orderedIds.map((id, idx) => [id, idx]));
+    setProducts((prev) =>
+      prev.map((p) => {
+        if (p.id !== wallArtProduct.id && p.slug !== wallArtProduct.slug) {
+          return p;
+        }
+        const chars = p.customization_config?.characters || [];
+        const sorted = [...chars].sort((a, b) => {
+          const ra = rankMap.has(a.id) ? (rankMap.get(a.id) as number) : 9999;
+          const rb = rankMap.has(b.id) ? (rankMap.get(b.id) as number) : 9999;
+          return ra - rb;
+        });
+        return {
+          ...p,
+          customization_config: {
+            ...p.customization_config,
+            characters: sorted,
+          },
+        };
+      }),
+    );
+  };
 
   const flushCharacterReorder = async (
     orderedIds: string[],
+    nextPinnedIds: string[],
     revision: number,
+    customSuccessMsg?: string,
   ) => {
     setIsReorderingChars(true);
     try {
       const res = await fetch("/api/admin/characters/reorder", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderedIds }),
+        body: JSON.stringify({ orderedIds, pinnedIds: nextPinnedIds }),
       });
       const data = await res.json();
       if (revision !== reorderRevisionRef.current) return;
       if (res.ok && data.success) {
-        showToast("success", "Orden de personajes guardado.");
+        if (Array.isArray(data.pinnedIds)) {
+          setPinnedCharIds(data.pinnedIds);
+        }
+        if (Array.isArray(data.orderedIds)) {
+          applyServerOrderedIds(data.orderedIds);
+        }
+        showToast(
+          "success",
+          customSuccessMsg || "Orden prioritario de personajes guardado.",
+        );
       } else {
         showToast(
           "error",
@@ -1184,6 +1236,31 @@ export default function AdminDashboardPage() {
         setIsReorderingChars(false);
       }
     }
+  };
+
+  const handleUnpinCharacter = (charId: string) => {
+    const nextPinned = pinnedCharIds.filter((id) => id !== charId);
+    setPinnedCharIds(nextPinned);
+    const nextRevision = ++reorderRevisionRef.current;
+    const currentIds = (wallArtConfig.characters || []).map((c) => c.id);
+    void flushCharacterReorder(
+      currentIds,
+      nextPinned,
+      nextRevision,
+      "Personaje liberado al orden automático (Likes y Recientes).",
+    );
+  };
+
+  const handleResetAutomaticOrder = () => {
+    setPinnedCharIds([]);
+    const nextRevision = ++reorderRevisionRef.current;
+    const currentIds = (wallArtConfig.characters || []).map((c) => c.id);
+    void flushCharacterReorder(
+      currentIds,
+      [],
+      nextRevision,
+      "Orden restablecido: prioridad por Likes y recién agregados.",
+    );
   };
 
   const handleDropCharacter = (
@@ -1223,14 +1300,28 @@ export default function AdminDashboardPage() {
       ),
     );
 
-    // 2. Persistencia rápida en transacción única (debounce 250ms para agrupar arrastres consecutivos)
+    // 2. Calcular prefijo con orden manual prioritario (0..toIdx + pines previos existentes)
+    //    manteniendo el resto de personajes en orden dinámico por Likes DESC -> Recién agregados DESC
+    const existingPinSet = new Set(pinnedCharIds);
+    let maxManualIdx = toIdx;
+    currentChars.forEach((c, idx) => {
+      if (existingPinSet.has(c.id) && idx > maxManualIdx) {
+        maxManualIdx = idx;
+      }
+    });
+    const nextPinnedIds = currentChars
+      .slice(0, maxManualIdx + 1)
+      .map((c) => c.id);
+    setPinnedCharIds(nextPinnedIds);
+
+    // 3. Persistencia rápida en transacción única (debounce 250ms para agrupar arrastres consecutivos)
     const nextOrderedIds = currentChars.map((c) => c.id);
     const nextRevision = ++reorderRevisionRef.current;
     if (reorderTimerRef.current) {
       clearTimeout(reorderTimerRef.current);
     }
     reorderTimerRef.current = setTimeout(() => {
-      void flushCharacterReorder(nextOrderedIds, nextRevision);
+      void flushCharacterReorder(nextOrderedIds, nextPinnedIds, nextRevision);
     }, 250);
   };
 
@@ -3189,16 +3280,28 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                       Personajes y Escenas de la Colección IA
                     </h3>
                     <p className="text-xs text-stone-500">
-                      Los nuevos personajes aparecen primero (DESC). Arrastra y suelta las tarjetas para definir el orden prioritario en Home y Estudio IA.
+                      Prioridad de orden: 1) Orden manual (arrastrar y soltar), 2) Mayor cantidad de Likes, 3) Recién agregados.
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2 self-start sm:self-auto">
+                  <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
                     {isReorderingChars && (
                       <span className="px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold inline-flex items-center gap-1.5">
                         <Loader2 className="w-3 h-3 animate-spin" />
                         <span>Guardando orden...</span>
                       </span>
+                    )}
+                    {pinnedCharIds.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={isReorderingChars}
+                        onClick={handleResetAutomaticOrder}
+                        title="Quitar pines manuales y ordenar automáticamente por Likes y recientes"
+                        className="px-3.5 py-2 rounded-full bg-cream-100 hover:bg-cream-200 text-stone-700 border border-cream-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5 text-stone-500" />
+                        <span>Orden automático ({pinnedCharIds.length} fijados)</span>
+                      </button>
                     )}
                     <button
                       type="button"
@@ -3215,6 +3318,8 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {(wallArtConfig.characters || []).map((char, charIdx) => {
                     const isActive = char.isAvailable !== false;
+                    const isPinned = pinnedCharIds.includes(char.id);
+                    const charLikes = getCharEngagementCounts(char.id).likes;
                     const isDragging = draggedCharId === char.id;
                     const isDragOver =
                       dragOverCharId === char.id &&
@@ -3299,15 +3404,38 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                               <span className="text-[10px] font-bold uppercase tracking-wider text-terracotta-600">
                                 {char.characterTitle}
                               </span>
-                              <span
-                                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                                  isActive
-                                    ? "bg-sage-100 text-sage-800"
-                                    : "bg-stone-200 text-stone-600"
-                                }`}
-                              >
-                                {isActive ? "Activo en Estudio" : "Oculto"}
-                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  title="Likes recibidos"
+                                  className="px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-bold inline-flex items-center gap-1"
+                                >
+                                  <Heart className="w-2.5 h-2.5 fill-rose-500 text-rose-500" />
+                                  <span>{charLikes}</span>
+                                </span>
+                                {isPinned && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleUnpinCharacter(char.id);
+                                    }}
+                                    title="Orden manual fijado · Clic para soltar al orden automático por Likes"
+                                    className="px-2 py-0.5 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-800 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Pin className="w-2.5 h-2.5" />
+                                    <span>Fijado ×</span>
+                                  </button>
+                                )}
+                                <span
+                                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                    isActive
+                                      ? "bg-sage-100 text-sage-800"
+                                      : "bg-stone-200 text-stone-600"
+                                  }`}
+                                >
+                                  {isActive ? "Activo en Estudio" : "Oculto"}
+                                </span>
+                              </div>
                             </div>
 
                             <h4 className="font-serif text-lg font-bold text-stone-900 truncate">

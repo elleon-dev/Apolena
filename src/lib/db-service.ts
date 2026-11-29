@@ -21,6 +21,12 @@ import {
   incrementCouponUsage,
   validateCouponCode,
 } from "@/lib/coupons";
+import {
+  getCharacterEngagementStats,
+  getCharacterManualOrder,
+  saveCharacterManualOrder,
+  sortCharactersByPriority,
+} from "@/lib/character-engagement";
 
 export type OrderStatus =
   | "pending"
@@ -1138,12 +1144,21 @@ export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
       // 1. Cargar personajes relacionales desde la tabla character_templates
       let dbCharacters: FamousCharacter[] | null = null;
       try {
-        const charRows = await prisma.characterTemplate.findMany({
-          where: onlyActive ? { is_available: true } : undefined,
-          orderBy: [{ position: "asc" }, { created_at: "desc" }],
-        });
+        const [charRows, engagementMap, pinnedSlugs] = await Promise.all([
+          prisma.characterTemplate.findMany({
+            where: onlyActive ? { is_available: true } : undefined,
+            orderBy: [{ created_at: "desc" }],
+          }),
+          getCharacterEngagementStats(),
+          getCharacterManualOrder(),
+        ]);
         if (charRows.length > 0) {
-          dbCharacters = charRows.map((c) => ({
+          const sortedRows = sortCharactersByPriority(
+            charRows.map((c) => ({ ...c, id: c.slug, createdAt: c.created_at })),
+            engagementMap,
+            pinnedSlugs,
+          );
+          dbCharacters = sortedRows.map((c) => ({
             id: c.slug,
             name: c.name,
             characterTitle: c.character_title || "",
@@ -1265,11 +1280,20 @@ export async function getWallArtCharacters(
 ): Promise<FamousCharacter[]> {
   if (isDatabaseConfigured()) {
     try {
-      const rows = await prisma.characterTemplate.findMany({
-        where: onlyActive ? { is_available: true } : undefined,
-        orderBy: [{ position: "asc" }, { created_at: "desc" }],
-      });
-      return rows.map((c) => ({
+      const [rows, engagementMap, pinnedSlugs] = await Promise.all([
+        prisma.characterTemplate.findMany({
+          where: onlyActive ? { is_available: true } : undefined,
+          orderBy: [{ created_at: "desc" }],
+        }),
+        getCharacterEngagementStats(),
+        getCharacterManualOrder(),
+      ]);
+      const sortedRows = sortCharactersByPriority(
+        rows.map((c) => ({ ...c, id: c.slug, createdAt: c.created_at })),
+        engagementMap,
+        pinnedSlugs,
+      );
+      return sortedRows.map((c) => ({
         id: c.slug,
         name: c.name,
         characterTitle: c.character_title || "",
@@ -1524,10 +1548,19 @@ export async function updateProductCustomizationConfig(
 
       let dbCharacters: FamousCharacter[] = [];
       try {
-        const charRows = await prisma.characterTemplate.findMany({
-          orderBy: [{ position: "asc" }, { created_at: "desc" }],
-        });
-        dbCharacters = charRows.map((c) => ({
+        const [charRows, engagementMap, pinnedSlugs] = await Promise.all([
+          prisma.characterTemplate.findMany({
+            orderBy: [{ created_at: "desc" }],
+          }),
+          getCharacterEngagementStats(),
+          getCharacterManualOrder(),
+        ]);
+        const sortedRows = sortCharactersByPriority(
+          charRows.map((c) => ({ ...c, id: c.slug, createdAt: c.created_at })),
+          engagementMap,
+          pinnedSlugs,
+        );
+        dbCharacters = sortedRows.map((c) => ({
           id: c.slug,
           name: c.name,
           characterTitle: c.character_title || "",
@@ -1615,7 +1648,8 @@ export async function updateProductCustomizationConfig(
 
 export async function reorderWallArtCharacters(
   orderedSlugs: string[],
-): Promise<{ orderedIds: string[] }> {
+  pinnedSlugs?: string[],
+): Promise<{ orderedIds: string[]; pinnedIds: string[] }> {
   const uniqueSlugs = Array.from(
     new Set(
       orderedSlugs
@@ -1624,25 +1658,48 @@ export async function reorderWallArtCharacters(
     ),
   );
 
+  // Guardar la lista de personajes con orden manual prioritario (Drag & Drop)
+  const savedPinned =
+    pinnedSlugs !== undefined
+      ? await saveCharacterManualOrder(pinnedSlugs)
+      : await saveCharacterManualOrder(uniqueSlugs);
+
   invalidateProductsCache();
 
-  if (isDatabaseConfigured() && uniqueSlugs.length > 0) {
-    // Una sola transacción en PostgreSQL actualiza todas las posiciones en ~100ms
-    await prisma.$transaction(
-      uniqueSlugs.map((slug, idx) =>
-        prisma.characterTemplate.updateMany({
-          where: { slug },
-          data: { position: idx },
-        }),
-      ),
+  if (isDatabaseConfigured()) {
+    const [allRows, engagementMap] = await Promise.all([
+      prisma.characterTemplate.findMany({
+        orderBy: [{ created_at: "desc" }],
+        select: { slug: true, created_at: true },
+      }),
+      getCharacterEngagementStats(),
+    ]);
+
+    const sortedRows = sortCharactersByPriority(
+      allRows.map((r) => ({ id: r.slug, createdAt: r.created_at })),
+      engagementMap,
+      savedPinned,
     );
+    const finalOrder = sortedRows.map((r) => r.id);
+
+    if (finalOrder.length > 0) {
+      // Una sola transacción sincroniza position con la jerarquía final (Manual -> Likes DESC -> Recientes DESC)
+      await prisma.$transaction(
+        finalOrder.map((slug, idx) =>
+          prisma.characterTemplate.updateMany({
+            where: { slug },
+            data: { position: idx },
+          }),
+        ),
+      );
+    }
     invalidateProductsCache();
 
     // Sincronizar fallback local sin bloquear la respuesta
     void readLocalDb().then((db) => {
       const prod = db.products.find((p) => isWallArtProductSlug(p.slug));
       if (prod?.customization_config?.characters) {
-        const orderMap = new Map(uniqueSlugs.map((s, idx) => [s, idx]));
+        const orderMap = new Map(finalOrder.map((s, idx) => [s, idx]));
         prod.customization_config.characters = [
           ...prod.customization_config.characters,
         ].sort((a, b) => {
@@ -1654,14 +1711,10 @@ export async function reorderWallArtCharacters(
       }
     });
 
-    const rows = await prisma.characterTemplate.findMany({
-      orderBy: [{ position: "asc" }, { created_at: "desc" }],
-      select: { slug: true },
-    });
-    return { orderedIds: rows.map((r) => r.slug) };
+    return { orderedIds: finalOrder, pinnedIds: savedPinned };
   }
 
-  return { orderedIds: uniqueSlugs };
+  return { orderedIds: uniqueSlugs, pinnedIds: savedPinned };
 }
 
 export async function getPlatformSettings(): Promise<PlatformSettingsMap> {

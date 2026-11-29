@@ -1,20 +1,34 @@
 import { NextResponse } from "next/server";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
+import {
+  getCharacterEngagementStats,
+  getCharacterManualOrder,
+  sortCharactersByPriority,
+} from "@/lib/character-engagement";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   if (isDatabaseConfigured()) {
     try {
-      const rows = await prisma.characterTemplate.findMany({
-        where: { is_available: true },
-        orderBy: [{ position: "asc" }, { created_at: "desc" }],
-      });
+      const [rows, engagementMap, pinnedSlugs] = await Promise.all([
+        prisma.characterTemplate.findMany({
+          where: { is_available: true },
+          orderBy: [{ created_at: "desc" }],
+        }),
+        getCharacterEngagementStats(),
+        getCharacterManualOrder(),
+      ]);
+      const sortedRows = sortCharactersByPriority(
+        rows.map((c) => ({ ...c, id: c.slug, createdAt: c.created_at })),
+        engagementMap,
+        pinnedSlugs,
+      );
       return NextResponse.json({
         success: true,
         fromDatabase: true,
-        count: rows.length,
-        templates: rows.map((c) => ({
+        count: sortedRows.length,
+        templates: sortedRows.map((c) => ({
           id: c.slug,
           name: c.name,
           characterTitle: c.character_title || "",
