@@ -131,6 +131,7 @@ function CheckoutContent() {
   const [copiedText, setCopiedText] = useState<string | null>(null);
 
   // Submission & Confirmation State
+  const [isDraftReady, setIsDraftReady] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createdOrder, setCreatedOrder] = useState<OrderRecord | null>(null);
@@ -138,17 +139,26 @@ function CheckoutContent() {
     useState<AppliedCouponClient | null>(null);
 
   useEffect(() => {
+    let hasValidDraft = false;
     try {
       const saved = localStorage.getItem("apolena_checkout_draft");
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed?.generated_art_url && parsed?.customizations) {
           setDraft(parsed);
+          hasValidDraft = true;
           if (parsed?.coupon?.code) {
             setAppliedCoupon(parsed.coupon);
           }
         }
       }
+
+      if (!hasValidDraft) {
+        router.replace("/");
+        return;
+      }
+
+      setIsDraftReady(true);
 
       const savedForm = localStorage.getItem("apolena_pending_checkout");
       if (savedForm) {
@@ -359,6 +369,7 @@ function CheckoutContent() {
       }
 
       try {
+        localStorage.removeItem("apolena_checkout_draft");
         localStorage.removeItem("apolena_pending_checkout");
         sessionStorage.removeItem("apolena_studio_state");
         if (draft.generation_job_id) {
@@ -390,10 +401,12 @@ function CheckoutContent() {
       <Header />
 
       <main className="flex-1 max-w-6xl mx-auto px-4 sm:px-8 py-10 w-full">
-        {/* ===================================================================== */}
-        {/* VISTA DE ÉXITO CON TRACKING ID Y CONFIRMACIÓN DE NOTIFICACIÓN EMAIL */}
-        {/* ===================================================================== */}
-        {createdOrder ? (
+        {!createdOrder && !isDraftReady ? (
+          <div className="min-h-[50vh] flex items-center justify-center text-xs text-stone-500">
+            <Loader2 className="w-4 h-4 animate-spin mr-2 text-[#174B3D]" />
+            <span>Redirigiendo...</span>
+          </div>
+        ) : createdOrder ? (
           <div className="max-w-2xl mx-auto bg-white border border-cream-200 rounded-3xl p-8 sm:p-10 shadow-card space-y-6 animate-in fade-in duration-300">
             <div className="text-center space-y-3">
               <div className="w-16 h-16 rounded-full bg-sage-50 border border-sage-200 text-sage-600 flex items-center justify-center mx-auto">

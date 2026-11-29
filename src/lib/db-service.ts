@@ -2779,6 +2779,28 @@ export async function createOrderWithSplitPayment(input: {
     await incrementCouponUsage(appliedCouponCode);
   }
 
+  // Ocultar automáticamente la creación ya ordenada del historial activo del Estudio IA
+  // (el registro permanece en generation_jobs para integridad y archivo maestro de la orden)
+  if (validGenerationJobId && isDatabaseConfigured()) {
+    try {
+      const prevSettings =
+        existingJob?.settings && typeof existingJob.settings === "object"
+          ? (existingJob.settings as Record<string, unknown>)
+          : {};
+      await prisma.generationJob.update({
+        where: { id: validGenerationJobId },
+        data: {
+          settings: {
+            ...prevSettings,
+            dismissed_from_studio: true,
+          } as any,
+        },
+      });
+    } catch (dismissErr) {
+      console.warn("[createOrderWithSplitPayment] dismiss studio job warning:", dismissErr);
+    }
+  }
+
   return newOrder;
 }
 
