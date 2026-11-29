@@ -6,6 +6,7 @@ import { FreeMode } from "swiper/modules";
 import "swiper/css";
 import "swiper/css/free-mode";
 import {
+  ArrowRight,
   Check,
   ChevronDown,
   ChevronRight,
@@ -753,8 +754,8 @@ export function MobileStep3AppShell({
             onClick={onOrderClick}
             className="flex-1 py-3.5 px-4 rounded-full bg-[#174B3D] hover:bg-[#123B30] active:scale-[0.99] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-card transition-all"
           >
-            <ShoppingBag className="w-4 h-4 text-[#c6a26c] shrink-0" />
             <span className="truncate">Continuar</span>
+            <ArrowRight className="w-4 h-4 text-[#c6a26c] shrink-0" />
           </button>
         </div>
       </div>

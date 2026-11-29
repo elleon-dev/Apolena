@@ -3971,8 +3971,8 @@ export default function personalizedWallArt() {
                     onClick={handleOrderButtonClick}
                     className="w-full py-4 px-5 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all cursor-pointer"
                   >
-                    <ShoppingBag className="w-4 h-4 text-[#c6a26c]" />
                     <span>Continuar</span>
+                    <ArrowRight className="w-4 h-4 text-[#c6a26c]" />
                   </button>
 
                   {/* Viral Share Card CTA */}
