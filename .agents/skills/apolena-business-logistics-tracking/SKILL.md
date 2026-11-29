@@ -37,6 +37,7 @@ El seguimiento visual (`OrderTrackingStepper`) y los cards KPI superiores del Da
 ### Estado 1 — Pendiente (`status = "pending"`) — Estado Inicial Obligatorio
 
 - **Regla Inalterable:** Toda orden recién creada (`createOrderWithSplitPayment` en `src/lib/db-service.ts`, `@default("pending")` en `orders`, `order_packages` y `order_items`) nace en **`status = "pending"`** con `manufacturing_started_at = null`.
+- **Edición habilitada para el cliente solo en `pending`:** Desde `/orders`, el dueño de la orden puede abrir `EditOrderModal` (`mode="buyer"`, `PATCH /api/orders/[id]` → `updateOrderByBuyer`) únicamente mientras `status === "pending"` para corregir sus datos de contacto/entrega/Pin GPS y, si el pago aún no está verificado (`payment_status !== "paid_full"`), subir un nuevo comprobante adicional (que ingresa como `"pending_verification"` y se aísla en `orders/<orderId>/`). Al pasar a `manufacturing`, la edición queda bloqueada para el cliente tanto en UI como en backend.
 - **Verificación de pago:** Al verificar el pago del 100% (`payment_status = "paid_full"`), el Paso 01 (`Pendiente`) pasa inmediatamente a **Completado** mostrando la fecha/hora exacta de verificación (`verified_at`) y habilita el despacho al proveedor.
 
 ### Estado 2 — En Fabricación (`status = "manufacturing"`)

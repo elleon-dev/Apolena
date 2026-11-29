@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { OrderTrackingStepper } from "@/components/OrderTrackingStepper";
+import { EditOrderModal } from "@/components/EditOrderModal";
 import {
   Package,
   Plus,
@@ -30,6 +31,7 @@ import {
   Gift,
   Eye,
   X,
+  Pencil,
 } from "lucide-react";
 import type { OrderRecord, OrderStatus } from "@/lib/db-service";
 import type { SessionUser } from "@/lib/auth";
@@ -53,6 +55,8 @@ export default function CommonUserOrdersPage() {
   const [trackingLookupError, setTrackingLookupError] = useState<string | null>(
     null,
   );
+  const [editingOrder, setEditingOrder] = useState<OrderRecord | null>(null);
+  const [orderUpdateToast, setOrderUpdateToast] = useState<string | null>(null);
   const [copiedTrackingId, setCopiedTrackingId] = useState<string | null>(null);
 
   // Review state per order
@@ -544,13 +548,34 @@ export default function CommonUserOrdersPage() {
                       </p>
                     </div>
 
-                    <Link
-                      href={`/track/${order.tracking_id}`}
-                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#FFFBF2] hover:bg-[#174B3D] hover:text-white border border-[#E8DEC8] text-xs font-bold text-[#174B3D] transition-all self-start sm:self-auto"
-                    >
-                      <span>Abrir Hoja de Seguimiento</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </Link>
+                    <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                      {order.status === "pending" &&
+                        user &&
+                        (user.id === order.buyer_id ||
+                          (order.shipping?.email &&
+                            user.email.toLowerCase() ===
+                              order.shipping.email.toLowerCase())) && (
+                          <button
+                            type="button"
+                            onClick={() => setEditingOrder(order)}
+                            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-300 text-xs font-bold text-amber-900 transition-all cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5 text-amber-700" />
+                            <span>
+                              {order.payment_status === "paid_full"
+                                ? "Editar datos de entrega"
+                                : "Editar datos / Voucher"}
+                            </span>
+                          </button>
+                        )}
+                      <Link
+                        href={`/track/${order.status === "in_transit" || order.status === "delivered" || order.status === "completed" ? order.tracking_id : order.order_code}`}
+                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#FFFBF2] hover:bg-[#174B3D] hover:text-white border border-[#E8DEC8] text-xs font-bold text-[#174B3D] transition-all"
+                      >
+                        <span>Abrir Hoja de Seguimiento</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </Link>
+                    </div>
                   </div>
 
                   {/* Stepper Visual de los 3 Pasos Logísticos + Exitoso */}
@@ -991,6 +1016,30 @@ export default function CommonUserOrdersPage() {
             </div>
           </div>
         )}
+        {/* Toast flotante de confirmación al editar datos de orden pendiente */}
+        {orderUpdateToast && (
+          <div className="fixed bottom-6 right-6 z-50 px-5 py-3 rounded-2xl bg-[#174B3D] text-white text-xs font-semibold shadow-xl border border-[#c6a26c]/40 flex items-center gap-2 animate-in fade-in duration-200">
+            <CheckCircle2 className="w-4 h-4 text-[#c6a26c] shrink-0" />
+            <span>{orderUpdateToast}</span>
+          </div>
+        )}
+
+        {/* Modal de Edición de Orden para el Cliente (solo en estado Pendiente) */}
+        <EditOrderModal
+          mode="buyer"
+          order={editingOrder}
+          open={Boolean(editingOrder)}
+          onClose={() => setEditingOrder(null)}
+          onOrderUpdated={(updatedOrder) => {
+            setOrders((prev) =>
+              prev.map((o) => (o.id === updatedOrder.id ? updatedOrder : o)),
+            );
+            setOrderUpdateToast(
+              `Datos de la orden ${updatedOrder.order_code} actualizados correctamente.`,
+            );
+            setTimeout(() => setOrderUpdateToast(null), 4000);
+          }}
+        />
       </main>
 
       <Footer />

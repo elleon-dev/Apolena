@@ -3557,6 +3557,221 @@ export async function updateOrderAdminLifecycle(input: {
   return order;
 }
 
+/**
+ * Permite al comprador dueño de la orden editar sus datos de contacto/entrega (y Pin GPS)
+ * y adjuntar un nuevo comprobante de pago adicional SOLO mientras la orden está en estado `pending`.
+ */
+export async function updateOrderByBuyer(input: {
+  orderId: string;
+  buyerId: string;
+  buyerEmail: string;
+  shipping?: Record<string, any>;
+  paymentUpdate?: {
+    payment_method?: string;
+    operation_number?: string;
+    proof_image_url?: string;
+  };
+}): Promise<OrderRecord> {
+  const existingOrder = await findOrderById(input.orderId);
+  if (!existingOrder) {
+    throw new Error("Orden no encontrada.");
+  }
+
+  const isOwner =
+    existingOrder.buyer_id === input.buyerId ||
+    (existingOrder.shipping?.email &&
+      existingOrder.shipping.email.toLowerCase() ===
+        input.buyerEmail.toLowerCase());
+
+  if (!isOwner) {
+    throw new Error("No tienes permiso para modificar esta orden.");
+  }
+
+  // Regla estricta: el cliente solo puede editar mientras la orden esté en Pendiente
+  if (existingOrder.status !== "pending") {
+    throw new Error(
+      "Solo puedes editar los datos de tu orden mientras esté en estado Pendiente (antes de iniciar fabricación).",
+    );
+  }
+
+  const order: OrderRecord = JSON.parse(JSON.stringify(existingOrder));
+  const now = new Date().toISOString();
+  const nowDate = new Date(now);
+
+  if (input.shipping && order.shipping) {
+    const s = input.shipping;
+    if (typeof s.name === "string" && s.name.trim()) {
+      order.shipping.name = s.name.trim();
+    }
+    if (typeof s.document_type === "string" && s.document_type.trim()) {
+      order.shipping.document_type = s.document_type.trim();
+    }
+    if (s.document_number !== undefined) {
+      order.shipping.document_number = String(s.document_number || "").trim() || null;
+    }
+    if (typeof s.email === "string" && s.email.trim()) {
+      order.shipping.email = s.email.trim();
+    }
+    if (typeof s.phone === "string" && s.phone.trim()) {
+      order.shipping.phone = s.phone.trim();
+    }
+    if (typeof s.department === "string" && s.department.trim()) {
+      order.shipping.department = s.department.trim();
+    }
+    if (typeof s.province === "string" && s.province.trim()) {
+      order.shipping.province = s.province.trim();
+    }
+    if (typeof s.district === "string" && s.district.trim()) {
+      order.shipping.district = s.district.trim();
+    }
+    if (typeof s.address === "string" && s.address.trim()) {
+      order.shipping.address = s.address.trim();
+    }
+    if (s.reference !== undefined) {
+      order.shipping.reference = String(s.reference || "").trim() || null;
+    }
+    if (typeof s.latitude === "number" && typeof s.longitude === "number") {
+      order.shipping.latitude = s.latitude;
+      order.shipping.longitude = s.longitude;
+      order.shipping.map_url =
+        s.map_url ||
+        `https://www.google.com/maps?q=${s.latitude.toFixed(6)},${s.longitude.toFixed(6)}`;
+      const firstItem = order.packages?.[0]?.items?.[0];
+      if (firstItem) {
+        firstItem.customizations = {
+          ...(firstItem.customizations || {}),
+          delivery_location: {
+            lat: s.latitude,
+            lng: s.longitude,
+            label: s.map_label || null,
+            google_maps_url: order.shipping.map_url || undefined,
+          },
+        };
+      }
+    }
+  }
+
+  let newBuyerTx: OrderRecord["paymentTransactions"][number] | null = null;
+  if (
+    input.paymentUpdate?.proof_image_url &&
+    order.payment_status !== "paid_full"
+  ) {
+    const cleanProofUrl =
+      (await externalizeBase64Image(
+        input.paymentUpdate.proof_image_url,
+        `orders/${order.id}`,
+        { maxDimension: 1200, quality: 82 },
+      )) || input.paymentUpdate.proof_image_url;
+
+    const method = (["yape", "plin", "bank_transfer"].includes(
+      String(input.paymentUpdate.payment_method || ""),
+    )
+      ? input.paymentUpdate.payment_method
+      : order.payment_method) as PaymentMethod;
+
+    newBuyerTx = {
+      id: crypto.randomUUID(),
+      order_id: order.id,
+      payment_stage: "advance_50",
+      payment_method: method,
+      status: "pending_verification",
+      amount: order.advance_amount,
+      currency: "PEN",
+      operation_number: input.paymentUpdate.operation_number?.trim() || null,
+      proof_image_url: cleanProofUrl,
+      payer_name: order.shipping?.name || "Cliente",
+      payer_phone: order.shipping?.phone || null,
+      notes: "Comprobante adicional subido por el cliente (orden pendiente)",
+      verified_by: null,
+      verified_at: null,
+      created_at: now,
+    };
+    order.paymentTransactions.push(newBuyerTx);
+  }
+
+  order.updated_at = now;
+
+  if (isDatabaseConfigured()) {
+    const batchOps: any[] = [];
+    if (order.shipping) {
+      const s = order.shipping;
+      batchOps.push(
+        prisma.order.update({
+          where: { id: order.id },
+          data: {
+            updated_at: nowDate,
+            shipping: {
+              update: {
+                name: s.name,
+                phone: s.phone,
+                email: s.email,
+                address: s.address,
+                department: s.department,
+                province: s.province,
+                district: s.district,
+                reference: s.reference,
+                document_type: s.document_type || "DNI",
+                document_number: s.document_number,
+                latitude: s.latitude ?? null,
+                longitude: s.longitude ?? null,
+                map_url: s.map_url ?? null,
+              },
+            },
+          },
+        }),
+      );
+      const firstItem = order.packages?.[0]?.items?.[0];
+      if (firstItem?.id) {
+        batchOps.push(
+          prisma.orderItem.update({
+            where: { id: firstItem.id },
+            data: {
+              customizations: (firstItem.customizations || {}) as any,
+            },
+          }),
+        );
+      }
+    }
+
+    if (newBuyerTx) {
+      batchOps.push(
+        prisma.paymentTransaction.create({
+          data: {
+            id: newBuyerTx.id,
+            order_id: order.id,
+            payment_stage: newBuyerTx.payment_stage,
+            payment_method: newBuyerTx.payment_method,
+            status: "pending_verification",
+            amount: newBuyerTx.amount,
+            currency: "PEN",
+            operation_number: newBuyerTx.operation_number,
+            proof_image_url: newBuyerTx.proof_image_url,
+            payer_name: newBuyerTx.payer_name,
+            payer_phone: newBuyerTx.payer_phone,
+            notes: newBuyerTx.notes,
+            verified_by: null,
+            verified_at: null,
+          },
+        }),
+      );
+    }
+
+    if (batchOps.length > 0) {
+      await prisma.$transaction(batchOps);
+    }
+  }
+
+  void readLocalDb().then((db) => {
+    const localIdx = db.orders.findIndex((o) => o.id === order.id);
+    if (localIdx !== -1) {
+      db.orders[localIdx] = order;
+      writeLocalDb(db);
+    }
+  });
+
+  return order;
+}
+
 export async function createOrderReview(input: {
   order_id: string;
   buyer_id: string;
