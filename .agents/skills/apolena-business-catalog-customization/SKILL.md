@@ -53,13 +53,14 @@ Este skill define la arquitectura de productos y personalizaciones en Apolena, g
 Para garantizar que el catálogo escale a múltiples tipos de productos y que el repositorio Git no se sobrecargue con archivos binarios ni dependa de sistemas de archivos locales efímeros (como en Vercel o Railway), todas las imágenes se gestionan a través de **Supabase Storage** (`src/lib/image-storage.ts`):
 
 - **Bucket Central (`apolena-media`):**
-  - `artworks/`: Obras maestras de alta resolución (300 DPI) para taller y producción.
+  - `orders/<orderId>/`: **Aislamiento obligatorio por orden** (`pet`, `artwork`, `master`, `proof`) mediante `isolateOrderAsset` (`src/lib/image-storage.ts`), garantizando que los archivos de cada orden sean 100% independientes y eliminar o modificar una orden jamás afecte a otra orden ni al Estudio IA.
+  - `artworks/`: Obras maestras de alta resolución (300 DPI) del Estudio IA.
   - `previews/`: Vistas previas optimizadas para web con marca de agua oficial Apolena.
-  - `pets/`: Fotografías originales de las mascotas subidas por los usuarios.
-  - `proofs/`: Comprobantes de pago de transacciones (Yape, Plin, Transferencia).
+  - `pets/`: Fotografías originales de las mascotas subidas en el Estudio IA.
+  - `proofs/`: Comprobantes de pago históricos (las nuevas órdenes los aíslan dentro de `orders/<orderId>/proof.<ext>`).
   - `characters/`: Diseños y vestuarios de personajes y temáticas del atelier.
   - `products/`: Fotografías de catálogo y recursos de nuevos productos futuros (tazas, collares, mantas, etc.).
-- **Deduplicación SHA-1:** Toda imagen procesada por `externalizeBase64Image` se optimiza con `sharp` y se almacena bajo su hash de contenido para evitar duplicaciones innecesarias de archivos.
+- **Aislamiento de Órdenes + Protección de Referencias Cruzadas:** Cada orden nueva copia o sube sus archivos dentro de `orders/<orderId>/`; adicionalmente, `DELETE /api/admin/orders/[id]` verifica referencias cruzadas en `order_items`, `generation_jobs` y `payment_transactions` antes de borrar cualquier ruta de Storage.
 - **Fallback Automático:** En entornos de desarrollo local sin credenciales de Supabase, se mantiene un respaldo automático a disco local.
 
 ---
