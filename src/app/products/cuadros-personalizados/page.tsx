@@ -4037,12 +4037,12 @@ export default function personalizedWallArt() {
           </>
         )}
 
-        {/* Modal de Confirmación: Cuadro sin Nombre en el Lienzo */}
+        {/* Modal Amigable: Opcionalmente agregar el nombre de la mascota antes de pasar al resumen */}
         {showNoCustomizationModal && (
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Confirmación de personalización del cuadro"
+            aria-label="Personalización opcional del nombre en el lienzo"
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/70 backdrop-blur-sm animate-in fade-in duration-200"
             onClick={() => setShowNoCustomizationModal(false)}
           >
@@ -4055,88 +4055,109 @@ export default function personalizedWallArt() {
                 type="button"
                 onClick={() => setShowNoCustomizationModal(false)}
                 aria-label="Cerrar modal"
-                className="absolute top-4 right-4 p-2 rounded-full text-stone-400 hover:text-stone-700 hover:bg-cream-100 transition-colors"
+                className="absolute top-4 right-4 p-2 rounded-full text-stone-400 hover:text-stone-700 hover:bg-cream-100 transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
 
-              {/* Encabezado con Icono Informativo */}
+              {/* Encabezado cálido de taller (sin icono de alerta) */}
               <div className="flex items-start gap-3.5 pr-6">
-                <div className="w-11 h-11 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">
-                  <AlertCircle className="w-5 h-5" />
+                <div className="w-11 h-11 rounded-2xl bg-[#174B3D]/10 border border-[#174B3D]/20 text-[#174B3D] flex items-center justify-center shrink-0">
+                  <PenTool className="w-5 h-5 text-[#c6a26c]" />
                 </div>
                 <div className="space-y-1">
-                  <h3 className="font-serif text-lg font-bold text-stone-900 leading-snug">
-                    ¿Confirmar pedido sin nombre?
+                  <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-[#94713F] bg-[#c6a26c]/15 px-2.5 py-0.5 rounded-full">
+                    Detalle opcional · Sin costo
+                  </span>
+                  <h3 className="font-serif text-lg sm:text-xl font-bold text-stone-900 leading-snug">
+                    ¿Quieres agregar el nombre de tu mascota?
                   </h3>
                   <p className="text-xs text-stone-500 leading-relaxed">
-                    Notamos que no has añadido el nombre de tu mascota en el lienzo.
+                    Podemos grabarlo en el lienzo con tipografía pincel blanca, o dejar la obra limpia sin texto.
                   </p>
                 </div>
               </div>
 
-              {/* Resumen del Estado de Personalización */}
-              <div className="rounded-2xl bg-cream-50/80 border border-cream-200 p-4 space-y-2.5 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium text-stone-600 flex items-center gap-2">
-                    <PenTool className="w-3.5 h-3.5 text-[#c6a26c]" />
-                    <span>Nombre en el lienzo:</span>
+              {/* Input directo (funciona igual en Mobile y Desktop) */}
+              <div className="rounded-2xl bg-cream-50/90 border border-cream-200 p-4 space-y-3">
+                <label className="text-xs font-bold text-stone-800 flex items-center justify-between">
+                  <span>Nombre en el lienzo (opcional)</span>
+                  <span className="text-[10px] font-normal text-stone-400">
+                    {petInscriptionName.trim().length}/24
                   </span>
-                  <span className="font-semibold text-stone-700 bg-white px-2.5 py-0.5 rounded-full border border-cream-200 text-[11px]">
-                    {includePetInscription && petInscriptionName.trim()
-                      ? petInscriptionName.trim()
-                      : "Sin texto (Solo arte puro)"}
-                  </span>
-                </div>
+                </label>
+                <input
+                  type="text"
+                  maxLength={24}
+                  value={petInscriptionName}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setPetInscriptionName(val);
+                    setIncludePetInscription(Boolean(val.trim()));
+                  }}
+                  placeholder="Ej. Luna, Max, Linton..."
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-cream-300 text-sm text-stone-900 placeholder:text-stone-400 focus:border-[#174B3D] focus:outline-none"
+                />
+                {petInscriptionName.trim() ? (
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#174B3D] text-white">
+                    <span className="text-[10px] uppercase tracking-wider text-[#e8d5b5] font-semibold">
+                      Vista previa del trazo
+                    </span>
+                    <span className="font-brush text-2xl leading-none -rotate-3 pr-1">
+                      {petInscriptionName.trim()}
+                    </span>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-stone-500">
+                    Si lo dejas vacío, tu cuadro se preparará como arte limpio sin texto.
+                  </p>
+                )}
+              </div>
 
-                {/* Tarjeta de dedicatoria oculta temporalmente
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium text-stone-600 flex items-center gap-2">
-                    <Gift className="w-3.5 h-3.5 text-terracotta-500" />
-                    <span>Tarjeta de dedicatoria:</span>
-                  </span>
-                  <span className="font-semibold text-stone-700 bg-white px-2.5 py-0.5 rounded-full border border-cream-200 text-[11px]">
-                    {dedicationNote.trim() ? "Incluida" : "Sin dedicatoria"}
-                  </span>
-                </div>
-                */}
+              {/* Acciones claras hacia el siguiente paso (sin lenguaje de cobro/confirmación) */}
+              <div className="space-y-2.5">
+                {petInscriptionName.trim() ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIncludePetInscription(true);
+                      setShowNoCustomizationModal(false);
+                      handleProceedToCheckout();
+                    }}
+                    className="w-full py-3.5 px-5 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all cursor-pointer"
+                  >
+                    <span>
+                      Guardar nombre &ldquo;{petInscriptionName.trim()}&rdquo; y continuar
+                    </span>
+                    <ArrowRight className="w-4 h-4 text-[#c6a26c]" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIncludePetInscription(false);
+                      setShowNoCustomizationModal(false);
+                      handleProceedToCheckout();
+                    }}
+                    className="w-full py-3.5 px-5 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all cursor-pointer"
+                  >
+                    <span>Continuar sin nombre</span>
+                    <ArrowRight className="w-4 h-4 text-[#c6a26c]" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setShowNoCustomizationModal(false)}
+                  className="w-full py-2.5 px-5 rounded-full bg-cream-100 hover:bg-cream-200 text-stone-700 text-xs font-semibold flex items-center justify-center transition-all cursor-pointer"
+                >
+                  <span>Volver a personalizar mi cuadro</span>
+                </button>
               </div>
 
               <p className="text-[11px] text-stone-500 text-center leading-relaxed">
-                El cuadro físico se confeccionará como una obra de arte limpia sin inscripciones. ¿Deseas agregar el nombre o continuar directo al pago?
+                Aún no se registrará ningún pedido ni cobro. En el siguiente paso podrás revisar el resumen y tus datos de envío.
               </p>
-
-              {/* Acciones */}
-              <div className="space-y-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIncludePetInscription(true);
-                    setShowNoCustomizationModal(false);
-                    setTimeout(() => {
-                      customizationsSectionRef.current?.scrollIntoView({
-                        behavior: "smooth",
-                        block: "center",
-                      });
-                    }, 100);
-                  }}
-                  className="w-full py-3.5 px-5 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all"
-                >
-                  <PenTool className="w-4 h-4 text-[#c6a26c]" />
-                  <span>Deseo agregar el Nombre</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowNoCustomizationModal(false);
-                    handleProceedToCheckout();
-                  }}
-                  className="w-full py-2.5 px-5 rounded-full bg-cream-100 hover:bg-cream-200 text-stone-700 text-xs font-medium flex items-center justify-center transition-all"
-                >
-                  <span>Continuar sin texto · Proceder al Pago</span>
-                </button>
-              </div>
             </div>
           </div>
         )}
