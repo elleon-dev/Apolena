@@ -290,12 +290,26 @@ export default function TrackingDetailPage({
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#c6a26c]/20 text-[#174B3D] text-[10px] font-bold tracking-widest uppercase border border-[#c6a26c]/40">
                     <PackageCheck className="w-3.5 h-3.5" />
                     <span>
-                      Seguimiento Oficial Apolena · Orden #{order.order_code}
+                      {order.status === "in_transit" ||
+                      order.status === "delivered" ||
+                      order.status === "completed"
+                        ? `Seguimiento Oficial Apolena · Orden ${order.order_code}`
+                        : "Seguimiento Oficial Apolena · Código de Orden"}
                     </span>
                   </div>
                   <h1 className="font-mono text-2xl sm:text-3xl font-extrabold text-[#174B3D]">
-                    {order.tracking_id}
+                    {order.status === "in_transit" ||
+                    order.status === "delivered" ||
+                    order.status === "completed"
+                      ? order.tracking_id
+                      : order.order_code}
                   </h1>
+                  {(order.status === "pending" ||
+                    order.status === "manufacturing") && (
+                    <p className="text-[11px] text-stone-500">
+                      El Tracking ID definitivo se asignará y enviará a tu correo al despachar el cuadro.
+                    </p>
+                  )}
                 </div>
 
                 <div className="text-left sm:text-right text-xs">

@@ -36,11 +36,10 @@ export default function OrderStatusUpdatedEmail({
   carrier_phone = null,
   app_url = "https://www.apolena.shop",
 }: OrderStatusUpdatedEmailProps) {
-  const trackingUrl = `${app_url}/track/${tracking_id || order_code}`;
-
   const isManufacturing = status === "manufacturing";
   const isCompleted = status === "completed" || status === "delivered";
   const isInTransit = status === "in_transit";
+  const trackingUrl = `${app_url}/track/${isInTransit && tracking_id ? tracking_id : order_code}`;
 
   return (
     <Html lang="es">
