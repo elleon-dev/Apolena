@@ -1,6 +1,9 @@
 "use client";
 
 import React, { useRef } from "react";
+import { Swiper, SwiperSlide } from "swiper/react";
+import type { Swiper as SwiperInstance } from "swiper";
+import "swiper/css";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 interface TestimonialVideo {
@@ -15,15 +18,11 @@ const TESTIMONIAL_VIDEOS: TestimonialVideo[] = [
   { id: 4, videoId: "7713720362751577362" },
 ];
 
-export default function TestimonialsSection() {
-  const scrollRef = useRef<HTMLDivElement>(null);
+// Duplicar los slides para garantizar loop infinito fluido en pantallas anchas con slidesPerView="auto"
+const LOOP_VIDEOS = [...TESTIMONIAL_VIDEOS, ...TESTIMONIAL_VIDEOS];
 
-  const handleScroll = (direction: "left" | "right") => {
-    if (scrollRef.current) {
-      const scrollAmount = direction === "left" ? -320 : 320;
-      scrollRef.current.scrollBy({ left: scrollAmount, behavior: "smooth" });
-    }
-  };
+export default function TestimonialsSection() {
+  const swiperRef = useRef<SwiperInstance | null>(null);
 
   return (
     <section className="w-full py-20 bg-[#FFFBF2] text-[#141414] border-b border-[#c6a26c]/25 relative overflow-hidden">
@@ -45,7 +44,7 @@ export default function TestimonialsSection() {
           <div className="hidden sm:flex items-center justify-center gap-3">
             <button
               type="button"
-              onClick={() => handleScroll("left")}
+              onClick={() => swiperRef.current?.slidePrev()}
               className="p-3 rounded-full bg-white border border-[#c6a26c]/40 text-[#174B3D] hover:bg-[#174B3D] hover:text-white transition-all shadow-sm active:scale-95 cursor-pointer"
               aria-label="Anterior"
             >
@@ -53,7 +52,7 @@ export default function TestimonialsSection() {
             </button>
             <button
               type="button"
-              onClick={() => handleScroll("right")}
+              onClick={() => swiperRef.current?.slideNext()}
               className="p-3 rounded-full bg-white border border-[#c6a26c]/40 text-[#174B3D] hover:bg-[#174B3D] hover:text-white transition-all shadow-sm active:scale-95 cursor-pointer"
               aria-label="Siguiente"
             >
@@ -62,30 +61,41 @@ export default function TestimonialsSection() {
           </div>
         </div>
 
-        {/* Carrusel Horizontal (Solo Videos) */}
-        <div
-          ref={scrollRef}
-          className="flex gap-5 overflow-x-auto pb-4 pt-2 scrollbar-none snap-x snap-mandatory scroll-smooth"
-          style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
+        {/* Carrusel Infinito Horizontal (Solo Videos) */}
+        <Swiper
+          onSwiper={(swiper) => {
+            swiperRef.current = swiper;
+          }}
+          loop
+          grabCursor
+          speed={550}
+          slidesPerView="auto"
+          spaceBetween={16}
+          breakpoints={{
+            640: { spaceBetween: 20 },
+          }}
+          className="w-full !pb-4 !pt-2"
         >
-          {TESTIMONIAL_VIDEOS.map((item) => (
-            <div
-              key={item.id}
-              className="w-[270px] sm:w-[295px] shrink-0 snap-start bg-white rounded-2xl shadow-sm border border-[#c6a26c]/35 p-2.5 hover:shadow-md transition-all duration-300"
+          {LOOP_VIDEOS.map((item, idx) => (
+            <SwiperSlide
+              key={`${item.id}-${idx}`}
+              className="!w-[270px] sm:!w-[295px]"
             >
-              <div className="w-full aspect-[9/16] rounded-xl overflow-hidden bg-[#174B3D] relative shadow-inner">
-                <iframe
-                  src={`https://www.tiktok.com/player/v1/${item.videoId}?autoplay=0&music_info=0&description=0&rel=0`}
-                  className="w-full h-full border-0"
-                  allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                  loading="lazy"
-                  title={`Video testimonial Apolena #${item.id}`}
-                ></iframe>
+              <div className="w-full bg-white rounded-2xl shadow-sm border border-[#c6a26c]/35 p-2.5 hover:shadow-md transition-all duration-300">
+                <div className="w-full aspect-[9/16] rounded-xl overflow-hidden bg-[#174B3D] relative shadow-inner">
+                  <iframe
+                    src={`https://www.tiktok.com/player/v1/${item.videoId}?autoplay=0&music_info=0&description=0&rel=0`}
+                    className="w-full h-full border-0"
+                    allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                    loading="lazy"
+                    title={`Video testimonial Apolena #${item.id}`}
+                  ></iframe>
+                </div>
               </div>
-            </div>
+            </SwiperSlide>
           ))}
-        </div>
+        </Swiper>
       </div>
     </section>
   );
