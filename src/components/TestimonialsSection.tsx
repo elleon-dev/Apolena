@@ -21,38 +21,67 @@ const TESTIMONIAL_VIDEOS: TestimonialVideo[] = [
 export default function TestimonialsSection() {
   const swiperRef = useRef<SwiperInstance | null>(null);
   const sectionRef = useRef<HTMLElement | null>(null);
-  const [inView, setInView] = useState(false);
+  const iframeRefs = useRef<Record<number, HTMLIFrameElement | null>>({});
+  const [hasEnteredView, setHasEnteredView] = useState(false);
+  const [isSectionVisible, setIsSectionVisible] = useState(false);
   const [mountedCount, setMountedCount] = useState(0);
 
-  // Cargar iframes solo cuando la sección se acerca al viewport
+  // Observar continuamente si la sección está visible en el viewport
   useEffect(() => {
     const el = sectionRef.current;
     if (!el || typeof IntersectionObserver === "undefined") {
-      setInView(true);
+      setHasEnteredView(true);
+      setIsSectionVisible(true);
       return;
     }
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting) {
-          setInView(true);
-          observer.disconnect();
+        const visible = entry.isIntersecting;
+        setIsSectionVisible(visible);
+        if (visible) {
+          setHasEnteredView(true);
         }
       },
-      { rootMargin: "320px 0px" },
+      { threshold: 0.15 },
     );
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
-  // Escalonar ligeramente la carga de cada iframe (220ms) para evitar bloqueos WAF/rate-limit de TikTok/Akamai
+  // Escalonar la carga de cada iframe (220ms) solo al entrar en el viewport para evitar rate-limit
   useEffect(() => {
-    if (!inView || mountedCount >= TESTIMONIAL_VIDEOS.length) return;
+    if (!hasEnteredView || mountedCount >= TESTIMONIAL_VIDEOS.length) return;
     const timer = setTimeout(
       () => setMountedCount((c) => Math.min(TESTIMONIAL_VIDEOS.length, c + 1)),
       mountedCount === 0 ? 0 : 220,
     );
     return () => clearTimeout(timer);
-  }, [inView, mountedCount]);
+  }, [hasEnteredView, mountedCount]);
+
+  // Reproducir sin audio al estar visible y pausar automáticamente al salir del viewport
+  useEffect(() => {
+    if (!hasEnteredView) return;
+    Object.values(iframeRefs.current).forEach((iframe) => {
+      if (!iframe?.contentWindow) return;
+      try {
+        if (isSectionVisible) {
+          iframe.contentWindow.postMessage(
+            { "x-tiktok-player": true, type: "mute" },
+            "https://www.tiktok.com",
+          );
+          iframe.contentWindow.postMessage(
+            { "x-tiktok-player": true, type: "play" },
+            "https://www.tiktok.com",
+          );
+        } else {
+          iframe.contentWindow.postMessage(
+            { "x-tiktok-player": true, type: "pause" },
+            "https://www.tiktok.com",
+          );
+        }
+      } catch {}
+    });
+  }, [isSectionVisible, hasEnteredView]);
 
   return (
     <section
@@ -94,7 +123,7 @@ export default function TestimonialsSection() {
           </div>
         </div>
 
-        {/* Carrusel Infinito Horizontal (4 videos únicos, sin duplicar iframes) */}
+        {/* Carrusel Infinito Horizontal (4 videos únicos, autoplay silencioso solo en viewport) */}
         <Swiper
           onSwiper={(swiper) => {
             swiperRef.current = swiper;
@@ -117,9 +146,12 @@ export default function TestimonialsSection() {
                 <div className="w-full aspect-[9/16] rounded-xl overflow-hidden bg-[#174B3D] relative shadow-inner">
                   {idx < mountedCount ? (
                     <iframe
-                      src={`https://www.tiktok.com/player/v1/${item.videoId}?embed_from=oembed&autoplay=0&music_info=0&description=0&rel=0`}
+                      ref={(el) => {
+                        iframeRefs.current[item.id] = el;
+                      }}
+                      src={`https://www.tiktok.com/player/v1/${item.videoId}?embed_from=oembed&autoplay=1&muted=1&loop=1&music_info=0&description=0&rel=0`}
                       className="w-full h-full border-0"
-                      allow="accelerometer; clipboard-write; encrypted-media; fullscreen; gyroscope; picture-in-picture; web-share"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; fullscreen; gyroscope; picture-in-picture; web-share"
                       allowFullScreen
                       loading="lazy"
                       title={`Video testimonial Apolena #${item.id}`}
