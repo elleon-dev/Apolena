@@ -2728,7 +2728,7 @@ export async function createOrderWithSplitPayment(input: {
     await Promise.all([
       enqueueEmail({
         to_email: input.shipping.email,
-        subject: `¡Tu orden ${orderCode} en Apolena está en Fabricación! · Tracking: ${trackingId}`,
+        subject: `¡Recibimos tu orden ${orderCode} en Apolena!`,
         template: "order_created_buyer",
         data: {
           order_code: orderCode,
