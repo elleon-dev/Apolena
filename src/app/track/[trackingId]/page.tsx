@@ -339,59 +339,81 @@ export default function TrackingDetailPage({
                 completedAt={order.completed_at}
               />
 
-              {/* Courier & Despacho Badge / Card */}
-              {order.packages?.[0]?.courier && (
-                <div className="pt-4 border-t border-[#E8DEC8] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-[#174B3D]/10 text-[#174B3D] flex items-center justify-center shrink-0">
-                      <Truck className="w-4 h-4 text-[#174B3D]" />
+              {/* Courier & Despacho Badge / Card (solo visible al pasar a En Camino / Entregado) */}
+              {order.status === "in_transit" ||
+              order.status === "delivered" ||
+              order.status === "completed" ? (
+                order.packages?.[0]?.courier && (
+                  <div className="pt-4 border-t border-[#E8DEC8] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-[#174B3D]/10 text-[#174B3D] flex items-center justify-center shrink-0">
+                        <Truck className="w-4 h-4 text-[#174B3D]" />
+                      </div>
+                      <div>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#94713F] block">
+                          Operador de Despacho
+                        </span>
+                        <strong className="text-sm text-[#174B3D]">
+                          {order.packages[0].courier}
+                        </strong>
+                        {order.packages[0].tracking_number && (
+                          <p className="text-stone-600 font-mono text-[11px]">
+                            Guía / Código de Envío:{" "}
+                            <strong>{order.packages[0].tracking_number}</strong>
+                          </p>
+                        )}
+                      </div>
                     </div>
-                    <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#94713F] block">
-                        Operador de Despacho
-                      </span>
-                      <strong className="text-sm text-[#174B3D]">
-                        {order.packages[0].courier}
-                      </strong>
-                      {order.packages[0].tracking_number && (
-                        <p className="text-stone-600 font-mono text-[11px]">
-                          Guía / Código de Envío:{" "}
-                          <strong>{order.packages[0].tracking_number}</strong>
-                        </p>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {order.packages[0].tracking_url && (
+                        <a
+                          href={order.packages[0].tracking_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white text-[11px] font-bold shadow-xs transition-all"
+                        >
+                          <span>Rastrear en Courier</span>
+                          <ExternalLink className="w-3 h-3 text-[#c6a26c]" />
+                        </a>
+                      )}
+                      {order.packages[0].carrier_phone && (
+                        <span className="text-[11px] text-stone-600 bg-white px-3 py-1.5 rounded-full border border-[#E8DEC8]">
+                          Contacto: {order.packages[0].carrier_phone}
+                        </span>
+                      )}
+                      {order.packages[0].estimated_delivery && (
+                        <span className="text-[11px] text-[#174B3D] bg-white px-3 py-1.5 rounded-full border border-[#E8DEC8] font-medium">
+                          Entrega estimada:{" "}
+                          {new Date(
+                            order.packages[0].estimated_delivery,
+                          ).toLocaleDateString("es-PE", {
+                            day: "numeric",
+                            month: "short",
+                          })}
+                        </span>
                       )}
                     </div>
                   </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    {order.packages[0].tracking_url && (
-                      <a
-                        href={order.packages[0].tracking_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white text-[11px] font-bold shadow-xs transition-all"
-                      >
-                        <span>Rastrear en Courier</span>
-                        <ExternalLink className="w-3 h-3 text-[#c6a26c]" />
-                      </a>
-                    )}
-                    {order.packages[0].carrier_phone && (
-                      <span className="text-[11px] text-stone-600 bg-white px-3 py-1.5 rounded-full border border-[#E8DEC8]">
-                        Contacto: {order.packages[0].carrier_phone}
+                )
+              ) : (
+                order.status !== "cancelled" && (
+                  <div className="pt-4 border-t border-[#E8DEC8] flex items-center gap-3 text-xs">
+                    <div className="w-9 h-9 rounded-xl bg-stone-100 text-stone-400 flex items-center justify-center shrink-0">
+                      <Truck className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block">
+                        Operador de Despacho
                       </span>
-                    )}
-                    {order.packages[0].estimated_delivery && (
-                      <span className="text-[11px] text-[#174B3D] bg-white px-3 py-1.5 rounded-full border border-[#E8DEC8] font-medium">
-                        Entrega estimada:{" "}
-                        {new Date(
-                          order.packages[0].estimated_delivery,
-                        ).toLocaleDateString("es-PE", {
-                          day: "numeric",
-                          month: "short",
-                        })}
-                      </span>
-                    )}
+                      <p className="text-stone-600">
+                        <strong className="text-stone-800">Pendiente de asignación</strong>{" "}
+                        · Los datos del courier y seguimiento se mostrarán aquí cuando tu pedido pase a{" "}
+                        <strong>En Camino</strong>.
+                      </p>
+                    </div>
                   </div>
-                </div>
+                )
               )}
             </div>
 
