@@ -11,7 +11,11 @@ import {
   MessageCircle,
   Frame,
   Hand,
+  Gift,
+  Sparkles,
 } from "lucide-react";
+import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
+import { HeroHolidayDecor } from "@/components/HeroHolidayDecor";
 
 export default function BannerCarousel() {
   const desktopVideoRef = useRef<HTMLVideoElement>(null);
@@ -62,15 +66,25 @@ export default function BannerCarousel() {
           <div className="absolute inset-y-0 left-0 w-[48%] bg-gradient-to-r from-[#FFFBF2]/95 via-[#FFFBF2]/60 to-transparent pointer-events-none" />
         </div>
 
+        {/* Decoración festiva de Navidad y Año Nuevo (adornos finos + nieve dorada suave) */}
+        {ENABLE_HOLIDAY_THEME && <HeroHolidayDecor />}
+
         {/* Contenido Editorial alineado a la izquierda sobre la pared iluminada */}
         <div className="relative z-10 w-full max-w-7xl mx-auto px-6 lg:px-8 py-12 lg:py-16">
           <div className="max-w-lg xl:max-w-xl text-left space-y-4 xl:space-y-5">
             {/* Tag / Kicker Superior */}
-            <div className="inline-block">
-              <span className="text-xs sm:text-sm font-bold tracking-[0.14em] text-[#174B3D] uppercase">
-                Retratos personalizados de mascotas
-              </span>
-            </div>
+            {ENABLE_HOLIDAY_THEME ? (
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#9B1C24] text-[#FFFBF2] border border-[#e2c287]/70 shadow-sm text-[11px] sm:text-xs font-bold tracking-[0.1em] uppercase">
+                <Gift className="w-3.5 h-3.5 text-[#f0d59c] shrink-0" />
+                <span>Especial Navidad &amp; Año Nuevo · El regalo perfecto</span>
+              </div>
+            ) : (
+              <div className="inline-block">
+                <span className="text-xs sm:text-sm font-bold tracking-[0.14em] text-[#174B3D] uppercase">
+                  Retratos personalizados de mascotas
+                </span>
+              </div>
+            )}
 
             {/* Titular Serif Principal */}
             <h1 className="font-serif text-4xl lg:text-5xl xl:text-[54px] font-bold text-[#174B3D] leading-[1.12] tracking-tight">
@@ -107,8 +121,21 @@ export default function BannerCarousel() {
               <div className="flex flex-wrap items-center gap-3">
                 <Link
                   href="/products/cuadros-personalizados?step=1"
-                  className="inline-flex items-center justify-center gap-2.5 bg-[#174B3D] hover:bg-[#0E2F26] text-white px-8 py-3.5 rounded-full font-bold text-sm lg:text-base shadow-md hover:shadow-lg transition-all active:scale-95 group"
+                  className={`relative overflow-hidden inline-flex items-center justify-center gap-2.5 bg-[#174B3D] hover:bg-[#0E2F26] text-white px-8 py-3.5 rounded-full font-bold text-sm lg:text-base transition-all active:scale-95 group ${
+                    ENABLE_HOLIDAY_THEME
+                      ? "border border-[#d9b574]/80 shadow-[0_6px_20px_rgba(23,75,61,0.32),0_0_0_2px_rgba(198,162,108,0.18)]"
+                      : "shadow-md hover:shadow-lg"
+                  }`}
                 >
+                  {ENABLE_HOLIDAY_THEME && (
+                    <span
+                      aria-hidden="true"
+                      className="ap-shimmer-sweep pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/25 to-transparent"
+                    />
+                  )}
+                  {ENABLE_HOLIDAY_THEME && (
+                    <Sparkles className="w-4 h-4 text-[#f0d59c] shrink-0" />
+                  )}
                   <span>Elegir mi estilo</span>
                   <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
                 </Link>
@@ -137,12 +164,20 @@ export default function BannerCarousel() {
       {/* ========================================================= */}
       {/* 2. VERSIÓN MÓVIL / TABLET: Fiel a la maqueta original    */}
       {/* ========================================================= */}
-      <div className="block lg:hidden px-4 sm:px-6 py-8 sm:py-10 bg-[#FAF7F2]">
-        <div className="max-w-lg mx-auto text-left">
+      <div className="block lg:hidden relative px-4 sm:px-6 py-8 sm:py-10 bg-[#FAF7F2] overflow-hidden">
+        {ENABLE_HOLIDAY_THEME && <HeroHolidayDecor />}
+        <div className="relative z-10 max-w-lg mx-auto text-left">
           {/* Tag / Kicker Superior */}
-          <span className="text-xs font-bold tracking-[0.14em] text-[#174B3D] uppercase block mb-2">
-            Retratos personalizados de mascotas
-          </span>
+          {ENABLE_HOLIDAY_THEME ? (
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#9B1C24] text-[#FFFBF2] border border-[#e2c287]/70 shadow-xs text-[10px] font-bold tracking-[0.09em] uppercase mb-2.5">
+              <Gift className="w-3 h-3 text-[#f0d59c] shrink-0" />
+              <span>Especial Navidad &amp; Año Nuevo</span>
+            </div>
+          ) : (
+            <span className="text-xs font-bold tracking-[0.14em] text-[#174B3D] uppercase block mb-2">
+              Retratos personalizados de mascotas
+            </span>
+          )}
 
           {/* Titular */}
           <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#174B3D] leading-tight tracking-tight mb-3">
@@ -199,8 +234,15 @@ export default function BannerCarousel() {
           {/* Botón CTA Elegir mi estilo */}
           <Link
             href="/products/cuadros-personalizados?step=1"
-            className="w-full inline-flex items-center justify-center gap-2.5 bg-[#174B3D] hover:bg-[#0E2F26] text-white py-3.5 rounded-full font-bold text-sm shadow-md active:scale-95 transition-all mb-3.5"
+            className={`relative overflow-hidden w-full inline-flex items-center justify-center gap-2.5 bg-[#174B3D] hover:bg-[#0E2F26] text-white py-3.5 rounded-full font-bold text-sm active:scale-95 transition-all mb-3.5 ${
+              ENABLE_HOLIDAY_THEME
+                ? "border border-[#d9b574]/80 shadow-[0_6px_18px_rgba(23,75,61,0.3)]"
+                : "shadow-md"
+            }`}
           >
+            {ENABLE_HOLIDAY_THEME && (
+              <Sparkles className="w-4 h-4 text-[#f0d59c] shrink-0" />
+            )}
             <span>Elegir mi estilo</span>
             <ArrowRight className="w-4 h-4" />
           </Link>

@@ -269,13 +269,55 @@ body {
   animation: ap-share-pulse 2.4s ease-in-out infinite;
 }
 
+@keyframes ap-snow-fall {
+  0% {
+    transform: translate3d(0, -10px, 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.85;
+  }
+  50% {
+    transform: translate3d(14px, 50vh, 0);
+  }
+  88% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate3d(-10px, 102%, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes ap-ornament-sway {
+  0%,
+  100% {
+    transform: rotate(-2.2deg);
+  }
+  50% {
+    transform: rotate(2.2deg);
+  }
+}
+
+.ap-snow-particle {
+  animation-name: ap-snow-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.ap-ornament-sway {
+  animation: ap-ornament-sway 5.5s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ap-m,
   .ap-shimmer-sweep,
-  .ap-share-pulse {
+  .ap-share-pulse,
+  .ap-ornament-sway {
     animation: none !important;
   }
-  .ap-particle {
+  .ap-particle,
+  .ap-snow-particle {
     display: none;
   }
 }
