@@ -11,6 +11,7 @@ import { ChevronLeft, ChevronRight, Sparkles, ArrowRight } from "lucide-react";
 import type { FamousCharacter } from "@/data/characters";
 import { CharacterSocialActions } from "@/components/CharacterSocialActions";
 import { useCharacterEngagement } from "@/hooks/useCharacterEngagement";
+import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
 
 interface StyleSelectionSectionProps {
   initialCharacters?: FamousCharacter[];
@@ -66,9 +67,19 @@ export default function StyleSelectionSection({
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Cabecera de Sección */}
         <div className="text-center max-w-2xl mx-auto mb-8 sm:mb-10">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#174B3D]/8 text-[#174B3D] text-xs font-bold tracking-wider uppercase mb-3">
+          <div
+            className={`inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-xs font-bold tracking-wider uppercase mb-3 ${
+              ENABLE_HOLIDAY_THEME
+                ? "bg-gradient-to-r from-[#174B3D]/10 via-[#c6a26c]/20 to-[#174B3D]/10 border border-[#c6a26c]/55 text-[#174B3D] shadow-xs"
+                : "bg-[#174B3D]/8 text-[#174B3D]"
+            }`}
+          >
             <Sparkles className="w-3.5 h-3.5 text-[#c6a26c]" />
-            <span>Colecciones Exclusivas</span>
+            <span>
+              {ENABLE_HOLIDAY_THEME
+                ? "Edición Navidad & Año Nuevo · Colecciones Exclusivas"
+                : "Colecciones Exclusivas"}
+            </span>
           </div>
 
           <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-[#174B3D] tracking-tight">
