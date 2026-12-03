@@ -1,6 +1,8 @@
 import Header from "@/components/Header";
 import BannerCarousel from "@/components/BannerCarousel";
 import StyleSelectionSection from "@/components/StyleSelectionSection";
+import HolidayCampaignBanner from "@/components/HolidayCampaignBanner";
+import HolidayGrinchWidget from "@/components/HolidayGrinchWidget";
 import StepsSection from "@/components/StepsSection";
 import AboutSection from "@/components/AboutSection";
 import TestimonialsSection from "@/components/TestimonialsSection";
@@ -8,6 +10,7 @@ import ContactSection from "@/components/ContactSection";
 import FaqSection from "@/components/FaqSection";
 import Footer from "@/components/Footer";
 import { getWallArtCharacters } from "@/lib/db-service";
+import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +24,8 @@ export default async function Home() {
       <BannerCarousel />
       {/* 2. Nueva Sección Oficial: Encuentra su estilo (cargada dinámicamente desde la BD) */}
       <StyleSelectionSection initialCharacters={characters} />
+      {/* 2.5 Banner Editorial de Campaña Navidad & Año Nuevo */}
+      {ENABLE_HOLIDAY_THEME && <HolidayCampaignBanner />}
       {/* 3. Cómo Funciona (Pasos) */}
       <StepsSection />
       {/* 4. Quiénes Somos (Fondo Primary #174B3D con Logo Blanco) */}
@@ -33,6 +38,8 @@ export default async function Home() {
       <FaqSection />
       {/* 8. Footer (Fondo Primary #174B3D con Logo Blanco) */}
       <Footer />
+      {/* Personaje navideño flotante en esquina inferior derecha (cerrable) */}
+      {ENABLE_HOLIDAY_THEME && <HolidayGrinchWidget />}
     </main>
   );
 }

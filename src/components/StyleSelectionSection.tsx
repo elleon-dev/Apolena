@@ -83,7 +83,14 @@ export default function StyleSelectionSection({
           </div>
 
           <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-[#174B3D] tracking-tight">
-            Encuentra su estilo
+            {ENABLE_HOLIDAY_THEME ? (
+              <>
+                Regala su{" "}
+                <span className="text-[#9B1C24]">estilo favorito</span>
+              </>
+            ) : (
+              "Encuentra su estilo"
+            )}
           </h2>
 
           <p className="mt-3 text-stone-600 text-sm sm:text-base font-normal">

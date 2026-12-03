@@ -5,6 +5,7 @@ import { Swiper, SwiperSlide } from "swiper/react";
 import type { Swiper as SwiperInstance } from "swiper";
 import "swiper/css";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
 
 interface TestimonialVideo {
   id: number;
@@ -92,11 +93,26 @@ export default function TestimonialsSection() {
         {/* Encabezado y Botones */}
         <div className="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-4 text-center md:text-left">
           <div className="space-y-2 max-w-xl">
-            <span className="inline-block px-4 py-1.5 rounded-full bg-[#c6a26c]/20 text-[#174B3D] font-bold text-xs uppercase tracking-widest border border-[#c6a26c]/40">
-              Historias Reales
+            <span
+              className={`inline-block px-4 py-1.5 rounded-full font-bold text-xs uppercase tracking-widest border ${
+                ENABLE_HOLIDAY_THEME
+                  ? "bg-[#9B1C24]/10 text-[#9B1C24] border-[#c6a26c]/55"
+                  : "bg-[#c6a26c]/20 text-[#174B3D] border-[#c6a26c]/40"
+              }`}
+            >
+              {ENABLE_HOLIDAY_THEME
+                ? "Historias Reales · Navidad Apolena"
+                : "Historias Reales"}
             </span>
             <h2 className="font-serif text-3xl sm:text-4xl font-extrabold tracking-tight text-[#174B3D]">
-              Lo que dicen nuestros clientes
+              {ENABLE_HOLIDAY_THEME ? (
+                <>
+                  Reacciones que{" "}
+                  <span className="text-[#9B1C24]">enamoran</span>
+                </>
+              ) : (
+                "Lo que dicen nuestros clientes"
+              )}
             </h2>
             <p className="text-sm sm:text-base text-[#141414]/75">
               Mira las reacciones reales de quienes ya recibieron el retrato personalizado de su mascota.

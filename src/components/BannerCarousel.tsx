@@ -88,7 +88,15 @@ export default function BannerCarousel() {
 
             {/* Titular Serif Principal */}
             <h1 className="font-serif text-4xl lg:text-5xl xl:text-[54px] font-bold text-[#174B3D] leading-[1.12] tracking-tight">
-              Tu mascota, la protagonista de tu hogar.
+              {ENABLE_HOLIDAY_THEME ? (
+                <>
+                  Tu mascota, el{" "}
+                  <span className="text-[#9B1C24]">mejor regalo</span> de esta
+                  Navidad.
+                </>
+              ) : (
+                "Tu mascota, la protagonista de tu hogar."
+              )}
             </h1>
 
             {/* Subtítulo Descriptivo */}
@@ -181,7 +189,15 @@ export default function BannerCarousel() {
 
           {/* Titular */}
           <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#174B3D] leading-tight tracking-tight mb-3">
-            Tu mascota, la protagonista de tu hogar.
+            {ENABLE_HOLIDAY_THEME ? (
+              <>
+                Tu mascota, el{" "}
+                <span className="text-[#9B1C24]">mejor regalo</span> de esta
+                Navidad.
+              </>
+            ) : (
+              "Tu mascota, la protagonista de tu hogar."
+            )}
           </h1>
 
           {/* Subtítulo */}
