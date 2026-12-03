@@ -46,14 +46,14 @@ function getInitials(name?: string | null, email?: string | null): string {
 }
 
 const NAV_ITEMS = [
-  { label: "Estilos", href: "/#estilos" },
+  { label: "Estilos", href: "/products/cuadros-personalizados" },
   { label: "Tracking", href: "/track" },
   { label: "Quiénes Somos", href: "/quienes-somos" },
   { label: "Contacto", href: "/#contacto" },
 ];
 
 const MOBILE_NAV_ITEMS = [
-  { label: "Estilos", href: "/#estilos" },
+  { label: "Estilos", href: "/products/cuadros-personalizados" },
   { label: "Tracking", href: "/track" },
   { label: "Quiénes Somos", href: "/quienes-somos" },
   { label: "Contacto", href: "/#contacto" },
