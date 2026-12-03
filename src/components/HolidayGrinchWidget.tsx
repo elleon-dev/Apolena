@@ -73,7 +73,7 @@ export default function HolidayGrinchWidget() {
           className="relative block w-[132px] sm:w-[178px] lg:w-[210px] aspect-[480/357] transition-transform duration-300 ease-out hover:-translate-y-1 focus:outline-none"
         >
           <Image
-            src="/banners/grinch-corner.png"
+            src="/banners/grinch-corner.png?v=2"
             alt="Personaje navideño Apolena invitándote a crear el regalo perfecto"
             fill
             sizes="(max-width: 640px) 132px, (max-width: 1024px) 178px, 210px"
