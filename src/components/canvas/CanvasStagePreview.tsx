@@ -158,16 +158,22 @@ export function CanvasStagePreview({
                   />
                 )}
 
-                {/* Inscripción opcional del nombre de la mascota */}
+                {/* Inscripción opcional del nombre de la mascota (tipografía oficial .font-brush Kaushan Script) */}
                 {showPetName && (
-                  <div className="pointer-events-none select-none absolute bottom-[6%] right-[9.5%] z-20 max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
+                  <div className="pointer-events-none select-none absolute bottom-10 right-8 sm:bottom-14 sm:right-11 z-20 max-w-[75%] sm:max-w-[70%] text-right transform -rotate-[6deg] sm:-rotate-[7deg] origin-bottom-right">
                     <span
                       style={{
-                        fontFamily:
-                          "'Caveat', 'Dancing Script', cursive, sans-serif",
                         textShadow: "0 2px 6px rgba(0,0,0,0.82)",
                       }}
-                      className="font-brush text-white tracking-wide font-normal leading-none whitespace-nowrap block text-2xl sm:text-3xl md:text-4xl drop-shadow-md"
+                      className={`font-brush ${
+                        petInscription!.petName.trim().length > 16
+                          ? "text-base sm:text-xl md:text-2xl"
+                          : petInscription!.petName.trim().length > 11
+                            ? "text-xl sm:text-2xl md:text-3xl"
+                            : petInscription!.petName.trim().length > 6
+                              ? "text-2xl sm:text-3xl md:text-4xl"
+                              : "text-3xl sm:text-4xl md:text-5xl"
+                      } text-white tracking-wide font-normal leading-none select-none whitespace-nowrap block`}
                     >
                       {petInscription!.petName.trim()}
                     </span>
@@ -212,8 +218,6 @@ export function CanvasStagePreview({
                   <div className="absolute bottom-1 right-2.5 sm:bottom-2 sm:right-3.5 z-20 pointer-events-none select-none max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
                     <span
                       style={{
-                        fontFamily:
-                          "'Caveat', 'Dancing Script', cursive, sans-serif",
                         textShadow: "0 1px 3px rgba(0,0,0,0.8)",
                       }}
                       className="font-brush text-white tracking-wide font-normal leading-none whitespace-nowrap block drop-shadow-md text-[8px] sm:text-xs md:text-sm"
@@ -291,11 +295,9 @@ export function CanvasStagePreview({
                 className="block w-auto max-w-[88vw] max-h-[82vh] object-contain"
               />
               {showPetName && (
-                <div className="pointer-events-none select-none absolute bottom-[6%] right-[9.5%] z-20 max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
+                <div className="pointer-events-none select-none absolute bottom-10 right-8 sm:bottom-14 sm:right-12 z-20 max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
                   <span
                     style={{
-                      fontFamily:
-                        "'Caveat', 'Dancing Script', cursive, sans-serif",
                       textShadow: "0 2px 6px rgba(0,0,0,0.82)",
                     }}
                     className="font-brush text-white tracking-wide font-normal leading-none whitespace-nowrap block text-3xl sm:text-5xl drop-shadow-md"
