@@ -13,7 +13,7 @@ export function JsonLd() {
     logo: `${baseUrl}/logo.png`,
     image: `${baseUrl}/og-image.jpg`,
     description:
-      "Estudio de retratos artísticos personalizados para perros, gatos y mascotas sobre lienzo de museo tensado a mano.",
+      "Estudio peruano de cuadros personalizados para mascotas con inteligencia artificial (Estilos Personalizados) y Fotolienzos Fine Art a 300 DPI sobre lienzo de algodón en bastidor 3D o marcos de galería.",
     address: {
       "@type": "PostalAddress",
       addressLocality: "Lima",
@@ -34,70 +34,81 @@ export function JsonLd() {
     "@type": "WebSite",
     "@id": `${baseUrl}/#website`,
     url: baseUrl,
-    name: "Apolena — Retratos Personalizados para Mascotas",
+    name: "Apolena — Cuadros Personalizados y Fotolienzos para Mascotas",
     description:
-      "Transforma la foto de tu mascota en un cuadro de museo al óleo elaborado en lienzo de tela canvas tensado en bastidor de madera.",
+      "Transforma la foto de tu mascota en un cuadro artístico con IA o imprime tu fotografía favorita en Fotolienzo Fine Art 300 DPI. Delivery incluido en Lima Metropolitana y envíos a todo el Perú.",
     publisher: {
       "@id": `${baseUrl}/#organization`,
     },
     inLanguage: "es-PE",
   };
 
-  const productSchema = {
+  const officialOffers = (productPath: string, prefix: string) => [
+    {
+      "@type": "Offer",
+      name: `${prefix} Pequeño (S) · 20 × 30 cm`,
+      price: "160.00",
+      priceCurrency: "PEN",
+      availability: "https://schema.org/InStock",
+      url: `${baseUrl}${productPath}`,
+    },
+    {
+      "@type": "Offer",
+      name: `${prefix} Mediano (M) · 30 × 40 cm`,
+      price: "190.00",
+      priceCurrency: "PEN",
+      availability: "https://schema.org/InStock",
+      url: `${baseUrl}${productPath}`,
+    },
+    {
+      "@type": "Offer",
+      name: `${prefix} Grande (L) · 40 × 60 cm`,
+      price: "210.00",
+      priceCurrency: "PEN",
+      availability: "https://schema.org/InStock",
+      url: `${baseUrl}${productPath}`,
+    },
+    {
+      "@type": "Offer",
+      name: `${prefix} Extra Grande (XL) · 50 × 70 cm`,
+      price: "240.00",
+      priceCurrency: "PEN",
+      availability: "https://schema.org/InStock",
+      url: `${baseUrl}${productPath}`,
+    },
+    {
+      "@type": "Offer",
+      name: `${prefix} Doble Extra Grande (2XL) · 60 × 90 cm`,
+      price: "275.00",
+      priceCurrency: "PEN",
+      availability: "https://schema.org/InStock",
+      url: `${baseUrl}${productPath}`,
+    },
+  ];
+
+  const cuadrosProductSchema = {
     "@context": "https://schema.org",
     "@type": "Product",
     "@id": `${baseUrl}/products/cuadros-personalizados#product`,
-    name: "Cuadro Artístico Personalizado para Mascotas en Lienzo de Bastidor",
+    name: "Estilos Personalizados — Cuadro Artístico de Mascota con IA en Lienzo",
     image: [
       `${baseUrl}/og-image.jpg`,
-      `${baseUrl}/banners/canvas-living-room.jpg`,
+      `${baseUrl}/images/services/estilos-personalizados.jpg`,
     ],
     description:
-      "Lienzo 100% algodón de 380 g/m² tensado a mano sobre bastidor de madera de pino de 3.5 cm. Impresión Fine Art Giclée a 300 DPI con preservación total de color y autógrafo personalizado.",
+      "Retrato personalizado de tu perro o gato creado con IA en estilos de Realeza, Culturas, Personajes, Profesiones y Navidad. Impresión Fine Art a 300 DPI en lienzo 100% algodón con bastidor 3D o marcos de galería.",
     brand: {
       "@type": "Brand",
       name: "Apolena",
     },
+    category: "Cuadros Personalizados de Mascotas",
     offers: {
       "@type": "AggregateOffer",
       priceCurrency: "PEN",
-      lowPrice: "90.00",
-      highPrice: "280.00",
-      offerCount: "4",
-      offers: [
-        {
-          "@type": "Offer",
-          name: "Cuadro Chico (S) · 20 × 25 cm",
-          price: "90.00",
-          priceCurrency: "PEN",
-          availability: "https://schema.org/InStock",
-          url: `${baseUrl}/products/cuadros-personalizados`,
-        },
-        {
-          "@type": "Offer",
-          name: "Cuadro Mediano (M) · 30 × 40 cm",
-          price: "140.00",
-          priceCurrency: "PEN",
-          availability: "https://schema.org/InStock",
-          url: `${baseUrl}/products/cuadros-personalizados`,
-        },
-        {
-          "@type": "Offer",
-          name: "Cuadro Grande (L) · 40 × 50 cm",
-          price: "195.00",
-          priceCurrency: "PEN",
-          availability: "https://schema.org/InStock",
-          url: `${baseUrl}/products/cuadros-personalizados`,
-        },
-        {
-          "@type": "Offer",
-          name: "Cuadro Extra Grande (XL) · 60 × 80 cm",
-          price: "280.00",
-          priceCurrency: "PEN",
-          availability: "https://schema.org/InStock",
-          url: `${baseUrl}/products/cuadros-personalizados`,
-        },
-      ],
+      lowPrice: "160.00",
+      highPrice: "275.00",
+      offerCount: "5",
+      offers: officialOffers("/products/cuadros-personalizados", "Cuadro"),
     },
     aggregateRating: {
       "@type": "AggregateRating",
@@ -106,6 +117,54 @@ export function JsonLd() {
       bestRating: "5",
       worstRating: "1",
     },
+  };
+
+  const fotolienzoProductSchema = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    "@id": `${baseUrl}/products/fotolienzo#product`,
+    name: "Fotolienzo Personalizado de Mascotas en Lienzo Fine Art 300 DPI",
+    image: [
+      `${baseUrl}/images/fotolienzo/bastidor-3d.jpg`,
+      `${baseUrl}/images/fotolienzo/marco-gold.jpg`,
+      `${baseUrl}/images/services/fotolienzo.jpg`,
+    ],
+    description:
+      "Imprime la fotografía real favorita de tu mascota en lienzo de algodón Fine Art a 300 DPI sin fusión IA. Adaptación automática vertical, horizontal o cuadrada, bastidor 3D o marcos de galería y nombre opcional.",
+    brand: {
+      "@type": "Brand",
+      name: "Apolena",
+    },
+    category: "Fotolienzos Personalizados",
+    offers: {
+      "@type": "AggregateOffer",
+      priceCurrency: "PEN",
+      lowPrice: "160.00",
+      highPrice: "275.00",
+      offerCount: "5",
+      offers: officialOffers("/products/fotolienzo", "Fotolienzo"),
+    },
+  };
+
+  const catalogListSchema = {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    "@id": `${baseUrl}/#products`,
+    name: "Productos Personalizados de Apolena",
+    itemListElement: [
+      {
+        "@type": "ListItem",
+        position: 1,
+        url: `${baseUrl}/products/cuadros-personalizados`,
+        name: "Estilos Personalizados (Cuadros con IA)",
+      },
+      {
+        "@type": "ListItem",
+        position: 2,
+        url: `${baseUrl}/products/fotolienzo`,
+        name: "Fotolienzo Personalizado (Tu Foto en Lienzo 300 DPI)",
+      },
+    ],
   };
 
   return (
@@ -125,7 +184,19 @@ export function JsonLd() {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify(productSchema),
+          __html: JSON.stringify(cuadrosProductSchema),
+        }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(fotolienzoProductSchema),
+        }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(catalogListSchema),
         }}
       />
     </>

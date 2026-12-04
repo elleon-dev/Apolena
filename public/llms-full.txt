@@ -1,45 +1,48 @@
-# Apolena — Documentación de Referencia para Modelos de Lenguaje (LLMs)
+# Apolena — Documentación Completa para Buscadores e IA (Perú)
 
-## 1. Visión y Propósito de la Marca
-Apolena (https://www.apolena.shop) nació en Lima, Perú, con la convicción de que las mascotas son parte insustituible de la familia. Fusionamos tecnología de visión por computadora e inteligencia artificial generativa con el oficio tradicional de enmarcado y tensado de lienzos de bellas artes.
+> Apolena (https://www.apolena.shop) es un estudio y taller peruano dedicado a cuadros personalizados de mascotas en lienzo Fine Art a 300 DPI. Ofrece dos servicios principales: **Estilos Personalizados con IA** y **Fotolienzo Personalizado**.
 
-## 2. Proceso de Generación y Compra
-1. **Selección del Personaje / Temática**: El usuario elige un personaje de colección (ej. Capitán Jack Sparrow, Joker, Rey Renacentista, Astronauta) o propone una temática a medida.
-2. **Subida de Foto de la Mascota**: Se acepta cualquier foto clara de perro, gato u otra mascota (perfil o frontal).
-3. **Fusión Artística y Previsualización**: El motor de IA genera 2 propuestas de retrato en alta definición con textura pictórica al óleo.
-4. **Personalización del Cuadro**:
-   - Medida: Chico (20x25cm), Mediano (30x40cm), Grande (40x50cm), Extra Grande (60x80cm).
-   - Acabado: Bastidor de madera de pino curada (3.5 cm de grosor).
-   - Autógrafo: Nombre de la mascota inscrito en caligrafía diagonal en la esquina inferior derecha.
-5. **Checkout y Pago 50/50**:
-   - Registro de datos de entrega en Lima o provincias del Perú.
-   - Pago del 50% de adelanto mediante Yape, Plin o Transferencia Bancaria.
-   - Asignación inmediata de Tracking ID (`APO-YYYY-XXXXXX`).
+## 1. Estilos Personalizados (`/products/cuadros-personalizados`)
 
-## 3. Especificaciones Técnicas del Producto Físico
-- **Material del Lienzo**: Canvas 100% fibra de algodón de 380 g/m² libre de ácidos.
-- **Bastidor**: Madera de pino seca de 3.5 cm de canto con ensamble reforzado para evitar arqueos por humedad.
-- **Resolución de Impresión**: 300 DPI reales (tecnología Fine Art Giclée).
-- **Tintas**: Pigmentadas base agua, ecológicas, sin olor y resistentes a rayos ultravioleta.
-- **Accesorios**: Se entrega con colgadores metálicos listos para colocar en pared.
+- **Proceso en 3 pasos**:
+  1. Elegir estilo o personaje en categorías (`Tendencias`, `Navidad`, `Culturas`, `Personajes`, `Realeza`, `Profesiones`).
+  2. Subir fotografía clara de 1 o 2 mascotas (validación visual automática).
+  3. Personalizar medida, marco de galería o bastidor 3D, nombre opcional en tipografía pincel blanca y ver la escala real en sala antes de ir al checkout.
+- **Impresión de taller**: Archivo maestro HD a 300 DPI con margen perimetral de +4 cm por lado para remangado artesanal en bastidor de madera.
 
-## 4. Preguntas Frecuentes (FAQ)
+## 2. Fotolienzo Personalizado (`/products/fotolienzo`)
 
-### ¿Cuánto demora la entrega?
-- Lima Metropolitana: Entre 2 a 4 días hábiles desde la confirmación del adelanto.
-- Provincias de Perú: Entre 4 a 6 días hábiles vía Olva Courier o Shalom.
+- **Proceso en 2 pasos (sin fusión IA)**:
+  1. Subir la fotografía favorita en alta calidad (conservando el archivo HD hasta 4096 px y respetando orientación EXIF).
+  2. El estudio detecta automáticamente si la foto es **vertical**, **horizontal** o **cuadrada**, adapta las dimensiones y la vista en sala, permite elegir medida (S, M, L, XL, 2XL), marco (Bastidor 3D, Gold, Natural, Negro, Blanco) y nombre opcional sin costo.
+- **Impresión de taller**: Archivo maestro HD a 300 DPI con margen de +4 cm por lado para tensado en bastidor.
 
-### ¿Cómo funciona el pago 50% adelanto y 50% contraentrega?
-Para tranquilidad del cliente, solo se cobra el 50% para cubrir los costos de impresión y taller. El 50% restante se abona en el momento exacto en que el motorizado entrega el cuadro en mano.
+## 3. Medidas Oficiales y Precios Base (PEN)
 
-### ¿Se pueden retratar varias mascotas o gatos?
-Sí, el sistema soporta perros, gatos, aves y conejos tanto en retratos individuales como dobles.
+| Talla | Medida Vertical | Medida Horizontal (Fotolienzo) | Precio Base |
+| :--- | :--- | :--- | :--- |
+| Pequeño (S) | 20 × 30 cm (8 × 12") | 30 × 20 cm (12 × 8") | S/ 160.00 |
+| Mediano (M) | 30 × 40 cm (12 × 16") | 40 × 30 cm (16 × 12") | S/ 190.00 |
+| Grande (L) | 40 × 60 cm (16 × 24") | 60 × 40 cm (24 × 16") | S/ 210.00 |
+| Extra Grande (XL) | 50 × 70 cm (20 × 28") | 70 × 50 cm (28 × 20") | S/ 240.00 |
+| Doble Extra Grande (2XL) | 60 × 90 cm (24 × 36") | 90 × 60 cm (36 × 24") | S/ 275.00 |
 
-### ¿Qué garantía ofrece Apolena?
-Si el cuadro presenta algún defecto de fabricación o transporte, se reimprime y repone sin costo adicional. Todos los clientes cuentan con acceso al Libro de Reclamaciones virtual conforme a la ley peruana e INDECOPI.
+## 4. Pagos, Facturación y Entregas
 
-## 5. Contacto Oficial
-- Sitio Web: https://www.apolena.shop
-- Soporte WhatsApp: +51 999 888 777
-- Correo Electrónico: apolenaperu@gmail.com
-- Lima, Perú.
+- **Modalidad**: Pago Total (100% al ordenar) mediante Yape, Plin o Transferencia Bancaria.
+- **Comprobantes**: Boleta de Venta (DNI) o Factura (RUC).
+- **Entregas**:
+  - **Lima Metropolitana**: Delivery incluido, 3 a 5 días hábiles, con Pin GPS exacto en mapa.
+  - **Provincias del Perú**: 5 a 7 días hábiles vía courier nacional (Shalom / Olva Courier).
+- **Seguimiento**: Rastreo en vivo por `ORD-YYYY-XXXX` o `APO-YYYY-XXXXXX` en https://www.apolena.shop/track.
+
+## 5. Contacto y Enlaces
+
+- Web: https://www.apolena.shop
+- Estilos Personalizados: https://www.apolena.shop/products/cuadros-personalizados
+- Fotolienzo Personalizado: https://www.apolena.shop/products/fotolienzo
+- Tracking: https://www.apolena.shop/track
+- WhatsApp Atención al Cliente: +51 993 920 853
+- Libro de Reclamaciones: https://www.apolena.shop/libro-de-reclamaciones
+- Términos: https://www.apolena.shop/terminos
+- Privacidad: https://www.apolena.shop/privacidad

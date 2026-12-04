@@ -18,11 +18,12 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(baseUrl),
   title: {
-    default: "Apolena — Retratos Personalizados para Mascotas en Lienzo",
+    default:
+      "Apolena — Cuadros Personalizados y Fotolienzos de Mascotas en Perú",
     template: "%s | Apolena",
   },
   description:
-    "Convierte la foto de tu perro o gato en un cuadro único en canvas. Impresión fine art 300 DPI sobre lienzo tensado en bastidor de madera listo para colgar. Delivery incluido en Lima Metropolitana y envíos a todo el Perú.",
+    "Crea cuadros personalizados de tu perro o gato en estilos artísticos con IA o imprime tu foto favorita en Fotolienzo Fine Art a 300 DPI. Bastidor 3D y marcos de galería listos para colgar. Delivery incluido en Lima Metropolitana y envíos a todo el Perú.",
   applicationName: "Apolena",
   authors: [{ name: "Apolena", url: baseUrl }],
   generator: "Next.js",
@@ -30,14 +31,18 @@ export const metadata: Metadata = {
     "Apolena",
     "Apolena Studio",
     "cuadros personalizados de mascotas",
+    "fotolienzo peru",
+    "fotolienzo lima",
+    "fotolienzo personalizado de mascotas",
+    "imprimir foto en lienzo lima",
+    "foto en canvas peru",
     "retratos de mascotas lima",
     "cuadros para perros",
     "cuadros para gatos",
     "lienzo bastidor mascotas",
     "arte de mascotas peru",
-    "cuadro al oleo mascota",
     "regalo para amantes de perros",
-    "fine art giclee mascotas",
+    "fine art 300 dpi mascotas",
     "cuadro personalizado lima peru",
   ],
   creator: "Apolena",
@@ -50,23 +55,24 @@ export const metadata: Metadata = {
     locale: "es_PE",
     url: baseUrl,
     siteName: "Apolena",
-    title: "Apolena — Retratos Personalizados para Mascotas en Lienzo de Museo",
+    title:
+      "Apolena — Cuadros Personalizados y Fotolienzos para Mascotas en Lienzo",
     description:
-      "Lienzo tensado a mano sobre bastidor de madera, listo para colgar. Impresión Fine Art a 300 DPI con delivery incluido en Lima Metropolitana y envíos a todo el Perú.",
+      "Estilos Personalizados con IA y Fotolienzos 300 DPI con tu fotografía real. Lienzo tensado a mano en bastidor 3D o marcos de galería. Delivery incluido en Lima y envíos a todo el Perú.",
     images: [
       {
         url: "/og-image.jpg",
         width: 1200,
         height: 630,
-        alt: "Cuadros Personalizados para Mascotas Apolena",
+        alt: "Cuadros Personalizados y Fotolienzos para Mascotas Apolena",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Apolena — Retratos de Mascotas en Lienzo de Museo",
+    title: "Apolena — Cuadros Personalizados y Fotolienzos de Mascotas",
     description:
-      "Convierte la foto de tu mascota en un retrato único en canvas sobre bastidor de madera. Delivery incluido en Lima Metropolitana.",
+      "Convierte la foto de tu mascota en un cuadro artístico con IA o un Fotolienzo Fine Art 300 DPI. Delivery incluido en Lima Metropolitana.",
     images: ["/og-image.jpg"],
     creator: "@apolena_shop",
   },

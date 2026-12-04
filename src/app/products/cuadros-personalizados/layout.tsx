@@ -1,25 +1,45 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Personalizar Cuadro Artístico de Mascota en Bastidor",
+  title: "Estilos Personalizados — Cuadros Artísticos de Mascotas con IA",
   description:
-    "Crea y personaliza el cuadro de tu perro o gato con inteligencia artificial al óleo. Elige medidas (S, M, L, XL), acabado en bastidor de madera de pino y añade el nombre caligráfico de tu mascota. Envío a todo el Perú.",
+    "Crea y personaliza el retrato artístico de tu perro o gato con inteligencia artificial en estilos de Realeza, Culturas, Personajes, Profesiones y Navidad. Impresión 300 DPI en bastidor 3D o marco de galería. Envío a todo el Perú.",
+  keywords: [
+    "cuadros personalizados de mascotas",
+    "retratos de mascotas con ia",
+    "cuadro de perro rey",
+    "cuadro de gato personalizado",
+    "estilos personalizados apolena",
+    "regalo personalizado mascota lima peru",
+    "cuadro canvas mascota 300 dpi",
+  ],
   alternates: {
     canonical: "/products/cuadros-personalizados",
   },
   openGraph: {
-    title: "Personaliza tu Cuadro Artístico de Mascota | Apolena Studio",
-    description:
-      "Lienzo 100% algodón tensado a mano sobre bastidor de madera de 3.5 cm. Impresión Fine Art Giclée a 300 DPI con preservación total de mirada.",
+    type: "website",
+    locale: "es_PE",
     url: "/products/cuadros-personalizados",
+    siteName: "Apolena",
+    title: "Estilos Personalizados para Mascotas en Lienzo | Apolena",
+    description:
+      "Transforma la foto de tu mascota en un cuadro artístico Fine Art a 300 DPI con bastidor 3D o marcos de galería. Delivery incluido en Lima Metropolitana.",
     images: [
       {
         url: "/og-image.jpg",
         width: 1200,
         height: 630,
-        alt: "Personalizador de Cuadros Apolena Studio",
+        alt: "Estilos Personalizados de Cuadros para Mascotas Apolena",
       },
     ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Estilos Personalizados para Mascotas | Apolena",
+    description:
+      "Crea el retrato artístico de tu mascota en lienzo 300 DPI listo para colgar. Delivery incluido en Lima y envíos a todo el Perú.",
+    images: ["/og-image.jpg"],
+    creator: "@apolena_shop",
   },
 };
 
