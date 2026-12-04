@@ -25,6 +25,7 @@ import { FrameSelectorList } from "@/components/canvas/FrameSelectorList";
 import { FramePreviewModal } from "@/components/canvas/FramePreviewModal";
 import { OrderSummaryCard } from "@/components/canvas/OrderSummaryCard";
 import { CanvasStagePreview } from "@/components/canvas/CanvasStagePreview";
+import { MobileFotolienzoAppShell } from "@/components/canvas/MobileFotolienzoAppShell";
 import {
   type CanvasOrientation,
   formatOrientedDimensions,
@@ -770,7 +771,44 @@ function FotolienzoStudioContent() {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+            {/* MOBILE APP-SHELL UX (idéntico a Estilos Personalizados en < lg) */}
+            <MobileFotolienzoAppShell
+              imageUrl={uploadedPhoto.previewUrl}
+              alt="Vista previa de tu Fotolienzo personalizado"
+              orientation={uploadedPhoto.orientation}
+              photoDimensions={{
+                width: uploadedPhoto.width,
+                height: uploadedPhoto.height,
+              }}
+              catalogSizes={catalogSizes}
+              selectedSize={selectedSize}
+              onSelectSize={(preset) => setSelectedSize(preset)}
+              catalogFrames={catalogFrames}
+              selectedFrame={selectedFrame}
+              onSelectFrame={(frame) => setSelectedFrame(frame)}
+              onPreviewFrame={(frame) => setPreviewFrame(frame)}
+              includePetInscription={includePetInscription}
+              onTogglePetInscription={(enabled) =>
+                setIncludePetInscription(enabled)
+              }
+              petInscriptionName={petInscriptionName}
+              onChangePetInscriptionName={(val) => setPetInscriptionName(val)}
+              unitPrice={currentUnitPrice}
+              basePricePen={selectedSize.pricePen}
+              compareAtPricePen={selectedSize.compareAtPricePen}
+              appliedCoupon={appliedCoupon}
+              couponDiscountPen={couponDiscountPen}
+              onApplyCoupon={(coupon) => setAppliedCoupon(coupon)}
+              onRemoveCoupon={() => setAppliedCoupon(null)}
+              onChangePhoto={() => {
+                setStep(1);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              onContinue={handleProceedToCheckout}
+            />
+
+            {/* DESKTOP 2-COLUMN LAYOUT (lg+) */}
+            <div className="hidden lg:grid lg:grid-cols-12 gap-6 lg:gap-8 items-start">
               {/* Columna Izquierda: Visor Genérico + Nombre Opcional */}
               <div className="lg:col-span-7 space-y-5">
                 <CanvasStagePreview
