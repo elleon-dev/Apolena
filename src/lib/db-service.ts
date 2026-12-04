@@ -2895,110 +2895,133 @@ export async function createOrderWithSplitPayment(input: {
   };
 
   if (isDatabaseConfigured()) {
-    try {
-      await prisma.order.create({
-        data: {
-          id: newOrder.id,
-          order_code: newOrder.order_code,
-          tracking_id: newOrder.tracking_id,
-          buyer_id: validBuyerId,
-          status: newOrder.status,
-          payment_status: newOrder.payment_status,
-          payment_method: newOrder.payment_method,
-          subtotal: newOrder.subtotal,
-          shipping_cost: newOrder.shipping_cost,
-          tax_amount: newOrder.tax_amount,
-          total_amount: newOrder.total_amount,
-          advance_amount: newOrder.advance_amount,
-          remaining_amount: newOrder.remaining_amount,
-          notes: newOrder.notes,
-          manufacturing_started_at: null,
-          shipping: newOrder.shipping
-            ? {
-                create: {
-                  id: newOrder.shipping.id,
-                  name: newOrder.shipping.name,
-                  phone: newOrder.shipping.phone,
-                  email: newOrder.shipping.email,
-                  address: newOrder.shipping.address,
-                  department: newOrder.shipping.department,
-                  province: newOrder.shipping.province,
-                  district: newOrder.shipping.district,
-                  reference: newOrder.shipping.reference,
-                  document_type: newOrder.shipping.document_type,
-                  document_number: newOrder.shipping.document_number,
-                  latitude: newOrder.shipping.latitude ?? null,
-                  longitude: newOrder.shipping.longitude ?? null,
-                  map_url: newOrder.shipping.map_url ?? null,
-                },
-              }
-            : undefined,
-          invoice: newOrder.invoice
-            ? {
-                create: {
-                  id: newOrder.invoice.id,
-                  type: newOrder.invoice.type,
-                  doc_type: newOrder.invoice.doc_type,
-                  number: newOrder.invoice.number,
-                  legal_name: newOrder.invoice.legal_name,
-                  tax_address: newOrder.invoice.tax_address,
-                  sunat_status: "pending",
-                },
-              }
-            : undefined,
-          packages: {
+    const buildOrderCreateData = (includeItemProductType: boolean) => ({
+      id: newOrder.id,
+      order_code: newOrder.order_code,
+      tracking_id: newOrder.tracking_id,
+      buyer_id: validBuyerId,
+      status: newOrder.status,
+      payment_status: newOrder.payment_status,
+      payment_method: newOrder.payment_method,
+      subtotal: newOrder.subtotal,
+      shipping_cost: newOrder.shipping_cost,
+      tax_amount: newOrder.tax_amount,
+      total_amount: newOrder.total_amount,
+      advance_amount: newOrder.advance_amount,
+      remaining_amount: newOrder.remaining_amount,
+      notes: newOrder.notes,
+      manufacturing_started_at: null,
+      shipping: newOrder.shipping
+        ? {
             create: {
-              id: packageId,
-              package_number: 1,
-              total_packages: 1,
-              status: "pending",
-              courier: "Apolena Express Delivery",
-              tracking_number: trackingId,
-              tracking_url: `/track/${trackingId}`,
-              carrier_phone:
-                settings.ADMIN_NOTIFICATION_EMAILS.whatsapp_support ||
-                "993 920 853",
-              estimated_delivery: new Date(estimatedDelivery),
-              destination_address: `${input.shipping.address}, ${input.shipping.district}, ${input.shipping.department}`,
-              subtotal,
-              items: {
-                create: {
-                  id: newOrder.packages[0].items[0].id,
-                  product_id: validProductId,
-                  product_type: resolvedItemProductType,
-                  generation_job_id: validGenerationJobId,
-                  quantity,
-                  unit_price: input.unit_price,
-                  subtotal,
-                  status: "pending",
-                  pet_photo_url: finalPetPhotoUrl,
-                  generated_art_url: finalGeneratedArtUrl,
-                  customizations: finalCustomizations as any,
-                },
-              },
+              id: newOrder.shipping.id,
+              name: newOrder.shipping.name,
+              phone: newOrder.shipping.phone,
+              email: newOrder.shipping.email,
+              address: newOrder.shipping.address,
+              department: newOrder.shipping.department,
+              province: newOrder.shipping.province,
+              district: newOrder.shipping.district,
+              reference: newOrder.shipping.reference,
+              document_type: newOrder.shipping.document_type,
+              document_number: newOrder.shipping.document_number,
+              latitude: newOrder.shipping.latitude ?? null,
+              longitude: newOrder.shipping.longitude ?? null,
+              map_url: newOrder.shipping.map_url ?? null,
             },
-          },
-          paymentTransactions: {
+          }
+        : undefined,
+      invoice: newOrder.invoice
+        ? {
             create: {
-              id: newOrder.paymentTransactions[0].id,
-              payment_stage: "advance_50",
-              payment_method: input.payment_method,
-              status: isCourtesyOrder ? "verified" : "pending_verification",
-              amount: advanceAmount,
-              currency: "PEN",
-              operation_number: finalOperationNumber,
-              proof_image_url: isCourtesyOrder ? null : finalProofImageUrl,
-              payer_name: input.shipping.name.trim(),
-              payer_phone: input.shipping.phone.trim(),
-              notes: advancePaymentNotes,
-              verified_by: null,
-              verified_at: isCourtesyOrder ? new Date(now) : null,
+              id: newOrder.invoice.id,
+              type: newOrder.invoice.type,
+              doc_type: newOrder.invoice.doc_type,
+              number: newOrder.invoice.number,
+              legal_name: newOrder.invoice.legal_name,
+              tax_address: newOrder.invoice.tax_address,
+              sunat_status: "pending",
+            },
+          }
+        : undefined,
+      packages: {
+        create: {
+          id: packageId,
+          package_number: 1,
+          total_packages: 1,
+          status: "pending",
+          courier: "Apolena Express Delivery",
+          tracking_number: trackingId,
+          tracking_url: `/track/${trackingId}`,
+          carrier_phone:
+            settings.ADMIN_NOTIFICATION_EMAILS.whatsapp_support ||
+            "993 920 853",
+          estimated_delivery: new Date(estimatedDelivery),
+          destination_address: `${input.shipping.address}, ${input.shipping.district}, ${input.shipping.department}`,
+          subtotal,
+          items: {
+            create: {
+              id: newOrder.packages[0].items[0].id,
+              product_id: validProductId,
+              ...(includeItemProductType
+                ? { product_type: resolvedItemProductType }
+                : {}),
+              generation_job_id: validGenerationJobId,
+              quantity,
+              unit_price: input.unit_price,
+              subtotal,
+              status: "pending",
+              pet_photo_url: finalPetPhotoUrl,
+              generated_art_url: finalGeneratedArtUrl,
+              customizations: finalCustomizations as any,
             },
           },
         },
+      },
+      paymentTransactions: {
+        create: {
+          id: newOrder.paymentTransactions[0].id,
+          payment_stage: "advance_50",
+          payment_method: input.payment_method,
+          status: isCourtesyOrder ? "verified" : "pending_verification",
+          amount: advanceAmount,
+          currency: "PEN",
+          operation_number: finalOperationNumber,
+          proof_image_url: isCourtesyOrder ? null : finalProofImageUrl,
+          payer_name: input.shipping.name.trim(),
+          payer_phone: input.shipping.phone.trim(),
+          notes: advancePaymentNotes,
+          verified_by: null,
+          verified_at: isCourtesyOrder ? new Date(now) : null,
+        },
+      },
+    });
+
+    try {
+      await prisma.order.create({
+        data: buildOrderCreateData(true),
       });
-    } catch (e) {
-      console.error("Prisma createOrderWithSplitPayment error:", e);
+    } catch (e: unknown) {
+      const errMsg = e instanceof Error ? e.message : String(e);
+      if (errMsg.includes("Unknown argument `product_type`")) {
+        // Fallback seguro si next dev mantiene en memoria un PrismaClient previo a `prisma generate`
+        console.warn(
+          "PrismaClient en memoria desactualizado para `product_type`; reintentando creación y actualizando columna vía SQL...",
+        );
+        await prisma.order.create({
+          data: buildOrderCreateData(false),
+        });
+        await prisma
+          .$executeRaw`UPDATE order_items SET product_type = ${resolvedItemProductType} WHERE id = ${newOrder.packages[0].items[0].id}::uuid`
+          .catch((sqlErr) =>
+            console.warn("No se pudo actualizar product_type vía SQL:", sqlErr),
+          );
+      } else {
+        console.error("Prisma createOrderWithSplitPayment error:", e);
+        throw new Error(
+          `No se pudo registrar la orden en base de datos: ${errMsg}`,
+        );
+      }
     }
   }
 
