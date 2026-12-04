@@ -7,6 +7,11 @@ import { EditOrderModal } from "@/components/EditOrderModal";
 import { EditTrackingModal } from "@/components/EditTrackingModal";
 import { SendToSupplierModal } from "@/components/SendToSupplierModal";
 import { AdminCouponsTab } from "@/components/AdminCouponsTab";
+import {
+  AdminDashboardSidebar,
+  ADMIN_TAB_META,
+  type AdminDashboardTab,
+} from "@/components/AdminDashboardSidebar";
 import type { DiscountCoupon } from "@/lib/coupons";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { OrderTrackingStepper } from "@/components/OrderTrackingStepper";
@@ -162,15 +167,9 @@ export default function AdminDashboardPage() {
   });
 
 
-  const [activeTab, setActiveTab] = useState<
-    | "orders"
-    | "cuadros"
-    | "fotolienzo"
-    | "coupons"
-    | "users"
-    | "settings"
-    | "emails"
-  >("orders");
+  const [activeTab, setActiveTab] = useState<AdminDashboardTab>("orders");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [coupons, setCoupons] = useState<DiscountCoupon[]>([]);
 
   const [currentUser, setCurrentUser] = useState<SessionUser | null>(null);
@@ -1888,356 +1887,173 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
     <div className="min-h-screen flex flex-col bg-cream-50 text-stone-900">
       <Header />
 
-      <main className="flex-1 max-w-6xl mx-auto px-4 sm:px-8 py-8 sm:py-10 w-full space-y-7">
-        {/* Global Toast Feedback */}
-        {feedbackMessage && (
-          <div
-            className={`fixed bottom-6 right-6 z-50 flex items-center gap-2.5 px-5 py-3.5 rounded-2xl shadow-hover border text-xs font-semibold transition-all ${
-              feedbackMessage.type === "success"
-                ? "bg-stone-900 text-white border-stone-800"
-                : "bg-rose-600 text-white border-rose-500"
-            }`}
-          >
-            {feedbackMessage.type === "success" ? (
-              <Check className="w-4 h-4 text-terracotta-500 flex-shrink-0" />
-            ) : (
-              <AlertCircle className="w-4 h-4 text-white flex-shrink-0" />
-            )}
-            <span>{feedbackMessage.text}</span>
-          </div>
-        )}
+      {/* ================================================================= */}
+      {/* SHELL FULL-WIDTH CON SIDEBAR LATERAL COLAPSABLE                   */}
+      {/* ================================================================= */}
+      <div className="flex-1 flex flex-col lg:flex-row w-full min-h-[calc(100vh-74px)]">
+        <AdminDashboardSidebar
+          activeTab={activeTab}
+          onSelectTab={(tab) => {
+            setActiveTab(tab);
+            if (tab === "fotolienzo") {
+              setCuadrosSection((prev) =>
+                prev === "characters" ? "sizes" : prev,
+              );
+            }
+          }}
+          badges={{
+            orders: orders.length,
+            pendingOrders: totalPending,
+            cuadros: cuadrosBadgeCount,
+            fotolienzo: fotolienzoBadgeCount,
+            users: users.length,
+            activeCoupons: coupons.filter((c) => c.isActive).length,
+            emails: emailQueue.length,
+          }}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
+          mobileOpen={mobileSidebarOpen}
+          onCloseMobile={() => setMobileSidebarOpen(false)}
+          onOpenMobile={() => setMobileSidebarOpen(true)}
+          isSuperAdmin={isSuperAdmin}
+          userEmail={currentUser.email}
+        />
 
-        {/* ================================================================= */}
-        {/* CABECERA MINIMALISTA DEL DASHBOARD                                */}
-        {/* ================================================================= */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-serif text-xl sm:text-2xl font-bold text-stone-900">
-              Dashboard Administrativo
-            </h1>
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-terracotta-500 text-white text-[11px] font-bold">
-              {isSuperAdmin ? (
-                <Crown className="w-3 h-3" />
+        <main className="flex-1 min-w-0 w-full px-4 sm:px-6 lg:px-8 xl:px-10 py-6 sm:py-7 space-y-6">
+          {/* Global Toast Feedback */}
+          {feedbackMessage && (
+            <div
+              className={`fixed bottom-6 right-6 z-50 flex items-center gap-2.5 px-5 py-3.5 rounded-2xl shadow-hover border text-xs font-semibold transition-all ${
+                feedbackMessage.type === "success"
+                  ? "bg-stone-900 text-white border-stone-800"
+                  : "bg-rose-600 text-white border-rose-500"
+              }`}
+            >
+              {feedbackMessage.type === "success" ? (
+                <Check className="w-4 h-4 text-terracotta-500 flex-shrink-0" />
               ) : (
-                <ShieldCheck className="w-3 h-3" />
+                <AlertCircle className="w-4 h-4 text-white flex-shrink-0" />
               )}
-              <span>{isSuperAdmin ? "Super Admin" : "Admin"}</span>
-            </span>
-            <span className="text-xs text-stone-400 font-mono hidden md:inline">
-              · {currentUser.email}
-            </span>
+              <span>{feedbackMessage.text}</span>
+            </div>
+          )}
+
+          {/* CABECERA CONTEXTUAL DEL MÓDULO ACTIVO */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-cream-200">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="font-serif text-xl sm:text-2xl font-bold text-stone-900">
+                  {ADMIN_TAB_META[activeTab].title}
+                </h1>
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-terracotta-500 text-white text-[11px] font-bold">
+                  {isSuperAdmin ? (
+                    <Crown className="w-3 h-3" />
+                  ) : (
+                    <ShieldCheck className="w-3 h-3" />
+                  )}
+                  <span>{isSuperAdmin ? "Super Admin" : "Admin"}</span>
+                </span>
+              </div>
+              <p className="text-xs text-stone-500 mt-1">
+                {ADMIN_TAB_META[activeTab].subtitle}
+              </p>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <Link
-              href="/orders"
-              className="px-3.5 py-1.5 rounded-full bg-white hover:bg-cream-100 text-stone-700 text-xs font-semibold transition-all flex items-center gap-1.5 border border-cream-200 shadow-xs"
-            >
-              <ExternalLink className="w-3.5 h-3.5 text-terracotta-500" />
-              <span>Mis Órdenes</span>
-            </Link>
-            <Link
-              href="/products/cuadros-personalizados"
-              className="px-3.5 py-1.5 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold transition-all flex items-center gap-1.5 shadow-xs"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-terracotta-400" />
-              <span>Estudio IA</span>
-            </Link>
-          </div>
-        </div>
+          {/* KPI METRICS STRIP (VISIBLE EN GESTIÓN DE ÓRDENES) */}
+          {activeTab === "orders" && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("orders");
+                  setOrderStatusFilter("pending");
+                }}
+                className={`text-left bg-white border rounded-2xl p-4 sm:p-5 shadow-soft transition-all hover:border-amber-400 cursor-pointer ${
+                  orderStatusFilter === "pending" && activeTab === "orders"
+                    ? "border-amber-500 ring-2 ring-amber-500/15"
+                    : "border-amber-200"
+                }`}
+              >
+                <span className="text-[11px] font-semibold text-amber-800 block">
+                  Pendientes
+                </span>
+                <p className="font-serif text-2xl sm:text-3xl font-bold text-amber-700 mt-1">
+                  {totalPending}
+                </p>
+              </button>
 
-        {/* ================================================================= */}
-        {/* KPI METRICS STRIP (INTERACTIVE FILTERS)                           */}
-        {/* ================================================================= */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab("orders");
-              setOrderStatusFilter("pending");
-            }}
-            className={`text-left bg-white border rounded-2xl p-4 sm:p-5 shadow-soft transition-all hover:border-amber-400 cursor-pointer ${
-              orderStatusFilter === "pending" && activeTab === "orders"
-                ? "border-amber-500 ring-2 ring-amber-500/15"
-                : "border-amber-200"
-            }`}
-          >
-            <span className="text-[11px] font-semibold text-amber-800 block">
-              Pendientes
-            </span>
-            <p className="font-serif text-2xl sm:text-3xl font-bold text-amber-700 mt-1">
-              {totalPending}
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab("orders");
-              setOrderStatusFilter("manufacturing");
-            }}
-            className={`text-left bg-white border rounded-2xl p-4 sm:p-5 shadow-soft transition-all hover:border-terracotta-400 cursor-pointer ${
-              orderStatusFilter === "manufacturing" && activeTab === "orders"
-                ? "border-terracotta-500 ring-2 ring-terracotta-500/15"
-                : "border-cream-200"
-            }`}
-          >
-            <span className="text-[11px] font-medium text-stone-500 block">
-              En Fabricación
-            </span>
-            <p className="font-serif text-2xl sm:text-3xl font-bold text-stone-900 mt-1">
-              {totalManufacturing}
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab("orders");
-              setOrderStatusFilter("in_transit");
-            }}
-            className={`text-left bg-white border rounded-2xl p-4 sm:p-5 shadow-soft transition-all hover:border-terracotta-400 cursor-pointer ${
-              orderStatusFilter === "in_transit" && activeTab === "orders"
-                ? "border-terracotta-500 ring-2 ring-terracotta-500/15"
-                : "border-cream-200"
-            }`}
-          >
-            <span className="text-[11px] font-medium text-stone-500 block">
-              En Camino
-            </span>
-            <p className="font-serif text-2xl sm:text-3xl font-bold text-stone-900 mt-1">
-              {totalInTransit}
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab("orders");
-              setOrderStatusFilter("delivered");
-            }}
-            className={`text-left bg-white border rounded-2xl p-4 sm:p-5 shadow-soft transition-all hover:border-sage-400 cursor-pointer ${
-              orderStatusFilter === "delivered" && activeTab === "orders"
-                ? "border-sage-600 ring-2 ring-sage-600/15"
-                : "border-sage-200"
-            }`}
-          >
-            <span className="text-[11px] font-semibold text-sage-700 block">
-              Entregados
-            </span>
-            <p className="font-serif text-2xl sm:text-3xl font-bold text-sage-700 mt-1">
-              {totalDelivered}
-            </p>
-          </button>
-
-          <div className="col-span-2 sm:col-span-1 bg-white border border-cream-200 rounded-2xl p-4 sm:p-5 shadow-soft">
-            <span className="text-[11px] font-medium text-stone-500 block">
-              Volumen Total Órdenes
-            </span>
-            <p className="font-serif text-2xl sm:text-3xl font-bold text-stone-900 mt-1">
-              S/ {totalRevenuePen.toFixed(0)}
-            </p>
-          </div>
-        </div>
-
-        {/* ================================================================= */}
-        {/* BARRA DE PESTAÑAS DEL DASHBOARD (FUERA DEL CARD AZUL)             */}
-        {/* ================================================================= */}
-        <div className="border-b border-cream-200">
-          <div className="flex flex-nowrap items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar">
-            <button
-              type="button"
-              onClick={() => setActiveTab("orders")}
-              className={`relative px-3 lg:px-3.5 py-2.5 text-xs font-semibold transition-all flex items-center gap-1.5 rounded-t-xl border-b-2 whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === "orders"
-                  ? "border-terracotta-500 text-stone-900 bg-white shadow-xs"
-                  : "border-transparent text-stone-500 hover:text-stone-800 hover:bg-white/60"
-              }`}
-            >
-              <Hammer
-                className={`w-3.5 h-3.5 shrink-0 ${
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("orders");
+                  setOrderStatusFilter("manufacturing");
+                }}
+                className={`text-left bg-white border rounded-2xl p-4 sm:p-5 shadow-soft transition-all hover:border-terracotta-400 cursor-pointer ${
+                  orderStatusFilter === "manufacturing" &&
                   activeTab === "orders"
-                    ? "text-terracotta-500"
-                    : "text-stone-400"
-                }`}
-              />
-              <span>Gestión de Órdenes</span>
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
-                  activeTab === "orders"
-                    ? "bg-terracotta-500 text-white"
-                    : "bg-cream-200 text-stone-700"
+                    ? "border-terracotta-500 ring-2 ring-terracotta-500/15"
+                    : "border-cream-200"
                 }`}
               >
-                {orders.length}
-              </span>
-            </button>
+                <span className="text-[11px] font-medium text-stone-500 block">
+                  En Fabricación
+                </span>
+                <p className="font-serif text-2xl sm:text-3xl font-bold text-stone-900 mt-1">
+                  {totalManufacturing}
+                </p>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab("cuadros")}
-              className={`relative px-3 lg:px-3.5 py-2.5 text-xs font-semibold transition-all flex items-center gap-1.5 rounded-t-xl border-b-2 whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === "cuadros"
-                  ? "border-terracotta-500 text-stone-900 bg-white shadow-xs"
-                  : "border-transparent text-stone-500 hover:text-stone-800 hover:bg-white/60"
-              }`}
-            >
-              <Frame
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  activeTab === "cuadros"
-                    ? "text-terracotta-500"
-                    : "text-stone-400"
-                }`}
-              />
-              <span>Cuadros Personalizados</span>
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
-                  activeTab === "cuadros"
-                    ? "bg-terracotta-500 text-white"
-                    : "bg-cream-200 text-stone-700"
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("orders");
+                  setOrderStatusFilter("in_transit");
+                }}
+                className={`text-left bg-white border rounded-2xl p-4 sm:p-5 shadow-soft transition-all hover:border-terracotta-400 cursor-pointer ${
+                  orderStatusFilter === "in_transit" && activeTab === "orders"
+                    ? "border-terracotta-500 ring-2 ring-terracotta-500/15"
+                    : "border-cream-200"
                 }`}
               >
-                {cuadrosBadgeCount}
-              </span>
-            </button>
+                <span className="text-[11px] font-medium text-stone-500 block">
+                  En Camino
+                </span>
+                <p className="font-serif text-2xl sm:text-3xl font-bold text-stone-900 mt-1">
+                  {totalInTransit}
+                </p>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab("fotolienzo");
-                setCuadrosSection((prev) =>
-                  prev === "characters" ? "sizes" : prev,
-                );
-              }}
-              className={`relative px-3 lg:px-3.5 py-2.5 text-xs font-semibold transition-all flex items-center gap-1.5 rounded-t-xl border-b-2 whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === "fotolienzo"
-                  ? "border-terracotta-500 text-stone-900 bg-white shadow-xs"
-                  : "border-transparent text-stone-500 hover:text-stone-800 hover:bg-white/60"
-              }`}
-            >
-              <ImageIcon
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  activeTab === "fotolienzo"
-                    ? "text-terracotta-500"
-                    : "text-stone-400"
-                }`}
-              />
-              <span>Fotolienzo</span>
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
-                  activeTab === "fotolienzo"
-                    ? "bg-terracotta-500 text-white"
-                    : "bg-cream-200 text-stone-700"
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("orders");
+                  setOrderStatusFilter("delivered");
+                }}
+                className={`text-left bg-white border rounded-2xl p-4 sm:p-5 shadow-soft transition-all hover:border-sage-400 cursor-pointer ${
+                  orderStatusFilter === "delivered" && activeTab === "orders"
+                    ? "border-sage-600 ring-2 ring-sage-600/15"
+                    : "border-sage-200"
                 }`}
               >
-                {fotolienzoBadgeCount}
-              </span>
-            </button>
+                <span className="text-[11px] font-semibold text-sage-700 block">
+                  Entregados
+                </span>
+                <p className="font-serif text-2xl sm:text-3xl font-bold text-sage-700 mt-1">
+                  {totalDelivered}
+                </p>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab("users")}
-              className={`relative px-3 lg:px-3.5 py-2.5 text-xs font-semibold transition-all flex items-center gap-1.5 rounded-t-xl border-b-2 whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === "users"
-                  ? "border-terracotta-500 text-stone-900 bg-white shadow-xs"
-                  : "border-transparent text-stone-500 hover:text-stone-800 hover:bg-white/60"
-              }`}
-            >
-              <Users
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  activeTab === "users"
-                    ? "text-terracotta-500"
-                    : "text-stone-400"
-                }`}
-              />
-              <span>Usuarios y Roles</span>
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
-                  activeTab === "users"
-                    ? "bg-terracotta-500 text-white"
-                    : "bg-cream-200 text-stone-700"
-                }`}
-              >
-                {users.length}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("settings")}
-              className={`relative px-3 lg:px-3.5 py-2.5 text-xs font-semibold transition-all flex items-center gap-1.5 rounded-t-xl border-b-2 whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === "settings"
-                  ? "border-terracotta-500 text-stone-900 bg-white shadow-xs"
-                  : "border-transparent text-stone-500 hover:text-stone-800 hover:bg-white/60"
-              }`}
-            >
-              <Settings
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  activeTab === "settings"
-                    ? "text-terracotta-500"
-                    : "text-stone-400"
-                }`}
-              />
-              <span>Configuración Apolena</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("coupons")}
-              className={`relative px-3 lg:px-3.5 py-2.5 text-xs font-semibold transition-all flex items-center gap-1.5 rounded-t-xl border-b-2 whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === "coupons"
-                  ? "border-terracotta-500 text-stone-900 bg-white shadow-xs"
-                  : "border-transparent text-stone-500 hover:text-stone-800 hover:bg-white/60"
-              }`}
-            >
-              <Ticket
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  activeTab === "coupons"
-                    ? "text-terracotta-500"
-                    : "text-stone-400"
-                }`}
-              />
-              <span>Cupones</span>
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
-                  activeTab === "coupons"
-                    ? "bg-terracotta-500 text-white"
-                    : "bg-cream-200 text-stone-700"
-                }`}
-              >
-                {coupons.filter((c) => c.isActive).length}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("emails")}
-              className={`relative px-3 lg:px-3.5 py-2.5 text-xs font-semibold transition-all flex items-center gap-1.5 rounded-t-xl border-b-2 whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === "emails"
-                  ? "border-terracotta-500 text-stone-900 bg-white shadow-xs"
-                  : "border-transparent text-stone-500 hover:text-stone-800 hover:bg-white/60"
-              }`}
-            >
-              <Mail
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  activeTab === "emails"
-                    ? "text-terracotta-500"
-                    : "text-stone-400"
-                }`}
-              />
-              <span>Notificaciones</span>
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
-                  activeTab === "emails"
-                    ? "bg-terracotta-500 text-white"
-                    : "bg-cream-200 text-stone-700"
-                }`}
-              >
-                {emailQueue.length}
-              </span>
-            </button>
-          </div>
-        </div>
+              <div className="col-span-2 sm:col-span-1 bg-white border border-cream-200 rounded-2xl p-4 sm:p-5 shadow-soft">
+                <span className="text-[11px] font-medium text-stone-500 block">
+                  Volumen Total Órdenes
+                </span>
+                <p className="font-serif text-2xl sm:text-3xl font-bold text-stone-900 mt-1">
+                  S/ {totalRevenuePen.toFixed(0)}
+                </p>
+              </div>
+            </div>
+          )}
 
         {/* ALERTA CRÍTICA DE CRÉDITOS IA REPORTADA POR USUARIOS */}
         {aiHealthData?.health?.activeAlert && (
@@ -2420,7 +2236,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                 )}
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-4">
                 {filteredOrders.map((order, orderIdx) => {
                   const item = order.packages?.[0]?.items?.[0];
                   const isBusy = updatingOrderId === order.id;
@@ -3825,8 +3641,8 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                           })}
                         </div>
                       ) : (
-                        /* VISTA TARJETAS (2 COLUMNAS) */
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        /* VISTA TARJETAS (GRILLA RESPONSIVE FULL-WIDTH) */
+                        <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-4">
                           {filteredChars.map(({ char, globalIdx: charIdx }) => {
                             const isActive = char.isAvailable !== false;
                             const isPinned = pinnedCharIds.includes(char.id);
@@ -4045,7 +3861,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
                   {(wallArtConfig.frames || []).map((frame, frameIdx) => {
                     const isActive = frame.isAvailable !== false;
                     const frameImgs = getNormalizedFrameImages(frame);
@@ -4300,7 +4116,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
                   {(wallArtConfig.sizes || []).map((preset, presetIdx) => {
                     const isActive = preset.isAvailable !== false;
                     return (
@@ -7358,7 +7174,8 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
             </div>
           </div>
         )}
-      </main>
+        </main>
+      </div>
     </div>
   );
 }
