@@ -19,6 +19,7 @@ import {
   resolvePrintBleedSpec,
 } from "@/lib/print-export";
 import { parseDeliveryPinFromOrder } from "@/lib/delivery-location";
+import { resolveOrderProductEntry } from "@/components/admin/orders/orderProductRegistry";
 
 export const DEFAULT_SUPPLIER_EMAIL = "mariano260996@gmail.com";
 
@@ -32,6 +33,7 @@ interface SendToSupplierModalProps {
 function buildDefaultSupplierContent(order: OrderRecord) {
   const item = order.packages?.[0]?.items?.[0];
   const cust = item?.customizations || {};
+  const productEntry = resolveOrderProductEntry(order);
   const bleedSpec = resolvePrintBleedSpec(
     {
       sizeId: cust.size_id,
@@ -40,20 +42,18 @@ function buildDefaultSupplierContent(order: OrderRecord) {
     CANVAS_WRAP_BLEED_CM,
   );
 
-  const themeName = cust.theme_name || "Retrato Personalizado";
   const frameName = cust.frame_name || "Canvas - Estilo 3D (Sin marco)";
   const finishLabel =
     cust.finish_label ||
     (cust.finish_mode === "museum-matte"
       ? "Con Borde Blanco (Passepartout)"
       : "Lienzo Completo (Full Screen)");
-  const petCount = cust.pet_count || 1;
   const hasInscription = Boolean(
     cust.pet_inscription?.enabled && cust.pet_inscription?.pet_name?.trim(),
   );
   const inscriptionText = hasInscription
     ? `SÍ — "${cust.pet_inscription!.pet_name.trim()}" (ya viene impreso en el archivo adjunto, esquina inferior derecha en diagonal)`
-    : "NO (Solo arte, sin texto en el lienzo)";
+    : "NO (Solo imagen, sin texto en el lienzo)";
   const dedication = cust.dedication_note?.trim() || null;
   const { cleanReference, pin } = parseDeliveryPinFromOrder(
     order.shipping?.reference,
@@ -70,25 +70,27 @@ function buildDefaultSupplierContent(order: OrderRecord) {
     .filter(Boolean)
     .join(", ");
 
-  const subject = `[ORDEN DE FABRICACIÓN APOLENA] ${order.order_code} · Cuadro ${bleedSpec.faceCmLabel} (Impresión ${bleedSpec.totalCmLabel}) · ${frameName}`;
+  const subject = `[ORDEN DE FABRICACIÓN APOLENA] ${order.order_code} · ${productEntry.meta.supplierProductLabel} ${bleedSpec.faceCmLabel} (Impresión ${bleedSpec.totalCmLabel}) · ${frameName}`;
+
+  const productSpecLines = productEntry.buildSupplierHeaderLines(item);
 
   const lines: string[] = [
     `Hola equipo de producción,`,
     ``,
-    `Se confirma PAGO 100% VERIFICADO para iniciar la fabricación del siguiente cuadro personalizado:`,
+    `Se confirma PAGO 100% VERIFICADO para iniciar la fabricación del siguiente pedido (${productEntry.meta.supplierProductLabel}):`,
     ``,
     `=== 1. IDENTIFICACIÓN DE LA ORDEN ===`,
     `- Código de Orden: ${order.order_code}`,
     `- Tracking ID: ${order.tracking_id}`,
     `- Cantidad: ${item?.quantity || 1} unidad(es)`,
-    `- Temática / Arte: ${themeName} (${petCount} mascota${petCount > 1 ? "s" : ""})`,
+    ...productSpecLines,
     ``,
     `=== 2. ESPECIFICACIONES TÉCNICAS DE IMPRESIÓN Y ARMADO ===`,
-    `- Medida visible del cuadro (bastidor frontal): ${bleedSpec.faceCmLabel}`,
+    `- Medida visible (bastidor frontal): ${bleedSpec.faceCmLabel}`,
     `- Medida TOTAL de impresión (+${CANVAS_WRAP_BLEED_CM} cm por los 4 lados para remangado): ${bleedSpec.totalCmLabel} a 300 DPI`,
     `- Presentación / Marco: ${frameName}`,
     `- Acabado de lienzo: ${finishLabel}`,
-    `- Nombre de mascota en lienzo: ${inscriptionText}`,
+    `- Nombre en lienzo: ${inscriptionText}`,
     ...(dedication
       ? [`- Tarjeta de dedicatoria impresa: "${dedication}"`]
       : []),

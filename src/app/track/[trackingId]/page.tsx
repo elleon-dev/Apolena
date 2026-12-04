@@ -5,6 +5,11 @@ import Link from "next/link";
 import { Header } from "@/components/Header";
 import Footer from "@/components/Footer";
 import { OrderTrackingStepper } from "@/components/OrderTrackingStepper";
+import { OrderProductBadge } from "@/components/admin/orders/shared/OrderProductBadge";
+import {
+  getOrderProductType,
+  getOrderItemOrientationLabel,
+} from "@/components/admin/orders/types";
 import {
   ArrowLeft,
   Loader2,
@@ -439,17 +444,43 @@ export default function TrackingDetailPage({
                     </div>
                   </button>
                   <div className="text-xs space-y-1.5 min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 text-[#94713F] font-bold">
-                      <Frame className="w-3.5 h-3.5 text-[#174B3D]" />
-                      <span>{item.customizations?.theme_name}</span>
-                    </div>
-                    <h3 className="font-serif text-sm font-bold text-[#174B3D]">
-                      Cuadro Personalizado ({item.customizations?.size_label})
-                    </h3>
-                    <p className="text-stone-600">
-                      Presentación:{" "}
-                      <strong>Lienzo en Bastidor (Full Screen)</strong>
-                    </p>
+                    {(() => {
+                      const pt = getOrderProductType(order);
+                      const oriLabel = getOrderItemOrientationLabel(item);
+                      return (
+                        <>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <OrderProductBadge order={order} />
+                            {pt === "fotolienzo" && oriLabel ? (
+                              <span className="text-[#174B3D] font-bold">
+                                Orientación {oriLabel}
+                              </span>
+                            ) : (
+                              item.customizations?.theme_name && (
+                                <span className="text-[#94713F] font-bold">
+                                  {item.customizations.theme_name}
+                                </span>
+                              )
+                            )}
+                          </div>
+                          <h3 className="font-serif text-sm font-bold text-[#174B3D]">
+                            {pt === "fotolienzo"
+                              ? `Fotolienzo Personalizado (${item.customizations?.size_label})`
+                              : `Cuadro Personalizado (${item.customizations?.size_label})`}
+                          </h3>
+                          <p className="text-stone-600">
+                            Presentación:{" "}
+                            <strong>
+                              {item.customizations?.frame_name ||
+                                "Lienzo en Bastidor (Full Screen)"}
+                            </strong>
+                            {item.customizations?.finish_label
+                              ? ` · ${item.customizations.finish_label}`
+                              : ""}
+                          </p>
+                        </>
+                      );
+                    })()}
                     <p className="text-stone-500">
                       Listo para colgar · Algodón 100% de bellas artes
                     </p>

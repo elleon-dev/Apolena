@@ -101,3 +101,13 @@ Una vez que el pago total del 100% de una orden está verificado (`payment_statu
   - Prellena automáticamente el correo del proveedor desde `platform_settings.ADMIN_NOTIFICATION_EMAILS.supplier_email` (editable desde Parámetros Operativos en `/dashboard`; por defecto `mariano260996@gmail.com`), asunto estructurado y ficha técnica completa (código de orden, tracking ID, medida visible, medida total de impresión con +4 cm por lado a 300 DPI, marco, acabado, nombre de mascota si aplica, dedicatoria y datos de entrega con Pin GPS).
   - Genera y adjunta automáticamente el **Archivo Maestro HD con +4 cm de remangado** (comprimido automáticamente si supera 2.4 MB; tope manual de 3.0 MB para respetar el límite serverless de 4.5 MB).
 - **Trazabilidad Escalable y Transición Automática a Fabricación:** Cada envío se registra en `email_queue` (`template = "supplier_production_order"`), guarda `production_dispatch` (último despacho) junto con `production_dispatch_history` (historial auditable) dentro de `order_items.customizations`, y **si la orden estaba en `pending`, la transiciona automáticamente a `manufacturing`** (sincronizando `orders`, `order_packages`, `order_items`, seteando `manufacturing_started_at` y notificando al cliente). Esto deja el contrato listo para incorporar en el futuro un rol `supplier` / fabricador que gestione sus órdenes y las pase a `in_transit`.
+
+---
+
+## 6. Diferenciación Modular de Órdenes por `product_type`
+
+- Toda orden se clasifica mediante la columna indexada `order_items.product_type` (`"cuadros_personalizados"` | `"fotolienzo"` | futuros tipos), resuelta mediante `getOrderProductType(order)` en `src/components/admin/orders/types.ts`.
+- **Dashboard (`/dashboard`):** Incluye filtro dedicado por tipo de producto (`Todos los productos`, `Estilos Personalizados`, `Fotolienzo`), badge visual (`OrderProductBadge`) y arquitectura modular:
+  - **Compartidos (`src/components/admin/orders/shared/`):** Cliente/GPS, Finanzas 100%/Vouchers/Comprobante, Despacho a Proveedor, Courier y Dedicatoria.
+  - **Aislados por producto (`src/components/admin/orders/products/<slug>/`):** Resumen en tarjeta y ficha técnica de imprenta propios (ej. `cuadros-personalizados/` con retrato IA + foto original de mascota + temática; `fotolienzo/` con foto HD directa + orientación + resolución + descarga directa de foto original), despachados mediante `ORDER_PRODUCT_REGISTRY` (`src/components/admin/orders/orderProductRegistry.ts`) y adaptados en `SendToSupplierModal.tsx`.
+- **Vistas de cliente (`/orders` y `/track/[trackingId]`):** Muestran `OrderProductBadge` y textos específicos por `product_type`.

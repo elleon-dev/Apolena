@@ -5,6 +5,11 @@ import Link from "next/link";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { OrderTrackingStepper } from "@/components/OrderTrackingStepper";
+import { OrderProductBadge } from "@/components/admin/orders/shared/OrderProductBadge";
+import {
+  getOrderProductType,
+  getOrderItemOrientationLabel,
+} from "@/components/admin/orders/types";
 import { EditOrderModal } from "@/components/EditOrderModal";
 import {
   Package,
@@ -490,6 +495,7 @@ export default function CommonUserOrdersPage() {
                         <span className="text-sm font-extrabold text-[#174B3D]">
                           Orden #{order.order_code}
                         </span>
+                        <OrderProductBadge order={order} />
 
                         <button
                           type="button"
@@ -644,13 +650,34 @@ export default function CommonUserOrdersPage() {
                           </div>
                         </button>
                         <div className="text-xs space-y-1.5 flex-1">
-                          <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-[#174B3D] bg-[#c6a26c]/25 px-2.5 py-0.5 rounded-full border border-[#c6a26c]/45">
-                            {item.customizations?.theme_name ||
-                              "Arte Personalizado"}
-                          </span>
-                          <h3 className="font-serif text-lg font-bold text-[#174B3D]">
-                            Cuadro Artístico Fine Art 300 DPI
-                          </h3>
+                          {(() => {
+                            const pt = getOrderProductType(order);
+                            const oriLabel = getOrderItemOrientationLabel(item);
+                            if (pt === "fotolienzo") {
+                              return (
+                                <>
+                                  <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-[#174B3D] bg-[#174B3D]/10 px-2.5 py-0.5 rounded-full border border-[#174B3D]/25">
+                                    Fotolienzo HD
+                                    {oriLabel ? ` · ${oriLabel}` : ""}
+                                  </span>
+                                  <h3 className="font-serif text-lg font-bold text-[#174B3D]">
+                                    Fotolienzo Personalizado 300 DPI
+                                  </h3>
+                                </>
+                              );
+                            }
+                            return (
+                              <>
+                                <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-[#174B3D] bg-[#c6a26c]/25 px-2.5 py-0.5 rounded-full border border-[#c6a26c]/45">
+                                  {item.customizations?.theme_name ||
+                                    "Arte Personalizado"}
+                                </span>
+                                <h3 className="font-serif text-lg font-bold text-[#174B3D]">
+                                  Cuadro Artístico Fine Art 300 DPI
+                                </h3>
+                              </>
+                            );
+                          })()}
                           <p className="text-[#141414]/85">
                             Medida:{" "}
                             <strong>{item.customizations?.size_label}</strong> ·

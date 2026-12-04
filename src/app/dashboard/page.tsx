@@ -12,6 +12,16 @@ import {
   ADMIN_TAB_META,
   type AdminDashboardTab,
 } from "@/components/AdminDashboardSidebar";
+import { resolveOrderProductEntry } from "@/components/admin/orders/orderProductRegistry";
+import {
+  getOrderProductType,
+  ORDER_PRODUCT_META,
+} from "@/components/admin/orders/types";
+import { OrderProductBadge } from "@/components/admin/orders/shared/OrderProductBadge";
+import { OrderCustomerShippingCard } from "@/components/admin/orders/shared/OrderCustomerShippingCard";
+import { OrderFinanceBillingCard } from "@/components/admin/orders/shared/OrderFinanceBillingCard";
+import { OrderSupplierDispatchCard } from "@/components/admin/orders/shared/OrderSupplierDispatchCard";
+import { OrderCourierCard } from "@/components/admin/orders/shared/OrderCourierCard";
 import type { DiscountCoupon } from "@/lib/coupons";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { OrderTrackingStepper } from "@/components/OrderTrackingStepper";
@@ -76,6 +86,7 @@ import {
 } from "lucide-react";
 import type {
   OrderRecord,
+  ProductType,
   EmailQueueRecord,
   ProductRecord,
   ProductCustomizationConfig,
@@ -283,6 +294,9 @@ export default function AdminDashboardPage() {
     | "in_transit"
     | "delivered"
   >("priority_all");
+  const [orderProductTypeFilter, setOrderProductTypeFilter] = useState<
+    "all" | ProductType
+  >("all");
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [supplierModalOrder, setSupplierModalOrder] =
     useState<OrderRecord | null>(null);
@@ -757,8 +771,30 @@ export default function AdminDashboardPage() {
     });
   }, [orders]);
 
+  const orderProductCounts = useMemo(() => {
+    let cuadros_personalizados = 0;
+    let fotolienzo = 0;
+    for (const order of orders) {
+      const pt = getOrderProductType(order);
+      if (pt === "fotolienzo") fotolienzo += 1;
+      else cuadros_personalizados += 1;
+    }
+    return {
+      all: orders.length,
+      cuadros_personalizados,
+      fotolienzo,
+    };
+  }, [orders]);
+
   const filteredOrders = useMemo(() => {
     return prioritizedOrders.filter((order) => {
+      if (
+        orderProductTypeFilter !== "all" &&
+        getOrderProductType(order) !== orderProductTypeFilter
+      ) {
+        return false;
+      }
+
       if (orderStatusFilter === "active_pending") {
         if (
           order.status === "delivered" ||
@@ -787,7 +823,12 @@ export default function AdminDashboardPage() {
         (order.shipping?.district || "").toLowerCase().includes(q)
       );
     });
-  }, [prioritizedOrders, orderSearch, orderStatusFilter]);
+  }, [
+    prioritizedOrders,
+    orderSearch,
+    orderStatusFilter,
+    orderProductTypeFilter,
+  ]);
 
   const selectedOrder = useMemo(
     () => orders.find((o) => o.id === selectedOrderId) || null,
@@ -2150,68 +2191,121 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
               </div>
             )}
 
-            {/* Search & Priority Filter Bar */}
-            <div className="bg-white border border-cream-200 rounded-3xl p-4 sm:p-5 shadow-soft flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div className="relative flex-1 min-w-[260px]">
-                <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={orderSearch}
-                  onChange={(e) => setOrderSearch(e.target.value)}
-                  placeholder="Buscar por Tracking ID, código de orden, cliente o teléfono..."
-                  className="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-cream-50 border border-cream-200 text-xs text-stone-900 focus:outline-none focus:border-terracotta-500"
-                />
-                {orderSearch && (
-                  <button
-                    type="button"
-                    onClick={() => setOrderSearch("")}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
+            {/* Search, Product Type & Priority Filter Bar */}
+            <div className="bg-white border border-cream-200 rounded-3xl p-4 sm:p-5 shadow-soft space-y-3.5">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="relative flex-1 min-w-[260px]">
+                  <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={orderSearch}
+                    onChange={(e) => setOrderSearch(e.target.value)}
+                    placeholder="Buscar por Tracking ID, código de orden, cliente o teléfono..."
+                    className="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-cream-50 border border-cream-200 text-xs text-stone-900 focus:outline-none focus:border-terracotta-500"
+                  />
+                  {orderSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setOrderSearch("")}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  {[
+                    {
+                      id: "priority_all",
+                      label: `Todas (${orders.length})`,
+                    },
+                    {
+                      id: "pending",
+                      label: `Pendientes (${totalPending})`,
+                    },
+                    {
+                      id: "manufacturing",
+                      label: `Fabricación (${totalManufacturing})`,
+                    },
+                    {
+                      id: "in_transit",
+                      label: `En Camino (${totalInTransit})`,
+                    },
+                    {
+                      id: "delivered",
+                      label: `Entregados (${totalDelivered})`,
+                    },
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() =>
+                        setOrderStatusFilter(tab.id as typeof orderStatusFilter)
+                      }
+                      className={`px-3.5 py-2 rounded-full font-semibold transition-all cursor-pointer ${
+                        orderStatusFilter === tab.id ||
+                        (tab.id === "priority_all" &&
+                          orderStatusFilter === "active_pending")
+                          ? "bg-stone-900 text-white shadow-soft"
+                          : "bg-cream-50 text-stone-600 hover:bg-cream-100 border border-cream-200"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                {[
-                  {
-                    id: "priority_all",
-                    label: `Todas (${orders.length})`,
-                  },
-                  {
-                    id: "pending",
-                    label: `Pendientes (${totalPending})`,
-                  },
-                  {
-                    id: "manufacturing",
-                    label: `Fabricación (${totalManufacturing})`,
-                  },
-                  {
-                    id: "in_transit",
-                    label: `En Camino (${totalInTransit})`,
-                  },
-                  {
-                    id: "delivered",
-                    label: `Entregados (${totalDelivered})`,
-                  },
-                ].map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() =>
-                      setOrderStatusFilter(tab.id as typeof orderStatusFilter)
-                    }
-                    className={`px-3.5 py-2 rounded-full font-semibold transition-all ${
-                      orderStatusFilter === tab.id ||
-                      (tab.id === "priority_all" &&
-                        orderStatusFilter === "active_pending")
-                        ? "bg-stone-900 text-white shadow-soft"
-                        : "bg-cream-50 text-stone-600 hover:bg-cream-100 border border-cream-200"
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
+              {/* Filtro por Tipo de Producto (order_items.product_type) */}
+              <div className="pt-3 border-t border-cream-200/80 flex flex-wrap items-center gap-2 text-xs">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-stone-400 mr-1">
+                  Producto:
+                </span>
+                {(
+                  [
+                    {
+                      id: "all" as const,
+                      label: "Todos los productos",
+                      count: orderProductCounts.all,
+                    },
+                    {
+                      id: "cuadros_personalizados" as const,
+                      label: ORDER_PRODUCT_META.cuadros_personalizados.label,
+                      count: orderProductCounts.cuadros_personalizados,
+                    },
+                    {
+                      id: "fotolienzo" as const,
+                      label: ORDER_PRODUCT_META.fotolienzo.label,
+                      count: orderProductCounts.fotolienzo,
+                    },
+                  ]
+                ).map((pt) => {
+                  const isActive = orderProductTypeFilter === pt.id;
+                  return (
+                    <button
+                      key={pt.id}
+                      type="button"
+                      onClick={() => setOrderProductTypeFilter(pt.id)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                        isActive
+                          ? "bg-[#174B3D] text-white shadow-2xs"
+                          : "bg-cream-50 text-stone-600 hover:bg-cream-100 border border-cream-200"
+                      }`}
+                    >
+                      <span>{pt.label}</span>
+                      <span
+                        className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                          isActive
+                            ? "bg-white/20 text-white"
+                            : "bg-white text-stone-600 border border-cream-200"
+                        }`}
+                      >
+                        {pt.count}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -2225,11 +2319,15 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                   Prueba cambiando el filtro a <strong>Todas</strong> o
                   limpiando el buscador.
                 </p>
-                {orderStatusFilter !== "priority_all" && (
+                {(orderStatusFilter !== "priority_all" ||
+                  orderProductTypeFilter !== "all") && (
                   <button
                     type="button"
-                    onClick={() => setOrderStatusFilter("priority_all")}
-                    className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-stone-900 text-white text-xs font-semibold"
+                    onClick={() => {
+                      setOrderStatusFilter("priority_all");
+                      setOrderProductTypeFilter("all");
+                    }}
+                    className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-stone-900 text-white text-xs font-semibold cursor-pointer"
                   >
                     <span>Ver todas las órdenes ({orders.length})</span>
                   </button>
@@ -2239,6 +2337,8 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
               <div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-4">
                 {filteredOrders.map((order, orderIdx) => {
                   const item = order.packages?.[0]?.items?.[0];
+                  const productEntry = resolveOrderProductEntry(order);
+                  const ProductCardContent = productEntry.CardContent;
                   const isBusy = updatingOrderId === order.id;
                   const isPendingOrder =
                     order.status !== "delivered" &&
@@ -2314,6 +2414,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                               <span className="text-sm font-bold text-stone-900">
                                 {order.order_code}
                               </span>
+                              <OrderProductBadge order={order} compact />
                               {item?.customizations?.dedication_note && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 text-[10px] font-semibold">
                                   <Gift className="w-3 h-3 text-[#c6a26c]" />
@@ -2379,14 +2480,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                           </button>
                         </div>
 
-                        <div className="space-y-0.5 min-w-0">
-                          <span className="text-[10px] uppercase tracking-wider text-stone-400 font-semibold block">
-                            Cuadro / Medida
-                          </span>
-                          <p className="font-semibold text-stone-800 truncate">
-                            {item?.customizations?.size_label || "Cuadro IA"}
-                          </p>
-                        </div>
+                        <ProductCardContent order={order} item={item} />
 
                         <div className="col-span-2 sm:col-span-1 space-y-0.5">
                           <span className="text-[10px] uppercase tracking-wider text-stone-400 font-semibold block">
@@ -6009,6 +6103,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                     <span className="text-base sm:text-lg font-serif font-bold text-stone-900">
                       Orden {selectedOrder.order_code}
                     </span>
+                    <OrderProductBadge order={selectedOrder} />
                     <button
                       type="button"
                       onClick={(e) =>
@@ -6191,793 +6286,55 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                 />
               </div>
 
-              {/* Complete Details Grid: Print Spec + Customer/Delivery + Financial/Invoice */}
+              {/* Complete Details Grid: Product-Specific Spec + Shared Customer/Finance/Supplier/Courier */}
               {(() => {
                 const modalItem = selectedOrder.packages?.[0]?.items?.[0];
-                const bleedSpec = modalItem
-                  ? resolvePrintBleedSpec(
-                      {
-                        sizeId: modalItem.customizations?.size_id,
-                        cmDimensions:
-                          modalItem.customizations?.cm_dimensions ||
-                          modalItem.customizations?.size_label,
-                      },
-                      CANVAS_WRAP_BLEED_CM,
-                    )
-                  : null;
+                const productEntry = resolveOrderProductEntry(selectedOrder);
+                const ProductSpecCard = productEntry.SpecCard;
                 return (
                   <div className="space-y-4 text-xs">
-                    {/* Fila 1 (2 columnas): Especificación de Imprenta + Cliente y Dirección */}
+                    {/* Fila 1 (2 columnas): Especificación del Producto (dinámica por product_type) + Cliente y Dirección */}
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    {/* 1. Especificaciones de Imprenta y Arte HD */}
-                    <div className="p-5 rounded-2xl bg-cream-50 border border-cream-200 space-y-3">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-terracotta-600 flex items-center gap-1.5">
-                        <Frame className="w-3.5 h-3.5" />
-                        <span>Especificación de Imprenta (300 DPI)</span>
-                      </span>
+                      <ProductSpecCard
+                        order={selectedOrder}
+                        item={modalItem}
+                        downloadingMasterOrderId={downloadingMasterOrderId}
+                        copiedDedicationId={copiedDedicationId}
+                        onDownloadMasterWithBleed={handleDownloadMasterWithBleed}
+                        onCopyDedication={copyDedication}
+                        onPreviewImage={setVoucherPreviewModal}
+                      />
 
-                      {modalItem ? (
-                        <>
-                          <div className="grid grid-cols-1 sm:grid-cols-[auto_1fr] gap-4 items-start">
-                            {/* Columna izquierda: previews clicables (Retrato HD + Mascota Original) */}
-                            <div className="flex sm:flex-col items-end sm:items-center gap-2.5 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const artUrl =
-                                    modalItem.customizations?.master_art_url ||
-                                    modalItem.generated_art_url ||
-                                    "/samples/cat-suit.jpg";
-                                  const inscriptionName = modalItem.customizations
-                                    ?.pet_inscription?.enabled
-                                    ? modalItem.customizations?.pet_inscription?.pet_name?.trim() ||
-                                      null
-                                    : null;
-                                  setVoucherPreviewModal({
-                                    url: artUrl,
-                                    title: `Retrato Generado · ${selectedOrder.order_code}`,
-                                    subtitle: `${modalItem.customizations?.theme_name || "Personalizado"} · ${bleedSpec?.faceCmLabel || modalItem.customizations?.size_label || ""}${inscriptionName ? ` · Nombre: "${inscriptionName}"` : ""}`,
-                                    petInscriptionName: inscriptionName,
-                                  });
-                                }}
-                                title="Clic para ver el retrato en pantalla completa"
-                                className="group relative w-24 h-24 rounded-2xl overflow-hidden border border-cream-200 flex-shrink-0 shadow-soft cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#174B3D]"
-                              >
-                                <img
-                                  src={
-                                    modalItem.customizations?.master_art_url ||
-                                    modalItem.generated_art_url ||
-                                    "/samples/cat-suit.jpg"
-                                  }
-                                  alt="Arte Generado HD"
-                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-                                />
-                                <span className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                                  <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white/95 text-[#174B3D] text-[10px] font-bold shadow-xs">
-                                    <Eye className="w-3 h-3" />
-                                    <span>Ver</span>
-                                  </span>
-                                </span>
-                              </button>
-                              {modalItem.pet_photo_url && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setVoucherPreviewModal({
-                                      url: modalItem.pet_photo_url!,
-                                      title: `Foto Original de Mascota · ${selectedOrder.order_code}`,
-                                      subtitle:
-                                        selectedOrder.shipping?.name ||
-                                        "Subida por el cliente",
-                                    })
-                                  }
-                                  title="Clic para ver la foto original de la mascota en pantalla completa"
-                                  className="group relative w-16 h-16 rounded-2xl overflow-hidden border border-cream-200 flex-shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#174B3D]"
-                                >
-                                  <img
-                                    src={modalItem.pet_photo_url}
-                                    alt="Mascota Original"
-                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-                                  />
-                                  <span className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                                    <Eye className="w-4 h-4 text-white drop-shadow" />
-                                  </span>
-                                </button>
-                              )}
-                            </div>
-
-                            {/* Columna derecha: datos técnicos de impresión */}
-                            <div className="space-y-1.5 text-stone-700 min-w-0">
-                              <p>
-                                <strong>Temática:</strong>{" "}
-                                {modalItem.customizations?.theme_name ||
-                                  "Personalizado"}
-                              </p>
-                              <p>
-                                <strong>Medida del cuadro:</strong>{" "}
-                                {modalItem.customizations?.size_label} (
-                                {bleedSpec?.faceCmLabel ||
-                                  modalItem.customizations?.cm_dimensions}
-                                )
-                              </p>
-                              {bleedSpec && (
-                                <p className="text-[#174B3D] bg-[#174B3D]/8 px-2.5 py-1.5 rounded-xl border border-[#174B3D]/20 font-medium">
-                                  <strong>
-                                    Medida de impresión (+{CANVAS_WRAP_BLEED_CM}{" "}
-                                    cm en 4 lados):
-                                  </strong>{" "}
-                                  <span className="font-bold">
-                                    {bleedSpec.totalCmLabel}
-                                  </span>{" "}
-                                  <span className="text-[10px] text-stone-600 block">
-                                    Incluye +{CANVAS_WRAP_BLEED_CM} cm arriba,
-                                    abajo, izquierda y derecha para remangar en el
-                                    bastidor de madera.
-                                  </span>
-                                </p>
-                              )}
-                              <div className="grid grid-cols-2 gap-x-3 gap-y-1 pt-0.5">
-                                <p>
-                                  <strong>Acabado:</strong>{" "}
-                                  {modalItem.customizations?.finish_label}
-                                </p>
-                                <p>
-                                  <strong>Marco:</strong>{" "}
-                                  {modalItem.customizations?.frame_name}
-                                </p>
-                                <p className="col-span-2">
-                                  <strong>Mascotas en retrato:</strong>{" "}
-                                  {modalItem.customizations?.pet_count || 1}
-                                </p>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="space-y-1.5 text-stone-700">
-                            {modalItem.customizations?.pet_inscription?.enabled &&
-                              modalItem.customizations.pet_inscription.pet_name && (
-                                <p className="text-amber-900 bg-amber-50 p-2.5 rounded-xl border border-amber-200 mt-1 flex items-center gap-2">
-                                  <PenTool className="w-4 h-4 text-[#c6a26c] shrink-0" />
-                                  <span>
-                                    <strong>Nombre de Mascota:</strong> &ldquo;
-                                    {modalItem.customizations.pet_inscription.pet_name}
-                                    &rdquo; (Brush blanco inferior derecha en diagonal)
-                                  </span>
-                                </p>
-                              )}
-                            {modalItem.customizations?.dedication_note && (
-                              <div className="bg-[#FFFBF2] p-3.5 rounded-2xl border border-[#E8DEC8] mt-2 space-y-2 shadow-2xs">
-                                <div className="flex items-center justify-between gap-2">
-                                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#174B3D]">
-                                    <Gift className="w-4 h-4 text-[#c6a26c] shrink-0" />
-                                    <span>Dedicatoria para Regalo (Tarjeta Taller):</span>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={(e) =>
-                                      copyDedication(
-                                        modalItem.customizations!.dedication_note!,
-                                        `modal-${selectedOrder.id}`,
-                                        e
-                                      )
-                                    }
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white hover:bg-stone-50 border border-stone-200 text-[11px] font-semibold text-stone-700 shadow-2xs transition-all active:scale-95 cursor-pointer"
-                                    title="Copiar dedicatoria al portapapeles"
-                                  >
-                                    {copiedDedicationId === `modal-${selectedOrder.id}` ? (
-                                      <>
-                                        <Check className="w-3.5 h-3.5 text-emerald-600" />
-                                        <span className="text-emerald-700 font-bold">¡Copiado!</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Copy className="w-3.5 h-3.5 text-stone-500" />
-                                        <span>Copiar</span>
-                                      </>
-                                    )}
-                                  </button>
-                                </div>
-                                <p className="text-xs italic text-stone-700 font-serif bg-white/80 p-3 rounded-xl border border-[#E8DEC8]/80 whitespace-pre-wrap leading-relaxed">
-                                  &ldquo;{modalItem.customizations.dedication_note}&rdquo;
-                                </p>
-                              </div>
-                            )}
-                            {modalItem.customizations?.notes && (
-                              <p className="text-stone-600 bg-white p-2 rounded-xl border border-cream-200 mt-1">
-                                <strong>Nota taller:</strong>{" "}
-                                {modalItem.customizations.notes}
-                              </p>
-                            )}
-                          </div>
-
-                          <button
-                            type="button"
-                            disabled={
-                              downloadingMasterOrderId === selectedOrder.id
-                            }
-                            onClick={() =>
-                              handleDownloadMasterWithBleed(selectedOrder)
-                            }
-                            className="w-full py-2.5 px-4 rounded-full bg-stone-900 hover:bg-stone-800 disabled:opacity-60 text-white font-semibold flex items-center justify-center gap-1.5 shadow-soft transition-all cursor-pointer"
-                          >
-                            {downloadingMasterOrderId === selectedOrder.id ? (
-                              <>
-                                <Loader2 className="w-3.5 h-3.5 animate-spin text-terracotta-400" />
-                                <span>
-                                  Generando imprenta (+{CANVAS_WRAP_BLEED_CM} cm
-                                  en 4 lados)...
-                                </span>
-                              </>
-                            ) : (
-                              <>
-                                <Download className="w-3.5 h-3.5 text-terracotta-400" />
-                                <span>
-                                  Descargar Archivo Maestro HD (
-                                  {bleedSpec
-                                    ? `${bleedSpec.totalCmLabel} con +${CANVAS_WRAP_BLEED_CM} cm`
-                                    : "Sin Marca"}
-                                  )
-                                </span>
-                              </>
-                            )}
-                          </button>
-                        </>
-                      ) : (
-                        <p className="text-stone-500">
-                          Sin especificaciones adjuntas.
-                        </p>
-                      )}
-                    </div>
-
-                    {/* 2. Datos Completos del Cliente y Delivery */}
-                    <div className="p-5 rounded-2xl bg-cream-50 border border-cream-200 space-y-3">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-terracotta-600 flex items-center gap-1.5">
-                        <MapPin className="w-3.5 h-3.5" />
-                        <span>Cliente y Dirección de Entrega</span>
-                      </span>
-
-                      <div className="space-y-1.5 text-stone-700">
-                        <p className="flex items-center gap-1.5 font-bold text-stone-900 text-sm">
-                          <UserCheck className="w-4 h-4 text-terracotta-500" />
-                          <span>{selectedOrder.shipping?.name}</span>
-                        </p>
-                        <p>
-                          <strong>Documento:</strong>{" "}
-                          {selectedOrder.shipping?.document_type || "DNI"}{" "}
-                          {selectedOrder.shipping?.document_number || "—"}
-                        </p>
-                        <p>
-                          <strong>Correo:</strong>{" "}
-                          {selectedOrder.shipping?.email}
-                        </p>
-                        <p className="flex items-center gap-1">
-                          <Phone className="w-3.5 h-3.5 text-terracotta-500" />
-                          <strong>Teléfono / WhatsApp:</strong>{" "}
-                          <a
-                            href={`https://wa.me/51${(selectedOrder.shipping?.phone || "").replace(/\D/g, "")}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-terracotta-600 font-semibold hover:underline"
-                          >
-                            {selectedOrder.shipping?.phone}
-                          </a>
-                        </p>
-                      </div>
-
-                      <div className="pt-2 border-t border-cream-200 space-y-1.5 text-stone-700">
-                        <p>
-                          <strong>Ubicación:</strong>{" "}
-                          {selectedOrder.shipping?.district},{" "}
-                          {selectedOrder.shipping?.province},{" "}
-                          {selectedOrder.shipping?.department}
-                        </p>
-                        <p>
-                          <strong>Dirección exacta:</strong>{" "}
-                          {selectedOrder.shipping?.address}
-                        </p>
-                        {(() => {
-                          const parsedLoc = parseDeliveryPinFromOrder(
-                            selectedOrder.shipping?.reference,
-                            selectedOrder.packages?.[0]?.items?.[0]
-                              ?.customizations?.delivery_location,
-                            selectedOrder.shipping,
-                          );
-                          return (
-                            <>
-                              {parsedLoc.cleanReference && (
-                                <p className="text-stone-600 bg-white p-2 rounded-xl border border-cream-200">
-                                  <strong>Referencia:</strong>{" "}
-                                  {parsedLoc.cleanReference}
-                                </p>
-                              )}
-                              {parsedLoc.pin && (
-                                <div className="p-2.5 rounded-xl bg-[#174B3D]/5 border border-[#174B3D]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                  <div className="min-w-0">
-                                    <span className="text-[11px] font-bold text-[#174B3D] flex items-center gap-1">
-                                      <MapPin className="w-3.5 h-3.5 text-terracotta-500 shrink-0" />
-                                      <span>Pin Exacto en Mapa (GPS)</span>
-                                    </span>
-                                    <span className="font-mono text-[11px] text-stone-600 block">
-                                      {parsedLoc.pin.lat.toFixed(6)},{" "}
-                                      {parsedLoc.pin.lng.toFixed(6)}
-                                    </span>
-                                  </div>
-                                  <div className="flex items-center gap-1.5 shrink-0">
-                                    <button
-                                      type="button"
-                                      onClick={(e) =>
-                                        copyDedication(
-                                          parsedLoc.pin!.googleMapsUrl,
-                                          `gps-modal-${selectedOrder.id}`,
-                                          e,
-                                        )
-                                      }
-                                      className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-cream-100 text-stone-800 border border-cream-200 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
-                                    >
-                                      {copiedDedicationId ===
-                                      `gps-modal-${selectedOrder.id}` ? (
-                                        <>
-                                          <Check className="w-3 h-3 text-sage-600" />
-                                          <span>Copiado</span>
-                                        </>
-                                      ) : (
-                                        <>
-                                          <Copy className="w-3 h-3 text-stone-500" />
-                                          <span>Copiar GPS</span>
-                                        </>
-                                      )}
-                                    </button>
-                                    <a
-                                      href={parsedLoc.pin.googleMapsUrl}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="px-3 py-1.5 rounded-lg bg-[#174B3D] hover:bg-[#123B30] text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
-                                    >
-                                      <ExternalLink className="w-3 h-3 text-[#c6a26c]" />
-                                      <span>Abrir en Google Maps</span>
-                                    </a>
-                                  </div>
-                                </div>
-                              )}
-                            </>
-                          );
-                        })()}
-                        {selectedOrder.notes && (
-                          <p className="text-stone-600 bg-white p-2 rounded-xl border border-cream-200">
-                            <strong>Notas del pedido:</strong>{" "}
-                            {selectedOrder.notes}
-                          </p>
-                        )}
-                      </div>
-                    </div>
+                      <OrderCustomerShippingCard
+                        order={selectedOrder}
+                        copiedKey={copiedDedicationId}
+                        onCopyText={copyDedication}
+                      />
                     </div>
 
                     {/* Fila 2 (3 columnas en orden operativo): 1. Finanzas -> 2. Proveedor -> 3. Courier */}
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                    {/* 3. Desglose Financiero, Transacciones y Comprobante */}
-                    <div className="p-5 rounded-2xl bg-cream-50 border border-cream-200 space-y-3">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-terracotta-600 flex items-center gap-1.5">
-                        <CreditCard className="w-3.5 h-3.5" />
-                        <span>
-                          {selectedOrder.remaining_amount > 0
-                            ? "Finanzas 50% / 50% y Facturación"
-                            : "Finanzas (Pago 100%) y Facturación"}
-                        </span>
-                      </span>
+                      <OrderFinanceBillingCard
+                        order={selectedOrder}
+                        item={modalItem}
+                        isUpdating={updatingOrderId === selectedOrder.id}
+                        onVerifyAdvance={(id) =>
+                          handleOrderLifecycleAction(id, "verify_advance_50")
+                        }
+                        onPreviewImage={setVoucherPreviewModal}
+                      />
 
-                      <div className="p-3 rounded-xl bg-white border border-cream-200 space-y-1">
-                        <div className="flex justify-between text-stone-600">
-                          <span>Subtotal producto:</span>
-                          <span>S/ {selectedOrder.subtotal.toFixed(2)}</span>
-                        </div>
-                        {(modalItem?.customizations as any)?.coupon?.code && (
-                          <div className="flex justify-between text-emerald-700 font-semibold">
-                            <span>
-                              Cupón{" "}
-                              <span className="font-mono">
-                                {(modalItem?.customizations as any).coupon.code}
-                              </span>
-                              :
-                            </span>
-                            <span>
-                              - S/{" "}
-                              {Number(
-                                (modalItem?.customizations as any).coupon
-                                  .discount_amount || 0,
-                              ).toFixed(2)}
-                            </span>
-                          </div>
-                        )}
-                        <div className="flex justify-between text-stone-600">
-                          <span>Costo de envío:</span>
-                          <span>
-                            S/ {selectedOrder.shipping_cost.toFixed(2)}
-                          </span>
-                        </div>
-                        <div className="flex justify-between font-bold text-stone-900 pt-1 border-t border-cream-100 text-sm">
-                          <span>Total Orden:</span>
-                          <span>
-                            S/ {selectedOrder.total_amount.toFixed(2)}
-                          </span>
-                        </div>
-                        {selectedOrder.remaining_amount > 0 ? (
-                          <>
-                            <div className="flex justify-between text-[11px] text-sage-700 font-semibold pt-1">
-                              <span>1er 50% Adelanto:</span>
-                              <span>
-                                S/ {selectedOrder.advance_amount.toFixed(2)}
-                              </span>
-                            </div>
-                            <div className="flex justify-between text-[11px] text-terracotta-700 font-semibold">
-                              <span>2do 50% Contraentrega:</span>
-                              <span>
-                                S/ {selectedOrder.remaining_amount.toFixed(2)}
-                              </span>
-                            </div>
-                          </>
-                        ) : (
-                          <div className="flex justify-between text-[11px] text-sage-700 font-semibold pt-1">
-                            <span>Pago Único al Ordenar (100%):</span>
-                            <span>
-                              S/ {selectedOrder.advance_amount.toFixed(2)}
-                            </span>
-                          </div>
-                        )}
-                      </div>
+                      <OrderSupplierDispatchCard
+                        order={selectedOrder}
+                        item={modalItem}
+                        defaultSupplierEmail={supplierEmailInput}
+                        onOpenSupplierModal={setSupplierModalOrder}
+                      />
 
-                      <div className="space-y-1.5">
-                        <span className="font-semibold text-stone-800 block">
-                          Transacciones Registradas:
-                        </span>
-                        {selectedOrder.paymentTransactions.map((tx) => (
-                          <div
-                            key={tx.id}
-                            className="p-2.5 rounded-xl bg-white border border-cream-200 space-y-1 text-[11px]"
-                          >
-                            <div className="flex items-center justify-between font-semibold text-stone-900">
-                              <span>
-                                {tx.payment_stage === "advance_50"
-                                  ? selectedOrder.remaining_amount > 0
-                                    ? "1er 50% (Adelanto)"
-                                    : "Pago Total (100%)"
-                                  : "2do 50% (Contraentrega)"}{" "}
-                                · {tx.payment_method.toUpperCase()}
-                              </span>
-                              <span>S/ {tx.amount.toFixed(2)}</span>
-                            </div>
-                            <div className="flex items-center justify-between text-stone-500">
-                              <span>
-                                {tx.operation_number
-                                  ? `Op: ${tx.operation_number}`
-                                  : "Sin N° de operación"}
-                              </span>
-                              <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                  tx.status === "verified"
-                                    ? "bg-sage-100 text-sage-800"
-                                    : "bg-amber-100 text-amber-800"
-                                }`}
-                              >
-                                {tx.status === "verified"
-                                  ? "Verificado"
-                                  : "Por Verificar"}
-                              </span>
-                            </div>
-
-                            {tx.proof_image_url ? (
-                              <div className="pt-2 mt-1.5 border-t border-cream-200 flex items-center gap-2.5">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setVoucherPreviewModal({
-                                      url: tx.proof_image_url!,
-                                      title: `Voucher de Pago · ${selectedOrder.order_code}`,
-                                      subtitle: `${tx.payment_method.toUpperCase()} · S/ ${tx.amount.toFixed(2)}${tx.operation_number ? ` · Op: ${tx.operation_number}` : ""}`,
-                                    })
-                                  }
-                                  className="relative w-12 h-12 rounded-lg overflow-hidden border border-cream-300 bg-cream-50 shrink-0 group cursor-pointer"
-                                  title="Ampliar comprobante de pago"
-                                >
-                                  <img
-                                    src={tx.proof_image_url}
-                                    alt="Comprobante de pago"
-                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                                  />
-                                  <span className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
-                                    <Maximize2 className="w-3.5 h-3.5 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
-                                  </span>
-                                </button>
-                                <div className="flex-1 min-w-0 flex flex-wrap items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setVoucherPreviewModal({
-                                        url: tx.proof_image_url!,
-                                        title: `Voucher de Pago · ${selectedOrder.order_code}`,
-                                        subtitle: `${tx.payment_method.toUpperCase()} · S/ ${tx.amount.toFixed(2)}${tx.operation_number ? ` · Op: ${tx.operation_number}` : ""}`,
-                                      })
-                                    }
-                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#174B3D] hover:bg-[#123B30] text-white text-[10px] font-semibold transition-colors cursor-pointer"
-                                  >
-                                    <Eye className="w-3 h-3" />
-                                    <span>Ver voucher</span>
-                                  </button>
-                                  <a
-                                    href={tx.proof_image_url}
-                                    download={`voucher-${selectedOrder.order_code}.jpg`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-cream-100 hover:bg-cream-200 border border-cream-300 text-stone-700 text-[10px] font-semibold transition-colors"
-                                  >
-                                    <Download className="w-3 h-3" />
-                                    <span>Descargar</span>
-                                  </a>
-                                </div>
-                              </div>
-                            ) : (
-                              <p className="text-[10px] text-stone-400 italic pt-1">
-                                Sin voucher adjunto en esta transacción.
-                              </p>
-                            )}
-                          </div>
-                        ))}
-
-                        {selectedOrder.payment_status === "partial_pending" && (
-                          <button
-                            type="button"
-                            disabled={updatingOrderId === selectedOrder.id}
-                            onClick={() =>
-                              handleOrderLifecycleAction(
-                                selectedOrder.id,
-                                "verify_advance_50",
-                              )
-                            }
-                            className="w-full py-2 px-3 rounded-full bg-terracotta-500 hover:bg-terracotta-600 text-white font-semibold text-xs flex items-center justify-center gap-1.5 shadow-soft transition-all mt-1"
-                          >
-                            <Check className="w-3.5 h-3.5" />
-                            <span>
-                              {selectedOrder.remaining_amount > 0
-                                ? "Marcar 50% de Adelanto como Verificado"
-                                : "Marcar Pago 100% como Verificado"}
-                            </span>
-                          </button>
-                        )}
-                      </div>
-
-                      {selectedOrder.invoice && (
-                        <div className="pt-2 border-t border-cream-200 space-y-1 text-[11px] text-stone-600">
-                          <span className="font-semibold text-stone-800 flex items-center gap-1">
-                            <FileText className="w-3.5 h-3.5 text-terracotta-500" />
-                            <span>
-                              Comprobante:{" "}
-                              {selectedOrder.invoice.type.toUpperCase()}
-                              {selectedOrder.invoice.sunat_status
-                                ? ` · ${selectedOrder.invoice.sunat_status}`
-                                : ""}
-                            </span>
-                          </span>
-                          <p>
-                            {selectedOrder.invoice.doc_type}:{" "}
-                            {selectedOrder.invoice.number} ·{" "}
-                            {selectedOrder.invoice.legal_name}
-                          </p>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* 5. Despacho a Fabricación (Proveedor / Taller) */}
-                    {(() => {
-                      const prevDispatch = (
-                        modalItem?.customizations as any
-                      )?.production_dispatch;
-                      const isPaidFull =
-                        selectedOrder.payment_status === "paid_full";
-                      return (
-                        <div className="p-5 rounded-2xl bg-cream-50 border border-cream-200 space-y-3 flex flex-col justify-between">
-                          <div className="space-y-3">
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-terracotta-600 flex items-center gap-1.5">
-                              <Hammer className="w-3.5 h-3.5" />
-                              <span>Despacho a Fabricación (Proveedor)</span>
-                            </span>
-
-                            <div className="p-3 rounded-xl bg-white border border-cream-200 space-y-1.5 text-[11px]">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-stone-500">
-                                  Proveedor por defecto:
-                                </span>
-                                <span className="font-semibold text-stone-900 truncate">
-                                  {supplierEmailInput}
-                                </span>
-                              </div>
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-stone-500">Estado:</span>
-                                <span
-                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                    prevDispatch?.sent_at
-                                      ? "bg-emerald-100 text-emerald-800"
-                                      : isPaidFull
-                                        ? "bg-amber-100 text-amber-800"
-                                        : "bg-stone-200 text-stone-600"
-                                  }`}
-                                >
-                                  {prevDispatch?.sent_at
-                                    ? "Enviado al proveedor"
-                                    : isPaidFull
-                                      ? "Listo para enviar"
-                                      : "Esperando pago 100%"}
-                                </span>
-                              </div>
-                            </div>
-
-                            {prevDispatch?.sent_at ? (
-                              <div className="p-3 rounded-xl bg-emerald-50/80 border border-emerald-200 text-[11px] text-emerald-900 space-y-1">
-                                <p className="font-bold flex items-center gap-1.5">
-                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                                  <span>Orden despachada al taller</span>
-                                </p>
-                                <p>
-                                  <strong>Destino:</strong>{" "}
-                                  {prevDispatch.supplier_email}
-                                </p>
-                                <p>
-                                  <strong>Fecha:</strong>{" "}
-                                  {new Date(
-                                    prevDispatch.sent_at,
-                                  ).toLocaleString("es-PE")}
-                                </p>
-                                {prevDispatch.attachment_filename && (
-                                  <p className="truncate">
-                                    <strong>Adjunto:</strong>{" "}
-                                    {prevDispatch.attachment_filename}
-                                  </p>
-                                )}
-                              </div>
-                            ) : (
-                              <p className="text-[11px] text-stone-600 leading-relaxed">
-                                {isPaidFull
-                                  ? "El pago del 100% ya está confirmado. Envía la ficha técnica completa y el Archivo Maestro HD (+4 cm) al taller para iniciar la fabricación."
-                                  : "Confirma primero el pago del 100% en Finanzas para habilitar el envío de la orden al taller."}
-                              </p>
-                            )}
-                          </div>
-
-                          <button
-                            type="button"
-                            disabled={!isPaidFull}
-                            onClick={() => setSupplierModalOrder(selectedOrder)}
-                            className={`w-full py-2.5 px-4 rounded-full font-semibold text-xs flex items-center justify-center gap-1.5 shadow-soft transition-all ${
-                              isPaidFull
-                                ? "bg-[#174B3D] hover:bg-[#123B30] text-white cursor-pointer"
-                                : "bg-stone-200 text-stone-500 cursor-not-allowed"
-                            }`}
-                          >
-                            <Mail className="w-3.5 h-3.5 text-[#c6a26c]" />
-                            <span>
-                              {isPaidFull
-                                ? prevDispatch?.sent_at
-                                  ? "Reenviar Orden al Proveedor"
-                                  : "Enviar a Fabricación (Proveedor)"
-                                : "Verifica el pago 100% para habilitar"}
-                            </span>
-                          </button>
-                        </div>
-                      );
-                    })()}
-
-                    {/* 5. Empresa Courier y Despacho (habilitado solo desde En Fabricación en adelante) */}
-                    {(() => {
-                      const canEditCourier =
-                        selectedOrder.status === "manufacturing" ||
-                        selectedOrder.status === "in_transit" ||
-                        selectedOrder.status === "delivered" ||
-                        selectedOrder.status === "completed";
-                      return (
-                        <div
-                          className={`p-5 rounded-2xl border space-y-3 flex flex-col justify-between ${
-                            canEditCourier
-                              ? "bg-[#FFFBF2] border-[#E8DEC8]"
-                              : "bg-cream-50/70 border-cream-200 opacity-75"
-                          }`}
-                        >
-                          <div className="space-y-3">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-[11px] font-bold uppercase tracking-wider text-[#174B3D] flex items-center gap-1.5">
-                                <Truck className="w-3.5 h-3.5 text-[#c6a26c]" />
-                                <span>Empresa Courier y Despacho</span>
-                              </span>
-                              <button
-                                type="button"
-                                disabled={!canEditCourier}
-                                onClick={() =>
-                                  canEditCourier &&
-                                  setEditingTrackingOrder(selectedOrder)
-                                }
-                                title={
-                                  canEditCourier
-                                    ? "Completar datos de Courier y pasar a En Camino"
-                                    : "Se habilita cuando la orden pase a En Fabricación"
-                                }
-                                className={`px-3 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition-all shadow-2xs ${
-                                  canEditCourier
-                                    ? "bg-[#174B3D] text-white hover:bg-[#134034] cursor-pointer"
-                                    : "bg-stone-200 text-stone-500 cursor-not-allowed"
-                                }`}
-                              >
-                                <Pencil className="w-3 h-3 text-[#c6a26c]" />
-                                <span>Editar</span>
-                              </button>
-                            </div>
-
-                            {!canEditCourier ? (
-                              <div className="p-3 rounded-xl bg-white border border-cream-200 text-stone-600 text-xs leading-relaxed">
-                                Envía primero la orden al proveedor para pasarla
-                                a <strong>En Fabricación</strong>. Una vez en
-                                fabricación, podrás completar los datos del
-                                courier y cambiar el estado a{" "}
-                                <strong>En Camino</strong>.
-                              </div>
-                            ) : (
-                              <div className="space-y-1.5 text-stone-700 text-xs">
-                                <p className="flex items-center gap-2">
-                                  <strong>Operador:</strong>{" "}
-                                  <span className="font-bold text-[#174B3D]">
-                                    {selectedOrder.packages?.[0]?.courier ||
-                                      "Apolena (Transporte Propio)"}
-                                  </span>
-                                </p>
-                                <p>
-                                  <strong>Tracking ID Oficial:</strong>{" "}
-                                  <span className="font-mono font-bold text-stone-900">
-                                    {selectedOrder.tracking_id}
-                                  </span>
-                                </p>
-                                {selectedOrder.packages?.[0]?.tracking_number && (
-                                  <p>
-                                    <strong>Nro. de Guía / Código Courier:</strong>{" "}
-                                    <span className="font-mono font-semibold text-stone-800">
-                                      {selectedOrder.packages[0].tracking_number}
-                                    </span>
-                                  </p>
-                                )}
-                                {selectedOrder.packages?.[0]?.carrier_phone && (
-                                  <p>
-                                    <strong>Teléfono del Chofer / Courier:</strong>{" "}
-                                    <span>
-                                      {selectedOrder.packages[0].carrier_phone}
-                                    </span>
-                                  </p>
-                                )}
-                                {selectedOrder.packages?.[0]?.estimated_delivery && (
-                                  <p>
-                                    <strong>Entrega Estimada:</strong>{" "}
-                                    <span>
-                                      {new Date(
-                                        selectedOrder.packages[0].estimated_delivery,
-                                      ).toLocaleDateString("es-PE", {
-                                        dateStyle: "long",
-                                      })}
-                                    </span>
-                                  </p>
-                                )}
-                                {selectedOrder.packages?.[0]?.tracking_url && (
-                                  <p className="pt-1">
-                                    <a
-                                      href={selectedOrder.packages[0].tracking_url}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="inline-flex items-center gap-1 text-[11px] font-bold text-[#174B3D] hover:underline"
-                                    >
-                                      <span>Rastrear en página web del Courier</span>
-                                      <ExternalLink className="w-3 h-3 text-[#c6a26c]" />
-                                    </a>
-                                  </p>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })()}
+                      <OrderCourierCard
+                        order={selectedOrder}
+                        onEditTracking={setEditingTrackingOrder}
+                      />
                     </div>
                   </div>
                 );
