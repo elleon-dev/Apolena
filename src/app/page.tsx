@@ -1,6 +1,7 @@
 import Header from "@/components/Header";
 import BannerCarousel from "@/components/BannerCarousel";
 import StyleSelectionSection from "@/components/StyleSelectionSection";
+import FotolienzoHomeSection from "@/components/FotolienzoHomeSection";
 import HolidayCampaignBanner from "@/components/HolidayCampaignBanner";
 import HolidayGrinchWidget from "@/components/HolidayGrinchWidget";
 import StepsSection from "@/components/StepsSection";
@@ -24,6 +25,8 @@ export default async function Home() {
       <BannerCarousel />
       {/* 2. Nueva Sección Oficial: Encuentra su estilo (cargada dinámicamente desde la BD) */}
       <StyleSelectionSection initialCharacters={characters} />
+      {/* 2.2 Sección Oficial: Fotolienzo Personalizado */}
+      <FotolienzoHomeSection />
       {/* 2.5 Banner Editorial de Campaña Navidad & Año Nuevo */}
       {ENABLE_HOLIDAY_THEME && <HolidayCampaignBanner />}
       {/* 3. Cómo Funciona (Pasos) */}
