@@ -7,6 +7,7 @@ import {
 } from "@/lib/db-service";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
 import { dispatchEmailWithResend } from "@/lib/email-service";
+import { broadcastAdminOrderEvent } from "@/lib/realtime-broadcast";
 
 export const dynamic = "force-dynamic";
 
@@ -208,6 +209,12 @@ export async function POST(
         transitionedToManufacturing = updatedOrder.status === "manufacturing";
       }
     }
+
+    await broadcastAdminOrderEvent({
+      action: "updated",
+      orderId: order.id,
+      orderCode: order.order_code,
+    });
 
     return NextResponse.json({
       success: true,

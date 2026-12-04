@@ -14,6 +14,7 @@ import { FAMOUS_CHARACTERS, FamousCharacter } from "@/data/characters";
 import { inferCharacterCategory } from "@/lib/character-categories";
 import { dispatchEmailWithResend } from "@/lib/email-service";
 import { resolveAppUrl } from "@/lib/app-url";
+import { broadcastAdminOrderEvent } from "@/lib/realtime-broadcast";
 import {
   externalizeBase64Image,
   isolateOrderAsset,
@@ -3114,6 +3115,13 @@ export async function createOrderWithSplitPayment(input: {
     }
   }
 
+  await broadcastAdminOrderEvent({
+    action: "created",
+    orderId: newOrder.id,
+    orderCode: newOrder.order_code,
+    productType: resolvedItemProductType,
+  });
+
   return newOrder;
 }
 
@@ -3876,6 +3884,12 @@ export async function updateOrderAdminLifecycle(input: {
     }
   }
 
+  await broadcastAdminOrderEvent({
+    action: "updated",
+    orderId: order.id,
+    orderCode: order.order_code,
+  });
+
   return order;
 }
 
@@ -4089,6 +4103,12 @@ export async function updateOrderByBuyer(input: {
       db.orders[localIdx] = order;
       writeLocalDb(db);
     }
+  });
+
+  await broadcastAdminOrderEvent({
+    action: "updated",
+    orderId: order.id,
+    orderCode: order.order_code,
   });
 
   return order;

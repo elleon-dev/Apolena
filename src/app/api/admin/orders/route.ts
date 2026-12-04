@@ -29,6 +29,20 @@ export async function GET(request: Request) {
     );
   }
 
+  // Modo ligero para sincronización en tiempo real del Dashboard (?scope=orders)
+  const { searchParams } = new URL(request.url);
+  if (searchParams.get("scope") === "orders") {
+    const [orders, emailQueue] = await Promise.all([
+      getAllOrdersForAdmin(),
+      getEmailQueue(30),
+    ]);
+    return NextResponse.json({
+      orders,
+      emailQueue,
+      syncedAt: new Date().toISOString(),
+    });
+  }
+
   const [orders, profiles, emailQueue, products, settings, subscribers] =
     await Promise.all([
       getAllOrdersForAdmin(),

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { broadcastAdminOrderEvent } from "@/lib/realtime-broadcast";
 import { isAdminRole } from "@/lib/auth";
 import {
   getAuthoritativeSessionUser,
@@ -393,6 +394,12 @@ export async function DELETE(
         console.warn("Storage cleanup warning on order delete:", storageErr);
       }
     }
+
+    await broadcastAdminOrderEvent({
+      action: "deleted",
+      orderId: order.id,
+      orderCode: order.order_code,
+    });
 
     return NextResponse.json({
       success: true,

@@ -27,6 +27,7 @@ import { ConfirmModal } from "@/components/ConfirmModal";
 import { OrderTrackingStepper } from "@/components/OrderTrackingStepper";
 import { parseDeliveryPinFromOrder } from "@/lib/delivery-location";
 import { useCharacterEngagement } from "@/hooks/useCharacterEngagement";
+import { useRealtimeAdminOrders } from "@/hooks/useRealtimeAdminOrders";
 import {
   Shield,
   ShieldCheck,
@@ -536,6 +537,37 @@ export default function AdminDashboardPage() {
     setTimeout(() => setCopiedDedicationId(null), 2500);
   };
 
+  const {
+    connectionState: realtimeState,
+    isSyncing: isRealtimeSyncing,
+    lastSyncedAt: lastOrdersSyncedAt,
+    refreshNow: refreshOrdersNow,
+    seedKnownOrders,
+  } = useRealtimeAdminOrders({
+    enabled: Boolean(currentUser && isAdminRole(currentUser.role)),
+    onOrdersSync: (freshOrders, freshEmailQueue) => {
+      setOrders(freshOrders);
+      if (freshEmailQueue) {
+        setEmailQueue(freshEmailQueue);
+      }
+    },
+    onNewOrders: (added) => {
+      if (added.length === 1) {
+        const o = added[0];
+        const ptLabel = ORDER_PRODUCT_META[getOrderProductType(o)].shortLabel;
+        showToast(
+          "success",
+          `Nueva orden recibida: ${o.order_code} (${ptLabel}) · S/ ${o.total_amount.toFixed(2)}`,
+        );
+      } else if (added.length > 1) {
+        showToast(
+          "success",
+          `${added.length} nuevas órdenes recibidas en tiempo real.`,
+        );
+      }
+    },
+  });
+
   const loadAdminData = async () => {
     setIsLoading(true);
     try {
@@ -555,7 +587,9 @@ export default function AdminDashboardPage() {
       }
       setCurrentUser(data.currentUser);
       setCachedSessionUser(data.currentUser);
-      setOrders(data.orders || []);
+      const initialOrders = data.orders || [];
+      setOrders(initialOrders);
+      seedKnownOrders(initialOrders);
       setUsers(data.users || []);
       setEmailQueue(data.emailQueue || []);
       setIsResendConfigured(Boolean(data.is_resend_configured));
@@ -2027,6 +2061,66 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                 {ADMIN_TAB_META[activeTab].subtitle}
               </p>
             </div>
+
+            {activeTab === "orders" && (
+              <div className="flex items-center gap-2 shrink-0">
+                <span
+                  title={
+                    realtimeState === "live"
+                      ? "Conectado en tiempo real vía Supabase Realtime"
+                      : "Sincronización automática cada 15 segundos"
+                  }
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold border ${
+                    realtimeState === "live"
+                      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                      : "bg-amber-50 text-amber-800 border-amber-200"
+                  }`}
+                >
+                  <span className="relative flex h-2 w-2">
+                    <span
+                      className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                        realtimeState === "live"
+                          ? "bg-emerald-500"
+                          : "bg-amber-500"
+                      }`}
+                    />
+                    <span
+                      className={`relative inline-flex rounded-full h-2 w-2 ${
+                        realtimeState === "live"
+                          ? "bg-emerald-600"
+                          : "bg-amber-500"
+                      }`}
+                    />
+                  </span>
+                  <span>
+                    {realtimeState === "live"
+                      ? "En vivo"
+                      : realtimeState === "connecting"
+                        ? "Conectando..."
+                        : "Auto-sync"}
+                  </span>
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() => void refreshOrdersNow()}
+                  disabled={isRealtimeSyncing}
+                  title={
+                    lastOrdersSyncedAt
+                      ? `Última sincronización: ${lastOrdersSyncedAt.toLocaleTimeString("es-PE")}`
+                      : "Actualizar órdenes ahora"
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-cream-100 border border-cream-200 text-stone-700 text-[11px] font-semibold shadow-2xs transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 text-[#174B3D] ${
+                      isRealtimeSyncing ? "animate-spin" : ""
+                    }`}
+                  />
+                  <span>Actualizar</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* KPI METRICS STRIP (VISIBLE EN GESTIÓN DE ÓRDENES) */}
