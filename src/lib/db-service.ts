@@ -1661,13 +1661,21 @@ export async function updateProductCustomizationConfig(
         );
       let existingRow = isUuid
         ? await prisma.product.findUnique({ where: { id: productId } })
-        : null;
+        : await prisma.product.findUnique({ where: { slug: productId } });
 
       if (!existingRow) {
         existingRow = await prisma.product.findUnique({
           where: { slug: DEFAULT_WALL_ART_PRODUCT.slug },
         });
       }
+
+      const isTargetFotolienzo = isFotolienzoProductSlug(existingRow?.slug);
+      const nextCustomizationConfig =
+        updates.customization_config !== undefined
+          ? isTargetFotolienzo
+            ? { ...updates.customization_config, characters: [] }
+            : updates.customization_config
+          : undefined;
 
       const updatedRow = existingRow
         ? await prisma.product.update({
@@ -1681,8 +1689,8 @@ export async function updateProductCustomizationConfig(
                 ? { base_price: updates.base_price }
                 : {}),
               ...(updates.stock !== undefined ? { stock: updates.stock } : {}),
-              ...(updates.customization_config !== undefined
-                ? { customization_config: updates.customization_config as any }
+              ...(nextCustomizationConfig !== undefined
+                ? { customization_config: nextCustomizationConfig as any }
                 : {}),
             },
             include: { images: { orderBy: { position: "asc" } } },
@@ -1761,7 +1769,12 @@ export async function updateProductCustomizationConfig(
               ...normConfig,
               characters: dbCharacters,
             }
-          : (updatedRow.customization_config as unknown as ProductCustomizationConfig),
+          : isFotolienzoProductSlug(updatedRow.slug)
+            ? {
+                ...normConfig,
+                characters: [],
+              }
+            : (updatedRow.customization_config as unknown as ProductCustomizationConfig),
         images: updatedRow.images.map((img) => ({
           id: img.id,
           product_id: img.product_id,

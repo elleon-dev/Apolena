@@ -155,7 +155,13 @@ export default function AdminDashboardPage() {
 
 
   const [activeTab, setActiveTab] = useState<
-    "orders" | "cuadros" | "coupons" | "users" | "settings" | "emails"
+    | "orders"
+    | "cuadros"
+    | "fotolienzo"
+    | "coupons"
+    | "users"
+    | "settings"
+    | "emails"
   >("orders");
   const [coupons, setCoupons] = useState<DiscountCoupon[]>([]);
 
@@ -858,16 +864,33 @@ export default function AdminDashboardPage() {
       products.find(
         (p) =>
           p.slug === "cuadros-personalizados" ||
-          p.slug === "personalized-wall-art" ||
-          p.category === "wall_art",
+          p.slug === "personalized-wall-art",
       ) ||
+      products.find((p) => p.slug !== "fotolienzo") ||
       products[0] ||
       null
     );
   }, [products]);
 
+  const fotolienzoProduct = useMemo(() => {
+    return products.find((p) => p.slug === "fotolienzo") || null;
+  }, [products]);
+
+  const isFotolienzoTab = activeTab === "fotolienzo";
+  const activeCatalogProduct = isFotolienzoTab
+    ? fotolienzoProduct
+    : wallArtProduct;
+
+  const cuadrosBadgeCount =
+    (wallArtProduct?.customization_config?.characters?.length || 0) +
+    (wallArtProduct?.customization_config?.frames?.length || 0);
+
+  const fotolienzoBadgeCount =
+    (fotolienzoProduct?.customization_config?.sizes?.length || 0) +
+    (fotolienzoProduct?.customization_config?.frames?.length || 0);
+
   const wallArtConfig: ProductCustomizationConfig = useMemo(() => {
-    const raw = wallArtProduct?.customization_config;
+    const raw = activeCatalogProduct?.customization_config;
     if (!raw) {
       return {
         characters: [],
@@ -879,11 +902,13 @@ export default function AdminDashboardPage() {
 
     // Deduplicación estricta por ID único para evitar colisiones en React reconciler
     const seenCharIds = new Set<string>();
-    const uniqueChars = (raw.characters || []).filter((c) => {
-      if (!c.id || seenCharIds.has(c.id)) return false;
-      seenCharIds.add(c.id);
-      return true;
-    });
+    const uniqueChars = isFotolienzoTab
+      ? []
+      : (raw.characters || []).filter((c) => {
+          if (!c.id || seenCharIds.has(c.id)) return false;
+          seenCharIds.add(c.id);
+          return true;
+        });
 
     const seenFrameIds = new Set<string>();
     const uniqueFrames = (raw.frames || []).filter((f) => {
@@ -905,22 +930,26 @@ export default function AdminDashboardPage() {
       frames: uniqueFrames,
       finishes: raw.finishes || [],
     };
-  }, [wallArtProduct]);
+  }, [activeCatalogProduct, isFotolienzoTab]);
 
   const persistWallArtConfig = async (
     nextConfig: ProductCustomizationConfig,
     successMessage: string,
   ) => {
-    if (!wallArtProduct) return;
+    const targetProduct = activeCatalogProduct;
+    if (!targetProduct) return;
     setIsSavingCuadros(true);
     try {
+      const payloadConfig = isFotolienzoTab
+        ? { ...nextConfig, characters: [] }
+        : nextConfig;
       const res = await fetch("/api/admin/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          productId: wallArtProduct.id,
+          productId: targetProduct.id,
           productUpdate: {
-            customization_config: nextConfig,
+            customization_config: payloadConfig,
           },
         }),
       });
@@ -928,7 +957,7 @@ export default function AdminDashboardPage() {
       if (res.ok && data.product) {
         setProducts((prev) =>
           prev.map((p) =>
-            p.id === wallArtProduct.id || p.slug === data.product.slug
+            p.id === targetProduct.id || p.slug === data.product.slug
               ? data.product
               : p,
           ),
@@ -938,7 +967,7 @@ export default function AdminDashboardPage() {
         showToast(
           "error",
           data.error ||
-            "No se pudo guardar la configuración de Cuadros Personalizados.",
+            `No se pudo guardar la configuración de ${isFotolienzoTab ? "Fotolienzo" : "Cuadros Personalizados"}.`,
         );
       }
     } catch {
@@ -2046,8 +2075,40 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                     : "bg-cream-200 text-stone-700"
                 }`}
               >
-                {(wallArtConfig.characters?.length || 0) +
-                  (wallArtConfig.frames?.length || 0)}
+                {cuadrosBadgeCount}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("fotolienzo");
+                setCuadrosSection((prev) =>
+                  prev === "characters" ? "sizes" : prev,
+                );
+              }}
+              className={`relative px-3 lg:px-3.5 py-2.5 text-xs font-semibold transition-all flex items-center gap-1.5 rounded-t-xl border-b-2 whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === "fotolienzo"
+                  ? "border-terracotta-500 text-stone-900 bg-white shadow-xs"
+                  : "border-transparent text-stone-500 hover:text-stone-800 hover:bg-white/60"
+              }`}
+            >
+              <ImageIcon
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  activeTab === "fotolienzo"
+                    ? "text-terracotta-500"
+                    : "text-stone-400"
+                }`}
+              />
+              <span>Fotolienzo</span>
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                  activeTab === "fotolienzo"
+                    ? "bg-terracotta-500 text-white"
+                    : "bg-cream-200 text-stone-700"
+                }`}
+              >
+                {fotolienzoBadgeCount}
               </span>
             </button>
 
@@ -3190,61 +3251,60 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
               </div>
             )}
           </div>
-        ) : activeTab === "cuadros" ? (
+        ) : activeTab === "cuadros" || activeTab === "fotolienzo" ? (
           /* ================================================================= */
-          /* TAB: CONFIGURACIÓN DINÁMICA DE CUADROS PERSONALIZADOS             */
+          /* TAB: CONFIGURACIÓN DINÁMICA DE CUADROS PERSONALIZADOS / FOTOLIENZO*/
           /* ================================================================= */
           <div className="space-y-6">
-            {/* Header & Section Selector for Cuadros Personalizados */}
+            {/* Header & Section Selector */}
             <div className="bg-white border border-cream-200 rounded-3xl p-6 sm:p-7 shadow-soft flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="space-y-1 max-w-2xl">
                 <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-terracotta-600 uppercase tracking-wider">
-                  <Frame className="w-3.5 h-3.5" />
-                  <span>Servicio · /products/cuadros-personalizados</span>
+                  {isFotolienzoTab ? (
+                    <ImageIcon className="w-3.5 h-3.5" />
+                  ) : (
+                    <Frame className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {isFotolienzoTab
+                      ? "Producto · /products/fotolienzo"
+                      : "Producto · /products/cuadros-personalizados"}
+                  </span>
                 </div>
                 <h2 className="font-serif text-2xl font-semibold text-stone-900">
-                  Catálogo Dinámico de Cuadros Personalizados
+                  {isFotolienzoTab
+                    ? "Catálogo Dinámico de Fotolienzo"
+                    : "Catálogo Dinámico de Cuadros Personalizados"}
                 </h2>
                 <p className="text-xs text-stone-500 leading-relaxed">
-                  Todo cambio en personajes IA, marcos, medidas 300 DPI y
-                  acabados se guarda en Supabase PostgreSQL y se refleja en
-                  tiempo real en el Estudio IA de Cuadros Personalizados.
+                  {isFotolienzoTab
+                    ? "Configura precios independientes, medidas 300 DPI, marcos y acabados exclusivos para Fotolienzo. Cada cambio se guarda en Supabase PostgreSQL y se refleja en tiempo real en /products/fotolienzo."
+                    : "Todo cambio en personajes IA, marcos, medidas 300 DPI y acabados se guarda en Supabase PostgreSQL y se refleja en tiempo real en el Estudio IA de Cuadros Personalizados."}
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setCuadrosSection("characters")}
-                  className={`px-4 py-2.5 rounded-full font-semibold flex items-center gap-1.5 transition-all ${
-                    cuadrosSection === "characters"
-                      ? "bg-stone-900 text-white shadow-soft"
-                      : "bg-cream-50 text-stone-700 hover:bg-cream-100 border border-cream-200"
-                  }`}
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-terracotta-400" />
-                  <span>
-                    Personajes IA ({wallArtConfig.characters?.length || 0})
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setCuadrosSection("frames")}
-                  className={`px-4 py-2.5 rounded-full font-semibold flex items-center gap-1.5 transition-all ${
-                    cuadrosSection === "frames"
-                      ? "bg-stone-900 text-white shadow-soft"
-                      : "bg-cream-50 text-stone-700 hover:bg-cream-100 border border-cream-200"
-                  }`}
-                >
-                  <Palette className="w-3.5 h-3.5 text-terracotta-400" />
-                  <span>Marcos ({wallArtConfig.frames?.length || 0})</span>
-                </button>
+                {!isFotolienzoTab && (
+                  <button
+                    type="button"
+                    onClick={() => setCuadrosSection("characters")}
+                    className={`px-4 py-2.5 rounded-full font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                      cuadrosSection === "characters"
+                        ? "bg-stone-900 text-white shadow-soft"
+                        : "bg-cream-50 text-stone-700 hover:bg-cream-100 border border-cream-200"
+                    }`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-terracotta-400" />
+                    <span>
+                      Personajes IA ({wallArtConfig.characters?.length || 0})
+                    </span>
+                  </button>
+                )}
 
                 <button
                   type="button"
                   onClick={() => setCuadrosSection("sizes")}
-                  className={`px-4 py-2.5 rounded-full font-semibold flex items-center gap-1.5 transition-all ${
+                  className={`px-4 py-2.5 rounded-full font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
                     cuadrosSection === "sizes"
                       ? "bg-stone-900 text-white shadow-soft"
                       : "bg-cream-50 text-stone-700 hover:bg-cream-100 border border-cream-200"
@@ -3258,8 +3318,21 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
 
                 <button
                   type="button"
+                  onClick={() => setCuadrosSection("frames")}
+                  className={`px-4 py-2.5 rounded-full font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                    cuadrosSection === "frames"
+                      ? "bg-stone-900 text-white shadow-soft"
+                      : "bg-cream-50 text-stone-700 hover:bg-cream-100 border border-cream-200"
+                  }`}
+                >
+                  <Palette className="w-3.5 h-3.5 text-terracotta-400" />
+                  <span>Marcos ({wallArtConfig.frames?.length || 0})</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => setCuadrosSection("finishes")}
-                  className={`px-4 py-2.5 rounded-full font-semibold flex items-center gap-1.5 transition-all ${
+                  className={`px-4 py-2.5 rounded-full font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
                     cuadrosSection === "finishes"
                       ? "bg-stone-900 text-white shadow-soft"
                       : "bg-cream-50 text-stone-700 hover:bg-cream-100 border border-cream-200"
@@ -3271,8 +3344,8 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
               </div>
             </div>
 
-            {/* SUB-SECTION 1: PERSONAJES Y ESCENAS IA */}
-            {cuadrosSection === "characters" && (
+            {/* SUB-SECTION 1: PERSONAJES Y ESCENAS IA (solo en Cuadros Personalizados) */}
+            {!isFotolienzoTab && cuadrosSection === "characters" && (
               <div className="space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
                   <div>

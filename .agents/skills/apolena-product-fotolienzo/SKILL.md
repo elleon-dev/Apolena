@@ -17,7 +17,7 @@ Este skill documenta el proceso completo de inicio a fin del producto **Fotolien
 - **Slug en PostgreSQL (`products`):** `fotolienzo` (ID por defecto `00000000-0000-4000-8000-000000000102`, sembrado automáticamente de forma idempotente en `getProducts()` y `ensureValidProductIdInDatabase()`).
 - **Ruta principal:** `/products/fotolienzo` ([page.tsx](file:///Users/noel/Desktop/ELLEONDEV/projects/Apolena/src/app/products/fotolienzo/page.tsx) + [layout.tsx](file:///Users/noel/Desktop/ELLEONDEV/projects/Apolena/src/app/products/fotolienzo/layout.tsx)).
 - **Regreso desde Checkout:** `/products/fotolienzo?step=2` restaura la fotografía (URLs de Storage, cero Base64) y selecciones desde `sessionStorage` (`apolena_fotolienzo_state`).
-- **Precios y Marcos:** Usa la misma tabla oficial de medidas (`PRINT_PRESETS`: desde `S/ 160` en `20×30 cm`) y marcos (`FRAME_OPTIONS`: Bastidor 3D `+S/ 0`, Minimalista `+S/ 45`, Madera Gold `+S/ 55`), heredando miniaturas de referencia de marcos desde `cuadros-personalizados` si no tiene propias.
+- **Precios, Medidas, Marcos y Acabados Independientes (`/dashboard` -> pestaña `Fotolienzo`):** Inicialmente hereda los valores base de `PRINT_PRESETS` y `FRAME_OPTIONS`, pero cuenta con su propia pestaña independiente **Fotolienzo** en `/dashboard` (`PUT /api/admin/settings` con `productId` de `fotolienzo`) para administrar sus propios precios, **Medidas 300 DPI**, **Marcos** y **Acabados** en PostgreSQL sin afectar `cuadros-personalizados`.
 
 ---
 
