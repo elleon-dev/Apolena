@@ -1,215 +1,201 @@
 "use client";
 
-import React, { useRef } from "react";
+import React, { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Swiper, SwiperSlide } from "swiper/react";
-import { Autoplay } from "swiper/modules";
-import type { Swiper as SwiperInstance } from "swiper";
-import "swiper/css";
 import {
-  ChevronLeft,
-  ChevronRight,
-  Image as ImageIcon,
   ArrowRight,
+  Frame,
+  Image as ImageIcon,
+  Maximize2,
+  PenTool,
   Sparkles,
+  Truck,
 } from "lucide-react";
-import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
 
-interface FotolienzoShowcaseItem {
-  id: string;
-  label: string;
-  tag: string;
-  imageUrl: string;
-  alt: string;
-}
-
-const FOTOLIENZO_SHOWCASE_ITEMS: FotolienzoShowcaseItem[] = [
+const FINISH_PREVIEWS = [
   {
     id: "bastidor-3d",
     label: "Canvas Estilo 3D",
-    tag: "Sin marco · Bordes continuos",
+    swatch: "bg-[#D9C7AE]",
     imageUrl: "/images/fotolienzo/bastidor-3d.jpg",
-    alt: "Fotolienzo personalizado de Golden Retriever en bastidor de madera 3D",
+    alt: "Fotolienzo personalizado de mascota en bastidor 3D sobre pared cálida",
   },
   {
     id: "marco-gold",
-    label: "Marco Madera Gold",
-    tag: "Dorado cepillado de galería",
+    label: "Marco Gold",
+    swatch: "bg-[#C8A559]",
     imageUrl: "/images/fotolienzo/marco-gold.jpg",
-    alt: "Fotolienzo personalizado de gato en marco dorado cepillado de galería",
+    alt: "Fotolienzo personalizado en marco dorado cepillado de galería",
   },
   {
     id: "marco-natural",
     label: "Marco Natural",
-    tag: "Madera natural minimalista",
+    swatch: "bg-[#C7A072]",
     imageUrl: "/images/fotolienzo/marco-natural.jpg",
-    alt: "Fotolienzo personalizado de cachorro en marco madera natural",
+    alt: "Fotolienzo personalizado en marco madera natural",
   },
   {
     id: "marco-negro",
     label: "Marco Negro",
-    tag: "Perfil mate contemporáneo",
+    swatch: "bg-[#1C1917]",
     imageUrl: "/images/fotolienzo/marco-negro.jpg",
-    alt: "Fotolienzo personalizado de Border Collie en marco negro minimalista",
+    alt: "Fotolienzo personalizado en marco negro minimalista",
+  },
+] as const;
+
+const HIGHLIGHTS = [
+  {
+    icon: Maximize2,
+    title: "Orientación automática",
+    description:
+      "Se adapta a tu foto vertical, horizontal o cuadrada respetando su encuadre original.",
   },
   {
-    id: "marco-blanco",
-    label: "Marco Blanco",
-    tag: "Acabado mate luminoso",
-    imageUrl: "/images/fotolienzo/marco-blanco.jpg",
-    alt: "Fotolienzo personalizado de perro blanco en marco blanco minimalista",
+    icon: Sparkles,
+    title: "Impresión Fine Art 300 DPI",
+    description:
+      "Lienzo 100% algodón tensado en bastidor de madera, listo para colgar.",
   },
   {
-    id: "tu-foto-hd",
-    label: "Tu Foto en Lienzo",
-    tag: "Vertical, horizontal o cuadrado",
-    imageUrl: "/images/services/fotolienzo.jpg",
-    alt: "Fotolienzo personalizado con fotografía real de mascota",
+    icon: Frame,
+    title: "Bastidor 3D o marcos de galería",
+    description:
+      "Elige entre acabado sin marco o molduras Gold, Natural, Negro y Blanco.",
+  },
+  {
+    icon: PenTool,
+    title: "Nombre opcional sin costo",
+    description:
+      "Si deseas, añade el nombre de tu mascota en tipografía pincel blanca.",
   },
 ];
 
 export default function FotolienzoHomeSection() {
-  const swiperRef = useRef<SwiperInstance | null>(null);
-  const carouselItems = [
-    ...FOTOLIENZO_SHOWCASE_ITEMS,
-    ...FOTOLIENZO_SHOWCASE_ITEMS,
-  ];
+  const [activeIndex, setActiveIndex] = useState(0);
+  const currentPreview = FINISH_PREVIEWS[activeIndex];
 
   return (
     <section
       id="fotolienzo"
-      className="relative py-14 sm:py-20 bg-[#FAF5EB] text-[#141414] border-y border-[#E8DEC8]/70 overflow-hidden scroll-mt-24"
+      className="relative py-16 sm:py-24 bg-[#FAF5EB] text-[#141414] border-y border-[#E8DEC8]/70 overflow-hidden scroll-mt-24"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Cabecera de Sección (mismo lenguaje editorial que Estilos Personalizados) */}
-        <div className="text-center max-w-2xl mx-auto mb-8 sm:mb-10">
-          <div
-            className={`inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-xs font-bold tracking-wider uppercase mb-3 ${
-              ENABLE_HOLIDAY_THEME
-                ? "bg-gradient-to-r from-[#174B3D]/10 via-[#c6a26c]/20 to-[#174B3D]/10 border border-[#c6a26c]/55 text-[#174B3D] shadow-xs"
-                : "bg-[#174B3D]/8 text-[#174B3D]"
-            }`}
-          >
-            <ImageIcon className="w-3.5 h-3.5 text-[#c6a26c]" />
-            <span>Fotolienzo Personalizado · Sin Fusión IA</span>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+          {/* Columna Izquierda: Fotografía fiel de ejemplo */}
+          <div className="lg:col-span-5 space-y-4">
+            <div className="relative rounded-3xl overflow-hidden bg-white border border-[#E8DEC8] shadow-xl">
+              <div className="relative aspect-[4/5] w-full overflow-hidden bg-[#EFE6D5]">
+                <Image
+                  key={currentPreview.id}
+                  src={currentPreview.imageUrl}
+                  alt={currentPreview.alt}
+                  fill
+                  unoptimized
+                  sizes="(min-width: 1024px) 460px, 100vw"
+                  className="object-cover object-center transition-opacity duration-300"
+                />
+                <div className="absolute bottom-3.5 left-3.5 right-3.5 flex items-center justify-between gap-2 pointer-events-none">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 backdrop-blur-sm border border-[#E8DEC8] shadow-sm text-[11px] font-bold text-[#174B3D]">
+                    <span
+                      className={`w-2.5 h-2.5 rounded-full ${currentPreview.swatch} ring-1 ring-black/10`}
+                    />
+                    <span>{currentPreview.label}</span>
+                  </span>
+                  <span className="inline-flex items-center px-3 py-1.5 rounded-full bg-[#174B3D]/90 backdrop-blur-sm text-[11px] font-semibold text-[#FFFBF2] shadow-sm">
+                    Lienzo 300 DPI
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Selector sutil de acabados reales */}
+            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2">
+              {FINISH_PREVIEWS.map((item, idx) => {
+                const isSelected = idx === activeIndex;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveIndex(idx)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer border ${
+                      isSelected
+                        ? "bg-[#174B3D] text-white border-[#174B3D] shadow-xs"
+                        : "bg-white text-stone-700 border-[#E8DEC8] hover:border-[#c6a26c]"
+                    }`}
+                  >
+                    <span
+                      className={`w-2.5 h-2.5 rounded-full ${item.swatch} ring-1 ring-black/15`}
+                    />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-[#174B3D] tracking-tight">
-            Tu foto favorita{" "}
-            <span className="text-[#94713F]">hecha Fotolienzo</span>
-          </h2>
+          {/* Columna Derecha: Texto, beneficios y CTA */}
+          <div className="lg:col-span-7 space-y-6">
+            <div className="space-y-3">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#174B3D]/8 border border-[#c6a26c]/45 text-[#174B3D] text-xs font-bold tracking-wider uppercase">
+                <ImageIcon className="w-3.5 h-3.5 text-[#c6a26c]" />
+                <span>Fotolienzo Personalizado · Tu Foto Real</span>
+              </div>
 
-          <p className="mt-3 text-stone-600 text-sm sm:text-base font-normal">
-            Imprime la fotografía real de tu mascota en lienzo de algodón 300 DPI con adaptación automática vertical, horizontal o cuadrada y el marco que elijas.
-          </p>
-        </div>
+              <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-[#174B3D] tracking-tight leading-[1.12]">
+                Tu foto favorita{" "}
+                <span className="text-[#94713F]">hecha Fotolienzo</span>
+              </h2>
 
-        {/* Controles de Navegación del Carrusel Infinito en Desktop */}
-        <div className="hidden sm:flex items-center justify-end gap-2 mb-4">
-          <button
-            type="button"
-            onClick={() => swiperRef.current?.slidePrev()}
-            aria-label="Ver acabados anteriores de Fotolienzo"
-            className="w-10 h-10 rounded-full border border-[#D9C7AE] bg-white text-[#174B3D] hover:bg-[#FAF0E4] flex items-center justify-center transition-all shadow-xs cursor-pointer"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => swiperRef.current?.slideNext()}
-            aria-label="Ver siguientes acabados de Fotolienzo"
-            className="w-10 h-10 rounded-full border border-[#D9C7AE] bg-white text-[#174B3D] hover:bg-[#FAF0E4] flex items-center justify-center transition-all shadow-xs cursor-pointer"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
+              <p className="text-stone-600 text-sm sm:text-base leading-relaxed max-w-2xl">
+                ¿Ya tienes esa fotografía perfecta de tu mascota? Imprímela tal
+                cual, sin edición IA, en lienzo de algodón de calidad galería.
+                Solo sube tu foto, elige la medida y el marco que mejor combine
+                con tu espacio.
+              </p>
+            </div>
 
-        {/* Carrusel Infinito de Fotolienzos (aspect-[2/3], idéntico ritmo a Estilos Personalizados) */}
-        <Swiper
-          modules={[Autoplay]}
-          onSwiper={(swiper) => {
-            swiperRef.current = swiper;
-          }}
-          loop
-          grabCursor
-          speed={650}
-          slidesPerView="auto"
-          spaceBetween={14}
-          autoplay={{
-            delay: 3400,
-            disableOnInteraction: false,
-            pauseOnMouseEnter: true,
-          }}
-          breakpoints={{
-            640: { spaceBetween: 18 },
-            1024: { spaceBetween: 20 },
-          }}
-          className="w-full !pb-4 !pt-1"
-        >
-          {carouselItems.map((item, idx) => (
-            <SwiperSlide
-              key={`${item.id}-${idx}`}
-              className="!w-[228px] sm:!w-[244px] md:!w-[260px] lg:!w-[276px]"
-            >
+            {/* Grilla de beneficios clave */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {HIGHLIGHTS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <div
+                    key={item.title}
+                    className="p-4 rounded-2xl bg-white border border-[#E8DEC8]/90 shadow-xs space-y-1.5"
+                  >
+                    <div className="flex items-center gap-2 text-[#174B3D]">
+                      <span className="w-7 h-7 rounded-lg bg-[#174B3D]/8 flex items-center justify-center shrink-0">
+                        <Icon className="w-3.5 h-3.5 text-[#94713F]" />
+                      </span>
+                      <h3 className="text-xs sm:text-sm font-bold text-[#174B3D]">
+                        {item.title}
+                      </h3>
+                    </div>
+                    <p className="text-xs text-stone-600 leading-relaxed">
+                      {item.description}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* CTA principal + nota de despacho */}
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4 pt-1">
               <Link
                 href="/products/fotolienzo"
-                className="group relative block w-full rounded-2xl sm:rounded-3xl overflow-hidden bg-white border border-[#E8DEC8]/90 shadow-md hover:shadow-xl transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#174B3D] focus:ring-offset-2"
+                className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#174B3D] hover:bg-[#11392E] text-white text-sm font-bold shadow-md hover:shadow-lg transition-all group"
               >
-                <div className="relative aspect-[2/3] w-full overflow-hidden bg-[#EFE6D5]">
-                  <Image
-                    src={item.imageUrl}
-                    alt={item.alt}
-                    fill
-                    unoptimized
-                    sizes="(min-width: 1024px) 276px, (min-width: 640px) 244px, 228px"
-                    className="object-cover object-center group-hover:scale-105 transition-transform duration-500 ease-out"
-                  />
-
-                  {/* Sombra degradada inferior para legibilidad */}
-                  <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/70 via-black/20 to-transparent pointer-events-none opacity-85 group-hover:opacity-65 transition-opacity" />
-
-                  {/* Píldora superior sutil con acabado */}
-                  <div className="absolute top-3 left-3 z-10">
-                    <span className="inline-block px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-xs text-[#174B3D] text-[10px] font-bold tracking-tight shadow-xs border border-[#E8DEC8]/80">
-                      {item.tag}
-                    </span>
-                  </div>
-
-                  {/* Badge / Píldora de Nombre de Presentación */}
-                  <div className="absolute bottom-3.5 inset-x-3 z-10 flex justify-center">
-                    <div className="max-w-full bg-white/95 backdrop-blur-xs text-[#174B3D] group-hover:bg-[#174B3D] group-hover:text-white font-extrabold text-xs sm:text-sm px-4 py-2 rounded-full shadow-md border border-stone-200/60 transition-all duration-300 flex items-center gap-1.5">
-                      <span className="truncate">{item.label}</span>
-                      <ArrowRight className="w-3.5 h-3.5 shrink-0 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-300" />
-                    </div>
-                  </div>
-                </div>
+                <span>Subir mi foto y crear Fotolienzo</span>
+                <ArrowRight className="w-4 h-4 text-[#c6a26c] transition-transform group-hover:translate-x-1" />
               </Link>
-            </SwiperSlide>
-          ))}
-        </Swiper>
 
-        {/* Footer de la Sección con Enlace Directo a Fotolienzo */}
-        <div className="text-center mt-8">
-          <Link
-            href="/products/fotolienzo"
-            className="inline-flex items-center gap-2 text-sm font-bold text-[#174B3D] hover:text-[#0E2F26] border-b-2 border-[#c6a26c] pb-0.5 transition-all group"
-          >
-            <span>Subir mi fotografía y personalizar mi Fotolienzo</span>
-            <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1 text-[#c6a26c]" />
-          </Link>
-        </div>
-
-        {/* Sello Editorial */}
-        <div className="mt-8 sm:mt-10 flex items-center justify-center gap-3 sm:gap-6 text-center">
-          <div className="hidden sm:block h-px w-12 lg:w-20 bg-gradient-to-r from-transparent to-[#c6a26c]/60" />
-          <div className="inline-flex items-center gap-2.5 px-6 py-2.5 rounded-full bg-white/95 border border-[#E8DEC8] shadow-xs">
-            <Sparkles className="w-4 h-4 text-[#c6a26c] shrink-0" />
-            <span className="font-serif text-sm sm:text-base lg:text-lg font-bold text-[#174B3D] tracking-tight">
-              Impresión Fine Art 300 DPI lista para colgar
-            </span>
+              <div className="inline-flex items-center gap-2 text-xs text-stone-600 font-medium">
+                <Truck className="w-4 h-4 text-[#94713F] shrink-0" />
+                <span>Envío incluido · Entrega 3 a 5 días hábiles en Lima</span>
+              </div>
+            </div>
           </div>
-          <div className="hidden sm:block h-px w-12 lg:w-20 bg-gradient-to-l from-transparent to-[#c6a26c]/60" />
         </div>
       </div>
     </section>
