@@ -64,6 +64,10 @@ import {
   Ticket,
   Heart,
   Pin,
+  LayoutGrid,
+  List,
+  ArrowUp,
+  ArrowDown,
 } from "lucide-react";
 import type {
   OrderRecord,
@@ -183,6 +187,15 @@ export default function AdminDashboardPage() {
   const [cuadrosSection, setCuadrosSection] = useState<
     "characters" | "frames" | "sizes" | "finishes"
   >("characters");
+  const [adminCharCategoryFilter, setAdminCharCategoryFilter] =
+    useState<string>("Todos");
+  const [adminCharStatusFilter, setAdminCharStatusFilter] = useState<
+    "all" | "active" | "hidden"
+  >("all");
+  const [adminCharSearch, setAdminCharSearch] = useState<string>("");
+  const [adminCharViewMode, setAdminCharViewMode] = useState<"grid" | "list">(
+    "grid",
+  );
   const [isSavingCuadros, setIsSavingCuadros] = useState(false);
   const [adminEmailsInput, setAdminEmailsInput] = useState<string>(
     "apolenaperu@gmail.com",
@@ -3397,17 +3410,434 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {(wallArtConfig.characters || []).map((char, charIdx) => {
-                    const isActive = char.isAvailable !== false;
-                    const isPinned = pinnedCharIds.includes(char.id);
-                    const charLikes = getCharEngagementCounts(char.id).likes;
-                    const isDragging = draggedCharId === char.id;
-                    const isDragOver =
-                      dragOverCharId === char.id &&
-                      draggedCharId !== null &&
-                      draggedCharId !== char.id;
-                    return (
+                {/* Barra de Filtros (Categoría, Estado, Búsqueda) + Conmutador Tarjetas / Lista */}
+                {(() => {
+                  const allChars = wallArtConfig.characters || [];
+                  const getCat = (c: FamousCharacter) =>
+                    inferCharacterCategory({
+                      category: c.category,
+                      slug: c.id,
+                      name: c.name,
+                      universe: c.universe,
+                    });
+
+                  const catCounts: Record<string, number> = {
+                    Todos: allChars.length,
+                  };
+                  for (const c of allChars) {
+                    const cat = getCat(c);
+                    catCounts[cat] = (catCounts[cat] || 0) + 1;
+                  }
+
+                  const cleanQuery = adminCharSearch.trim().toLowerCase();
+                  const filteredChars = allChars
+                    .map((char, globalIdx) => ({ char, globalIdx }))
+                    .filter(({ char }) => {
+                      if (
+                        adminCharCategoryFilter !== "Todos" &&
+                        getCat(char) !== adminCharCategoryFilter
+                      ) {
+                        return false;
+                      }
+                      const isActive = char.isAvailable !== false;
+                      if (adminCharStatusFilter === "active" && !isActive) {
+                        return false;
+                      }
+                      if (adminCharStatusFilter === "hidden" && isActive) {
+                        return false;
+                      }
+                      if (cleanQuery) {
+                        const hay =
+                          `${char.name} ${char.characterTitle} ${char.universe} ${getCat(char)}`.toLowerCase();
+                        if (!hay.includes(cleanQuery)) return false;
+                      }
+                      return true;
+                    });
+
+                  const moveCharacterStep = (
+                    charId: string,
+                    direction: "up" | "down",
+                  ) => {
+                    const idx = allChars.findIndex((c) => c.id === charId);
+                    if (idx === -1) return;
+                    const targetIdx = direction === "up" ? idx - 1 : idx + 1;
+                    if (targetIdx < 0 || targetIdx >= allChars.length) return;
+                    handleDropCharacter(allChars[targetIdx].id, charId);
+                  };
+
+                  return (
+                    <>
+                      <div className="bg-white border border-cream-200 rounded-2xl p-3.5 sm:p-4 shadow-2xs space-y-3">
+                        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                          {/* Píldoras de Categoría */}
+                          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
+                            {["Todos", ...CHARACTER_CATEGORIES].map((cat) => {
+                              const count = catCounts[cat] || 0;
+                              if (cat !== "Todos" && count === 0) return null;
+                              const isSelected =
+                                adminCharCategoryFilter === cat;
+                              return (
+                                <button
+                                  key={cat}
+                                  type="button"
+                                  onClick={() =>
+                                    setAdminCharCategoryFilter(cat)
+                                  }
+                                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer border ${
+                                    isSelected
+                                      ? "bg-[#174B3D] text-white border-[#174B3D] shadow-2xs"
+                                      : "bg-cream-50 text-stone-700 border-cream-200 hover:bg-cream-100"
+                                  }`}
+                                >
+                                  <span>{cat}</span>
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded-full text-[9px] font-extrabold leading-none ${
+                                      isSelected
+                                        ? "bg-[#c6a26c]/25 text-[#f0d59c]"
+                                        : "bg-stone-200/70 text-stone-600"
+                                    }`}
+                                  >
+                                    {count}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {/* Búsqueda + Estado + Conmutador Vista Tarjetas / Lista */}
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <div className="relative flex-1 sm:flex-none sm:w-48">
+                              <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                              <input
+                                type="text"
+                                value={adminCharSearch}
+                                onChange={(e) =>
+                                  setAdminCharSearch(e.target.value)
+                                }
+                                placeholder="Buscar personaje..."
+                                className="w-full pl-8 pr-7 py-1.5 rounded-full bg-cream-50 border border-cream-200 text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-[#174B3D]"
+                              />
+                              {adminCharSearch && (
+                                <button
+                                  type="button"
+                                  onClick={() => setAdminCharSearch("")}
+                                  aria-label="Limpiar búsqueda"
+                                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 cursor-pointer"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
+
+                            <select
+                              value={adminCharStatusFilter}
+                              onChange={(e) =>
+                                setAdminCharStatusFilter(
+                                  e.target.value as
+                                    | "all"
+                                    | "active"
+                                    | "hidden",
+                                )
+                              }
+                              aria-label="Filtrar por estado"
+                              className="px-3 py-1.5 rounded-full bg-cream-50 border border-cream-200 text-xs font-semibold text-stone-700 focus:outline-none focus:border-[#174B3D] cursor-pointer"
+                            >
+                              <option value="all">Todos</option>
+                              <option value="active">Activos</option>
+                              <option value="hidden">Ocultos</option>
+                            </select>
+
+                            {/* Selector Vista Tarjetas vs Lista Rápida */}
+                            <div className="inline-flex items-center p-0.5 rounded-full bg-cream-100 border border-cream-200">
+                              <button
+                                type="button"
+                                onClick={() => setAdminCharViewMode("grid")}
+                                title="Vista en tarjetas"
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
+                                  adminCharViewMode === "grid"
+                                    ? "bg-stone-900 text-white shadow-2xs"
+                                    : "text-stone-600 hover:text-stone-900"
+                                }`}
+                              >
+                                <LayoutGrid className="w-3.5 h-3.5" />
+                                <span>Tarjetas</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setAdminCharViewMode("list")}
+                                title="Vista en lista compacta para ordenar rápido"
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
+                                  adminCharViewMode === "list"
+                                    ? "bg-stone-900 text-white shadow-2xs"
+                                    : "text-stone-600 hover:text-stone-900"
+                                }`}
+                              >
+                                <List className="w-3.5 h-3.5" />
+                                <span>Lista</span>
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+
+                        {(adminCharCategoryFilter !== "Todos" ||
+                          adminCharStatusFilter !== "all" ||
+                          cleanQuery) && (
+                          <div className="flex items-center justify-between text-[11px] text-stone-500 pt-1 border-t border-cream-100">
+                            <span>
+                              Mostrando <strong>{filteredChars.length}</strong>{" "}
+                              de {allChars.length} personajes
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAdminCharCategoryFilter("Todos");
+                                setAdminCharStatusFilter("all");
+                                setAdminCharSearch("");
+                              }}
+                              className="font-semibold text-[#174B3D] hover:underline cursor-pointer"
+                            >
+                              Limpiar filtros
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {filteredChars.length === 0 ? (
+                        <div className="bg-white border border-cream-200 rounded-3xl p-10 text-center space-y-2">
+                          <p className="font-serif text-lg font-semibold text-stone-800">
+                            No hay personajes con estos filtros
+                          </p>
+                          <p className="text-xs text-stone-500">
+                            Prueba cambiando la categoría o limpiando el texto
+                            de búsqueda.
+                          </p>
+                        </div>
+                      ) : adminCharViewMode === "list" ? (
+                        /* VISTA LISTA COMPACTA PARA ORDENAR RÁPIDO */
+                        <div className="bg-white border border-cream-200 rounded-3xl overflow-hidden shadow-soft divide-y divide-cream-200/80">
+                          {filteredChars.map(({ char, globalIdx }) => {
+                            const isActive = char.isAvailable !== false;
+                            const isPinned = pinnedCharIds.includes(char.id);
+                            const charLikes =
+                              getCharEngagementCounts(char.id).likes;
+                            const charCat = getCat(char);
+                            const isDragging = draggedCharId === char.id;
+                            const isDragOver =
+                              dragOverCharId === char.id &&
+                              draggedCharId !== null &&
+                              draggedCharId !== char.id;
+
+                            return (
+                              <div
+                                key={char.id}
+                                draggable
+                                onDragStart={(e) => {
+                                  setDraggedCharId(char.id);
+                                  e.dataTransfer.effectAllowed = "move";
+                                  e.dataTransfer.setData("text/plain", char.id);
+                                }}
+                                onDragOver={(e) => {
+                                  e.preventDefault();
+                                  e.dataTransfer.dropEffect = "move";
+                                  if (dragOverCharId !== char.id) {
+                                    setDragOverCharId(char.id);
+                                  }
+                                }}
+                                onDragLeave={(e) => {
+                                  if (
+                                    !e.currentTarget.contains(
+                                      e.relatedTarget as Node | null,
+                                    ) &&
+                                    dragOverCharId === char.id
+                                  ) {
+                                    setDragOverCharId(null);
+                                  }
+                                }}
+                                onDrop={(e) => {
+                                  e.preventDefault();
+                                  const dtId =
+                                    e.dataTransfer.getData("text/plain");
+                                  handleDropCharacter(
+                                    char.id,
+                                    dtId || draggedCharId,
+                                  );
+                                }}
+                                onDragEnd={() => {
+                                  setDraggedCharId(null);
+                                  setDragOverCharId(null);
+                                }}
+                                className={`px-3.5 sm:px-5 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 transition-all cursor-grab active:cursor-grabbing ${
+                                  isDragOver
+                                    ? "bg-emerald-50/70 ring-2 ring-inset ring-[#174B3D]/35"
+                                    : isDragging
+                                      ? "opacity-45 bg-cream-50"
+                                      : isActive
+                                        ? "hover:bg-cream-50/70"
+                                        : "bg-stone-50/60 opacity-70"
+                                }`}
+                              >
+                                <div className="flex items-center gap-3 min-w-0 flex-1">
+                                  <div
+                                    className="flex items-center gap-1.5 text-stone-400 shrink-0 select-none"
+                                    title="Arrastra para reordenar"
+                                  >
+                                    <GripVertical className="w-4 h-4" />
+                                    <span className="text-[10px] font-mono font-bold w-7 text-center py-0.5 rounded-md bg-cream-100 text-stone-700 border border-cream-200">
+                                      #{globalIdx + 1}
+                                    </span>
+                                  </div>
+
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPreviewCharacterImage({
+                                        url: char.characterImageUrl,
+                                        title: char.name || "Personaje IA",
+                                        subtitle:
+                                          char.characterTitle || char.universe,
+                                      })
+                                    }
+                                    className="w-11 h-11 rounded-xl overflow-hidden border border-cream-200 bg-cream-100 shrink-0 cursor-zoom-in"
+                                  >
+                                    <img
+                                      src={char.characterImageUrl}
+                                      alt={char.name}
+                                      className="w-full h-full object-cover object-top"
+                                    />
+                                  </button>
+
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="font-serif text-sm font-bold text-stone-900 truncate">
+                                        {char.name}
+                                      </span>
+                                      <span className="px-2 py-0.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] border border-[#174B3D]/20 text-[10px] font-bold">
+                                        {charCat}
+                                      </span>
+                                      <span
+                                        title="Total de Likes"
+                                        className="px-1.5 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-bold inline-flex items-center gap-0.5"
+                                      >
+                                        <Heart className="w-2.5 h-2.5 fill-rose-500 text-rose-500" />
+                                        <span>{charLikes}</span>
+                                      </span>
+                                      {isPinned && (
+                                        <button
+                                          type="button"
+                                          disabled={isReorderingChars}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleUnpinCharacter(char.id);
+                                          }}
+                                          title="Quitar pin manual"
+                                          className="px-1.5 py-0.5 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-800 text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer"
+                                        >
+                                          <Pin className="w-2.5 h-2.5" />
+                                          <span>Fijado ×</span>
+                                        </button>
+                                      )}
+                                      <span
+                                        className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase ${
+                                          isActive
+                                            ? "bg-sage-100 text-sage-800"
+                                            : "bg-stone-200 text-stone-600"
+                                        }`}
+                                      >
+                                        {isActive ? "Activo" : "Oculto"}
+                                      </span>
+                                    </div>
+                                    <p className="text-[11px] text-stone-500 truncate">
+                                      {char.universe}
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {/* Subir / Bajar 1 posición */}
+                                  <div className="inline-flex items-center rounded-full border border-cream-200 bg-cream-50 p-0.5">
+                                    <button
+                                      type="button"
+                                      disabled={
+                                        globalIdx === 0 || isReorderingChars
+                                      }
+                                      onClick={() =>
+                                        moveCharacterStep(char.id, "up")
+                                      }
+                                      title="Subir una posición"
+                                      aria-label={`Subir ${char.name}`}
+                                      className="p-1 rounded-full text-stone-600 hover:bg-white hover:text-[#174B3D] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                                    >
+                                      <ArrowUp className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={
+                                        globalIdx === allChars.length - 1 ||
+                                        isReorderingChars
+                                      }
+                                      onClick={() =>
+                                        moveCharacterStep(char.id, "down")
+                                      }
+                                      title="Bajar una posición"
+                                      aria-label={`Bajar ${char.name}`}
+                                      className="p-1 rounded-full text-stone-600 hover:bg-white hover:text-[#174B3D] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                                    >
+                                      <ArrowDown className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+
+                                  <button
+                                    type="button"
+                                    disabled={isSavingCuadros}
+                                    onClick={() => openEditCharacterModal(char)}
+                                    className="px-3 py-1.5 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Pencil className="w-3 h-3" />
+                                    <span>Editar</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    disabled={isSavingCuadros}
+                                    onClick={() =>
+                                      handleToggleCharacterAvailability(char.id)
+                                    }
+                                    className="px-2.5 py-1.5 rounded-full bg-cream-100 hover:bg-cream-200 text-stone-700 text-[11px] font-semibold cursor-pointer"
+                                  >
+                                    {isActive ? "Ocultar" : "Activar"}
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    disabled={isSavingCuadros}
+                                    onClick={() =>
+                                      handleDeleteCharacter(char.id, char.name)
+                                    }
+                                    title="Eliminar personaje"
+                                    aria-label={`Eliminar ${char.name}`}
+                                    className="p-1.5 rounded-full text-rose-600 hover:bg-rose-50 cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        /* VISTA TARJETAS (2 COLUMNAS) */
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          {filteredChars.map(({ char, globalIdx: charIdx }) => {
+                            const isActive = char.isAvailable !== false;
+                            const isPinned = pinnedCharIds.includes(char.id);
+                            const charLikes =
+                              getCharEngagementCounts(char.id).likes;
+                            const isDragging = draggedCharId === char.id;
+                            const isDragOver =
+                              dragOverCharId === char.id &&
+                              draggedCharId !== null &&
+                              draggedCharId !== char.id;
+                            return (
                       <div
                         key={char.id}
                         draggable
@@ -3581,7 +4011,11 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                       </div>
                     );
                   })}
-                </div>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
             )}
 
