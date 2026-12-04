@@ -78,3 +78,16 @@ Toda notificación por correo electrónico se registra primero en la tabla `emai
   - Manejo idempotente: Si el correo ya existe, se reactiva (`is_active: true`) sin duplicar registros.
   - Endpoint público: `POST /api/newsletter`.
   - Endpoint administrativo: Disponible en `GET /api/admin/orders` bajo la propiedad `subscribers` para consulta y exportación.
+
+---
+
+## 6. Analítica y Atribución Meta Conversions API (CAPI) + Pixel Híbrido
+
+- **Arquitectura Híbrida sin Duplicidad (`event_id` compartido):**
+  - Servicio servidor: `src/lib/meta-capi.ts` (Meta Graph API `v21.0`, timeout 4s, fail-safe no bloqueante, filtrado de bots, hashing SHA-256 de `em`, `ph` normalizado Perú `51`, `fn`, `ln`, `ct`, `st`, `country`, `external_id`, más IP, User-Agent, `_fbp` y `_fbc`).
+  - Variables de entorno: `NEXT_PUBLIC_FACEBOOK_PIXEL_ID` (cliente y servidor), `FACEBOOK_PIXEL_ACCESS_TOKEN` (solo servidor) y opcional `FACEBOOK_TEST_EVENT_CODE` (solo pruebas en Meta Events Manager).
+  - Cliente: `src/components/MetaPixel.tsx` (montado en `src/app/layout.tsx`, sin `PageView` inline para evitar duplicidad; persiste `_fbc` desde `?fbclid=...` por 90 días) + `src/lib/meta-pixel-client.ts` + puente `POST /api/analytics/meta` validado con Zod.
+- **Eventos del Embudo:**
+  - Híbridos (navegador `fbq` + servidor CAPI con el mismo `event_id`): `PageView`, `ViewContent` (`/products/*`), `CustomizeProduct` (`trackPortraitGenerated`), `InitiateCheckout` (`trackBeginCheckout`).
+  - **`Purchase` (Autoritativo y solo monto > 0):** Disparado desde el servidor en `POST /api/orders` únicamente cuando `total_amount > 0` (excluye órdenes de cortesía `S/ 0.00` con cupón 100%) usando `event_id = purchase_<order_code>`, devuelto como `metaEventId` al cliente para deduplicación exacta con `fbq('track', 'Purchase', ..., { eventID })`.
+  - Solo servidor: `CompleteRegistration` (`POST /api/auth/register` y cuentas nuevas en `GET /api/auth/google/callback`) y `Lead` (`POST /api/newsletter` solo si `isNew === true`, y `POST /api/contact`).

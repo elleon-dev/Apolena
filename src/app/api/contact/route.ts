@@ -1,5 +1,7 @@
+import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { enqueueEmail, getPlatformSettings } from "@/lib/db-service";
+import { sendMetaEvent } from "@/lib/meta-capi";
 
 export async function POST(request: Request) {
   try {
@@ -33,6 +35,22 @@ export async function POST(request: Request) {
     } catch (dbErr) {
       console.warn("Could not enqueue contact inquiry email:", dbErr);
     }
+
+    await sendMetaEvent({
+      eventName: "Lead",
+      eventId: `lead_contact_${crypto.randomUUID()}`,
+      request,
+      userData: {
+        email: String(email).trim().toLowerCase(),
+        phone: phone ? String(phone).trim() : null,
+        fullName: String(name).trim(),
+        country: "pe",
+      },
+      customData: {
+        content_name: subject || "Consulta General",
+        content_category: "contact_form",
+      },
+    });
 
     return NextResponse.json({
       success: true,

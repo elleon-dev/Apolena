@@ -387,6 +387,8 @@ function CheckoutContent() {
           ? `Cuadro Personalizado - ${draft.customizations.theme_name}`
           : "Cuadro Personalizado",
         itemVariant: draft.customizations?.size_label || undefined,
+        metaEventId: data.metaEventId || null,
+        contentId: draft.product_id || "cuadros-personalizados",
       });
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {

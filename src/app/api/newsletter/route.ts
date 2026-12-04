@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { subscribeNewsletter } from "@/lib/db-service";
+import { sendMetaEvent, sha256Normalized } from "@/lib/meta-capi";
 
 export async function POST(request: Request) {
   try {
@@ -23,6 +24,23 @@ export async function POST(request: Request) {
     }
 
     const result = await subscribeNewsletter(cleanEmail, source || "footer");
+
+    if (result.isNew) {
+      const emailHashPrefix = (sha256Normalized(cleanEmail) || "nl").slice(0, 16);
+      await sendMetaEvent({
+        eventName: "Lead",
+        eventId: `lead_nl_${emailHashPrefix}`,
+        request,
+        userData: {
+          email: cleanEmail,
+          country: "pe",
+        },
+        customData: {
+          content_name: `newsletter_${source || "footer"}`,
+          content_category: "newsletter",
+        },
+      });
+    }
 
     return NextResponse.json({
       success: true,

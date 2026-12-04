@@ -1,7 +1,12 @@
+import {
+  trackMetaHybridEvent,
+  trackMetaBrowserPurchase,
+} from "@/lib/meta-pixel-client";
+
 /**
- * Helper centralizado de Google Tag Manager (GTM) y Google Analytics 4 (GA4) para Apolena.
+ * Helper centralizado de Google Tag Manager (GTM), Google Analytics 4 (GA4) y Meta Pixel Híbrido para Apolena.
  * Incluye tracking de vistas SPA, embudo de creación de retratos,
- * eventos virales de compartido y eventos estándar de e-commerce GA4 (PEN).
+ * eventos virales de compartido y eventos estándar de e-commerce GA4/Meta (PEN).
  */
 
 export const DEFAULT_GTM_ID = "GTM-54JPQQK2";
@@ -115,6 +120,19 @@ export function trackPortraitGenerated(params: {
     pet_species: params.species,
     job_id: params.jobId || undefined,
   });
+
+  trackMetaHybridEvent(
+    "CustomizeProduct",
+    {
+      content_name: params.characterName,
+      content_category: "cuadros-personalizados",
+      content_type: "product",
+      content_ids: [params.characterId],
+      currency: "PEN",
+      value: 160,
+    },
+    params.jobId ? `gen_${params.jobId}` : undefined,
+  );
 }
 
 export function trackSocialShare(params: {
@@ -137,19 +155,30 @@ export function trackBeginCheckout(params: {
   sizeLabel: string;
   frameName: string;
 }): void {
+  const roundedValue = Number(params.value.toFixed(2));
   trackEcommerceEvent("begin_checkout", {
     currency: "PEN",
-    value: Number(params.value.toFixed(2)),
+    value: roundedValue,
     items: [
       {
         item_id: params.characterId,
         item_name: `Cuadro Personalizado - ${params.characterName}`,
         item_category: "cuadros-personalizados",
         item_variant: `${params.sizeLabel} | ${params.frameName}`,
-        price: Number(params.value.toFixed(2)),
+        price: roundedValue,
         quantity: 1,
       },
     ],
+  });
+
+  trackMetaHybridEvent("InitiateCheckout", {
+    currency: "PEN",
+    value: roundedValue,
+    content_name: `Cuadro Personalizado - ${params.characterName}`,
+    content_category: "cuadros-personalizados",
+    content_type: "product",
+    content_ids: [params.characterId],
+    num_items: 1,
   });
 }
 
@@ -160,6 +189,8 @@ export function trackPurchase(params: {
   paymentMethod: string;
   itemName: string;
   itemVariant?: string;
+  metaEventId?: string | null;
+  contentId?: string;
 }): void {
   trackEcommerceEvent("purchase", {
     transaction_id: params.transactionId,
@@ -178,4 +209,16 @@ export function trackPurchase(params: {
       },
     ],
   });
+
+  // Lado navegador de Purchase con el MISMO event_id enviado por el servidor CAPI (0% duplicidad)
+  // Solo se dispara para órdenes con monto > 0 (excluye cortesías S/ 0.00)
+  if (params.metaEventId && params.value > 0) {
+    trackMetaBrowserPurchase({
+      eventId: params.metaEventId,
+      value: params.value,
+      orderId: params.transactionId,
+      itemName: params.itemName,
+      contentId: params.contentId,
+    });
+  }
 }

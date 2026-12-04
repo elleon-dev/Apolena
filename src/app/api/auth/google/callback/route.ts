@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestOrigin } from "@/lib/app-url";
+import { sendMetaEvent } from "@/lib/meta-capi";
 import { upsertOAuthProfile } from "@/lib/db-service";
 import {
   isAdminRole,
@@ -162,6 +163,27 @@ export async function GET(request: NextRequest) {
       name: fullName,
       avatarUrl,
     });
+
+    const isNewGoogleAccount =
+      profile.created_at &&
+      Date.now() - new Date(profile.created_at).getTime() < 15_000;
+    if (isNewGoogleAccount) {
+      await sendMetaEvent({
+        eventName: "CompleteRegistration",
+        eventId: `reg_${profile.id}`,
+        request,
+        userData: {
+          email: profile.email,
+          fullName: profile.name || fullName,
+          externalId: profile.id,
+          country: "pe",
+        },
+        customData: {
+          status: "completed",
+          content_name: "google_oauth",
+        },
+      });
+    }
 
     if (!profile.is_active) {
       return redirectWithError(

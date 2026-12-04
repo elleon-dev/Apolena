@@ -1,0 +1,146 @@
+/**
+ * Helper híbrido de Meta Pixel (Cliente) + Conversions API (Servidor) con deduplicación
+ * estricta mediante `event_id` compartido.
+ */
+
+export const FACEBOOK_PIXEL_ID =
+  process.env.NEXT_PUBLIC_FACEBOOK_PIXEL_ID?.trim() || "";
+
+export const isMetaPixelEnabled = Boolean(
+  FACEBOOK_PIXEL_ID && /^\d{8,20}$/.test(FACEBOOK_PIXEL_ID),
+);
+
+declare global {
+  interface Window {
+    fbq?: (...args: unknown[]) => void;
+    _fbq?: unknown;
+  }
+}
+
+export type MetaClientBridgeEvent =
+  | "PageView"
+  | "ViewContent"
+  | "CustomizeProduct"
+  | "InitiateCheckout";
+
+export function generateMetaEventId(prefix = "evt"): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `${prefix}_${crypto.randomUUID()}`;
+  }
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/**
+ * Si la URL contiene ?fbclid=..., persiste la cookie _fbc en formato oficial de Meta (90 días)
+ * para que tanto el navegador como los endpoints del servidor compartan atribución exacta.
+ */
+export function syncMetaFbcCookieFromUrl(): void {
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const fbclid = params.get("fbclid")?.trim();
+    if (!fbclid) return;
+
+    const existingFbc = document.cookie
+      .split(";")
+      .map((c) => c.trim())
+      .find((c) => c.startsWith("_fbc="));
+    if (existingFbc && existingFbc.endsWith(`.${fbclid}`)) return;
+
+    const fbcValue = `fb.1.${Date.now()}.${fbclid}`;
+    const maxAge = 60 * 60 * 24 * 90; // 90 días
+    const secureFlag = window.location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `_fbc=${encodeURIComponent(fbcValue)}; path=/; max-age=${maxAge}; SameSite=Lax${secureFlag}`;
+  } catch {
+    // Ignorar errores de cookies bloqueadas
+  }
+}
+
+function sendBridgeCapiEvent(payload: {
+  eventName: MetaClientBridgeEvent;
+  eventId: string;
+  eventSourceUrl: string;
+  customData?: Record<string, unknown>;
+}): void {
+  if (typeof window === "undefined") return;
+  const body = JSON.stringify(payload);
+  try {
+    fetch("/api/analytics/meta", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    // No-op
+  }
+}
+
+/**
+ * Dispara un evento híbrido (Navegador `fbq` + Servidor CAPI `/api/analytics/meta`)
+ * usando exactamente el mismo `eventId` para deduplicación garantizada en Meta.
+ */
+export function trackMetaHybridEvent(
+  eventName: MetaClientBridgeEvent,
+  customData?: Record<string, unknown>,
+  explicitEventId?: string,
+): string | null {
+  if (!isMetaPixelEnabled || typeof window === "undefined") return null;
+
+  const eventId = explicitEventId || generateMetaEventId(eventName.toLowerCase());
+
+  // 1. Navegador (Meta Pixel) con eventID explícito
+  if (typeof window.fbq === "function") {
+    if (customData && Object.keys(customData).length > 0) {
+      window.fbq("track", eventName, customData, { eventID: eventId });
+    } else {
+      window.fbq("track", eventName, {}, { eventID: eventId });
+    }
+  }
+
+  // 2. Servidor (Conversions API vía puente interno) con el MISMO eventId
+  sendBridgeCapiEvent({
+    eventName,
+    eventId,
+    eventSourceUrl: window.location.href,
+    customData,
+  });
+
+  return eventId;
+}
+
+/**
+ * Dispara únicamente el lado navegador de `Purchase` usando el `eventId` exacto
+ * devuelto por el servidor (`POST /api/orders`), donde el servidor ya envió el evento CAPI.
+ * Garantiza 0% de duplicidad y nunca dispara si `value <= 0`.
+ */
+export function trackMetaBrowserPurchase(params: {
+  eventId: string;
+  value: number;
+  orderId: string;
+  itemName: string;
+  contentId?: string;
+}): void {
+  if (!isMetaPixelEnabled || typeof window === "undefined") return;
+  if (!Number.isFinite(params.value) || params.value <= 0) return;
+  if (typeof window.fbq !== "function") return;
+
+  const roundedValue = Number(params.value.toFixed(2));
+  const contentId = params.contentId || params.orderId;
+
+  window.fbq(
+    "track",
+    "Purchase",
+    {
+      currency: "PEN",
+      value: roundedValue,
+      order_id: params.orderId,
+      content_name: params.itemName,
+      content_type: "product",
+      content_ids: [contentId],
+      contents: [{ id: contentId, quantity: 1, item_price: roundedValue }],
+      num_items: 1,
+    },
+    { eventID: params.eventId },
+  );
+}

@@ -18,6 +18,7 @@ import {
   resolveCleanMasterArtwork,
 } from "@/lib/server-watermark";
 import { getRequestOrigin } from "@/lib/app-url";
+import { buildPurchaseMetaEventId, sendMetaEvent } from "@/lib/meta-capi";
 
 /**
  * Strips `master_art_url` from an order when returning to a non-admin buyer
@@ -193,11 +194,63 @@ export async function POST(request: Request) {
       },
     });
 
+    const orderTotal = Number(createdOrder.total_amount ?? 0);
+    const orderIdentifier = createdOrder.order_code || createdOrder.id;
+    let metaEventId: string | null = null;
+
+    // Meta Conversions API (Server-Side): Purchase autoritativo solo para órdenes con monto > 0
+    if (Number.isFinite(orderTotal) && orderTotal > 0) {
+      metaEventId = buildPurchaseMetaEventId(orderIdentifier);
+      const itemQty = Math.max(1, Number(body.quantity) || 1);
+      const contentId =
+        String(
+          body.product_id ||
+            body.customizations?.character_id ||
+            orderIdentifier,
+        );
+      const contentName = body.customizations?.theme_name
+        ? `Cuadro Personalizado - ${body.customizations.theme_name}`
+        : "Cuadro Personalizado";
+
+      await sendMetaEvent({
+        eventName: "Purchase",
+        eventId: metaEventId,
+        request,
+        userData: {
+          email: shipping.email,
+          phone: shipping.phone,
+          fullName: shipping.name,
+          city: shipping.district,
+          state: shipping.department || "Lima",
+          country: "pe",
+          externalId: sessionUser.id,
+        },
+        customData: {
+          currency: "PEN",
+          value: Number(orderTotal.toFixed(2)),
+          order_id: orderIdentifier,
+          content_name: contentName,
+          content_category: "cuadros-personalizados",
+          content_type: "product",
+          content_ids: [contentId],
+          contents: [
+            {
+              id: contentId,
+              quantity: itemQty,
+              item_price: Number((orderTotal / itemQty).toFixed(2)),
+            },
+          ],
+          num_items: itemQty,
+        },
+      });
+    }
+
     const isAdmin =
       sessionUser.role === "admin" || sessionUser.role === "super_admin";
     const response = NextResponse.json({
       order: sanitizeOrderArtworkForBuyer(createdOrder, isAdmin),
       trackingId: createdOrder.tracking_id,
+      metaEventId,
     });
 
     if (newSessionToken) {

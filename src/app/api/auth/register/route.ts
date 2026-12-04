@@ -7,6 +7,7 @@ import {
   resolveUserRole,
   isAdminRole,
 } from "@/lib/auth";
+import { sendMetaEvent } from "@/lib/meta-capi";
 
 export async function POST(request: Request) {
   try {
@@ -61,6 +62,24 @@ export async function POST(request: Request) {
     };
 
     const token = await signSessionToken(sessionUser);
+
+    await sendMetaEvent({
+      eventName: "CompleteRegistration",
+      eventId: `reg_${profile.id}`,
+      request,
+      userData: {
+        email: profile.email,
+        phone: profile.phone,
+        fullName: profile.name || name,
+        externalId: profile.id,
+        country: "pe",
+      },
+      customData: {
+        status: "completed",
+        content_name: "email_register",
+      },
+    });
+
     const response = NextResponse.json({
       user: sessionUser,
       redirectTo: isAdminRole(profile.role) ? "/dashboard" : "/orders",
