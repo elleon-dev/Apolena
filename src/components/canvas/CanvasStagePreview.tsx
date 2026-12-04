@@ -43,21 +43,6 @@ export function CanvasStagePreview({
     petInscription?.enabled && petInscription.petName.trim(),
   );
 
-  const orientationLabel =
-    orientation === "landscape"
-      ? "Horizontal"
-      : orientation === "square"
-        ? "Cuadrado"
-        : "Vertical";
-
-  // Calcular aspect ratio físico exacto según orientación
-  const stageAspectStyle: React.CSSProperties = {
-    aspectRatio:
-      orientation === "square"
-        ? "1 / 1"
-        : `${oriented.widthCm} / ${oriented.heightCm}`,
-  };
-
   return (
     <>
       <div className="bg-white border border-cream-200 rounded-3xl p-4 sm:p-6 shadow-soft space-y-4">
@@ -114,30 +99,55 @@ export function CanvasStagePreview({
 
         {/* Escenario Principal */}
         {viewMode === "canvas" ? (
-          <div className="relative rounded-2xl bg-gradient-to-b from-[#F5EFE6] to-[#EDE3D4] border border-cream-200 p-6 sm:p-10 flex items-center justify-center min-h-[340px] sm:min-h-[460px] overflow-hidden">
-            {/* Simulación visual del lienzo con marco o bastidor 3D */}
+          <div className="relative rounded-2xl bg-cream-100 border border-cream-200 p-4 sm:p-8 flex items-center justify-center min-h-[340px] sm:min-h-[480px] overflow-hidden select-none">
+            {/* Simulación visual limpia del lienzo con marco o bastidor 3D (igual a Estilos Personalizados) */}
             <div
               onClick={() => setIsZoomOpen(true)}
-              style={{
-                ...frameVisual.outerStyle,
-                ...stageAspectStyle,
-              }}
-              className={`relative transition-all duration-300 cursor-zoom-in ${
-                orientation === "landscape"
-                  ? "w-full max-w-[500px]"
-                  : orientation === "square"
-                    ? "w-full max-w-[380px]"
-                    : "w-full max-w-[360px]"
-              }`}
+              style={frameVisual.outerStyle}
+              className="relative transition-all duration-300 cursor-zoom-in select-none"
             >
+              {/* Uniones de inglete (45°) en las 4 esquinas cuando lleva moldura */}
+              {frameVisual.isFramed && (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-0 left-0 w-5 h-5 z-20"
+                    style={{
+                      background: `linear-gradient(45deg, transparent 48%, ${frameVisual.cornerColor} 49%, ${frameVisual.cornerColor} 51%, transparent 52%)`,
+                    }}
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-0 right-0 w-5 h-5 z-20"
+                    style={{
+                      background: `linear-gradient(135deg, transparent 48%, ${frameVisual.cornerColor} 49%, ${frameVisual.cornerColor} 51%, transparent 52%)`,
+                    }}
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-0 left-0 w-5 h-5 z-20"
+                    style={{
+                      background: `linear-gradient(135deg, transparent 48%, ${frameVisual.cornerColor} 49%, ${frameVisual.cornerColor} 51%, transparent 52%)`,
+                    }}
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-0 right-0 w-5 h-5 z-20"
+                    style={{
+                      background: `linear-gradient(45deg, transparent 48%, ${frameVisual.cornerColor} 49%, ${frameVisual.cornerColor} 51%, transparent 52%)`,
+                    }}
+                  />
+                </>
+              )}
+
               <div
                 style={frameVisual.innerStyle}
-                className="relative w-full h-full overflow-hidden bg-stone-900"
+                className="relative overflow-hidden bg-stone-900 transition-all duration-300"
               >
                 <img
                   src={imageUrl}
                   alt={alt}
-                  className="w-full h-full object-cover select-none"
+                  className="block w-auto max-w-full max-h-[480px] sm:max-h-[540px] object-contain select-none"
                 />
 
                 {/* Textura sutil de borde 3D si no lleva marco externo */}
@@ -164,20 +174,6 @@ export function CanvasStagePreview({
                   </div>
                 )}
               </div>
-            </div>
-
-            {/* Badge de Medida y Orientación Adaptada Automáticamente */}
-            <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/95 backdrop-blur-md border border-cream-200 shadow-xs text-[11px] font-bold text-[#174B3D]">
-                <span>
-                  {oriented.cmDimensions} ({oriented.inchDimensions})
-                </span>
-                <span className="text-stone-400">·</span>
-                <span>Orientación {orientationLabel}</span>
-              </span>
-              <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#174B3D]/90 backdrop-blur-md border border-[#e6c88e]/50 shadow-xs text-[11px] font-semibold text-[#FFFBF2]">
-                {selectedFrame.name}
-              </span>
             </div>
           </div>
         ) : (
@@ -282,26 +278,17 @@ export function CanvasStagePreview({
 
           <div
             onClick={(e) => e.stopPropagation()}
-            style={{
-              ...frameVisual.outerStyle,
-              ...stageAspectStyle,
-            }}
-            className={`relative max-h-[85vh] ${
-              orientation === "landscape"
-                ? "w-full max-w-3xl"
-                : orientation === "square"
-                  ? "w-full max-w-lg"
-                  : "w-full max-w-md"
-            }`}
+            style={frameVisual.outerStyle}
+            className="relative"
           >
             <div
               style={frameVisual.innerStyle}
-              className="relative w-full h-full overflow-hidden bg-stone-900"
+              className="relative overflow-hidden bg-stone-900"
             >
               <img
                 src={imageUrl}
                 alt={alt}
-                className="w-full h-full object-cover"
+                className="block w-auto max-w-[88vw] max-h-[82vh] object-contain"
               />
               {showPetName && (
                 <div className="pointer-events-none select-none absolute bottom-[6%] right-[9.5%] z-20 max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
