@@ -262,7 +262,11 @@ export function SendToSupplierModal({
         );
         if (cancelled) return;
 
-        const fileName = `Orden-${order.order_code}-cuadro-${defaults.bleedSpec.faceWidthCm}x${defaults.bleedSpec.faceHeightCm}cm-impresion-${defaults.bleedSpec.totalWidthCm}x${defaults.bleedSpec.totalHeightCm}cm-300DPI.${prepared.ext}`;
+        const productSlug =
+          resolveOrderProductEntry(order).meta.type === "fotolienzo"
+            ? "fotolienzo"
+            : "cuadro";
+        const fileName = `Orden-${order.order_code}-${productSlug}-${defaults.bleedSpec.faceWidthCm}x${defaults.bleedSpec.faceHeightCm}cm-impresion-${defaults.bleedSpec.totalWidthCm}x${defaults.bleedSpec.totalHeightCm}cm-300DPI.${prepared.ext}`;
         setAttachment({
           filename: fileName,
           base64: prepared.base64,

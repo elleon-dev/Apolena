@@ -414,7 +414,10 @@ export default function AdminDashboardPage() {
     }
 
     if (!imageSrc) {
-      imageSrc = item.generated_art_url || "/samples/cat-suit.jpg";
+      imageSrc =
+        item.generated_art_url ||
+        item.pet_photo_url ||
+        "/samples/cat-suit.jpg";
     }
 
     const bleedSpec = resolvePrintBleedSpec(
@@ -446,7 +449,9 @@ export default function AdminDashboardPage() {
         inscriptionPetName,
       );
 
-      const fileName = `Orden-${order.order_code}-cuadro-${bleedSpec.faceWidthCm}x${bleedSpec.faceHeightCm}cm-impresion-${bleedSpec.totalWidthCm}x${bleedSpec.totalHeightCm}cm-300DPI.png`;
+      const productSlug =
+        getOrderProductType(order) === "fotolienzo" ? "fotolienzo" : "cuadro";
+      const fileName = `Orden-${order.order_code}-${productSlug}-${bleedSpec.faceWidthCm}x${bleedSpec.faceHeightCm}cm-impresion-${bleedSpec.totalWidthCm}x${bleedSpec.totalHeightCm}cm-300DPI.png`;
 
       if (exported.blob) {
         const blobUrl = URL.createObjectURL(exported.blob);
@@ -786,6 +791,24 @@ export default function AdminDashboardPage() {
     };
   }, [orders]);
 
+  const scopedStatusCounts = useMemo(() => {
+    const scoped =
+      orderProductTypeFilter === "all"
+        ? orders
+        : orders.filter(
+            (o) => getOrderProductType(o) === orderProductTypeFilter,
+          );
+    return {
+      all: scoped.length,
+      pending: scoped.filter((o) => o.status === "pending").length,
+      manufacturing: scoped.filter((o) => o.status === "manufacturing").length,
+      in_transit: scoped.filter((o) => o.status === "in_transit").length,
+      delivered: scoped.filter(
+        (o) => o.status === "delivered" || o.status === "completed",
+      ).length,
+    };
+  }, [orders, orderProductTypeFilter]);
+
   const filteredOrders = useMemo(() => {
     return prioritizedOrders.filter((order) => {
       if (
@@ -814,13 +837,18 @@ export default function AdminDashboardPage() {
       const q = orderSearch.trim().toLowerCase();
       if (!q) return true;
 
+      const item = order.packages?.[0]?.items?.[0];
+      const productLabel = ORDER_PRODUCT_META[getOrderProductType(order)].label;
+
       return (
         order.tracking_id.toLowerCase().includes(q) ||
         order.order_code.toLowerCase().includes(q) ||
         (order.shipping?.name || "").toLowerCase().includes(q) ||
         (order.shipping?.email || "").toLowerCase().includes(q) ||
         (order.shipping?.phone || "").toLowerCase().includes(q) ||
-        (order.shipping?.district || "").toLowerCase().includes(q)
+        (order.shipping?.district || "").toLowerCase().includes(q) ||
+        (item?.customizations?.theme_name || "").toLowerCase().includes(q) ||
+        productLabel.toLowerCase().includes(q)
       );
     });
   }, [
@@ -2218,23 +2246,23 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                   {[
                     {
                       id: "priority_all",
-                      label: `Todas (${orders.length})`,
+                      label: `Todas (${scopedStatusCounts.all})`,
                     },
                     {
                       id: "pending",
-                      label: `Pendientes (${totalPending})`,
+                      label: `Pendientes (${scopedStatusCounts.pending})`,
                     },
                     {
                       id: "manufacturing",
-                      label: `Fabricación (${totalManufacturing})`,
+                      label: `Fabricación (${scopedStatusCounts.manufacturing})`,
                     },
                     {
                       id: "in_transit",
-                      label: `En Camino (${totalInTransit})`,
+                      label: `En Camino (${scopedStatusCounts.in_transit})`,
                     },
                     {
                       id: "delivered",
-                      label: `Entregados (${totalDelivered})`,
+                      label: `Entregados (${scopedStatusCounts.delivered})`,
                     },
                   ].map((tab) => (
                     <button
@@ -2401,7 +2429,9 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                           <div className="relative w-14 h-14 rounded-2xl overflow-hidden border border-cream-200 bg-cream-100 flex-shrink-0">
                             <img
                               src={
+                                item?.customizations?.master_art_url ||
                                 item?.generated_art_url ||
+                                item?.pet_photo_url ||
                                 "/samples/cat-suit.jpg"
                               }
                               alt={order.order_code}

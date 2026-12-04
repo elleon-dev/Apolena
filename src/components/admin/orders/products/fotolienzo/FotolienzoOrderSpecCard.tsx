@@ -13,7 +13,11 @@ import {
   resolvePrintBleedSpec,
   CANVAS_WRAP_BLEED_CM,
 } from "@/lib/print-export";
-import { ORIENTATION_LABELS, type OrderSpecCardProps } from "../../types";
+import {
+  getOrderItemOrientationLabel,
+  getOrderItemSourceDimensions,
+  type OrderSpecCardProps,
+} from "../../types";
 import { OrderDedicationBox } from "../../shared/OrderDedicationBox";
 import { OrderProductBadge } from "../../shared/OrderProductBadge";
 
@@ -30,8 +34,6 @@ export function FotolienzoOrderSpecCard({
   onCopyDedication,
   onPreviewImage,
 }: OrderSpecCardProps) {
-  const custom = item?.customizations as Record<string, unknown> | undefined;
-
   const bleedSpec = item
     ? resolvePrintBleedSpec(
         {
@@ -50,20 +52,13 @@ export function FotolienzoOrderSpecCard({
     item?.pet_photo_url ||
     "/samples/cat-suit.jpg";
 
-  const rawOrientation = custom?.orientation as string | undefined;
-  const orientationLabel = rawOrientation
-    ? ORIENTATION_LABELS[rawOrientation] || rawOrientation
-    : "Automática";
+  const orientationLabel =
+    getOrderItemOrientationLabel(item) || "Automática";
 
-  const photoDims = custom?.photo_dimensions as
-    | { width?: number; height?: number }
-    | undefined;
-  const photoWidth =
-    photoDims?.width ?? (custom?.photo_width as number | undefined);
-  const photoHeight =
-    photoDims?.height ?? (custom?.photo_height as number | undefined);
-  const resolutionLabel =
-    photoWidth && photoHeight ? `${photoWidth} × ${photoHeight} px` : null;
+  const sourceDims = getOrderItemSourceDimensions(item);
+  const resolutionLabel = sourceDims
+    ? `${sourceDims.width} × ${sourceDims.height} px`
+    : null;
 
   const inscriptionName = item?.customizations?.pet_inscription?.enabled
     ? item.customizations.pet_inscription.pet_name?.trim() || null

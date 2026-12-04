@@ -91,6 +91,24 @@ export function getOrderItemOrientationLabel(
   return ORIENTATION_LABELS[raw] || raw;
 }
 
+export function getOrderItemSourceDimensions(
+  item: OrderPackageItem | undefined,
+): { width: number; height: number } | null {
+  const custom = item?.customizations as unknown as
+    | Record<string, unknown>
+    | undefined;
+  if (!custom) return null;
+  const dims = (custom.source_dimensions || custom.photo_dimensions) as
+    | { width?: number; height?: number }
+    | undefined;
+  const width = dims?.width ?? (custom.photo_width as number | undefined);
+  const height = dims?.height ?? (custom.photo_height as number | undefined);
+  if (typeof width === "number" && typeof height === "number" && width > 0 && height > 0) {
+    return { width, height };
+  }
+  return null;
+}
+
 export function getOrderProductMeta(orderOrType: OrderRecord | ProductType): OrderProductVisualMeta {
   const productType: ProductType =
     typeof orderOrType === "string"

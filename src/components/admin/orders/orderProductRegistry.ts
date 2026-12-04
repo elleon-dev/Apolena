@@ -1,9 +1,10 @@
 import type React from "react";
 import type { OrderRecord, ProductType } from "@/lib/db-service";
 import {
+  getOrderItemOrientationLabel,
+  getOrderItemSourceDimensions,
   getOrderProductMeta,
   getOrderProductType,
-  ORIENTATION_LABELS,
   type OrderCardContentProps,
   type OrderPackageItem,
   type OrderProductVisualMeta,
@@ -43,21 +44,16 @@ export const ORDER_PRODUCT_REGISTRY: Record<
     CardContent: FotolienzoOrderCardContent,
     SpecCard: FotolienzoOrderSpecCard,
     buildSupplierHeaderLines: (item) => {
-      const custom = item?.customizations as Record<string, unknown> | undefined;
-      const rawOrientation = custom?.orientation as string | undefined;
-      const orientationLabel = rawOrientation
-        ? ORIENTATION_LABELS[rawOrientation] || rawOrientation
-        : "Automática";
+      const orientationLabel =
+        getOrderItemOrientationLabel(item) || "Automática";
       const lines = [
         `• Producto: Fotolienzo Personalizado (Foto directa HD)`,
         `• Orientación: ${orientationLabel}`,
       ];
-      const photoDims = custom?.photo_dimensions as
-        | { width?: number; height?: number }
-        | undefined;
-      if (photoDims?.width && photoDims?.height) {
+      const sourceDims = getOrderItemSourceDimensions(item);
+      if (sourceDims) {
         lines.push(
-          `• Resolución original: ${photoDims.width} × ${photoDims.height} px`,
+          `• Resolución original: ${sourceDims.width} × ${sourceDims.height} px`,
         );
       }
       return lines;
