@@ -1,0 +1,1015 @@
+"use client";
+
+import React, { Suspense, useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Camera,
+  CheckCircle2,
+  Loader2,
+  PenTool,
+  Printer,
+  RefreshCw,
+  ShoppingBag,
+  Sparkles,
+  Upload,
+  X,
+} from "lucide-react";
+import { Header } from "@/components/Header";
+import { Footer } from "@/components/Footer";
+import type { AppliedCouponClient } from "@/components/CouponInputBox";
+import { SizeSelectorGrid } from "@/components/canvas/SizeSelectorGrid";
+import { FrameSelectorList } from "@/components/canvas/FrameSelectorList";
+import { FramePreviewModal } from "@/components/canvas/FramePreviewModal";
+import { OrderSummaryCard } from "@/components/canvas/OrderSummaryCard";
+import { CanvasStagePreview } from "@/components/canvas/CanvasStagePreview";
+import {
+  type CanvasOrientation,
+  formatOrientedDimensions,
+} from "@/lib/canvas-visuals";
+import {
+  FRAME_OPTIONS,
+  type FrameOption,
+  PRINT_PRESETS,
+  type PrintPreset,
+} from "@/lib/print-export";
+import type { ProductRecord } from "@/lib/db-service";
+import { trackBeginCheckout } from "@/lib/analytics";
+
+const FOTOLIENZO_STATE_STORAGE_KEY = "apolena_fotolienzo_state";
+const DEFAULT_FOTOLIENZO_PRODUCT_ID = "00000000-0000-4000-8000-000000000102";
+const ALLOWED_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+]);
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB
+const DIRECT_UPLOAD_SAFE_BYTES = 3.8 * 1024 * 1024; // Seguro bajo límite serverless
+const MIN_SHORT_SIDE_PX = 600;
+const MIN_LONG_SIDE_PX = 800;
+
+interface UploadedFotolienzoPhoto {
+  hdUrl: string;
+  previewUrl: string;
+  width: number;
+  height: number;
+  orientation: CanvasOrientation;
+}
+
+function getOrientationLabel(orientation: CanvasOrientation): string {
+  if (orientation === "landscape") return "Horizontal (Apaisado)";
+  if (orientation === "square") return "Cuadrada";
+  return "Vertical (Retrato)";
+}
+
+/**
+ * Si una imagen pesa más de 3.8 MB o excede 4096 px, genera una copia optimizada
+ * hasta 4096 px (calidad 0.93) para garantizar subida rápida sin perder nitidez 300 DPI.
+ */
+async function prepareHighResUploadBlob(
+  file: File,
+  naturalWidth: number,
+  naturalHeight: number,
+): Promise<File | Blob> {
+  const maxDim = Math.max(naturalWidth, naturalHeight);
+  if (file.size <= DIRECT_UPLOAD_SAFE_BYTES && maxDim <= 4096) {
+    return file;
+  }
+
+  return new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const cap = 4096;
+        let targetW = img.naturalWidth;
+        let targetH = img.naturalHeight;
+        if (targetW > cap || targetH > cap) {
+          if (targetW >= targetH) {
+            targetH = Math.round((targetH * cap) / targetW);
+            targetW = cap;
+          } else {
+            targetW = Math.round((targetW * cap) / targetH);
+            targetH = cap;
+          }
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          URL.revokeObjectURL(objectUrl);
+          reject(new Error("No se pudo preparar la imagen en alta calidad."));
+          return;
+        }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+
+        canvas.toBlob(
+          (blob) => {
+            URL.revokeObjectURL(objectUrl);
+            if (!blob) {
+              reject(new Error("No se pudo exportar la fotografía."));
+              return;
+            }
+            resolve(blob);
+          },
+          "image/jpeg",
+          0.92,
+        );
+      } catch (err) {
+        URL.revokeObjectURL(objectUrl);
+        reject(err);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error("No se pudo leer el archivo seleccionado."));
+    };
+    img.src = objectUrl;
+  });
+}
+
+function readLocalImageDimensions(
+  file: File,
+): Promise<{ width: number; height: number }> {
+  return new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const w = img.naturalWidth || img.width || 0;
+      const h = img.naturalHeight || img.height || 0;
+      URL.revokeObjectURL(objectUrl);
+      resolve({ width: w, height: h });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(
+        new Error(
+          "No se pudo abrir la fotografía. Prueba con otra imagen JPG, PNG o WEBP.",
+        ),
+      );
+    };
+    img.src = objectUrl;
+  });
+}
+
+function FotolienzoStudioContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [step, setStep] = useState<1 | 2>(1);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadedPhoto, setUploadedPhoto] =
+    useState<UploadedFotolienzoPhoto | null>(null);
+
+  // Catálogo dinámico desde PostgreSQL (`fotolienzo`)
+  const [productId, setProductId] = useState<string>(
+    DEFAULT_FOTOLIENZO_PRODUCT_ID,
+  );
+  const [catalogSizes, setCatalogSizes] =
+    useState<PrintPreset[]>(PRINT_PRESETS);
+  const [catalogFrames, setCatalogFrames] =
+    useState<FrameOption[]>(FRAME_OPTIONS);
+
+  const [selectedSize, setSelectedSize] = useState<PrintPreset>(
+    () =>
+      PRINT_PRESETS.find(
+        (p) => p.isAvailable !== false && p.cmDimensions.includes("40 × 60"),
+      ) ||
+      PRINT_PRESETS.find((p) => p.isAvailable !== false) ||
+      PRINT_PRESETS[0],
+  );
+  const [selectedFrame, setSelectedFrame] = useState<FrameOption>(
+    FRAME_OPTIONS[0],
+  );
+  const [previewFrame, setPreviewFrame] = useState<FrameOption | null>(null);
+
+  // Personalización opcional de nombre en el lienzo (desactivado por defecto)
+  const [includePetInscription, setIncludePetInscription] = useState(false);
+  const [petInscriptionName, setPetInscriptionName] = useState("");
+
+  // Cupón & Auth
+  const [appliedCoupon, setAppliedCoupon] =
+    useState<AppliedCouponClient | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [showAuthGateModal, setShowAuthGateModal] = useState(false);
+
+  // Cargar catálogo oficial y estado de sesión
+  useEffect(() => {
+    fetch("/api/products")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        const list = (data?.products || []) as ProductRecord[];
+        const fotoProduct =
+          list.find((p) => p.slug === "fotolienzo") ||
+          list.find((p) => p.slug === "cuadros-personalizados") ||
+          list[0];
+
+        if (fotoProduct) {
+          setProductId(fotoProduct.id);
+          const cfg = fotoProduct.customization_config;
+          if (Array.isArray(cfg?.sizes) && cfg.sizes.length > 0) {
+            const avail = cfg.sizes.filter((s) => s.isAvailable !== false);
+            setCatalogSizes(avail.length > 0 ? avail : cfg.sizes);
+            setSelectedSize((prev) => {
+              const matched = cfg.sizes.find((s) => s.id === prev.id);
+              return (
+                matched ||
+                avail.find((s) => s.cmDimensions.includes("40 × 60")) ||
+                avail[0] ||
+                prev
+              );
+            });
+          }
+          if (Array.isArray(cfg?.frames) && cfg.frames.length > 0) {
+            const availFrames = cfg.frames.filter(
+              (f) => f.isAvailable !== false,
+            );
+            setCatalogFrames(
+              availFrames.length > 0 ? availFrames : cfg.frames,
+            );
+            setSelectedFrame((prev) => {
+              const matched = cfg.frames.find((f) => f.id === prev.id);
+              return matched || availFrames[0] || prev;
+            });
+          }
+        }
+      })
+      .catch(() => {});
+
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        setIsAuthenticated(Boolean(data?.user?.id));
+      })
+      .catch(() => {});
+  }, []);
+
+  // Restaurar estado si el usuario vuelve desde /checkout o recarga en Paso 2
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(FOTOLIENZO_STATE_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed?.photo?.hdUrl && parsed?.photo?.previewUrl) {
+        setUploadedPhoto(parsed.photo);
+        if (parsed.sizeId) {
+          const foundSize = catalogSizes.find((s) => s.id === parsed.sizeId);
+          if (foundSize) setSelectedSize(foundSize);
+        }
+        if (parsed.frameId) {
+          const foundFrame = catalogFrames.find((f) => f.id === parsed.frameId);
+          if (foundFrame) setSelectedFrame(foundFrame);
+        }
+        if (typeof parsed.includePetInscription === "boolean") {
+          setIncludePetInscription(parsed.includePetInscription);
+        }
+        if (typeof parsed.petInscriptionName === "string") {
+          setPetInscriptionName(parsed.petInscriptionName);
+        }
+        if (searchParams.get("step") === "2" || parsed.step === 2) {
+          setStep(2);
+        }
+      }
+    } catch {
+      // Ignorar errores de sessionStorage
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Guardar progreso liviano en sessionStorage (solo URLs de Storage, cero Base64)
+  useEffect(() => {
+    if (!uploadedPhoto) return;
+    try {
+      sessionStorage.setItem(
+        FOTOLIENZO_STATE_STORAGE_KEY,
+        JSON.stringify({
+          step,
+          photo: uploadedPhoto,
+          sizeId: selectedSize.id,
+          frameId: selectedFrame.id,
+          includePetInscription,
+          petInscriptionName,
+        }),
+      );
+    } catch {
+      // Ignorar
+    }
+  }, [
+    step,
+    uploadedPhoto,
+    selectedSize.id,
+    selectedFrame.id,
+    includePetInscription,
+    petInscriptionName,
+  ]);
+
+  const handleFileSelected = async (file?: File | null) => {
+    if (!file) return;
+    setUploadError(null);
+
+    const mime = (file.type || "").toLowerCase();
+    if (mime && !ALLOWED_MIME_TYPES.has(mime)) {
+      setUploadError(
+        "Formato no compatible. Sube tu fotografía en JPG, PNG o WEBP.",
+      );
+      return;
+    }
+
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setUploadError(
+        "El archivo supera los 20 MB permitidos. Intenta con una fotografía más ligera.",
+      );
+      return;
+    }
+
+    setIsUploading(true);
+    try {
+      const dims = await readLocalImageDimensions(file);
+      const shortSide = Math.min(dims.width, dims.height);
+      const longSide = Math.max(dims.width, dims.height);
+
+      if (shortSide < MIN_SHORT_SIDE_PX || longSide < MIN_LONG_SIDE_PX) {
+        setUploadError(
+          `Esta fotografía mide ${dims.width} × ${dims.height} px y se vería pixelada en el cuadro. Sube la foto original en alta resolución (mínimo ${MIN_SHORT_SIDE_PX} × ${MIN_LONG_SIDE_PX} px).`,
+        );
+        return;
+      }
+
+      const uploadPayload = await prepareHighResUploadBlob(
+        file,
+        dims.width,
+        dims.height,
+      );
+
+      const formData = new FormData();
+      formData.append(
+        "file",
+        uploadPayload,
+        file.name || "fotolienzo-mascota.jpg",
+      );
+
+      const res = await fetch("/api/fotolienzo/upload", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json().catch(() => null);
+
+      if (!res.ok || !data?.hdUrl || !data?.previewUrl) {
+        setUploadError(
+          data?.error ||
+            "No pudimos procesar la fotografía. Intenta nuevamente con otro archivo.",
+        );
+        return;
+      }
+
+      setUploadedPhoto({
+        hdUrl: data.hdUrl,
+        previewUrl: data.previewUrl,
+        width: Number(data.width) || dims.width,
+        height: Number(data.height) || dims.height,
+        orientation: (data.orientation || "portrait") as CanvasOrientation,
+      });
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Ocurrió un error al validar la fotografía.";
+      setUploadError(msg);
+    } finally {
+      setIsUploading(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    }
+  };
+
+  const currentUnitPrice =
+    (selectedSize?.pricePen || 160) + (selectedFrame?.priceModifierPen || 0);
+
+  const couponDiscountPen = appliedCoupon
+    ? appliedCoupon.type === "percentage"
+      ? Number(((currentUnitPrice * appliedCoupon.value) / 100).toFixed(2))
+      : Number(Math.min(currentUnitPrice, appliedCoupon.value).toFixed(2))
+    : 0;
+
+  const handleProceedToCheckout = () => {
+    if (!uploadedPhoto) return;
+
+    const oriented = formatOrientedDimensions(
+      selectedSize,
+      uploadedPhoto.orientation,
+    );
+    const hasInscription =
+      includePetInscription && Boolean(petInscriptionName.trim());
+
+    const draft = {
+      product_id: productId,
+      generation_job_id: null,
+      selected_variant_id: "fotolienzo-direct",
+      pet_photo_url: uploadedPhoto.hdUrl,
+      generated_art_url: uploadedPhoto.previewUrl,
+      unit_price: currentUnitPrice,
+      customizations: {
+        product_type: "fotolienzo",
+        orientation: uploadedPhoto.orientation,
+        source_dimensions: {
+          width: uploadedPhoto.width,
+          height: uploadedPhoto.height,
+        },
+        theme_id: "fotolienzo",
+        theme_name: "Fotolienzo Personalizado",
+        size_id: selectedSize.id,
+        size_label: `${oriented.cmDimensions} (${oriented.inchDimensions})`,
+        cm_dimensions: oriented.cmDimensions,
+        dpi: selectedSize.dpi || 300,
+        finish_mode: "full-bleed",
+        finish_label: "Lienzo Completo (Full Bleed)",
+        frame_id: selectedFrame.id,
+        frame_name: selectedFrame.name,
+        frame_price_pen: selectedFrame.priceModifierPen || 0,
+        pet_count: 1,
+        master_art_url: uploadedPhoto.hdUrl,
+        pet_inscription: hasInscription
+          ? {
+              enabled: true,
+              pet_name: petInscriptionName.trim(),
+              style: "brush-white-diagonal",
+            }
+          : null,
+      },
+      coupon: appliedCoupon
+        ? {
+            ...appliedCoupon,
+            discountAmount: couponDiscountPen,
+          }
+        : null,
+    };
+
+    try {
+      localStorage.setItem("apolena_checkout_draft", JSON.stringify(draft));
+    } catch {
+      // Ignorar
+    }
+
+    trackBeginCheckout({
+      value: currentUnitPrice,
+      characterId: "fotolienzo",
+      characterName: "Fotolienzo Personalizado",
+      sizeLabel: oriented.cmDimensions,
+      frameName: selectedFrame.name,
+    });
+
+    if (!isAuthenticated) {
+      setShowAuthGateModal(true);
+      return;
+    }
+
+    router.push("/checkout");
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FFFBF2] text-[#141414]">
+      <Header />
+
+      <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 w-full space-y-8">
+        {/* Stepper Editorial de 2 Pasos */}
+        <div className="max-w-2xl mx-auto space-y-4 text-center">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#174B3D]/10 border border-[#c6a26c]/45 text-xs font-bold uppercase tracking-wider text-[#174B3D]">
+            <Sparkles className="w-3.5 h-3.5 text-[#c6a26c]" />
+            <span>Fotolienzo Fine Art · Impresión 300 DPI</span>
+          </div>
+
+          <h1 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-[#174B3D] tracking-tight">
+            {step === 1
+              ? "Sube la fotografía de tu mascota"
+              : "Personaliza tu Fotolienzo"}
+          </h1>
+
+          <p className="text-xs sm:text-sm text-stone-600 max-w-xl mx-auto">
+            {step === 1
+              ? "Imprimimos tu foto favorita directamente sobre lienzo de tela canvas en alta definición, adaptando automáticamente la orientación del cuadro."
+              : "Elige la medida ideal y el acabado en bastidor 3D o marco. Nuestro lienzo se adaptó automáticamente al formato de tu fotografía."}
+          </p>
+
+          {/* Barra visual de pasos */}
+          <div className="flex items-center justify-center gap-2 sm:gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setStep(1)}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                step === 1
+                  ? "bg-[#174B3D] text-white shadow-sm"
+                  : "bg-white border border-[#D9C7AE] text-[#174B3D] hover:bg-[#FAF0E4]"
+              }`}
+            >
+              <span className="w-5 h-5 rounded-full bg-[#c6a26c] text-[#174B3D] flex items-center justify-center text-[11px] font-extrabold">
+                1
+              </span>
+              <span>Sube tu foto</span>
+            </button>
+
+            <span className="w-6 h-px bg-[#D9C7AE]" />
+
+            <button
+              type="button"
+              disabled={!uploadedPhoto}
+              onClick={() => uploadedPhoto && setStep(2)}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold transition-all ${
+                step === 2
+                  ? "bg-[#174B3D] text-white shadow-sm cursor-pointer"
+                  : uploadedPhoto
+                    ? "bg-white border border-[#D9C7AE] text-[#174B3D] hover:bg-[#FAF0E4] cursor-pointer"
+                    : "bg-cream-100 border border-cream-200 text-stone-400 cursor-not-allowed"
+              }`}
+            >
+              <span
+                className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-extrabold ${
+                  step === 2
+                    ? "bg-[#c6a26c] text-[#174B3D]"
+                    : "bg-stone-200 text-stone-600"
+                }`}
+              >
+                2
+              </span>
+              <span>Personaliza y ordena</span>
+            </button>
+          </div>
+        </div>
+
+        {/* ================================================================= */}
+        {/* PASO 1: SUBIR FOTOGRAFÍA EN ALTA CALIDAD + VALIDAR RESOLUCIÓN    */}
+        {/* ================================================================= */}
+        {step === 1 && (
+          <div className="max-w-3xl mx-auto space-y-6">
+            <div className="bg-white border border-[#E8DEC8] rounded-3xl p-6 sm:p-8 shadow-soft space-y-6">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => handleFileSelected(e.target.files?.[0])}
+                className="hidden"
+              />
+
+              {uploadError && (
+                <div
+                  role="alert"
+                  className="p-4 rounded-2xl bg-red-50 border border-red-200 flex items-start gap-3 text-xs sm:text-sm text-red-800"
+                >
+                  <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                  <div className="space-y-1 flex-1">
+                    <p className="font-bold">Revisa la fotografía elegida</p>
+                    <p className="text-xs leading-relaxed">{uploadError}</p>
+                  </div>
+                </div>
+              )}
+
+              {!uploadedPhoto ? (
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => !isUploading && fileInputRef.current?.click()}
+                  onKeyDown={(e) => {
+                    if (
+                      (e.key === "Enter" || e.key === " ") &&
+                      !isUploading
+                    ) {
+                      e.preventDefault();
+                      fileInputRef.current?.click();
+                    }
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDragging(true);
+                  }}
+                  onDragLeave={() => setIsDragging(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDragging(false);
+                    if (!isUploading) {
+                      handleFileSelected(e.dataTransfer.files?.[0]);
+                    }
+                  }}
+                  className={`relative rounded-3xl border-2 border-dashed p-8 sm:p-14 text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-4 ${
+                    isDragging
+                      ? "border-[#174B3D] bg-[#174B3D]/5 scale-[1.01]"
+                      : "border-[#D9C7AE] bg-[#FFFBF2]/70 hover:border-[#174B3D] hover:bg-[#FAF0E4]/40"
+                  }`}
+                >
+                  {isUploading ? (
+                    <>
+                      <div className="w-16 h-16 rounded-2xl bg-[#174B3D]/10 text-[#174B3D] flex items-center justify-center">
+                        <Loader2 className="w-8 h-8 animate-spin" />
+                      </div>
+                      <div className="space-y-1">
+                        <p className="font-serif text-xl font-bold text-[#174B3D]">
+                          Subiendo y verificando calidad de impresión...
+                        </p>
+                        <p className="text-xs text-stone-500">
+                          Conservando la resolución original para tu lienzo
+                          canvas a 300 DPI.
+                        </p>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="w-16 h-16 rounded-2xl bg-[#174B3D] text-[#f0d59c] flex items-center justify-center shadow-md">
+                        <Upload className="w-7 h-7" />
+                      </div>
+                      <div className="space-y-1.5">
+                        <p className="font-serif text-xl sm:text-2xl font-bold text-[#174B3D]">
+                          Haz clic o arrastra tu fotografía aquí
+                        </p>
+                        <p className="text-xs sm:text-sm text-stone-600 max-w-md mx-auto">
+                          Sube la foto original en alta calidad (JPG, PNG o WEBP
+                          hasta 20 MB). Puedes subir a tu mascota sola o contigo.
+                        </p>
+                      </div>
+                      <span className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#174B3D] text-white text-xs sm:text-sm font-bold shadow-sm">
+                        <Camera className="w-4 h-4 text-[#f0d59c]" />
+                        <span>Seleccionar fotografía</span>
+                      </span>
+                    </>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-6 animate-in fade-in duration-200">
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+                    <div className="md:col-span-6">
+                      <div className="relative rounded-2xl overflow-hidden border border-[#E8DEC8] bg-stone-100 shadow-sm aspect-[4/3] flex items-center justify-center">
+                        <img
+                          src={uploadedPhoto.previewUrl}
+                          alt="Fotografía cargada para tu Fotolienzo"
+                          className="w-full h-full object-contain bg-[#F5EFE6]"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="md:col-span-6 space-y-4">
+                      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                        <span>Fotografía verificada para imprenta</span>
+                      </div>
+
+                      <div className="space-y-2">
+                        <h2 className="font-serif text-2xl font-bold text-[#174B3D]">
+                          ¡Lista para convertirse en cuadro!
+                        </h2>
+                        <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
+                          Hemos validado la nitidez de tu archivo y adaptado
+                          automáticamente el lienzo a la orientación de tu
+                          fotografía.
+                        </p>
+                      </div>
+
+                      <div className="p-3.5 rounded-2xl bg-[#FFFBF2] border border-[#E8DEC8] space-y-2 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="text-stone-500">
+                            Resolución detectada:
+                          </span>
+                          <span className="font-bold text-stone-900">
+                            {uploadedPhoto.width} × {uploadedPhoto.height} px
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-stone-500">
+                            Orientación automática:
+                          </span>
+                          <span className="font-bold text-[#174B3D]">
+                            {getOrientationLabel(uploadedPhoto.orientation)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStep(2);
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                          }}
+                          className="flex-1 py-3.5 px-6 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all cursor-pointer"
+                        >
+                          <span>Continuar</span>
+                          <ArrowRight className="w-4 h-4 text-[#c6a26c]" />
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isUploading}
+                          onClick={() => fileInputRef.current?.click()}
+                          className="py-3.5 px-5 rounded-full bg-white hover:bg-[#FAF0E4] border border-[#D9C7AE] text-[#174B3D] text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          <span>Cambiar foto</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Consejos de Calidad para Fotolienzo */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4 border-t border-cream-200 text-xs">
+                <div className="p-3.5 rounded-2xl bg-[#FFFBF2] border border-[#E8DEC8] space-y-1">
+                  <p className="font-bold text-[#174B3D]">
+                    1. Foto original sin recortes
+                  </p>
+                  <p className="text-[11px] text-stone-600 leading-relaxed">
+                    Evita capturas de pantalla para mantener cada detalle nítido
+                    al imprimir en gran formato.
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-2xl bg-[#FFFBF2] border border-[#E8DEC8] space-y-1">
+                  <p className="font-bold text-[#174B3D]">
+                    2. Buena luz y enfoque
+                  </p>
+                  <p className="text-[11px] text-stone-600 leading-relaxed">
+                    Las fotos con luz natural lucen espectaculares sobre la
+                    textura mate del lienzo canvas.
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-2xl bg-[#FFFBF2] border border-[#E8DEC8] space-y-1">
+                  <p className="font-bold text-[#174B3D]">
+                    3. Orientación automática
+                  </p>
+                  <p className="text-[11px] text-stone-600 leading-relaxed">
+                    Si tu foto es horizontal o vertical, el cuadro y sus
+                    medidas se ajustan automáticamente.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ================================================================= */}
+        {/* PASO 2: PERSONALIZAR MEDIDAS, MARCO Y DETALLES DE LA ORDEN         */}
+        {/* ================================================================= */}
+        {step === 2 && uploadedPhoto && (
+          <div className="space-y-6 animate-in fade-in duration-300">
+            <div>
+              <button
+                type="button"
+                onClick={() => {
+                  setStep(1);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white border border-[#D9C7AE] text-xs font-semibold text-[#174B3D] hover:bg-[#FAF0E4] transition-colors shadow-2xs cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Volver a cambiar fotografía</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+              {/* Columna Izquierda: Visor Genérico + Nombre Opcional */}
+              <div className="lg:col-span-7 space-y-5">
+                <CanvasStagePreview
+                  imageUrl={uploadedPhoto.previewUrl}
+                  alt="Vista previa de tu Fotolienzo personalizado"
+                  orientation={uploadedPhoto.orientation}
+                  selectedSize={selectedSize}
+                  allSizes={catalogSizes}
+                  onSelectSize={(preset) => setSelectedSize(preset)}
+                  selectedFrame={selectedFrame}
+                  petInscription={{
+                    enabled: includePetInscription,
+                    petName: petInscriptionName,
+                  }}
+                  onChangePhoto={() => {
+                    setStep(1);
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                />
+
+                {/* Personalización Opcional: Agregar nombre en el lienzo */}
+                <div className="bg-white border border-cream-200 rounded-3xl p-4 sm:p-5 shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs sm:text-sm font-bold text-stone-900">
+                        Nombre en el cuadro
+                      </span>
+                      <span className="text-[10px] font-semibold text-stone-600 bg-cream-100 px-2 py-0.5 rounded-full border border-cream-200">
+                        Opcional · Sin costo
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-stone-500">
+                      Graba el nombre de tu mascota en tipografía pincel blanca
+                      (esquina inferior derecha).
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setIncludePetInscription((prev) => !prev)}
+                      className={`px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 border transition-all cursor-pointer ${
+                        includePetInscription
+                          ? "bg-[#174B3D] text-white border-[#174B3D]"
+                          : "bg-cream-50 text-stone-700 border-cream-200 hover:border-stone-300"
+                      }`}
+                    >
+                      <PenTool
+                        className={`w-3.5 h-3.5 ${
+                          includePetInscription
+                            ? "text-[#c6a26c]"
+                            : "text-stone-400"
+                        }`}
+                      />
+                      <span>
+                        {includePetInscription ? "Activado" : "Agregar nombre"}
+                      </span>
+                    </button>
+
+                    {includePetInscription && (
+                      <input
+                        type="text"
+                        value={petInscriptionName}
+                        onChange={(e) => setPetInscriptionName(e.target.value)}
+                        placeholder="Ej. Luna"
+                        maxLength={24}
+                        className="px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-xs text-stone-900 focus:outline-none focus:border-[#174B3D] w-36 sm:w-40"
+                      />
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Columna Derecha: Medidas, Marcos y Detalles de la Orden */}
+              <div className="lg:col-span-5 space-y-5">
+                <div className="bg-white border border-cream-200 rounded-3xl p-5 sm:p-6 shadow-soft space-y-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 text-terracotta-600 text-xs font-semibold uppercase tracking-wider">
+                      <Printer className="w-4 h-4" />
+                      <span>Impresión en Alta Calidad (300 DPI)</span>
+                    </div>
+                    <h2 className="font-serif text-xl font-bold text-stone-900">
+                      Guía de tamaños
+                    </h2>
+                    <p className="text-xs text-stone-600 leading-relaxed">
+                      Elige el tamaño ideal según el espacio y el protagonismo
+                      que quieras darle a tu fotolienzo.
+                    </p>
+                  </div>
+
+                  <SizeSelectorGrid
+                    sizes={catalogSizes}
+                    selectedSize={selectedSize}
+                    onSelect={(preset) => setSelectedSize(preset)}
+                    orientation={uploadedPhoto.orientation}
+                    photoDimensions={{
+                      width: uploadedPhoto.width,
+                      height: uploadedPhoto.height,
+                    }}
+                  />
+
+                  <FrameSelectorList
+                    frames={catalogFrames}
+                    selectedFrame={selectedFrame}
+                    onSelect={(frame) => setSelectedFrame(frame)}
+                    onPreviewFrame={(frame) => setPreviewFrame(frame)}
+                  />
+                </div>
+
+                <OrderSummaryCard
+                  productPriceLabel="Precio del fotolienzo:"
+                  unitPrice={currentUnitPrice}
+                  compareAtPricePen={selectedSize.compareAtPricePen}
+                  frameModifierPen={selectedFrame?.priceModifierPen || 0}
+                  basePricePen={selectedSize.pricePen}
+                  appliedCoupon={
+                    appliedCoupon
+                      ? { ...appliedCoupon, discountAmount: couponDiscountPen }
+                      : null
+                  }
+                  couponDiscountPen={couponDiscountPen}
+                  onApplyCoupon={(coupon) => setAppliedCoupon(coupon)}
+                  onRemoveCoupon={() => setAppliedCoupon(null)}
+                  onContinue={handleProceedToCheckout}
+                  continueLabel="Continuar"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Modal Genérico de Vista Previa Ampliada del Marco */}
+        <FramePreviewModal
+          frame={previewFrame}
+          selectedFrameId={selectedFrame.id}
+          onSelect={(frame) => setSelectedFrame(frame)}
+          onClose={() => setPreviewFrame(null)}
+        />
+
+        {/* Modal de Inicio de Sesión Requerido antes de Checkout */}
+        {showAuthGateModal && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4 animate-in fade-in duration-200"
+            onClick={() => setShowAuthGateModal(false)}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="fotolienzo-auth-modal-title"
+          >
+            <div
+              className="relative w-full max-w-md rounded-3xl bg-[#FFFBF2] border border-[#E8DEC8] shadow-2xl p-6 sm:p-7 space-y-5"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={() => setShowAuthGateModal(false)}
+                aria-label="Cerrar"
+                className="absolute top-4 right-4 p-2 rounded-full bg-white border border-[#E8DEC8] text-stone-500 hover:text-stone-900 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+
+              <div className="space-y-2 text-center pt-1">
+                <div className="w-12 h-12 rounded-2xl bg-[#174B3D]/10 border border-[#c6a26c]/40 text-[#174B3D] flex items-center justify-center mx-auto">
+                  <ShoppingBag className="w-5 h-5 text-[#94713F]" />
+                </div>
+                <h3
+                  id="fotolienzo-auth-modal-title"
+                  className="font-serif text-xl sm:text-2xl font-semibold text-[#174B3D]"
+                >
+                  Inicia sesión para ordenar tu cuadro
+                </h3>
+                <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
+                  Para completar tu pedido y hacer seguimiento en vivo paso a
+                  paso, inicia sesión o crea tu cuenta en segundos.
+                </p>
+              </div>
+
+              <div className="rounded-2xl bg-white border border-[#E8DEC8] p-3.5 space-y-2 text-xs text-stone-700">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#174B3D] shrink-0" />
+                  <span>
+                    Tu fotografía, medida y marco elegidos ya están guardados
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#174B3D] shrink-0" />
+                  <span>
+                    Al iniciar sesión pasarás directo a finalizar tu orden
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    router.push(
+                      `/auth/login?callbackUrl=${encodeURIComponent("/checkout")}`,
+                    )
+                  }
+                  className="w-full py-3.5 px-5 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all cursor-pointer"
+                >
+                  <span>Iniciar sesión o continuar con Google</span>
+                  <ArrowRight className="w-4 h-4 text-[#c6a26c]" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    router.push(
+                      `/auth/register?callbackUrl=${encodeURIComponent("/checkout")}`,
+                    )
+                  }
+                  className="w-full py-3 px-5 rounded-full bg-white hover:bg-cream-100 border border-[#E8DEC8] text-[#174B3D] text-xs font-bold transition-colors cursor-pointer"
+                >
+                  Crear cuenta nueva gratis
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
+
+      <Footer />
+    </div>
+  );
+}
+
+export default function FotolienzoPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-[#FFFBF2] text-xs text-stone-500">
+          <Loader2 className="w-5 h-5 animate-spin mr-2 text-[#174B3D]" />
+          <span>Cargando estudio de Fotolienzo...</span>
+        </div>
+      }
+    >
+      <FotolienzoStudioContent />
+    </Suspense>
+  );
+}

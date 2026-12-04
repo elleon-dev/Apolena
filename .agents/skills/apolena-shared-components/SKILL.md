@@ -1,0 +1,54 @@
+---
+name: apolena-shared-components
+description: Inventario oficial y Matriz de Impacto Cruzado de todos los componentes genéricos y librerías compartidas entre productos en Apolena. OBLIGATORIO consultar antes de modificar cualquier componente compartido para advertir al usuario qué otros productos se verán afectados.
+---
+
+# Componentes Genéricos Compartidos y Matriz de Impacto Cruzado
+
+Este skill documenta **todos los componentes UI y utilidades compartidas entre múltiples productos** de Apolena (`cuadros-personalizados`, `fotolienzo` y futuros productos).
+
+> [!CAUTION]
+> **REGLA OBLIGATORIA DE ADVERTENCIA DE IMPACTO CRUZADO:**
+> Antes de modificar, rediseñar o cambiar la lógica de **CUALQUIER** archivo listado en la matriz inferior, la IA **DEBE DETENERSE Y ADVERTIR EXPLÍCITAMENTE AL USUARIO**:
+> 1. Qué componente genérico se va a tocar.
+> 2. **En qué otros productos o pantallas también se reflejará automáticamente ese cambio.**
+> 3. Preguntar si el cambio debe aplicarse **de forma global a todos los productos** o si debe aislarse mediante una **prop/slot opcional** para afectar únicamente al producto solicitado.
+>
+> **Excepción:** Si el usuario ya indicó explícitamente *"cámbialo en todos los productos"* o *"hazlo global"*, se puede proceder indicando en el resumen los productos impactados.
+
+---
+
+## 1. Matriz de Impacto Cruzado — Componentes de Personalización de Cuadros (`src/components/canvas/` y `src/lib/canvas-visuals.ts`)
+
+| Archivo | Responsabilidad | Productos / Pantallas que lo consumen | Cómo aislar cambios para 1 solo producto |
+| :--- | :--- | :--- | :--- |
+| `src/lib/canvas-visuals.ts` | Estilos visuales de marcos (`getVisualFramePresentation`), dimensiones orientadas (`formatOrientedDimensions`), semáforo DPI (`evaluatePrintResolutionQuality`) y escala en sala (`getRoomFrameCoordsForSize`). | **Estilos Personalizados** (`/products/cuadros-personalizados`, `MobileStep3AppShell`), **Fotolienzo** (`/products/fotolienzo`). | Usar parámetros opcionales (`orientation`, opciones de estilo) sin cambiar defaults existentes. |
+| `src/components/canvas/SizeSelectorGrid.tsx` | Grid de 2 columnas de medidas 300 DPI, precios, ahorro y badge opcional de calidad DPI. | **Estilos Personalizados**, **Fotolienzo**. | Controlar badges/etiquetas mediante props opcionales (`orientation`, `photoDimensions`). |
+| `src/components/canvas/FrameSelectorList.tsx` | Lista de Bastidor 3D y Marcos con miniaturas, precio modificador y acceso a vista previa ampliada. | **Estilos Personalizados**, **Fotolienzo**. | Pasar `frames` filtrados o props de presentación por producto. |
+| `src/components/canvas/FramePreviewModal.tsx` | Modal de galería ampliada de fotos de cada marco con botón "Elegir este marco". | **Estilos Personalizados**, **Fotolienzo**. | Mantener contrato genérico (`frame`, `selectedFrameId`, `onSelect`, `onClose`). |
+| `src/components/canvas/OrderSummaryCard.tsx` | Tarjeta **"Detalles de la orden"**: tiempos de entrega Lima/Provincia, resumen de precio, ahorro, cupón y CTA `Continuar`. | **Estilos Personalizados**, **Fotolienzo**. | Usar `productPriceLabel`, `continueLabel` y el slot `extraActions` para botones exclusivos de un solo producto (ej. Compartir / Muestra con marca de agua). |
+| `src/components/canvas/CanvasStagePreview.tsx` | Visor interactivo del lienzo en bastidor/marco, vista en sala proporcional (`portrait`/`landscape`/`square`), nombre opcional en lienzo y zoom lightbox. | **Fotolienzo** (y diseñado para futuros cuadros/productos de pared). | Extender mediante props opcionales sin acoplar lógica de IA ni marcas de agua por defecto. |
+
+---
+
+## 2. Matriz de Impacto Cruzado — Componentes y Servicios Transversales de Plataforma
+
+| Archivo | Responsabilidad | Productos / Pantallas que lo consumen | Nota de Impacto |
+| :--- | :--- | :--- | :--- |
+| `src/components/CouponInputBox.tsx` | Input y validación en vivo de cupones (`POST /api/coupons/validate`). | **Estilos Personalizados**, **Fotolienzo**, **Checkout** (`/checkout`). | Cualquier cambio de diseño o validación impacta los 3 flujos. |
+| `src/components/Header.tsx` | Barra superior, menú **Productos** (mega-menú de 2 columnas), menú de usuario y drawer móvil. | **Toda la plataforma** (Home, Productos, Checkout, Tracking, Órdenes). | Verificar siempre desktop + drawer móvil al agregar o editar ítems en `SERVICE_MENU_ITEMS`. |
+| `src/components/Footer.tsx` | Pie de página institucional, newsletter (`Lead` CAPI) y enlaces legales. | **Toda la plataforma**. | Cambio global en todas las páginas públicas. |
+| `src/components/ui/FormFields.tsx` | Inputs genéricos obligatorios (`FormInput`, `FormTextarea`, `FormSelect`, `FormCheckbox`, `FormFieldError`) con `react-hook-form` + `zod`. | **Auth**, **Perfil**, **Checkout**, **Contacto**, **Libro de Reclamaciones**, **Admin**. | Nunca romper firmas de props ni estilos de error. |
+| `src/lib/print-export.ts` | Tabla oficial `PRINT_PRESETS` / `FRAME_OPTIONS`, cálculo de remangado `+4 cm` (`resolvePrintBleedSpec`) y exportación 300 DPI (`exportPrintReadyImage`). | **Estilos Personalizados**, **Fotolienzo**, **Admin Dashboard**, **SendToSupplierModal**, **Órdenes/Tracking**. | Cambiar precios base o lógica de bleed afecta a todos los productos de pared y a la exportación de imprenta. |
+| `src/app/checkout/page.tsx` y `src/app/checkout/success/page.tsx` | Checkout pago 100%, mapa GPS, comprobantes, envío a `POST /api/orders` y página de conversión `/checkout/success`. | **Todos los productos** (`apolena_checkout_draft`). | Cualquier cambio en `CheckoutDraft` debe respetar tanto `cuadros-personalizados` como `fotolienzo` (y el botón de regreso por `product_type`). |
+| `src/lib/meta-capi.ts`, `src/lib/meta-pixel-client.ts`, `src/lib/analytics.ts` | Tracking GA4 + Meta Pixel Híbrido + Conversions API con deduplicación por `event_id`. | **Toda la plataforma** y **Todos los productos**. | Mantener `event_id` compartido y excluir compras `S/ 0.00` del evento `Purchase`. |
+
+---
+
+## 3. Protocolo al Agregar un Nuevo Producto o Nuevo Componente Genérico
+
+1. **Si creas un nuevo producto:**
+   - Crea su skill dedicado `.agents/skills/apolena-product-<slug>/SKILL.md` con todo su flujo de inicio a fin.
+   - Regístralo en `AGENTS.md`, `apolena-business-rules/SKILL.md` y agrega el producto en la columna *"Productos que lo consumen"* de esta matriz para cada componente genérico que reutilice.
+2. **Si creas o extraes un nuevo componente genérico:**
+   - Agrégalo inmediatamente a la tabla correspondiente de este `SKILL.md` indicando qué productos lo consumen y cómo extenderlo sin romper a los demás.

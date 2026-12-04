@@ -32,14 +32,9 @@ import {
 import { ProtectedArtworkCanvas } from "@/components/ProtectedArtworkCanvas";
 import type { FrameOption, PrintPreset } from "@/lib/print-export";
 import type { GeneratedVariant } from "@/lib/types";
+import type { VisualFramePresentation } from "@/lib/canvas-visuals";
 
-export interface VisualFramePresentation {
-  isFramed: boolean;
-  outerStyle: React.CSSProperties;
-  innerStyle: React.CSSProperties;
-  roomOuterStyle: React.CSSProperties;
-  cornerColor: string;
-}
+export type { VisualFramePresentation };
 
 interface MobileStep3AppShellProps {
   activeThemeName: string;

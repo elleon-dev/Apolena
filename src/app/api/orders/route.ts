@@ -122,22 +122,40 @@ export async function POST(request: Request) {
       );
     }
 
-    // Resolve the clean unwatermarked 300 DPI master file from the server vault (if available)
-    // and store it privately inside `customizations.master_art_url` for admin production & post-completion unlock
+    const isFotolienzo =
+      body.customizations?.product_type === "fotolienzo" ||
+      body.customizations?.theme_id === "fotolienzo" ||
+      body.product_id === "fotolienzo";
+
+    // Resolve the clean unwatermarked 300 DPI master file:
+    // - For Fotolienzo: the uploaded HD client photograph IS the print master (up to 4096 px)
+    // - For Estilos Personalizados: resolve clean master from the AI generation server vault
     const selectedVariantId =
       body.selected_variant_id ||
       body.customizations?.selected_variant_id ||
       "variant-1";
-    const resolvedMasterCandidate = await resolveCleanMasterArtwork(
-      body.generation_job_id,
-      selectedVariantId,
-      body.generated_art_url || null,
-    );
-    // Never store a watermarked web preview as the production master
-    const resolvedMasterArtUrl =
-      resolvedMasterCandidate && !isWatermarkedPreviewUrl(resolvedMasterCandidate)
-        ? resolvedMasterCandidate
-        : null;
+    let resolvedMasterArtUrl: string | null = null;
+    if (isFotolienzo) {
+      const candidateHd =
+        body.customizations?.master_art_url ||
+        body.pet_photo_url ||
+        body.generated_art_url ||
+        null;
+      resolvedMasterArtUrl =
+        candidateHd && !isWatermarkedPreviewUrl(candidateHd)
+          ? candidateHd
+          : null;
+    } else {
+      const resolvedMasterCandidate = await resolveCleanMasterArtwork(
+        body.generation_job_id,
+        selectedVariantId,
+        body.generated_art_url || null,
+      );
+      resolvedMasterArtUrl =
+        resolvedMasterCandidate && !isWatermarkedPreviewUrl(resolvedMasterCandidate)
+          ? resolvedMasterCandidate
+          : null;
+    }
 
     const enrichedCustomizations = {
       ...(body.customizations || {}),
@@ -208,9 +226,11 @@ export async function POST(request: Request) {
             body.customizations?.character_id ||
             orderIdentifier,
         );
-      const contentName = body.customizations?.theme_name
-        ? `Cuadro Personalizado - ${body.customizations.theme_name}`
-        : "Cuadro Personalizado";
+      const contentName = isFotolienzo
+        ? "Fotolienzo Personalizado"
+        : body.customizations?.theme_name
+          ? `Cuadro Personalizado - ${body.customizations.theme_name}`
+          : "Cuadro Personalizado";
 
       await sendMetaEvent({
         eventName: "Purchase",
@@ -230,7 +250,9 @@ export async function POST(request: Request) {
           value: Number(orderTotal.toFixed(2)),
           order_id: orderIdentifier,
           content_name: contentName,
-          content_category: "cuadros-personalizados",
+          content_category: isFotolienzo
+            ? "fotolienzo"
+            : "cuadros-personalizados",
           content_type: "product",
           content_ids: [contentId],
           contents: [

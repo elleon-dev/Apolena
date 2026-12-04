@@ -99,6 +99,9 @@ export interface ProductRecord {
 }
 
 export interface OrderItemCustomizations {
+  product_type?: "cuadros-personalizados" | "fotolienzo" | string;
+  orientation?: "portrait" | "landscape" | "square";
+  source_dimensions?: { width: number; height: number } | null;
   theme_id: string;
   theme_name: string;
   size_id: string;
@@ -398,6 +401,53 @@ export const DEFAULT_WALL_ART_PRODUCT: ProductRecord = {
   updated_at: new Date().toISOString(),
 };
 
+export const DEFAULT_FOTOLIENZO_PRODUCT: ProductRecord = {
+  id: "00000000-0000-4000-8000-000000000102",
+  title: "Fotolienzo Personalizado de Mascota",
+  slug: "fotolienzo",
+  description:
+    "Tu fotografía favorita impresa en alta definición a 300 DPI sobre lienzo de tela canvas tensado en bastidor de madera, adaptada automáticamente a la orientación de tu foto.",
+  category: "wall_art",
+  base_price: 160,
+  status: "active",
+  stock: 999,
+  specifications: {
+    dpi: 300,
+    canvas_material: "Lienzo de tela canvas",
+    ink: "Pigmentos minerales resistentes UV por 80+ años",
+    customizable_frame: true,
+    product_type: "fotolienzo",
+  },
+  customization_config: {
+    characters: [],
+    sizes: PRINT_PRESETS.map((s) => ({
+      ...s,
+      isAvailable: s.isAvailable ?? true,
+    })),
+    frames: FRAME_OPTIONS,
+    finishes: [
+      {
+        id: "full-bleed",
+        name: "Lienzo Completo (Full Bleed)",
+        description: "Tu fotografía cubre de borde a borde todo el cuadro",
+        priceModifierPen: 0,
+        isAvailable: true,
+      },
+    ],
+  },
+  images: [
+    {
+      id: "00000000-0000-4000-8000-000000000203",
+      product_id: "00000000-0000-4000-8000-000000000102",
+      url: "/images/services/fotolienzo.jpg",
+      alt_text: "Fotolienzo personalizado de mascota en sala",
+      position: 0,
+    },
+  ],
+  created_at: new Date().toISOString(),
+  updated_at: new Date().toISOString(),
+};
+
 async function createInitialLocalState(): Promise<LocalDbState> {
   const superAdminPasswordHash = await hashPassword("admin123", "apolenasuper");
   const adminPasswordHash = await hashPassword("admin123", "apolenaadmin");
@@ -575,7 +625,7 @@ async function createInitialLocalState(): Promise<LocalDbState> {
 
   return {
     profiles: [superAdminProfile, adminProfile, demoUserProfile],
-    products: [DEFAULT_WALL_ART_PRODUCT],
+    products: [DEFAULT_WALL_ART_PRODUCT, DEFAULT_FOTOLIENZO_PRODUCT],
     orders: [sampleOrder],
     platform_settings: DEFAULT_PLATFORM_SETTINGS,
     email_queue: [],
@@ -1133,6 +1183,35 @@ function isWallArtProductSlug(slug?: string | null): boolean {
   );
 }
 
+function isFotolienzoProductSlug(slug?: string | null): boolean {
+  if (!slug) return false;
+  return slug.trim().toLowerCase() === "fotolienzo";
+}
+
+function mergeFrameImagesFromWallArt(
+  config: ProductCustomizationConfig,
+  wallArtConfig?: ProductCustomizationConfig | null,
+): ProductCustomizationConfig {
+  if (!wallArtConfig?.frames?.length) return config;
+  return {
+    ...config,
+    characters: [],
+    frames: config.frames.map((frame) => {
+      const hasCustomImg =
+        (Array.isArray(frame.images) && frame.images.length > 0) ||
+        Boolean(frame.imageUrl);
+      if (hasCustomImg) return frame;
+      const refFrame = wallArtConfig.frames.find((wf) => wf.id === frame.id);
+      if (!refFrame) return frame;
+      return {
+        ...frame,
+        images: refFrame.images || [],
+        imageUrl: refFrame.imageUrl || refFrame.images?.[0] || null,
+      };
+    }),
+  };
+}
+
 export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
   const now = Date.now();
   const cached = onlyActive ? memCache.productsActive : memCache.productsAll;
@@ -1212,7 +1291,42 @@ export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
         }
       }
 
+      // Idempotent auto-seed of official Fotolienzo product if absent in PostgreSQL
+      if (!rows.some((r) => isFotolienzoProductSlug(r.slug))) {
+        const existingFoto = await prisma.product
+          .findUnique({ where: { slug: DEFAULT_FOTOLIENZO_PRODUCT.slug } })
+          .catch(() => null);
+        if (!existingFoto) {
+          const seededFoto = await prisma.product
+            .upsert({
+              where: { slug: DEFAULT_FOTOLIENZO_PRODUCT.slug },
+              update: {},
+              create: {
+                title: DEFAULT_FOTOLIENZO_PRODUCT.title,
+                slug: DEFAULT_FOTOLIENZO_PRODUCT.slug,
+                description: DEFAULT_FOTOLIENZO_PRODUCT.description,
+                category: DEFAULT_FOTOLIENZO_PRODUCT.category,
+                base_price: DEFAULT_FOTOLIENZO_PRODUCT.base_price,
+                status: DEFAULT_FOTOLIENZO_PRODUCT.status,
+                stock: DEFAULT_FOTOLIENZO_PRODUCT.stock,
+                specifications: DEFAULT_FOTOLIENZO_PRODUCT.specifications as any,
+                customization_config: DEFAULT_FOTOLIENZO_PRODUCT.customization_config as any,
+              },
+              include: { images: { orderBy: { position: "asc" } } },
+            })
+            .catch(() => null);
+          if (seededFoto && (!onlyActive || seededFoto.status === "active")) {
+            rows = [...rows, seededFoto];
+          }
+        }
+      }
+
       if (rows.length > 0) {
+        const wallArtRow = rows.find((r) => isWallArtProductSlug(r.slug));
+        const wallArtNormConfig = wallArtRow
+          ? normalizeWallArtCustomizationConfig(wallArtRow.customization_config)
+          : null;
+
         const mapped = rows.map((r) => {
           const normConfig = normalizeWallArtCustomizationConfig(r.customization_config);
           return {
@@ -1230,8 +1344,10 @@ export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
                   ...normConfig,
                   characters: dbCharacters ?? [],
                 }
-              : (r.customization_config as unknown as ProductCustomizationConfig) ||
-                DEFAULT_WALL_ART_PRODUCT.customization_config,
+              : isFotolienzoProductSlug(r.slug)
+                ? mergeFrameImagesFromWallArt(normConfig, wallArtNormConfig)
+                : (r.customization_config as unknown as ProductCustomizationConfig) ||
+                  DEFAULT_WALL_ART_PRODUCT.customization_config,
             images: r.images.map((img) => ({
               id: img.id,
               product_id: img.product_id,
@@ -1261,12 +1377,15 @@ export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
     }
   }
   const db = await readLocalDb();
+  const baseList = db.products.some((p) => isFotolienzoProductSlug(p.slug))
+    ? db.products
+    : [...db.products, DEFAULT_FOTOLIENZO_PRODUCT];
   const list = onlyActive
-    ? db.products.filter((p) => p.status === "active")
-    : db.products;
+    ? baseList.filter((p) => p.status === "active")
+    : baseList;
   const fallbackMapped = list.map((p) => ({
     ...p,
-    customization_config: isWallArtProductSlug(p.slug)
+    customization_config: isWallArtProductSlug(p.slug) || isFotolienzoProductSlug(p.slug)
       ? {
           ...normalizeWallArtCustomizationConfig(p.customization_config),
           characters: [],
@@ -2109,14 +2228,60 @@ async function ensureValidBuyerIdInDatabase(
  */
 async function ensureValidProductIdInDatabase(
   candidateProductId?: string | null,
+  productType?: string | null,
 ): Promise<string> {
-  const targetId = candidateProductId || DEFAULT_WALL_ART_PRODUCT.id;
+  const isFotolienzo =
+    productType === "fotolienzo" ||
+    candidateProductId === "fotolienzo" ||
+    candidateProductId === DEFAULT_FOTOLIENZO_PRODUCT.id;
+  const targetTemplate = isFotolienzo
+    ? DEFAULT_FOTOLIENZO_PRODUCT
+    : DEFAULT_WALL_ART_PRODUCT;
+  const targetId = candidateProductId || targetTemplate.id;
   if (!isDatabaseConfigured()) return targetId;
+
+  const isUuid =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      targetId,
+    );
+
   try {
-    const byId = await prisma.product.findUnique({
-      where: { id: targetId },
+    if (isUuid) {
+      const byId = await prisma.product.findUnique({
+        where: { id: targetId },
+      });
+      if (byId) return byId.id;
+    }
+
+    const slugLookup = isFotolienzo
+      ? DEFAULT_FOTOLIENZO_PRODUCT.slug
+      : !isUuid
+        ? targetId
+        : DEFAULT_WALL_ART_PRODUCT.slug;
+    const bySlug = await prisma.product.findUnique({
+      where: { slug: slugLookup },
     });
-    if (byId) return byId.id;
+    if (bySlug) return bySlug.id;
+
+    if (isFotolienzo) {
+      const seededFoto = await prisma.product.upsert({
+        where: { slug: DEFAULT_FOTOLIENZO_PRODUCT.slug },
+        update: {},
+        create: {
+          title: DEFAULT_FOTOLIENZO_PRODUCT.title,
+          slug: DEFAULT_FOTOLIENZO_PRODUCT.slug,
+          description: DEFAULT_FOTOLIENZO_PRODUCT.description,
+          category: DEFAULT_FOTOLIENZO_PRODUCT.category,
+          base_price: DEFAULT_FOTOLIENZO_PRODUCT.base_price,
+          status: DEFAULT_FOTOLIENZO_PRODUCT.status,
+          stock: DEFAULT_FOTOLIENZO_PRODUCT.stock,
+          specifications: DEFAULT_FOTOLIENZO_PRODUCT.specifications as any,
+          customization_config:
+            DEFAULT_FOTOLIENZO_PRODUCT.customization_config as any,
+        },
+      });
+      return seededFoto.id;
+    }
 
     const firstProd = await prisma.product.findFirst({
       orderBy: { created_at: "asc" },
@@ -2358,6 +2523,12 @@ export async function createOrderWithSplitPayment(input: {
   const orderId = crypto.randomUUID();
   const packageId = crypto.randomUUID();
 
+  const isFotolienzo =
+    input.customizations?.product_type === "fotolienzo" ||
+    input.customizations?.theme_id === "fotolienzo" ||
+    input.product_id === "fotolienzo" ||
+    input.product_id === DEFAULT_FOTOLIENZO_PRODUCT.id;
+
   const [
     settings,
     dbOrderCount,
@@ -2374,27 +2545,30 @@ export async function createOrderWithSplitPayment(input: {
       ? prisma.order.count().catch(() => 0)
       : readLocalDb().then((d) => d.orders.length),
     ensureValidBuyerIdInDatabase(input.buyer_id, input.shipping),
-    ensureValidProductIdInDatabase(input.product_id),
+    ensureValidProductIdInDatabase(
+      input.product_id,
+      isFotolienzo ? "fotolienzo" : "cuadros-personalizados",
+    ),
     input.generation_job_id && isDatabaseConfigured()
       ? prisma.generationJob
           .findUnique({ where: { id: input.generation_job_id } })
           .catch(() => null)
       : Promise.resolve(null),
     isolateOrderAsset(input.pet_photo_url, orderId, "pet", {
-      maxDimension: 1200,
-      quality: 82,
+      maxDimension: isFotolienzo ? 4096 : 1200,
+      quality: isFotolienzo ? 92 : 82,
     }),
     isolateOrderAsset(input.generated_art_url, orderId, "artwork", {
-      maxDimension: 900,
-      quality: 80,
+      maxDimension: isFotolienzo ? 1200 : 900,
+      quality: isFotolienzo ? 84 : 80,
     }),
     isolateOrderAsset(input.proof_image_url, orderId, "proof", {
       maxDimension: 1200,
       quality: 82,
     }),
     isolateOrderAsset(input.customizations?.master_art_url, orderId, "master", {
-      maxDimension: 2048,
-      quality: 88,
+      maxDimension: isFotolienzo ? 4096 : 2048,
+      quality: isFotolienzo ? 94 : 88,
     }),
   ]);
 

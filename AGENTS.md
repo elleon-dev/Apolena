@@ -17,13 +17,21 @@ Antes de realizar cualquier investigación, refactorización, creación o modifi
    - [`apolena-business-catalog-customization`](.agents/skills/apolena-business-catalog-customization/SKILL.md): Catálogo Escalable (`products`, `product_images`), Fusión IA (`generation_jobs`) y Arquitectura Extensible de Personalizaciones (tamaños, acabados, marcos futuros y nuevos productos).
    - [`apolena-business-checkout-payments`](.agents/skills/apolena-business-checkout-payments/SKILL.md): Checkout, Modalidad Pago Total 100% al Ordenar, Mapa con Pin GPS, Métodos de Pago (`yape`, `plin`, `bank_transfer`) y Transacciones (`payment_transactions`).
    - [`apolena-business-logistics-tracking`](.agents/skills/apolena-business-logistics-tracking/SKILL.md): Ciclo de Vida de la Orden, `tracking_id`, 3 Pasos Logísticos (`manufacturing` → `in_transit` → `delivered`) y Cierre Exitoso (`completed`) con pago 100% verificado.
-   - [`apolena-business-notifications-invoicing`](.agents/skills/apolena-business-notifications-invoicing/SKILL.md): Cola de Correos (`email_queue`) al Usuario y Administradores, Comprobantes (`order_invoices`), Reseñas (`reviews`) y Configuración Dinámica (`platform_settings`).
+   - [`apolena-business-notifications-invoicing`](.agents/skills/apolena-business-notifications-invoicing/SKILL.md): Cola de Correos (`email_queue`) al Usuario y Administradores, Comprobantes (`order_invoices`), Reseñas (`reviews`), Configuración Dinámica (`platform_settings`) y Meta CAPI / Pixel Híbrido.
+
+3. **Skills por Producto (Flujos Independientes de Inicio a Fin):**
+   - [`apolena-product-cuadros-personalizados`](.agents/skills/apolena-product-cuadros-personalizados/SKILL.md): Proceso completo del producto **Estilos Personalizados** (`/products/cuadros-personalizados`: 3 pasos, validación visual IA, fusión dual OpenAI + Gemini, marca de agua en 3 capas, personalización, checkout e imprenta 300 DPI +4 cm).
+   - [`apolena-product-fotolienzo`](.agents/skills/apolena-product-fotolienzo/SKILL.md): Proceso completo del producto **Fotolienzo Personalizado** (`/products/fotolienzo`: 2 pasos sin IA, validación de resolución mínima, subida HD `4096 px`, orientación automática vertical/horizontal/cuadrada, nombre opcional, checkout e imprenta 300 DPI +4 cm).
+
+4. **Skill de Componentes Genéricos Compartidos (Alerta Obligatoria de Impacto Cruzado):**
+   - [`apolena-shared-components`](.agents/skills/apolena-shared-components/SKILL.md): Inventario y Matriz de Impacto Cruzado de los componentes y librerías compartidas entre productos (`src/components/canvas/*`, `src/lib/canvas-visuals.ts`, `CouponInputBox`, `Header`, `Footer`, `print-export.ts`, `checkout`). **OBLIGATORIO advertir al usuario antes de modificar cualquiera de ellos qué otros productos también mostrarán ese cambio.**
 
 ---
 
 ## 🚨 Regla de Guardia Inalterable
 
-Si una solicitud requiere alterar o romper alguna regla de negocio plasmada en los skills anteriores, la IA **NO DEBE APLICAR EL CAMBIO AUTOMÁTICAMENTE**. En su lugar, emitirá una alerta explícita informando el impacto en la lógica de negocio y solicitará confirmación previa al usuario.
+1. **Regla de Negocio:** Si una solicitud requiere alterar o romper alguna regla de negocio plasmada en los skills anteriores, la IA **NO DEBE APLICAR EL CAMBIO AUTOMÁTICAMENTE**. En su lugar, emitirá una alerta explícita informando el impacto en la lógica de negocio y solicitará confirmación previa al usuario.
+2. **Regla de Impacto Cruzado en Componentes Compartidos:** Antes de modificar un componente genérico documentado en `apolena-shared-components`, la IA **DEBE advertir explícitamente qué otros productos lo comparten** y confirmar si el cambio debe aplicarse a todos los productos o aislarse mediante props/slots para un solo producto.
 
 ---
 

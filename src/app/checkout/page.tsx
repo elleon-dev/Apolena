@@ -568,12 +568,20 @@ function CheckoutContent() {
                 <button
                   type="button"
                   onClick={() =>
-                    router.push("/products/cuadros-personalizados?step=3")
+                    router.push(
+                      draft.customizations?.product_type === "fotolienzo"
+                        ? "/products/fotolienzo?step=2"
+                        : "/products/cuadros-personalizados?step=3",
+                    )
                   }
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white border border-cream-200 text-stone-700 hover:text-stone-900 hover:border-stone-300 text-xs font-medium transition-colors shadow-soft cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Volver al resultado del retrato</span>
+                  <span>
+                    {draft.customizations?.product_type === "fotolienzo"
+                      ? "Volver a personalizar mi fotolienzo"
+                      : "Volver al resultado del retrato"}
+                  </span>
                 </button>
               </div>
 
@@ -1219,14 +1227,19 @@ function CheckoutContent() {
                       {draft.customizations.theme_name}
                     </span>
                     <h4 className="font-semibold text-stone-900">
-                      Cuadro Artístico Personalizado
+                      {draft.customizations?.product_type === "fotolienzo"
+                        ? "Fotolienzo Personalizado"
+                        : "Cuadro Artístico Personalizado"}
                     </h4>
                     <p className="text-stone-600">
                       Medida: <strong>{draft.customizations.size_label}</strong>
                     </p>
                     <p className="text-stone-600">
                       Presentación:{" "}
-                      <strong>Lienzo de tela canvas en bastidor</strong>
+                      <strong>
+                        {draft.customizations.frame_name ||
+                          "Lienzo de tela canvas en bastidor"}
+                      </strong>
                     </p>
                     {draft.customizations?.pet_inscription?.enabled &&
                       draft.customizations.pet_inscription.pet_name && (

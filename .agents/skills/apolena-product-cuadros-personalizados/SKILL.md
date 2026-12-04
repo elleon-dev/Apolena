@@ -1,0 +1,67 @@
+---
+name: apolena-product-cuadros-personalizados
+description: Especificación completa de inicio a fin del producto Estilos Personalizados / Cuadros Personalizados (/products/cuadros-personalizados): 3 pasos, validación visual IA de mascota, fusión dual OpenAI + Gemini, marca de agua en 3 capas, personalización, checkout, aislamiento en Storage e imprenta 300 DPI +4 cm.
+---
+
+# Especificación de Producto: Estilos Personalizados (`cuadros-personalizados`)
+
+Este skill documenta el proceso completo de inicio a fin del producto **Estilos Personalizados (Cuadros Artísticos Personalizados para Mascotas)** en Apolena.
+
+> [!IMPORTANT]
+> **REGLA DE GUARDIA DE PRODUCTO:** Este flujo es independiente de otros productos (como `fotolienzo`). No mezclar lógica de generación IA, marcas de agua ni validaciones de personajes dentro de otros productos. Si un cambio afecta componentes compartidos en `src/components/canvas/`, consultar obligatoriamente `apolena-shared-components` y advertir el impacto cruzado antes de editar.
+
+---
+
+## 1. Identidad del Producto y Rutas
+
+- **Slug en PostgreSQL (`products`):** `cuadros-personalizados` (ID por defecto `00000000-0000-4000-8000-000000000101`).
+- **Ruta principal:** `/products/cuadros-personalizados` ([page.tsx](file:///Users/noel/Desktop/ELLEONDEV/projects/Apolena/src/app/products/cuadros-personalizados/page.tsx)).
+- **Deep-linking desde Home (`#estilos`):** `/products/cuadros-personalizados?character=<slug>` preselecciona el personaje y avanza a carga de foto.
+- **Regreso desde Checkout:** `/products/cuadros-personalizados?step=3` restaura el borrador de estudio desde `sessionStorage` (`apolena_studio_state`).
+- **Mobile App Shell dedicado:** `src/components/MobileStep3AppShell.tsx` (selector táctil inferior para medidas, marcos, nombre y vista previa en sala).
+
+---
+
+## 2. Flujo Completo de Inicio a Fin (3 Pasos)
+
+### Paso 1 — Selección de Estilo / Personaje
+- Consume `character_templates` vía `/api/templates` y `/api/products`, ordenados en 3 niveles (`sortCharactersByPriority`: Pines manuales -> Likes DESC -> Recientes DESC).
+- Interacciones sociales (`CharacterSocialActions` + `useCharacterEngagement`): Likes sin login y Compartir nativo/portapapeles.
+- Soporta selección de personaje del catálogo o carga de referencia de vestuario personalizada.
+
+### Paso 2 — Carga de Fotografía(s) de Mascota y Validación Visual IA
+- Permite 1 mascota (con hasta 2 fotos adicionales opcionales de la misma mascota en distintos ángulos) o 2 mascotas (retrato dúo horizontal).
+- **Validación estricta obligatoria (`POST /api/validate-pet`):** envía miniatura ligera de `512 px` para verificar que exista una mascota real con rostro claro; rechaza personas, paisajes, objetos o dibujos y sincroniza la especie (`dog`, `cat`, `other`).
+- Control de cuota para invitados (1era creación libre; 2da+ abre Auth Gate).
+
+### Paso 3 — Generación Dual de Atelier, Protección y Personalización
+1. **Generación Dual (`POST /api/generate` -> `src/lib/queue.ts` -> `src/lib/ai-providers.ts`):**
+   - Ejecuta en paralelo Propuesta 1 (OpenAI `gpt-image-1.5`) y Propuesta 2 (Google Gemini `gemini-3.1-flash-image-preview`), evaluadas por `evaluatePortraitQuality` (`src/lib/ai-quality-judge.ts`) con 1 auto-reintento si puntúa `< 7/10`.
+   - Enmascaramiento de proveedor técnico en UI ("Atelier Apolena").
+2. **Protección Anti-Fuga en 3 Capas (`src/lib/server-watermark.ts` + `ProtectedArtworkCanvas.tsx`):**
+   - Las variantes enviadas al navegador llevan marca de agua quemada con `sharp` (máx. `1080 px` JPEG 82%) y se pintan en `<canvas>` HTML5.
+   - Los archivos maestros limpios quedan en bóveda privada del servidor (`resolveCleanMasterArtwork`).
+3. **Personalización (consumiendo Componentes Genéricos de `src/components/canvas/`):**
+   - `SizeSelectorGrid`: medidas oficiales 300 DPI (`20×30` S/ 160, `30×40` S/ 190, `40×60` S/ 210, `50×70` S/ 240, `60×90` S/ 275).
+   - `FrameSelectorList` + `FramePreviewModal`: Bastidor 3D (`+S/ 0`), Minimalista Negro/Natural/Blanco (`+S/ 45`), Madera Gold (`+S/ 55`).
+   - Nombre de mascota opcional (`font-brush`, blanco diagonal en esquina inferior derecha) + modal amistoso opcional antes de pasar a checkout si no ingresó nombre.
+   - `OrderSummaryCard`: tiempos de entrega, cupón (`CouponInputBox`), CTA `Continuar`, más acciones exclusivas (`extraActions`: tarjeta viral `SocialShareModal` y descarga de muestra con marca de agua `exportWatermarkedPreviewImage`).
+
+---
+
+## 3. Checkout, Orden, Aislamiento en Storage e Imprenta
+
+1. **Borrador (`localStorage.apolena_checkout_draft`):**
+   - `product_id`: UUID del producto `cuadros-personalizados`.
+   - `generation_job_id`: UUID del job generado.
+   - `customizations`: `theme_id`, `theme_name`, `size_id`, `size_label`, `cm_dimensions`, `dpi`, `finish_mode`, `frame_id`, `frame_name`, `frame_price_pen`, `pet_count`, `selected_variant_id`, `pet_inscription`.
+2. **Analítica:**
+   - `trackPortraitGenerated` -> GA4 `portrait_generated` + Meta Híbrido `CustomizeProduct`.
+   - `trackBeginCheckout` -> GA4 `begin_checkout` + Meta Híbrido `InitiateCheckout`.
+3. **Creación de Orden (`POST /api/orders` -> `createOrderWithSplitPayment`):**
+   - Resuelve `master_art_url` limpio desde la bóveda del servidor (`resolveCleanMasterArtwork`).
+   - Aísla activos en `apolena-media/orders/<orderId>/{pet,artwork,master,proof}` (Master hasta `2048 px` calidad 88%).
+   - Oculta `master_art_url` al comprador hasta estado `delivered`/`completed` + `paid_full` (desbloqueo de Recuerdo Digital HD).
+   - Redirige a `/checkout/success?order=<order_code>` disparando `Purchase` deduplicado (solo si `total_amount > 0`).
+4. **Imprenta y Proveedor (`/dashboard` + `SendToSupplierModal` + `src/lib/print-export.ts`):**
+   - Exporta Archivo Maestro HD con **+4 cm de remangado espejo** en los 4 lados (`CANVAS_WRAP_BLEED_CM = 4`) e inscripción `pet_inscription` si fue activada.

@@ -78,10 +78,10 @@ const SERVICE_MENU_ITEMS: ServiceMenuItem[] = [
       "Imprimimos tu fotografía favorita de tu mascota directamente en canvas.",
     imageSrc: "/images/services/fotolienzo.jpg",
     imageAlt: "Fotografía real de mascota impresa directamente en cuadro fotolienzo",
-    href: null,
-    badge: "Próximamente",
-    footerLabel: "Tu foto real en lienzo · Muy pronto",
-    isComingSoon: true,
+    href: "/products/fotolienzo",
+    badge: "Disponible",
+    footerLabel: "Desde S/ 160 · Subir mi foto",
+    isComingSoon: false,
   },
 ];
 

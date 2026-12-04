@@ -8,13 +8,18 @@ import "swiper/css";
 import "swiper/css/free-mode";
 import { Header } from "@/components/Header";
 import { ProtectedArtworkCanvas } from "@/components/ProtectedArtworkCanvas";
-import {
-  AppliedCouponClient,
-  CouponInputBox,
-} from "@/components/CouponInputBox";
+import { type AppliedCouponClient } from "@/components/CouponInputBox";
 import { MobileStep3AppShell } from "@/components/MobileStep3AppShell";
 import SocialShareModal from "@/components/SocialShareModal";
 import { CharacterSocialActions } from "@/components/CharacterSocialActions";
+import { SizeSelectorGrid } from "@/components/canvas/SizeSelectorGrid";
+import { FrameSelectorList } from "@/components/canvas/FrameSelectorList";
+import { FramePreviewModal } from "@/components/canvas/FramePreviewModal";
+import { OrderSummaryCard } from "@/components/canvas/OrderSummaryCard";
+import {
+  ROOM_SCALE_COORDINATES,
+  getVisualFramePresentation,
+} from "@/lib/canvas-visuals";
 import { useCharacterEngagement } from "@/hooks/useCharacterEngagement";
 import { FAMOUS_CHARACTERS, FamousCharacter } from "@/data/characters";
 import {
@@ -57,7 +62,6 @@ import {
   AlertCircle,
   Plus,
   X,
-  FileText,
   Dog,
   Cat,
   PawPrint,
@@ -71,203 +75,9 @@ import {
   Frame,
   ShoppingBag,
   PenTool,
-  Truck,
   Home,
-  Palette,
   Share2,
 } from "lucide-react";
-
-/**
- * Coordenadas porcentuales exactas sobre el mockup de sala (public/images/room-sizes-reference-2.png)
- * Dimensiones base: 1296 x 1616 px. El cuadro se posiciona centrado horizontalmente al 50%
- * sobre la pared y encima del mueble/credenza flotante.
- */
-const ROOM_SCALE_COORDINATES: Record<
-  string,
-  { width: number; height: number; left: number; bottom: number }
-> = {
-  "size-20x30": { width: 10.62, height: 12.4, left: 44.69, bottom: 41.41 },
-  "size-30x20": { width: 10.62, height: 12.4, left: 44.69, bottom: 41.41 },
-  "size-30x40": { width: 14.5, height: 16.5, left: 42.75, bottom: 41.41 },
-  "size-40x60": { width: 21.25, height: 24.71, left: 39.38, bottom: 41.41 },
-  "size-60x40": { width: 21.25, height: 24.71, left: 39.38, bottom: 41.41 },
-  "size-50x70": { width: 25.5, height: 29.5, left: 37.25, bottom: 41.41 },
-  "size-60x90": { width: 31.87, height: 37.01, left: 34.07, bottom: 41.41 },
-  "size-90x60": { width: 31.87, height: 37.01, left: 34.07, bottom: 41.41 },
-  "size-45x30": { width: 15.99, height: 18.55, left: 42.0, bottom: 41.41 },
-  "size-75x50": { width: 26.62, height: 30.96, left: 36.69, bottom: 41.41 },
-  "size-105x70": { width: 37.24, height: 43.36, left: 31.38, bottom: 41.41 },
-  "size-120x80": { width: 42.49, height: 49.51, left: 28.75, bottom: 41.41 },
-};
-
-/**
- * Calcula el estilo visual dinámico de la moldura/marco en la vista previa del Paso 3
- * según el marco elegido por el usuario (solo visual en el visor).
- */
-function getVisualFramePresentation(frame?: FrameOption | null): {
-  isFramed: boolean;
-  outerStyle: React.CSSProperties;
-  innerStyle: React.CSSProperties;
-  roomOuterStyle: React.CSSProperties;
-  cornerColor: string;
-} {
-  const id = (frame?.id || "").toLowerCase();
-  const name = (frame?.name || "").toLowerCase();
-  const hex = frame?.colorHex || "#1C1917";
-
-  // 1. Canvas - Estilo 3D (Sin marco externo, solo bastidor)
-  if (
-    !frame ||
-    id === "canvas-bastidor" ||
-    (frame.priceModifierPen === 0 &&
-      (id.includes("canvas") ||
-        name.includes("lienzo") ||
-        name.includes("bastidor")))
-  ) {
-    return {
-      isFramed: false,
-      outerStyle: {
-        padding: 0,
-        borderRadius: "0.5rem",
-        boxShadow:
-          "0 25px 50px -12px rgba(28, 25, 23, 0.45), 4px 8px 24px -2px rgba(0, 0, 0, 0.28)",
-      },
-      innerStyle: {
-        borderRadius: "0.5rem",
-      },
-      roomOuterStyle: {
-        padding: 0,
-      },
-      cornerColor: "transparent",
-    };
-  }
-
-  // 2. Marco Minimalista Negro
-  if (id.includes("black") || name.includes("negro")) {
-    return {
-      isFramed: true,
-      outerStyle: {
-        padding: "16px",
-        borderRadius: "6px",
-        background:
-          "linear-gradient(135deg, #2d2a28 0%, #181615 48%, #0d0c0b 100%)",
-        border: "1px solid #3d3936",
-        boxShadow:
-          "0 28px 55px -12px rgba(15, 14, 13, 0.55), 6px 12px 28px -4px rgba(0, 0, 0, 0.38), inset 1px 1px 2px rgba(255, 255, 255, 0.14), inset -2px -2px 4px rgba(0, 0, 0, 0.75)",
-      },
-      innerStyle: {
-        borderRadius: "2px",
-        boxShadow: "0 0 0 3px #090808, 0 4px 12px rgba(0, 0, 0, 0.7)",
-      },
-      roomOuterStyle: {
-        padding: "4px",
-        background: "linear-gradient(135deg, #2d2a28 0%, #121110 100%)",
-        boxShadow: "inset 0 0 0 1px #090808",
-      },
-      cornerColor: "rgba(255,255,255,0.12)",
-    };
-  }
-
-  // 3. Marco Minimalista Natural (Madera)
-  if (id.includes("natural") || name.includes("natural")) {
-    return {
-      isFramed: true,
-      outerStyle: {
-        padding: "16px",
-        borderRadius: "6px",
-        background:
-          "linear-gradient(135deg, #dbb88e 0%, #c39764 45%, #a57946 100%)",
-        border: "1px solid #8f6536",
-        boxShadow:
-          "0 28px 55px -12px rgba(45, 30, 15, 0.48), 6px 12px 28px -4px rgba(0, 0, 0, 0.3), inset 1.5px 1.5px 3px rgba(255, 245, 225, 0.55), inset -2px -2px 5px rgba(85, 50, 18, 0.5)",
-      },
-      innerStyle: {
-        borderRadius: "2px",
-        boxShadow: "0 0 0 3px #5e3f1f, 0 4px 12px rgba(0, 0, 0, 0.55)",
-      },
-      roomOuterStyle: {
-        padding: "4px",
-        background: "linear-gradient(135deg, #dbb88e 0%, #a57946 100%)",
-        boxShadow: "inset 0 0 0 1px #5e3f1f",
-      },
-      cornerColor: "rgba(94, 63, 31, 0.35)",
-    };
-  }
-
-  // 4. Marco Minimalista Blanco
-  if (id.includes("white") || name.includes("blanco")) {
-    return {
-      isFramed: true,
-      outerStyle: {
-        padding: "16px",
-        borderRadius: "6px",
-        background:
-          "linear-gradient(135deg, #ffffff 0%, #f5f2ec 52%, #e5e0d5 100%)",
-        border: "1px solid #d5cfc3",
-        boxShadow:
-          "0 28px 55px -12px rgba(28, 25, 23, 0.42), 6px 12px 28px -4px rgba(0, 0, 0, 0.25), inset 1.5px 1.5px 3px rgba(255, 255, 255, 0.95), inset -2px -2px 5px rgba(155, 145, 130, 0.38)",
-      },
-      innerStyle: {
-        borderRadius: "2px",
-        boxShadow: "0 0 0 3px #bdb5a6, 0 4px 12px rgba(0, 0, 0, 0.35)",
-      },
-      roomOuterStyle: {
-        padding: "4px",
-        background: "linear-gradient(135deg, #ffffff 0%, #e5e0d5 100%)",
-        boxShadow: "inset 0 0 0 1px #bdb5a6",
-      },
-      cornerColor: "rgba(160, 150, 135, 0.38)",
-    };
-  }
-
-  // 5. Marco Madera Gold (Dorado Imperial)
-  if (id.includes("gold") || name.includes("gold") || name.includes("dorado")) {
-    return {
-      isFramed: true,
-      outerStyle: {
-        padding: "17px",
-        borderRadius: "6px",
-        background:
-          "linear-gradient(135deg, #f0d584 0%, #cda235 32%, #9e7314 68%, #e2c265 100%)",
-        border: "1px solid #87600d",
-        boxShadow:
-          "0 28px 55px -12px rgba(40, 28, 8, 0.52), 6px 12px 28px -4px rgba(0, 0, 0, 0.34), inset 2px 2px 4px rgba(255, 246, 200, 0.75), inset -2px -2px 5px rgba(90, 60, 8, 0.65)",
-      },
-      innerStyle: {
-        borderRadius: "2px",
-        boxShadow: "0 0 0 3px #5c4007, 0 4px 14px rgba(0, 0, 0, 0.6)",
-      },
-      roomOuterStyle: {
-        padding: "4px",
-        background: "linear-gradient(135deg, #f0d584 0%, #9e7314 100%)",
-        boxShadow: "inset 0 0 0 1px #5c4007",
-      },
-      cornerColor: "rgba(92, 64, 7, 0.45)",
-    };
-  }
-
-  // 6. Cualquier otro marco dinámico configurado en el Dashboard
-  return {
-    isFramed: true,
-    outerStyle: {
-      padding: "16px",
-      borderRadius: "6px",
-      backgroundColor: hex,
-      border: "1px solid rgba(0,0,0,0.25)",
-      boxShadow:
-        "0 28px 55px -12px rgba(28, 25, 23, 0.48), 6px 12px 28px -4px rgba(0, 0, 0, 0.32), inset 1.5px 1.5px 3px rgba(255, 255, 255, 0.3), inset -2px -2px 5px rgba(0, 0, 0, 0.4)",
-    },
-    innerStyle: {
-      borderRadius: "2px",
-      boxShadow: "0 0 0 3px rgba(0,0,0,0.6), 0 4px 12px rgba(0, 0, 0, 0.5)",
-    },
-    roomOuterStyle: {
-      padding: "4px",
-      backgroundColor: hex,
-    },
-    cornerColor: "rgba(0,0,0,0.25)",
-  };
-}
 
 export default function personalizedWallArt() {
   const router = useRouter();
@@ -302,7 +112,6 @@ export default function personalizedWallArt() {
   const [catalogFrames, setCatalogFrames] =
     useState<FrameOption[]>(FRAME_OPTIONS);
   const [previewFrame, setPreviewFrame] = useState<FrameOption | null>(null);
-  const [previewFrameImgIdx, setPreviewFrameImgIdx] = useState(0);
   const [catalogFinishes, setCatalogFinishes] = useState<ProductFinishOption[]>(
     [
       {
@@ -3663,354 +3472,80 @@ export default function personalizedWallArt() {
                     </p>
                   </div>
 
-                  {/* Dynamic Size List: Grid de 2 columnas compacto y optimizado */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {catalogSizes
-                      .filter((preset) => preset.isAvailable !== false)
-                      .map((preset, idx, arr) => {
-                        const isSelected = selectedPrintPreset.id === preset.id;
-                        const isLastOdd =
-                          idx === arr.length - 1 && arr.length % 2 !== 0;
-                        const hasDiscount =
-                          preset.compareAtPricePen &&
-                          preset.compareAtPricePen > preset.pricePen;
-                        const savings = hasDiscount
-                          ? preset.compareAtPricePen! - preset.pricePen
-                          : 0;
-
-                        return (
-                          <div
-                            key={preset.id}
-                            onClick={() => setSelectedPrintPreset(preset)}
-                            className={`p-3.5 rounded-2xl border cursor-pointer transition-all flex flex-col justify-between ${
-                              isLastOdd ? "sm:col-span-2" : ""
-                            } ${
-                              isSelected
-                                ? "border-[#174B3D] bg-[#174B3D]/5 ring-1 ring-[#174B3D]/25 shadow-xs"
-                                : "border-cream-200 bg-cream-50/50 hover:border-stone-300 hover:bg-white"
-                            }`}
-                          >
-                            <div>
-                              <div className="flex items-start justify-between gap-1.5">
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                  <Frame
-                                    className={`w-3.5 h-3.5 shrink-0 ${
-                                      isSelected
-                                        ? "text-[#174B3D]"
-                                        : "text-stone-400"
-                                    }`}
-                                  />
-                                  <span className="text-xs font-bold text-stone-900 truncate">
-                                    {preset.tier}
-                                  </span>
-                                </div>
-                                <div className="text-right shrink-0">
-                                  <span className="text-xs font-bold text-[#174B3D] block">
-                                    S/ {preset.pricePen.toFixed(2)}
-                                  </span>
-                                  {hasDiscount && (
-                                    <span className="text-[10px] line-through text-red-500 font-semibold block">
-                                      Antes S/{" "}
-                                      {preset.compareAtPricePen!.toFixed(2)}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                              <div className="flex items-center justify-between text-[11px] font-medium text-stone-500 mt-0.5">
-                                <span>
-                                  {preset.cmDimensions} · {preset.inchDimensions}
-                                </span>
-                                {hasDiscount && (
-                                  <span className="text-[10px] font-bold text-red-600 bg-red-50 px-1.5 py-0.5 rounded border border-red-100">
-                                    Ahorras S/ {savings.toFixed(2)}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-
-                            <p className="text-[11px] text-stone-600 mt-2 leading-relaxed">
-                              {preset.recommendedUse}
-                            </p>
-                          </div>
-                        );
-                      })}
-                  </div>
-
-                  {/* Selector de Marco / Presentación (Foto Lienzo vs Marco Minimalista vs Marco Madera Gold) */}
-                  <div className="pt-4 border-t border-cream-200 space-y-3">
-                    <div>
-                      <h4 className="font-serif text-sm font-bold text-stone-900 flex items-center gap-1.5">
-                        <Palette className="w-4 h-4 text-[#c6a26c]" />
-                        <span>Presentación y Marco del Cuadro</span>
-                      </h4>
-                      <p className="text-[11px] text-stone-500">
-                        Elige entre lienzo en bastidor estilo 3D o marco con moldura listo para colgar.
-                      </p>
-                    </div>
-
-                    <div className="space-y-2.5">
-                      {catalogFrames
-                        .filter((frame) => frame.isAvailable !== false)
-                        .map((frame) => {
-                          const isFrameSelected = selectedFrame.id === frame.id;
-                          const allFrameImages =
-                            Array.isArray(frame.images) &&
-                            frame.images.length > 0
-                              ? frame.images.filter(Boolean)
-                              : frame.imageUrl
-                                ? [frame.imageUrl]
-                                : [];
-                          const frameImg = allFrameImages[0] || null;
-                          return (
-                            <div
-                              key={frame.id}
-                              role="button"
-                              tabIndex={0}
-                              onClick={() => setSelectedFrame(frame)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter" || e.key === " ") {
-                                  e.preventDefault();
-                                  setSelectedFrame(frame);
-                                }
-                              }}
-                              className={`p-3 rounded-2xl border text-left transition-all flex items-center gap-3.5 cursor-pointer group ${
-                                isFrameSelected
-                                  ? "border-[#174B3D] bg-[#174B3D]/5 ring-1 ring-[#174B3D]/25 shadow-xs"
-                                  : "border-cream-200 bg-cream-50/50 hover:border-stone-300 hover:bg-white"
-                              }`}
-                            >
-                              {/* Miniatura del Marco con acceso directo al Preview ampliado */}
-                              {frameImg && (
-                                <button
-                                  type="button"
-                                  title={`Ver detalle de ${frame.name}`}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setPreviewFrame(frame);
-                                    setPreviewFrameImgIdx(0);
-                                  }}
-                                  className="relative w-16 h-16 sm:w-24 sm:h-20 rounded-xl overflow-hidden border border-cream-200 bg-cream-100 shrink-0 cursor-zoom-in group/thumb"
-                                >
-                                  <img
-                                    src={frameImg}
-                                    alt={frame.name}
-                                    className="w-full h-full object-cover transition-transform duration-300 group-hover/thumb:scale-105"
-                                  />
-                                  <span className="absolute bottom-1 right-1 w-5 h-5 sm:w-6 sm:h-6 rounded-lg bg-stone-900/75 text-white flex items-center justify-center shadow-xs backdrop-blur-xs group-hover/thumb:bg-[#174B3D] transition-colors">
-                                    <ZoomIn className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-                                  </span>
-                                  {allFrameImages.length > 1 && (
-                                    <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded-md bg-stone-900/75 text-white text-[9px] font-bold backdrop-blur-xs">
-                                      +{allFrameImages.length}
-                                    </span>
-                                  )}
-                                </button>
-                              )}
-
-                              {/* Información Completa del Marco (Sin textos cortados) */}
-                              <div className="flex-1 min-w-0 space-y-1">
-                                <div className="flex flex-wrap items-center justify-between gap-1.5">
-                                  <div className="flex items-center gap-2 min-w-0">
-                                    <span
-                                      className="w-3.5 h-3.5 rounded-full border border-stone-300 shrink-0 shadow-2xs"
-                                      style={{ backgroundColor: frame.colorHex }}
-                                    />
-                                    <span className="text-xs sm:text-[13px] font-bold text-stone-900 leading-snug">
-                                      {frame.name}
-                                    </span>
-                                  </div>
-                                  <div className="flex items-center gap-1.5 shrink-0">
-                                    <span
-                                      className={`text-[11px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap ${
-                                        frame.priceModifierPen === 0
-                                          ? "bg-sage-50 text-[#174B3D] border-sage-200"
-                                          : "bg-white text-[#174B3D] border-[#c6a26c]/40"
-                                      }`}
-                                    >
-                                      {frame.priceModifierPen === 0
-                                        ? "Incluido"
-                                        : `+ S/ ${frame.priceModifierPen.toFixed(2)}`}
-                                    </span>
-                                    {isFrameSelected && (
-                                      <CheckCircle2 className="w-4 h-4 text-[#174B3D] shrink-0" />
-                                    )}
-                                  </div>
-                                </div>
-
-                                <p className="text-[11px] text-stone-600 leading-relaxed">
-                                  {frame.description}
-                                </p>
-
-                                {frameImg && (
-                                  <div className="pt-0.5">
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setPreviewFrame(frame);
-                                        setPreviewFrameImgIdx(0);
-                                      }}
-                                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#174B3D] hover:text-[#c6a26c] transition-colors cursor-pointer"
-                                    >
-                                      <ZoomIn className="w-3 h-3" />
-                                      <span>
-                                        Ver foto{allFrameImages.length > 1 ? `s (${allFrameImages.length})` : ""} en detalle
-                                      </span>
-                                    </button>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                    </div>
-
-                    <div className="p-3 rounded-2xl border border-cream-200 bg-cream-50/60 space-y-1.5 text-xs">
-                      <p className="flex items-center gap-2 text-[11px] font-medium text-stone-700">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#174B3D] shrink-0" />
-                        <span>Los cuadros son elaborados en lienzo de tela canvas de alta resistencia con acabado de galería.</span>
-                      </p>
-                      <p className="flex items-center gap-2 text-[11px] font-medium text-stone-700">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#174B3D] shrink-0" />
-                        <span>Canvas montado a mano · Acabados cuidados al detalle</span>
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Card 2: Detalles de la orden (Tiempos de Entrega, Resumen de precios y totales, y botones) */}
-                <div className="bg-white border border-cream-200 rounded-3xl p-5 sm:p-6 shadow-soft space-y-4">
-                  <div className="space-y-1">
-                    <h3 className="font-serif text-lg font-bold text-stone-900 flex items-center gap-2">
-                      <FileText className="w-4 h-4 text-[#c6a26c]" />
-                      <span>Detalles de la orden</span>
-                    </h3>
-                  </div>
-
-                  {/* Tiempos de Entrega */}
-                  <div className="p-3.5 rounded-2xl border border-[#c6a26c]/35 bg-[#FFFBF2] text-xs space-y-1.5 shadow-2xs">
-                    <div className="flex items-center gap-2 font-bold text-[#174B3D]">
-                      <Truck className="w-4 h-4 text-[#c6a26c] shrink-0" />
-                      <span>Tiempos de Entrega</span>
-                    </div>
-                    <ul className="text-[11px] text-stone-700 space-y-1 pl-1">
-                      <li className="flex items-start gap-1.5">
-                        <span className="text-[#c6a26c] font-bold">•</span>
-                        <span><strong>Envíos a Lima Metropolitana:</strong> Tu pedido llegará en 3 a 5 días hábiles luego de realizada la compra.</span>
-                      </li>
-                      <li className="flex items-start gap-1.5">
-                        <span className="text-[#c6a26c] font-bold">•</span>
-                        <span><strong>Envíos a provincia y otros distritos:</strong> Tu pedido llegará en 5 a 7 días hábiles luego de realizada la compra.</span>
-                      </li>
-                    </ul>
-                  </div>
-
-                  {/* Price & 100% Payment Summary Box */}
-                  <div className="p-4 rounded-2xl bg-cream-50 border border-cream-200 space-y-2 text-xs">
-                    <div className="flex items-center justify-between text-stone-600">
-                      <span>Precio del cuadro personalizado:</span>
-                      <div className="text-right">
-                        <span className="font-bold text-stone-900 text-sm block">
-                          S/ {currentUnitPrice.toFixed(2)}
-                        </span>
-                        {selectedPrintPreset.compareAtPricePen &&
-                          selectedPrintPreset.compareAtPricePen >
-                            selectedPrintPreset.pricePen && (
-                            <div className="flex items-center gap-1.5 justify-end text-[10px] mt-0.5">
-                              <span className="text-stone-400 line-through">
-                                Antes S/{" "}
-                                {(
-                                  selectedPrintPreset.compareAtPricePen +
-                                  (selectedFrame?.priceModifierPen || 0)
-                                ).toFixed(2)}
-                              </span>
-                              <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                                Ahorras S/{" "}
-                                {(
-                                  selectedPrintPreset.compareAtPricePen -
-                                  selectedPrintPreset.pricePen
-                                ).toFixed(2)}
-                              </span>
-                            </div>
-                          )}
-                      </div>
-                    </div>
-                    {appliedCoupon && couponDiscountPen > 0 && (
-                      <div className="flex items-center justify-between text-emerald-700 font-semibold">
-                        <span>
-                          Cupón{" "}
-                          <span className="font-mono">{appliedCoupon.code}</span>
-                          :
-                        </span>
-                        <span>- S/ {couponDiscountPen.toFixed(2)}</span>
-                      </div>
-                    )}
-                    <div className="flex items-center justify-between text-[#174B3D] font-semibold pt-1.5 border-t border-cream-200/80">
-                      <span>Total a abonar al ordenar (100%):</span>
-                      <span className="font-bold text-sm">
-                        S/ {finalPriceWithCoupon.toFixed(2)}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Cupón de Descuento (opcional) */}
-                  <CouponInputBox
-                    subtotal={currentUnitPrice}
-                    appliedCoupon={
-                      appliedCoupon
-                        ? { ...appliedCoupon, discountAmount: couponDiscountPen }
-                        : null
-                    }
-                    onApply={(coupon) => setAppliedCoupon(coupon)}
-                    onRemove={() => setAppliedCoupon(null)}
-                    compact
+                  {/* Selector Genérico de Medidas Oficiales 300 DPI */}
+                  <SizeSelectorGrid
+                    sizes={catalogSizes}
+                    selectedSize={selectedPrintPreset}
+                    onSelect={(preset) => setSelectedPrintPreset(preset)}
                   />
 
-                  {/* Primary Order & Checkout CTA */}
-                  <button
-                    onClick={handleOrderButtonClick}
-                    className="w-full py-4 px-5 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all cursor-pointer"
-                  >
-                    <span>Continuar</span>
-                    <ArrowRight className="w-4 h-4 text-[#c6a26c]" />
-                  </button>
-
-                  {/* Viral Share Card CTA */}
-                  <button
-                    type="button"
-                    onClick={() => setShowSocialShareModal(true)}
-                    className="w-full py-3 px-5 rounded-full bg-[#FFFBF2] hover:bg-[#F5EBD7] border border-[#c6a26c] text-[#174B3D] text-xs font-bold flex items-center justify-center gap-2 transition-all"
-                  >
-                    <Share2 className="w-4 h-4 text-[#94713F]" />
-                    <span>Compartir mi creación en redes sociales</span>
-                  </button>
-
-                  {/* Secondary Export Watermarked Preview File CTA */}
-                  <button
-                    onClick={() => handleDownload(selectedPrintPreset)}
-                    disabled={isExportingPrint}
-                    className="w-full py-3 px-5 rounded-full bg-white hover:bg-cream-100 border border-cream-200 disabled:opacity-60 text-stone-800 text-xs font-medium flex items-center justify-center gap-2 transition-all"
-                  >
-                    {isExportingPrint ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Generando muestra con marca de agua...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Download className="w-4 h-4" />
-                        <span>Descargar Muestra con Marca de Agua</span>
-                      </>
-                    )}
-                  </button>
-                  <p className="text-[11px] text-stone-500 text-center leading-relaxed">
-                    La muestra descargable incluye marca de agua protectora en
-                    resolución web. Tu cuadro físico se imprime sin marcas a 300
-                    DPI y al completarse la entrega se desbloquea tu{" "}
-                    <strong>Recuerdo Digital HD sin marca</strong> en{" "}
-                    <em>Mis Órdenes</em>.
-                  </p>
+                  {/* Selector Genérico de Marco / Presentación */}
+                  <FrameSelectorList
+                    frames={catalogFrames}
+                    selectedFrame={selectedFrame}
+                    onSelect={(frame) => setSelectedFrame(frame)}
+                    onPreviewFrame={(frame) => setPreviewFrame(frame)}
+                  />
                 </div>
+
+                {/* Card 2: Detalles de la orden Genérico */}
+                <OrderSummaryCard
+                  productPriceLabel="Precio del cuadro personalizado:"
+                  unitPrice={currentUnitPrice}
+                  compareAtPricePen={selectedPrintPreset.compareAtPricePen}
+                  frameModifierPen={selectedFrame?.priceModifierPen || 0}
+                  basePricePen={selectedPrintPreset.pricePen}
+                  appliedCoupon={
+                    appliedCoupon
+                      ? { ...appliedCoupon, discountAmount: couponDiscountPen }
+                      : null
+                  }
+                  couponDiscountPen={couponDiscountPen}
+                  onApplyCoupon={(coupon) => setAppliedCoupon(coupon)}
+                  onRemoveCoupon={() => setAppliedCoupon(null)}
+                  onContinue={handleOrderButtonClick}
+                  continueLabel="Continuar"
+                  extraActions={
+                    <>
+                      {/* Viral Share Card CTA */}
+                      <button
+                        type="button"
+                        onClick={() => setShowSocialShareModal(true)}
+                        className="w-full py-3 px-5 rounded-full bg-[#FFFBF2] hover:bg-[#F5EBD7] border border-[#c6a26c] text-[#174B3D] text-xs font-bold flex items-center justify-center gap-2 transition-all"
+                      >
+                        <Share2 className="w-4 h-4 text-[#94713F]" />
+                        <span>Compartir mi creación en redes sociales</span>
+                      </button>
+
+                      {/* Secondary Export Watermarked Preview File CTA */}
+                      <button
+                        onClick={() => handleDownload(selectedPrintPreset)}
+                        disabled={isExportingPrint}
+                        className="w-full py-3 px-5 rounded-full bg-white hover:bg-cream-100 border border-cream-200 disabled:opacity-60 text-stone-800 text-xs font-medium flex items-center justify-center gap-2 transition-all"
+                      >
+                        {isExportingPrint ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>Generando muestra con marca de agua...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Download className="w-4 h-4" />
+                            <span>Descargar Muestra con Marca de Agua</span>
+                          </>
+                        )}
+                      </button>
+                      <p className="text-[11px] text-stone-500 text-center leading-relaxed">
+                        La muestra descargable incluye marca de agua protectora
+                        en resolución web. Tu cuadro físico se imprime sin
+                        marcas a 300 DPI y al completarse la entrega se
+                        desbloquea tu{" "}
+                        <strong>Recuerdo Digital HD sin marca</strong> en{" "}
+                        <em>Mis Órdenes</em>.
+                      </p>
+                    </>
+                  }
+                />
               </div>
             </div>
 
@@ -4163,121 +3698,12 @@ export default function personalizedWallArt() {
         )}
 
         {/* Modal de Vista Previa Ampliada de Imágenes del Marco */}
-        {previewFrame && (() => {
-          const modalImages =
-            Array.isArray(previewFrame.images) && previewFrame.images.length > 0
-              ? previewFrame.images.filter(Boolean)
-              : previewFrame.imageUrl
-                ? [previewFrame.imageUrl]
-                : [];
-          const activeImg = modalImages[previewFrameImgIdx] || modalImages[0] || null;
-          const isCurrentlySelected = selectedFrame.id === previewFrame.id;
-
-          return (
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label={`Vista previa de ${previewFrame.name}`}
-              className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/75 backdrop-blur-sm animate-in fade-in duration-200"
-              onClick={() => setPreviewFrame(null)}
-            >
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="relative max-w-lg w-full bg-white rounded-3xl overflow-hidden border border-cream-200 shadow-2xl animate-in zoom-in-95 duration-150"
-              >
-                <button
-                  type="button"
-                  onClick={() => setPreviewFrame(null)}
-                  aria-label="Cerrar vista previa"
-                  className="absolute top-3.5 right-3.5 z-20 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-stone-700 shadow-md flex items-center justify-center transition-colors cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-
-                {activeImg && (
-                  <div className="relative bg-cream-100 aspect-[4/3] w-full overflow-hidden">
-                    <img
-                      src={activeImg}
-                      alt={previewFrame.name}
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                )}
-
-                {modalImages.length > 1 && (
-                  <div className="px-5 pt-3 flex items-center gap-2 overflow-x-auto">
-                    {modalImages.map((imgUrl, idx) => (
-                      <button
-                        key={`${previewFrame.id}-img-${idx}`}
-                        type="button"
-                        onClick={() => setPreviewFrameImgIdx(idx)}
-                        className={`w-14 h-14 rounded-xl overflow-hidden border-2 transition-all shrink-0 cursor-pointer ${
-                          idx === previewFrameImgIdx
-                            ? "border-[#174B3D] ring-2 ring-[#174B3D]/25"
-                            : "border-cream-200 opacity-70 hover:opacity-100"
-                        }`}
-                      >
-                        <img
-                          src={imgUrl}
-                          alt={`${previewFrame.name} vista ${idx + 1}`}
-                          className="w-full h-full object-cover"
-                        />
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                <div className="p-5 sm:p-6 space-y-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        className="w-4 h-4 rounded-full border border-stone-300 shrink-0 shadow-2xs"
-                        style={{ backgroundColor: previewFrame.colorHex }}
-                      />
-                      <h3 className="font-serif text-lg font-bold text-stone-900 leading-snug">
-                        {previewFrame.name}
-                      </h3>
-                    </div>
-                    <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#174B3D]/10 text-[#174B3D] border border-[#174B3D]/20 shrink-0">
-                      {previewFrame.priceModifierPen === 0
-                        ? "Incluido (S/ 0)"
-                        : `+ S/ ${previewFrame.priceModifierPen.toFixed(2)}`}
-                    </span>
-                  </div>
-
-                  <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
-                    {previewFrame.description}
-                  </p>
-
-                  <div className="flex items-center gap-2.5 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedFrame(previewFrame);
-                        setPreviewFrame(null);
-                      }}
-                      className="flex-1 py-3 px-5 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all cursor-pointer"
-                    >
-                      <CheckCircle2 className="w-4 h-4 text-[#c6a26c]" />
-                      <span>
-                        {isCurrentlySelected
-                          ? "Marco seleccionado actualmente"
-                          : "Elegir este marco"}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewFrame(null)}
-                      className="py-3 px-4 rounded-full bg-cream-100 hover:bg-cream-200 text-stone-700 text-xs font-semibold transition-colors cursor-pointer"
-                    >
-                      Cerrar
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          );
-        })()}
+        <FramePreviewModal
+          frame={previewFrame}
+          selectedFrameId={selectedFrame.id}
+          onSelect={(frame) => setSelectedFrame(frame)}
+          onClose={() => setPreviewFrame(null)}
+        />
 
         {/* Modal de Tarjeta Editorial Compartible para Redes Sociales */}
         <SocialShareModal
