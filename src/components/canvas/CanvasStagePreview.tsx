@@ -43,6 +43,14 @@ export function CanvasStagePreview({
     petInscription?.enabled && petInscription.petName.trim(),
   );
 
+  // Proporción física exacta de la medida elegida adaptada automáticamente a la orientación de la foto
+  const stageAspectStyle: React.CSSProperties = {
+    aspectRatio:
+      orientation === "square"
+        ? "1 / 1"
+        : `${oriented.widthCm} / ${oriented.heightCm}`,
+  };
+
   return (
     <>
       <div className="bg-white border border-cream-200 rounded-3xl p-4 sm:p-6 shadow-soft space-y-4">
@@ -99,12 +107,21 @@ export function CanvasStagePreview({
 
         {/* Escenario Principal */}
         {viewMode === "canvas" ? (
-          <div className="relative rounded-2xl bg-cream-100 border border-cream-200 p-4 sm:p-8 flex items-center justify-center min-h-[340px] sm:min-h-[480px] overflow-hidden select-none">
-            {/* Simulación visual limpia del lienzo con marco o bastidor 3D (igual a Estilos Personalizados) */}
+          <div className="relative rounded-2xl bg-cream-100 border border-cream-200 p-5 sm:p-8 flex items-center justify-center min-h-[340px] sm:min-h-[480px] overflow-hidden select-none">
+            {/* Simulación visual limpia del lienzo acomodado exactamente a la medida y orientación automática */}
             <div
               onClick={() => setIsZoomOpen(true)}
-              style={frameVisual.outerStyle}
-              className="relative transition-all duration-300 cursor-zoom-in select-none"
+              style={{
+                ...frameVisual.outerStyle,
+                ...stageAspectStyle,
+              }}
+              className={`relative transition-all duration-300 cursor-zoom-in select-none ${
+                orientation === "landscape"
+                  ? "w-full max-w-[520px]"
+                  : orientation === "square"
+                    ? "w-full max-w-[400px]"
+                    : "w-full max-w-[360px]"
+              }`}
             >
               {/* Uniones de inglete (45°) exactas al grosor de la moldura (11px) */}
               {frameVisual.isFramed && (
@@ -142,12 +159,12 @@ export function CanvasStagePreview({
 
               <div
                 style={frameVisual.innerStyle}
-                className="relative overflow-hidden bg-stone-900 transition-all duration-300"
+                className="relative w-full h-full overflow-hidden bg-stone-900 transition-all duration-300"
               >
                 <img
                   src={imageUrl}
                   alt={alt}
-                  className="block w-auto max-w-full max-h-[480px] sm:max-h-[540px] object-contain select-none"
+                  className="block w-full h-full object-cover select-none"
                 />
 
                 {/* Textura sutil de borde 3D si no lleva marco externo */}
@@ -282,17 +299,26 @@ export function CanvasStagePreview({
 
           <div
             onClick={(e) => e.stopPropagation()}
-            style={frameVisual.outerStyle}
-            className="relative"
+            style={{
+              ...frameVisual.outerStyle,
+              ...stageAspectStyle,
+            }}
+            className={`relative max-h-[82vh] ${
+              orientation === "landscape"
+                ? "w-full max-w-3xl"
+                : orientation === "square"
+                  ? "w-full max-w-lg"
+                  : "w-full max-w-md"
+            }`}
           >
             <div
               style={frameVisual.innerStyle}
-              className="relative overflow-hidden bg-stone-900"
+              className="relative w-full h-full overflow-hidden bg-stone-900"
             >
               <img
                 src={imageUrl}
                 alt={alt}
-                className="block w-auto max-w-[88vw] max-h-[82vh] object-contain"
+                className="block w-full h-full object-cover"
               />
               {showPetName && (
                 <div className="pointer-events-none select-none absolute bottom-10 right-8 sm:bottom-14 sm:right-12 z-20 max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
