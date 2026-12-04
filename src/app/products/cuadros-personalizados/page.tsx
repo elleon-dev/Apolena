@@ -1422,6 +1422,7 @@ export default function personalizedWallArt() {
       generated_art_url: finalArtUrl,
       unit_price: currentUnitPrice,
       customizations: {
+        product_type: "cuadros_personalizados",
         theme_id: useCustomTheme ? "custom" : selectedCharacter.id,
         theme_name: activeThemeName,
         size_id: selectedPrintPreset.id,

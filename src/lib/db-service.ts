@@ -76,12 +76,38 @@ export interface ProductCustomizationConfig {
   finishes: ProductFinishOption[];
 }
 
+export type ProductType =
+  | "cuadros_personalizados"
+  | "fotolienzo"
+  | (string & {});
+
+export function resolveProductType(input?: {
+  productType?: string | null;
+  slug?: string | null;
+  themeId?: string | null;
+}): ProductType {
+  const candidates = [input?.productType, input?.slug, input?.themeId];
+  for (const raw of candidates) {
+    if (!raw || typeof raw !== "string") continue;
+    const norm = raw.trim().toLowerCase().replace(/-/g, "_");
+    if (norm === "fotolienzo") return "fotolienzo";
+    if (norm === "cuadros_personalizados" || norm === "personalized_wall_art") {
+      return "cuadros_personalizados";
+    }
+    if (input?.productType && raw === input.productType && norm) {
+      return norm;
+    }
+  }
+  return "cuadros_personalizados";
+}
+
 export interface ProductRecord {
   id: string;
   title: string;
   slug: string;
   description: string | null;
   category: string;
+  product_type: ProductType;
   base_price: number;
   status: "active" | "inactive" | "archived";
   stock: number;
@@ -99,7 +125,7 @@ export interface ProductRecord {
 }
 
 export interface OrderItemCustomizations {
-  product_type?: "cuadros-personalizados" | "fotolienzo" | string;
+  product_type?: ProductType;
   orientation?: "portrait" | "landscape" | "square";
   source_dimensions?: { width: number; height: number } | null;
   theme_id: string;
@@ -198,6 +224,7 @@ export interface OrderRecord {
       id: string;
       package_id: string;
       product_id: string;
+      product_type?: ProductType;
       generation_job_id: string | null;
       quantity: number;
       unit_price: number;
@@ -345,6 +372,7 @@ export const DEFAULT_WALL_ART_PRODUCT: ProductRecord = {
   description:
     "Retrato de alta definición a 300 DPI fusionando a tu mascota con personajes históricos o temáticas exclusivas, elaborado en lienzo de tela canvas sobre bastidor de madera.",
   category: "wall_art",
+  product_type: "cuadros_personalizados",
   base_price: 160,
   status: "active",
   stock: 999,
@@ -408,6 +436,7 @@ export const DEFAULT_FOTOLIENZO_PRODUCT: ProductRecord = {
   description:
     "Tu fotografía favorita impresa en alta definición a 300 DPI sobre lienzo de tela canvas tensado en bastidor de madera, adaptada automáticamente a la orientación de tu foto.",
   category: "wall_art",
+  product_type: "fotolienzo",
   base_price: 160,
   status: "active",
   stock: 999,
@@ -1276,6 +1305,7 @@ export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
               slug: DEFAULT_WALL_ART_PRODUCT.slug,
               description: DEFAULT_WALL_ART_PRODUCT.description,
               category: DEFAULT_WALL_ART_PRODUCT.category,
+              product_type: DEFAULT_WALL_ART_PRODUCT.product_type,
               base_price: DEFAULT_WALL_ART_PRODUCT.base_price,
               status: DEFAULT_WALL_ART_PRODUCT.status,
               stock: DEFAULT_WALL_ART_PRODUCT.stock,
@@ -1306,6 +1336,7 @@ export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
                 slug: DEFAULT_FOTOLIENZO_PRODUCT.slug,
                 description: DEFAULT_FOTOLIENZO_PRODUCT.description,
                 category: DEFAULT_FOTOLIENZO_PRODUCT.category,
+                product_type: DEFAULT_FOTOLIENZO_PRODUCT.product_type,
                 base_price: DEFAULT_FOTOLIENZO_PRODUCT.base_price,
                 status: DEFAULT_FOTOLIENZO_PRODUCT.status,
                 stock: DEFAULT_FOTOLIENZO_PRODUCT.stock,
@@ -1335,6 +1366,10 @@ export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
             slug: r.slug,
             description: r.description,
             category: r.category,
+            product_type: resolveProductType({
+              productType: (r as any).product_type,
+              slug: r.slug,
+            }),
             base_price: Number(r.base_price),
             status: r.status as "active" | "inactive" | "archived",
             stock: r.stock,
@@ -1385,6 +1420,10 @@ export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
     : baseList;
   const fallbackMapped = list.map((p) => ({
     ...p,
+    product_type: resolveProductType({
+      productType: p.product_type,
+      slug: p.slug,
+    }),
     customization_config: isWallArtProductSlug(p.slug) || isFotolienzoProductSlug(p.slug)
       ? {
           ...normalizeWallArtCustomizationConfig(p.customization_config),
@@ -1708,6 +1747,10 @@ export async function updateProductCustomizationConfig(
         slug: updatedRow.slug,
         description: updatedRow.description,
         category: updatedRow.category,
+        product_type: resolveProductType({
+          productType: (updatedRow as any).product_type,
+          slug: updatedRow.slug,
+        }),
         base_price: Number(updatedRow.base_price),
         status: updatedRow.status as "active" | "inactive" | "archived",
         stock: updatedRow.stock,
@@ -2157,6 +2200,10 @@ function mapPrismaOrderToRecord(o: any): OrderRecord {
         null,
       items: (pkg.items || []).map((it: any) => ({
         ...it,
+        product_type: resolveProductType({
+          productType: it.product_type || it.customizations?.product_type,
+          themeId: it.customizations?.theme_id,
+        }),
         unit_price: Number(it.unit_price),
         subtotal: Number(it.subtotal),
       })),
@@ -2272,6 +2319,7 @@ async function ensureValidProductIdInDatabase(
           slug: DEFAULT_FOTOLIENZO_PRODUCT.slug,
           description: DEFAULT_FOTOLIENZO_PRODUCT.description,
           category: DEFAULT_FOTOLIENZO_PRODUCT.category,
+          product_type: DEFAULT_FOTOLIENZO_PRODUCT.product_type,
           base_price: DEFAULT_FOTOLIENZO_PRODUCT.base_price,
           status: DEFAULT_FOTOLIENZO_PRODUCT.status,
           stock: DEFAULT_FOTOLIENZO_PRODUCT.stock,
@@ -2295,6 +2343,7 @@ async function ensureValidProductIdInDatabase(
         slug: DEFAULT_WALL_ART_PRODUCT.slug,
         description: DEFAULT_WALL_ART_PRODUCT.description,
         category: DEFAULT_WALL_ART_PRODUCT.category,
+        product_type: DEFAULT_WALL_ART_PRODUCT.product_type,
         base_price: DEFAULT_WALL_ART_PRODUCT.base_price,
         status: DEFAULT_WALL_ART_PRODUCT.status,
         stock: DEFAULT_WALL_ART_PRODUCT.stock,
@@ -2424,6 +2473,10 @@ async function syncOrderRecordToDatabase(order: OrderRecord): Promise<void> {
                 create: (pkg.items || []).map((it) => ({
                   id: it.id,
                   product_id: validProductId,
+                  product_type: resolveProductType({
+                    productType: it.product_type || it.customizations?.product_type,
+                    themeId: it.customizations?.theme_id,
+                  }),
                   generation_job_id: null,
                   quantity: it.quantity || 1,
                   unit_price: it.unit_price,
@@ -2577,8 +2630,15 @@ export async function createOrderWithSplitPayment(input: {
   const finalGeneratedArtUrl = cleanGeneratedArtUrl || input.generated_art_url;
   const finalProofImageUrl =
     cleanProofImageUrl || input.proof_image_url || null;
+  const resolvedItemProductType = resolveProductType({
+    productType: input.customizations?.product_type,
+    slug: isFotolienzo ? "fotolienzo" : "cuadros-personalizados",
+    themeId: input.customizations?.theme_id,
+  });
+
   const finalCustomizations: OrderItemCustomizations = {
     ...input.customizations,
+    product_type: resolvedItemProductType,
     ...(cleanMasterArtUrl ? { master_art_url: cleanMasterArtUrl } : {}),
   };
 
@@ -2749,6 +2809,7 @@ export async function createOrderWithSplitPayment(input: {
             id: crypto.randomUUID(),
             package_id: packageId,
             product_id: validProductId,
+            product_type: resolvedItemProductType,
             generation_job_id: validGenerationJobId,
             quantity,
             unit_price: input.unit_price,
@@ -2854,6 +2915,7 @@ export async function createOrderWithSplitPayment(input: {
                 create: {
                   id: newOrder.packages[0].items[0].id,
                   product_id: validProductId,
+                  product_type: resolvedItemProductType,
                   generation_job_id: validGenerationJobId,
                   quantity,
                   unit_price: input.unit_price,

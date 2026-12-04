@@ -16,7 +16,7 @@ Este skill define la arquitectura **transversal** del catálogo de productos, pr
 ## 1. Modelo de Catálogo (`products`, `product_images`, `character_templates`)
 
 - **`Product` (`@@map("products")`):**
-  - Campos: `id` (UUID), `title`, `slug` (`@unique`), `description`, `category` (`"wall_art"` | futuros), `base_price` (`Decimal(10, 2)` en PEN), `status` (`"active" | "inactive" | "archived"`), `stock`, `specifications` (JSONB), `customization_config` (JSONB extensible con `sizes`, `frames`, `finishes`, y `characters` cuando aplica).
+  - Campos: `id` (UUID), `title`, `slug` (`@unique`), `description`, `category` (`"wall_art"` | futuros), **`product_type`** (columna indexada para reportes y filtrado rápido: `"cuadros_personalizados"` | `"fotolienzo"` | futuros), `base_price` (`Decimal(10, 2)` en PEN), `status` (`"active" | "inactive" | "archived"`), `stock`, `specifications` (JSONB), `customization_config` (JSONB extensible con `sizes`, `frames`, `finishes`, y `characters` cuando aplica).
   - Productos oficiales activos en pared (sembrados idempotente en `src/lib/db-service.ts` -> `getProducts()` y `ensureValidProductIdInDatabase()`):
     - `cuadros-personalizados` (`/products/cuadros-personalizados`) -> ver `apolena-product-cuadros-personalizados`.
     - `fotolienzo` (`/products/fotolienzo`) -> ver `apolena-product-fotolienzo`.
@@ -63,11 +63,11 @@ Gestionado desde `src/lib/image-storage.ts` (prohibido persistir Base64 en Postg
 
 ## 4. Contrato Extensible de Personalización en `OrderItem`
 
-Cada `order_items` almacena `product_id`, `generation_job_id` (opcional, `null` en productos sin IA), `pet_photo_url`, `generated_art_url` y `customizations` (JSONB inmutable):
+Cada `order_items` almacena `product_id`, **`product_type`** (columna indexada inmutable: `"cuadros_personalizados"` | `"fotolienzo"` | futuros para reportes SQL y filtrado rápido sin leer JSONB), `generation_job_id` (opcional, `null` en productos sin IA), `pet_photo_url`, `generated_art_url` y `customizations` (JSONB inmutable):
 
 ```json
 {
-  "product_type": "cuadros-personalizados | fotolienzo",
+  "product_type": "cuadros_personalizados | fotolienzo",
   "orientation": "portrait | landscape | square",
   "theme_id": "inca-emperor | fotolienzo",
   "theme_name": "Emperador Inca | Fotolienzo Personalizado",
