@@ -55,6 +55,7 @@ export async function renderEmailHtml(
           shipping_address:
             data.shipping_address ||
             (data.shipping ? `${data.shipping.address}, ${data.shipping.district || ""}` : ""),
+          product_type: data.product_type || data.customizations?.product_type,
           customizations: data.customizations,
           app_url: appUrl,
         }),
@@ -73,6 +74,7 @@ export async function renderEmailHtml(
           operation_number: data.operation_number,
           advance_amount: Number(data.advance_amount || 0),
           remaining_amount: Number(data.remaining_amount || 0),
+          product_type: data.product_type || data.customizations?.product_type,
           customizations: data.customizations,
           app_url: appUrl,
         }),
@@ -89,6 +91,7 @@ export async function renderEmailHtml(
           tracking_number: data.tracking_number || null,
           courier_tracking_url: data.courier_tracking_url || null,
           carrier_phone: data.carrier_phone || null,
+          product_type: data.product_type,
           app_url: appUrl,
         }),
       );

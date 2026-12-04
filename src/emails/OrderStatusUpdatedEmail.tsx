@@ -22,6 +22,7 @@ export interface OrderStatusUpdatedEmailProps {
   tracking_number?: string | null;
   courier_tracking_url?: string | null;
   carrier_phone?: string | null;
+  product_type?: string;
   app_url?: string;
 }
 
@@ -34,11 +35,14 @@ export default function OrderStatusUpdatedEmail({
   tracking_number = null,
   courier_tracking_url = null,
   carrier_phone = null,
+  product_type = "cuadros_personalizados",
   app_url = "https://www.apolena.shop",
 }: OrderStatusUpdatedEmailProps) {
   const isManufacturing = status === "manufacturing";
   const isCompleted = status === "completed" || status === "delivered";
   const isInTransit = status === "in_transit";
+  const isFotolienzo = product_type === "fotolienzo";
+  const productPhrase = isFotolienzo ? "fotolienzo personalizado" : "cuadro personalizado";
   const trackingUrl = `${app_url}/track/${isInTransit && tracking_id ? tracking_id : order_code}`;
 
   return (
@@ -49,7 +53,11 @@ export default function OrderStatusUpdatedEmail({
         <Container style={container}>
           <Section style={headerSection}>
             <Text style={brandTag}>APOLENA · SEGUIMIENTO EN VIVO</Text>
-            <Heading style={mainHeading}>¡Tu cuadro personalizado tiene novedades!</Heading>
+            <Heading style={mainHeading}>
+              {isFotolienzo
+                ? "¡Tu fotolienzo tiene novedades!"
+                : "¡Tu cuadro personalizado tiene novedades!"}
+            </Heading>
             <Text style={subheading}>
               Código de Orden: <strong>{order_code}</strong>
               {isInTransit && tracking_id ? (
@@ -66,7 +74,7 @@ export default function OrderStatusUpdatedEmail({
             <Text style={statusTitle}>{status_label}</Text>
             {isManufacturing && (
               <Text style={statusDescription}>
-                Tu cuadro personalizado ya fue enviado a nuestro taller artesanal para impresión en lienzo a 300 DPI y tensado en bastidor de madera.
+                Tu {productPhrase} ya fue enviado a nuestro taller artesanal para impresión en lienzo a 300 DPI y tensado en bastidor de madera.
               </Text>
             )}
             {isInTransit && (
@@ -109,7 +117,9 @@ export default function OrderStatusUpdatedEmail({
             )}
             {isCompleted && (
               <Text style={statusDescription}>
-                ¡Esperamos que disfrutes de tu retrato en lienzo de tu mascota tanto como nosotros disfrutamos crearlo!
+                {isFotolienzo
+                  ? "¡Esperamos que disfrutes de tu fotolienzo en lienzo tanto como nosotros disfrutamos prepararlo!"
+                  : "¡Esperamos que disfrutes de tu retrato en lienzo de tu mascota tanto como nosotros disfrutamos crearlo!"}
               </Text>
             )}
             <Button style={button} href={trackingUrl}>

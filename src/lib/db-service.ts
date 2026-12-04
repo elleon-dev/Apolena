@@ -3033,6 +3033,8 @@ export async function createOrderWithSplitPayment(input: {
   // Doble notificación obligatoria en email_queue (await para garantizar envío antes del freeze de Vercel Serverless):
   const adminEmails = settings.ADMIN_NOTIFICATION_EMAILS.emails;
   const effectiveAppUrl = resolveAppUrl(input.app_url);
+  const adminProductTag =
+    resolvedItemProductType === "fotolienzo" ? "FOTOLIENZO" : "CUADRO IA";
   try {
     await Promise.all([
       enqueueEmail({
@@ -3052,6 +3054,7 @@ export async function createOrderWithSplitPayment(input: {
           account_number: bankCfg.account_number,
           cci: bankCfg.cci,
           holder_name: bankCfg.holder_name,
+          product_type: resolvedItemProductType,
           customizations: stripHeavyFieldsForEmailData(finalCustomizations),
           app_url: effectiveAppUrl,
           tracking_url: `${effectiveAppUrl}/track/${trackingId}`,
@@ -3060,7 +3063,7 @@ export async function createOrderWithSplitPayment(input: {
       enqueueEmail({
         to_email: adminEmails[0] || "apolenaperu@gmail.com",
         cc: adminEmails.slice(1),
-        subject: `[NUEVA ORDEN APOLENA] ${orderCode} · Pago 100%: S/ ${totalAmount.toFixed(2)}`,
+        subject: `[NUEVA ORDEN · ${adminProductTag}] ${orderCode} · Pago 100%: S/ ${totalAmount.toFixed(2)}`,
         template: "order_created_admin",
         data: {
           order_id: orderId,
@@ -3074,9 +3077,10 @@ export async function createOrderWithSplitPayment(input: {
           operation_number: input.operation_number,
           advance_amount: advanceAmount,
           remaining_amount: remainingAmount,
+          product_type: resolvedItemProductType,
           customizations: stripHeavyFieldsForEmailData(finalCustomizations),
           app_url: effectiveAppUrl,
-          admin_url: `${effectiveAppUrl}/admin`,
+          admin_url: `${effectiveAppUrl}/dashboard`,
         },
       }),
     ]);
@@ -3839,6 +3843,14 @@ export async function updateOrderAdminLifecycle(input: {
     };
     const effectiveAppUrl = resolveAppUrl(input.app_url);
     const firstPkg = order.packages?.[0];
+    const firstItem = firstPkg?.items?.[0];
+    const orderProductType = resolveProductType({
+      productType:
+        firstItem?.product_type ||
+        (firstItem?.customizations as unknown as Record<string, unknown> | undefined)
+          ?.product_type as string | undefined,
+      themeId: firstItem?.customizations?.theme_id,
+    });
     try {
       await enqueueEmail({
         to_email: order.shipping.email,
@@ -3850,6 +3862,7 @@ export async function updateOrderAdminLifecycle(input: {
           status: order.status,
           status_label: stepLabels[order.status],
           payment_status: order.payment_status,
+          product_type: orderProductType,
           courier: firstPkg?.courier || null,
           tracking_number: firstPkg?.tracking_number || null,
           courier_tracking_url: firstPkg?.tracking_url || null,

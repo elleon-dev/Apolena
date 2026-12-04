@@ -25,7 +25,11 @@ export interface OrderCreatedBuyerEmailProps {
   remaining_amount: number;
   payment_method: string;
   shipping_address?: string;
+  product_type?: string;
   customizations?: {
+    product_type?: string;
+    orientation?: string;
+    theme_name?: string;
     size_label?: string;
     frame_name?: string;
     finish_label?: string;
@@ -43,6 +47,12 @@ export interface OrderCreatedBuyerEmailProps {
   app_url?: string;
 }
 
+const ORIENTATION_LABEL_MAP: Record<string, string> = {
+  portrait: "Vertical",
+  landscape: "Horizontal",
+  square: "Cuadrada",
+};
+
 export default function OrderCreatedBuyerEmail({
   order_code = "AP-94812",
   tracking_id = "TRK-2026-94812",
@@ -52,6 +62,7 @@ export default function OrderCreatedBuyerEmail({
   remaining_amount = 0,
   payment_method = "yape",
   shipping_address = "Av. Pardo 450, Dpto 802, Miraflores, Lima",
+  product_type,
   customizations = {
     size_label: "Grande (L) · 40 × 50 cm",
     frame_name: "Lienzo en Bastidor de Madera",
@@ -62,6 +73,13 @@ export default function OrderCreatedBuyerEmail({
 }: OrderCreatedBuyerEmailProps) {
   const trackingUrl = `${app_url}/track/${order_code}`;
   const petName = customizations.pet_inscription?.pet_name;
+  const resolvedProductType =
+    product_type || customizations?.product_type || "cuadros_personalizados";
+  const isFotolienzo = resolvedProductType === "fotolienzo";
+  const orientationLabel = customizations?.orientation
+    ? ORIENTATION_LABEL_MAP[customizations.orientation] ||
+      customizations.orientation
+    : null;
 
   return (
     <Html lang="es">
@@ -97,10 +115,20 @@ export default function OrderCreatedBuyerEmail({
           {/* Order Details Card */}
           <Section style={cardSection}>
             <Heading as="h2" style={sectionTitle}>
-              Detalles de tu Cuadro Personalizado
+              {isFotolienzo
+                ? "Detalles de tu Fotolienzo Personalizado"
+                : "Detalles de tu Cuadro Personalizado"}
             </Heading>
             <Hr style={divider} />
 
+            <Row style={itemRow}>
+              <Column style={itemKey}>Producto:</Column>
+              <Column style={itemValue}>
+                {isFotolienzo
+                  ? `Fotolienzo Personalizado${orientationLabel ? ` (${orientationLabel})` : ""}`
+                  : `Estilos Personalizados${customizations.theme_name ? ` · ${customizations.theme_name}` : ""}`}
+              </Column>
+            </Row>
             <Row style={itemRow}>
               <Column style={itemKey}>Tamaño del Lienzo:</Column>
               <Column style={itemValue}>{customizations.size_label || "Grande (L)"}</Column>
@@ -111,7 +139,9 @@ export default function OrderCreatedBuyerEmail({
             </Row>
             {petName && (
               <Row style={itemRow}>
-                <Column style={itemKey}>Nombre de tu Mascota:</Column>
+                <Column style={itemKey}>
+                  {isFotolienzo ? "Nombre en el Lienzo:" : "Nombre de tu Mascota:"}
+                </Column>
                 <Column style={itemValueGold}>&ldquo;{petName}&rdquo; (Caligrafía blanca)</Column>
               </Row>
             )}

@@ -16,16 +16,16 @@ Este skill define las reglas para las notificaciones transaccionales vía `email
 
 Toda notificación por correo electrónico se registra primero en la tabla `email_queue` (`to_email`, `subject`, `template`, `data`, `cc`, `status`, `attempts`, `max_attempts`, `last_error`) y se despacha de forma resiliente:
 
-1. **Al Crearse una Orden (Doble Notificación Obligatoria):**
+1. **Al Crearse una Orden (Doble Notificación Obligatoria, parametrizada por `product_type`):**
    - **Email 1 — Al Usuario Comprador (`template = "order_created_buyer"`):**
      - Confirma que su orden ha sido generada exitosamente bajo la modalidad de **Pago Total 100% al Ordenar**.
-     - Incluye la miniatura/enlace de su cuadro personalizado, el monto total abonado (100%), la dirección de envío y su **`tracking_id`** con enlace directo para rastrear los 3 pasos (`Fabricación` → `En camino` → `Entregado`).
+     - Adapta título y ficha técnica según `product_type` (`Fotolienzo Personalizado` + orientación vs `Estilos Personalizados` + temática IA), incluye el monto total abonado (100%), dirección/Pin GPS y enlace directo de rastreo.
    - **Email 2 — A los Administradores (`template = "order_created_admin"`):**
      - Se envía al correo de administración configurado en `platform_settings` (y/o usuarios con `role = "admin"`).
-     - Incluye todos los detalles del cliente, teléfono/WhatsApp, dirección de delivery, opciones de personalización (tamaño, acabado, marco), imagen HD para impresión, método de pago elegido (`yape`, `plin`, `bank_transfer`) y enlace directo al Panel Admin (`/dashboard`).
+     - Incluye etiqueta de producto en asunto (`[NUEVA ORDEN · FOTOLIENZO]` o `[NUEVA ORDEN · CUADRO IA]`) y en la ficha de especificaciones, junto con datos del cliente, teléfono/WhatsApp, Pin GPS, método de pago (`yape`, `plin`, `bank_transfer`) y enlace directo al Panel Admin (`/dashboard`).
 
 2. **Al Cambiar el Estado del Tracking (`template = "order_status_updated"`):**
-   - Notifica al comprador cuando su pedido avanza de **Pendiente (`pending`)** a **En Fabricación (`manufacturing`, disparado automáticamente al enviar la orden al proveedor)**, **En camino (`in_transit`)** y **Entregado (`delivered`)** con pago 100% verificado.
+   - Notifica al comprador cuando su pedido avanza de **Pendiente (`pending`)** a **En Fabricación (`manufacturing`, disparado automáticamente al enviar la orden al proveedor)**, **En camino (`in_transit`)** y **Entregado (`delivered`)** con pago 100% verificado, adaptando los textos por `product_type` (`fotolienzo` vs `cuadros_personalizados`).
 
 3. **Al Despachar Orden al Proveedor de Fabricación (`template = "supplier_production_order"`):**
    - Disparado desde el Dashboard Administrativo (`POST /api/admin/orders/[id]/send-to-supplier`) únicamente cuando `payment_status === "paid_full"`.

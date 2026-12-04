@@ -26,7 +26,11 @@ export interface OrderCreatedAdminEmailProps {
   operation_number?: string;
   advance_amount: number;
   remaining_amount: number;
+  product_type?: string;
   customizations?: {
+    product_type?: string;
+    orientation?: string;
+    theme_name?: string;
     size_label?: string;
     frame_name?: string;
     dedication_note?: string;
@@ -43,6 +47,12 @@ export interface OrderCreatedAdminEmailProps {
   app_url?: string;
 }
 
+const ADMIN_ORIENTATION_LABEL_MAP: Record<string, string> = {
+  portrait: "Vertical",
+  landscape: "Horizontal",
+  square: "Cuadrada",
+};
+
 export default function OrderCreatedAdminEmail({
   order_code = "AP-94812",
   tracking_id = "TRK-2026-94812",
@@ -54,6 +64,7 @@ export default function OrderCreatedAdminEmail({
   operation_number = "1928374",
   advance_amount = 195,
   remaining_amount = 0,
+  product_type,
   customizations = {
     size_label: "Grande (L) · 40 × 50 cm",
     frame_name: "Lienzo en Bastidor de Madera",
@@ -61,17 +72,29 @@ export default function OrderCreatedAdminEmail({
   },
   app_url = "https://www.apolena.shop",
 }: OrderCreatedAdminEmailProps) {
-  const adminUrl = `${app_url}/admin`;
+  const adminUrl = `${app_url}/dashboard`;
   const petName = customizations.pet_inscription?.pet_name;
+  const resolvedProductType =
+    product_type || customizations?.product_type || "cuadros_personalizados";
+  const isFotolienzo = resolvedProductType === "fotolienzo";
+  const orientationLabel = customizations?.orientation
+    ? ADMIN_ORIENTATION_LABEL_MAP[customizations.orientation] ||
+      customizations.orientation
+    : null;
+  const productBadgeLabel = isFotolienzo
+    ? "FOTOLIENZO PERSONALIZADO"
+    : "ESTILOS PERSONALIZADOS IA";
 
   return (
     <Html lang="es">
       <Head />
-      <Preview>[NUEVA ORDEN APOLENA] #{order_code} · Pago 100% registrado</Preview>
+      <Preview>
+        [NUEVA ORDEN · {productBadgeLabel}] #{order_code} · Pago 100% registrado
+      </Preview>
       <Body style={main}>
         <Container style={container}>
           <Section style={headerSection}>
-            <Text style={badge}>TALLER APOLENA · NUEVA ORDEN</Text>
+            <Text style={badge}>TALLER APOLENA · {productBadgeLabel}</Text>
             <Heading style={mainHeading}>Orden #{order_code}</Heading>
             <Text style={trackingText}>Tracking ID: <strong>{tracking_id}</strong></Text>
           </Section>
@@ -101,12 +124,27 @@ export default function OrderCreatedAdminEmail({
 
           {/* Especificaciones de Taller */}
           <Section style={infoCard}>
-            <Heading as="h2" style={cardTitle}>Especificaciones del Cuadro</Heading>
+            <Heading as="h2" style={cardTitle}>
+              {isFotolienzo
+                ? "Especificaciones del Fotolienzo"
+                : "Especificaciones del Cuadro IA"}
+            </Heading>
             <Hr style={divider} />
+            <Text style={line}>
+              <strong>Producto:</strong>{" "}
+              {isFotolienzo
+                ? `Fotolienzo Personalizado${orientationLabel ? ` · Orientación ${orientationLabel}` : ""}`
+                : `Estilos Personalizados${customizations.theme_name ? ` · ${customizations.theme_name}` : ""}`}
+            </Text>
             <Text style={line}><strong>Medida Lienzo:</strong> {customizations.size_label || "No especificado"}</Text>
             <Text style={line}><strong>Presentación:</strong> {customizations.frame_name || "Lienzo en bastidor"}</Text>
             {petName && (
-              <Text style={lineGold}><strong>Nombre de Mascota grabado:</strong> &ldquo;{petName}&rdquo;</Text>
+              <Text style={lineGold}>
+                <strong>
+                  {isFotolienzo ? "Nombre grabado en lienzo:" : "Nombre de Mascota grabado:"}
+                </strong>{" "}
+                &ldquo;{petName}&rdquo;
+              </Text>
             )}
             {customizations.dedication_note && (
               <Text style={line}><strong>Dedicatoria (Regalo):</strong> &ldquo;{customizations.dedication_note}&rdquo;</Text>
