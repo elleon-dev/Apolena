@@ -63,12 +63,12 @@ export function getVisualFramePresentation(
       isFramed: false,
       outerStyle: {
         padding: 0,
-        borderRadius: "0.5rem",
+        borderRadius: "0px",
         boxShadow:
           "0 25px 50px -12px rgba(28, 25, 23, 0.45), 4px 8px 24px -2px rgba(0, 0, 0, 0.28)",
       },
       innerStyle: {
-        borderRadius: "0.5rem",
+        borderRadius: "0px",
       },
       roomOuterStyle: {
         padding: 0,

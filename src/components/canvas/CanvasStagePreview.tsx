@@ -154,7 +154,7 @@ export function CanvasStagePreview({
                 {!frameVisual.isFramed && (
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/25 rounded-lg"
+                    className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/25"
                   />
                 )}
 
