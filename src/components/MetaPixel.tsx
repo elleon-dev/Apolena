@@ -4,7 +4,7 @@ import React, { useEffect, useRef, Suspense } from "react";
 import Script from "next/script";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
-  FACEBOOK_PIXEL_ID,
+  ensureMetaFbqInitialized,
   isMetaPixelEnabled,
   syncMetaFbcCookieFromUrl,
   trackMetaHybridEvent,
@@ -18,6 +18,7 @@ function MetaPixelRouteTracker() {
   useEffect(() => {
     if (!isMetaPixelEnabled || !pathname) return;
 
+    ensureMetaFbqInitialized();
     syncMetaFbcCookieFromUrl();
 
     const query = searchParams?.toString();
@@ -55,20 +56,12 @@ export function MetaPixel() {
 
   return (
     <>
-      {/* Bootstrap oficial de Meta Pixel SIN fbq('track','PageView') inline para evitar duplicidad */}
-      <Script id="meta-pixel-bootstrap" strategy="afterInteractive">
-        {`
-          !function(f,b,e,v,n,t,s)
-          {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-          n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-          if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-          n.queue=[];t=b.createElement(e);t.async=!0;
-          t.src=v;s=b.getElementsByTagName(e)[0];
-          s.parentNode.insertBefore(t,s)}(window, document,'script',
-          'https://connect.facebook.net/en_US/fbevents.js');
-          fbq('init', '${FACEBOOK_PIXEL_ID}');
-        `}
-      </Script>
+      {/* SDK oficial de Meta Pixel: procesa automáticamente la cola inicializada en ensureMetaFbqInitialized() */}
+      <Script
+        id="meta-pixel-sdk"
+        src="https://connect.facebook.net/en_US/fbevents.js"
+        strategy="afterInteractive"
+      />
 
       <Suspense fallback={null}>
         <MetaPixelRouteTracker />

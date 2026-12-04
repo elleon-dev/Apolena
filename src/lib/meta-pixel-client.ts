@@ -12,8 +12,46 @@ export const isMetaPixelEnabled = Boolean(
 
 declare global {
   interface Window {
-    fbq?: (...args: unknown[]) => void;
+    fbq?: ((...args: unknown[]) => void) & {
+      callMethod?: (...args: unknown[]) => void;
+      queue?: unknown[];
+      push?: (...args: unknown[]) => void;
+      loaded?: boolean;
+      version?: string;
+    };
     _fbq?: unknown;
+    __apolenaMetaPixelInit?: boolean;
+  }
+}
+
+/**
+ * Inicializa el stub oficial de `window.fbq` y encola `fbq('init', PIXEL_ID)` una sola vez.
+ * Permite encolar el primer `PageView`/`ViewContent` inmediatamente en el mount sin carrera
+ * contra la descarga asíncrona de `fbevents.js`, manteniendo 100% deduplicación con CAPI.
+ */
+export function ensureMetaFbqInitialized(): void {
+  if (!isMetaPixelEnabled || typeof window === "undefined") return;
+
+  if (!window.fbq) {
+    const fbqStub = function (...args: unknown[]) {
+      if (fbqStub.callMethod) {
+        fbqStub.callMethod(...args);
+      } else {
+        fbqStub.queue = fbqStub.queue || [];
+        fbqStub.queue.push(args);
+      }
+    } as NonNullable<Window["fbq"]>;
+    fbqStub.push = fbqStub;
+    fbqStub.loaded = true;
+    fbqStub.version = "2.0";
+    fbqStub.queue = [];
+    window.fbq = fbqStub;
+    if (!window._fbq) window._fbq = fbqStub;
+  }
+
+  if (!window.__apolenaMetaPixelInit) {
+    window.__apolenaMetaPixelInit = true;
+    window.fbq("init", FACEBOOK_PIXEL_ID);
   }
 }
 
@@ -87,9 +125,10 @@ export function trackMetaHybridEvent(
 ): string | null {
   if (!isMetaPixelEnabled || typeof window === "undefined") return null;
 
+  ensureMetaFbqInitialized();
   const eventId = explicitEventId || generateMetaEventId(eventName.toLowerCase());
 
-  // 1. Navegador (Meta Pixel) con eventID explícito
+  // 1. Navegador (Meta Pixel) con eventID explícito (encolado si fbevents.js aún carga)
   if (typeof window.fbq === "function") {
     if (customData && Object.keys(customData).length > 0) {
       window.fbq("track", eventName, customData, { eventID: eventId });
@@ -123,6 +162,8 @@ export function trackMetaBrowserPurchase(params: {
 }): void {
   if (!isMetaPixelEnabled || typeof window === "undefined") return;
   if (!Number.isFinite(params.value) || params.value <= 0) return;
+
+  ensureMetaFbqInitialized();
   if (typeof window.fbq !== "function") return;
 
   const roundedValue = Number(params.value.toFixed(2));
