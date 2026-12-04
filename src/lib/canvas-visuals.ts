@@ -77,85 +77,85 @@ export function getVisualFramePresentation(
     };
   }
 
-  // 2. Marco Minimalista Negro
+  // 2. Marco Minimalista Negro (perfil plano de galería con canal oscuro de encaje)
   if (id.includes("black") || name.includes("negro")) {
     return {
       isFramed: true,
       outerStyle: {
-        padding: "16px",
-        borderRadius: "6px",
+        padding: "11px",
+        borderRadius: "1px",
         background:
-          "linear-gradient(135deg, #2d2a28 0%, #181615 48%, #0d0c0b 100%)",
-        border: "1px solid #3d3936",
+          "linear-gradient(140deg, #272523 0%, #191817 50%, #111010 100%)",
+        border: "1px solid #322f2c",
         boxShadow:
-          "0 28px 55px -12px rgba(15, 14, 13, 0.55), 6px 12px 28px -4px rgba(0, 0, 0, 0.38), inset 1px 1px 2px rgba(255, 255, 255, 0.14), inset -2px -2px 4px rgba(0, 0, 0, 0.75)",
+          "0 22px 44px -10px rgba(15, 14, 13, 0.48), 5px 10px 22px -4px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -1px 0 rgba(0, 0, 0, 0.7)",
       },
       innerStyle: {
-        borderRadius: "2px",
-        boxShadow: "0 0 0 3px #090808, 0 4px 12px rgba(0, 0, 0, 0.7)",
+        borderRadius: "0px",
+        boxShadow: "0 0 0 2px #090808, inset 0 1px 3px rgba(0, 0, 0, 0.65)",
       },
       roomOuterStyle: {
-        padding: "4px",
-        background: "linear-gradient(135deg, #2d2a28 0%, #121110 100%)",
+        padding: "3px",
+        background: "linear-gradient(140deg, #272523 0%, #121110 100%)",
         boxShadow: "inset 0 0 0 1px #090808",
       },
-      cornerColor: "rgba(255,255,255,0.12)",
+      cornerColor: "rgba(255, 255, 255, 0.14)",
     };
   }
 
-  // 3. Marco Minimalista Natural (Madera)
+  // 3. Marco Minimalista Natural (Madera satinada recta de galería)
   if (id.includes("natural") || name.includes("natural")) {
     return {
       isFramed: true,
       outerStyle: {
-        padding: "16px",
-        borderRadius: "6px",
+        padding: "11px",
+        borderRadius: "1px",
         background:
-          "linear-gradient(135deg, #dbb88e 0%, #c39764 45%, #a57946 100%)",
-        border: "1px solid #8f6536",
+          "linear-gradient(140deg, #d9ba93 0%, #c7a072 52%, #b58b5b 100%)",
+        border: "1px solid #9b7448",
         boxShadow:
-          "0 28px 55px -12px rgba(45, 30, 15, 0.48), 6px 12px 28px -4px rgba(0, 0, 0, 0.3), inset 1.5px 1.5px 3px rgba(255, 245, 225, 0.55), inset -2px -2px 5px rgba(85, 50, 18, 0.5)",
+          "0 22px 44px -10px rgba(45, 30, 15, 0.42), 5px 10px 22px -4px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 248, 235, 0.48), inset 0 -1px 0 rgba(110, 76, 38, 0.4)",
       },
       innerStyle: {
-        borderRadius: "2px",
-        boxShadow: "0 0 0 3px #5e3f1f, 0 4px 12px rgba(0, 0, 0, 0.55)",
+        borderRadius: "0px",
+        boxShadow: "0 0 0 2px #211912, inset 0 1px 3px rgba(0, 0, 0, 0.55)",
       },
       roomOuterStyle: {
-        padding: "4px",
-        background: "linear-gradient(135deg, #dbb88e 0%, #a57946 100%)",
-        boxShadow: "inset 0 0 0 1px #5e3f1f",
+        padding: "3px",
+        background: "linear-gradient(140deg, #d9ba93 0%, #b58b5b 100%)",
+        boxShadow: "inset 0 0 0 1px #211912",
       },
-      cornerColor: "rgba(94, 63, 31, 0.35)",
+      cornerColor: "rgba(94, 63, 31, 0.42)",
     };
   }
 
-  // 4. Marco Minimalista Blanco
+  // 4. Marco Minimalista Blanco (perfil mate recto de galería)
   if (id.includes("white") || name.includes("blanco")) {
     return {
       isFramed: true,
       outerStyle: {
-        padding: "16px",
-        borderRadius: "6px",
+        padding: "11px",
+        borderRadius: "1px",
         background:
-          "linear-gradient(135deg, #ffffff 0%, #f5f2ec 52%, #e5e0d5 100%)",
-        border: "1px solid #d5cfc3",
+          "linear-gradient(140deg, #fdfcfa 0%, #f4f1ea 55%, #e9e4da 100%)",
+        border: "1px solid #d6d0c4",
         boxShadow:
-          "0 28px 55px -12px rgba(28, 25, 23, 0.42), 6px 12px 28px -4px rgba(0, 0, 0, 0.25), inset 1.5px 1.5px 3px rgba(255, 255, 255, 0.95), inset -2px -2px 5px rgba(155, 145, 130, 0.38)",
+          "0 22px 44px -10px rgba(28, 25, 23, 0.36), 5px 10px 22px -4px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 -1px 0 rgba(165, 158, 146, 0.35)",
       },
       innerStyle: {
-        borderRadius: "2px",
-        boxShadow: "0 0 0 3px #bdb5a6, 0 4px 12px rgba(0, 0, 0, 0.35)",
+        borderRadius: "0px",
+        boxShadow: "0 0 0 2px #24211d, inset 0 1px 3px rgba(0, 0, 0, 0.42)",
       },
       roomOuterStyle: {
-        padding: "4px",
-        background: "linear-gradient(135deg, #ffffff 0%, #e5e0d5 100%)",
+        padding: "3px",
+        background: "linear-gradient(140deg, #fdfcfa 0%, #e9e4da 100%)",
         boxShadow: "inset 0 0 0 1px #bdb5a6",
       },
-      cornerColor: "rgba(160, 150, 135, 0.38)",
+      cornerColor: "rgba(145, 136, 122, 0.42)",
     };
   }
 
-  // 5. Marco Madera Gold (Dorado Imperial)
+  // 5. Marco Madera Gold (Dorado champán cepillado plano con canal oscuro de encaje)
   if (
     id.includes("gold") ||
     name.includes("gold") ||
@@ -164,24 +164,24 @@ export function getVisualFramePresentation(
     return {
       isFramed: true,
       outerStyle: {
-        padding: "17px",
-        borderRadius: "6px",
+        padding: "11px",
+        borderRadius: "1px",
         background:
-          "linear-gradient(135deg, #f0d584 0%, #cda235 32%, #9e7314 68%, #e2c265 100%)",
-        border: "1px solid #87600d",
+          "linear-gradient(140deg, #dcc17e 0%, #c8a559 38%, #b69044 72%, #d4b66e 100%)",
+        border: "1px solid #967432",
         boxShadow:
-          "0 28px 55px -12px rgba(40, 28, 8, 0.52), 6px 12px 28px -4px rgba(0, 0, 0, 0.34), inset 2px 2px 4px rgba(255, 246, 200, 0.75), inset -2px -2px 5px rgba(90, 60, 8, 0.65)",
+          "0 22px 44px -10px rgba(28, 22, 12, 0.42), 5px 10px 22px -4px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 250, 232, 0.55), inset 0 -1px 0 rgba(102, 75, 24, 0.45)",
       },
       innerStyle: {
-        borderRadius: "2px",
-        boxShadow: "0 0 0 3px #5c4007, 0 4px 14px rgba(0, 0, 0, 0.6)",
+        borderRadius: "0px",
+        boxShadow: "0 0 0 2px #14110e, inset 0 1px 3px rgba(0, 0, 0, 0.55)",
       },
       roomOuterStyle: {
-        padding: "4px",
-        background: "linear-gradient(135deg, #f0d584 0%, #9e7314 100%)",
-        boxShadow: "inset 0 0 0 1px #5c4007",
+        padding: "3px",
+        background: "linear-gradient(140deg, #dcc17e 0%, #b69044 100%)",
+        boxShadow: "inset 0 0 0 1px #14110e",
       },
-      cornerColor: "rgba(92, 64, 7, 0.45)",
+      cornerColor: "rgba(88, 64, 20, 0.5)",
     };
   }
 
@@ -189,23 +189,23 @@ export function getVisualFramePresentation(
   return {
     isFramed: true,
     outerStyle: {
-      padding: "16px",
-      borderRadius: "6px",
+      padding: "11px",
+      borderRadius: "1px",
       backgroundColor: hex,
-      border: "1px solid rgba(0,0,0,0.25)",
+      border: "1px solid rgba(0,0,0,0.22)",
       boxShadow:
-        "0 28px 55px -12px rgba(28, 25, 23, 0.48), 6px 12px 28px -4px rgba(0, 0, 0, 0.32), inset 1.5px 1.5px 3px rgba(255, 255, 255, 0.3), inset -2px -2px 5px rgba(0, 0, 0, 0.4)",
+        "0 22px 44px -10px rgba(28, 25, 23, 0.42), 5px 10px 22px -4px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.25), inset 0 -1px 0 rgba(0, 0, 0, 0.35)",
     },
     innerStyle: {
-      borderRadius: "2px",
-      boxShadow: "0 0 0 3px rgba(0,0,0,0.45), 0 4px 12px rgba(0,0,0,0.5)",
+      borderRadius: "0px",
+      boxShadow: "0 0 0 2px #14110e, inset 0 1px 3px rgba(0, 0, 0, 0.5)",
     },
     roomOuterStyle: {
-      padding: "4px",
+      padding: "3px",
       backgroundColor: hex,
       boxShadow: "inset 0 0 0 1px rgba(0,0,0,0.35)",
     },
-    cornerColor: "rgba(255,255,255,0.25)",
+    cornerColor: "rgba(0, 0, 0, 0.28)",
   };
 }
 

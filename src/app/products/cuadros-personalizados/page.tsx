@@ -3139,35 +3139,35 @@ export default function personalizedWallArt() {
                           WebkitTouchCallout: "none",
                         }}
                       >
-                        {/* Uniones de inglete (45°) en las 4 esquinas cuando lleva moldura */}
+                        {/* Uniones de inglete (45°) exactas al grosor de la moldura (11px) */}
                         {visualFrame.isFramed && (
                           <>
                             <span
                               aria-hidden="true"
-                              className="pointer-events-none absolute top-0 left-0 w-5 h-5 z-20"
+                              className="pointer-events-none absolute top-0 left-0 w-[11px] h-[11px] z-20"
                               style={{
-                                background: `linear-gradient(45deg, transparent 48%, ${visualFrame.cornerColor} 49%, ${visualFrame.cornerColor} 51%, transparent 52%)`,
+                                background: `linear-gradient(45deg, transparent 47%, ${visualFrame.cornerColor} 49%, ${visualFrame.cornerColor} 51%, transparent 53%)`,
                               }}
                             />
                             <span
                               aria-hidden="true"
-                              className="pointer-events-none absolute top-0 right-0 w-5 h-5 z-20"
+                              className="pointer-events-none absolute top-0 right-0 w-[11px] h-[11px] z-20"
                               style={{
-                                background: `linear-gradient(135deg, transparent 48%, ${visualFrame.cornerColor} 49%, ${visualFrame.cornerColor} 51%, transparent 52%)`,
+                                background: `linear-gradient(135deg, transparent 47%, ${visualFrame.cornerColor} 49%, ${visualFrame.cornerColor} 51%, transparent 53%)`,
                               }}
                             />
                             <span
                               aria-hidden="true"
-                              className="pointer-events-none absolute bottom-0 left-0 w-5 h-5 z-20"
+                              className="pointer-events-none absolute bottom-0 left-0 w-[11px] h-[11px] z-20"
                               style={{
-                                background: `linear-gradient(135deg, transparent 48%, ${visualFrame.cornerColor} 49%, ${visualFrame.cornerColor} 51%, transparent 52%)`,
+                                background: `linear-gradient(135deg, transparent 47%, ${visualFrame.cornerColor} 49%, ${visualFrame.cornerColor} 51%, transparent 53%)`,
                               }}
                             />
                             <span
                               aria-hidden="true"
-                              className="pointer-events-none absolute bottom-0 right-0 w-5 h-5 z-20"
+                              className="pointer-events-none absolute bottom-0 right-0 w-[11px] h-[11px] z-20"
                               style={{
-                                background: `linear-gradient(45deg, transparent 48%, ${visualFrame.cornerColor} 49%, ${visualFrame.cornerColor} 51%, transparent 52%)`,
+                                background: `linear-gradient(45deg, transparent 47%, ${visualFrame.cornerColor} 49%, ${visualFrame.cornerColor} 51%, transparent 53%)`,
                               }}
                             />
                           </>

@@ -106,35 +106,35 @@ export function CanvasStagePreview({
               style={frameVisual.outerStyle}
               className="relative transition-all duration-300 cursor-zoom-in select-none"
             >
-              {/* Uniones de inglete (45°) en las 4 esquinas cuando lleva moldura */}
+              {/* Uniones de inglete (45°) exactas al grosor de la moldura (11px) */}
               {frameVisual.isFramed && (
                 <>
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute top-0 left-0 w-5 h-5 z-20"
+                    className="pointer-events-none absolute top-0 left-0 w-[11px] h-[11px] z-20"
                     style={{
-                      background: `linear-gradient(45deg, transparent 48%, ${frameVisual.cornerColor} 49%, ${frameVisual.cornerColor} 51%, transparent 52%)`,
+                      background: `linear-gradient(45deg, transparent 47%, ${frameVisual.cornerColor} 49%, ${frameVisual.cornerColor} 51%, transparent 53%)`,
                     }}
                   />
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute top-0 right-0 w-5 h-5 z-20"
+                    className="pointer-events-none absolute top-0 right-0 w-[11px] h-[11px] z-20"
                     style={{
-                      background: `linear-gradient(135deg, transparent 48%, ${frameVisual.cornerColor} 49%, ${frameVisual.cornerColor} 51%, transparent 52%)`,
+                      background: `linear-gradient(135deg, transparent 47%, ${frameVisual.cornerColor} 49%, ${frameVisual.cornerColor} 51%, transparent 53%)`,
                     }}
                   />
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute bottom-0 left-0 w-5 h-5 z-20"
+                    className="pointer-events-none absolute bottom-0 left-0 w-[11px] h-[11px] z-20"
                     style={{
-                      background: `linear-gradient(135deg, transparent 48%, ${frameVisual.cornerColor} 49%, ${frameVisual.cornerColor} 51%, transparent 52%)`,
+                      background: `linear-gradient(135deg, transparent 47%, ${frameVisual.cornerColor} 49%, ${frameVisual.cornerColor} 51%, transparent 53%)`,
                     }}
                   />
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute bottom-0 right-0 w-5 h-5 z-20"
+                    className="pointer-events-none absolute bottom-0 right-0 w-[11px] h-[11px] z-20"
                     style={{
-                      background: `linear-gradient(45deg, transparent 48%, ${frameVisual.cornerColor} 49%, ${frameVisual.cornerColor} 51%, transparent 52%)`,
+                      background: `linear-gradient(45deg, transparent 47%, ${frameVisual.cornerColor} 49%, ${frameVisual.cornerColor} 51%, transparent 53%)`,
                     }}
                   />
                 </>
