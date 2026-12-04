@@ -22,7 +22,7 @@ Este skill define la arquitectura **transversal** del catálogo de productos, pr
     - `fotolienzo` (`/products/fotolienzo`) -> ver `apolena-product-fotolienzo`.
   - Gestión dinámica en `/dashboard` (`PUT /api/admin/settings` con `{ productId, productUpdate }`).
 - **`CharacterTemplate` (`@@map("character_templates")`):**
-  - Catálogo relacional de personajes IA para `cuadros-personalizados` (`slug`, `name`, `character_title`, `universe`, `description`, `character_image_url`, `fusion_sample_url`, `prompt`, `negative_prompt`, `is_available`, `position`).
+  - Catálogo relacional de personajes IA para `cuadros-personalizados` (`slug`, `name`, `character_title`, `category` indexada: `Navidad` | `Culturas` | `Personajes` | `Realeza` | `Profesiones` | `Tendencias`, `universe`, `description`, `character_image_url`, `fusion_sample_url`, `prompt`, `negative_prompt`, `is_available`, `position`).
   - **Ordenamiento en 3 Niveles (`sortCharactersByPriority`):** 1) Pines manuales Drag & Drop (`CHARACTER_ORDER_CONFIG.pinnedSlugs` vía `POST /api/admin/characters/reorder`), 2) Likes DESC (`CHARACTER_ENGAGEMENT` vía `/api/characters/engagement`), 3) Fecha de creación DESC (`created_at DESC`).
   - Asistente de alta rápida en `/api/admin/analyze-character` (100% neutro respecto a especie, sin exponer campo técnico de prompt al admin).
 - **`ProductImage` (`@@map("product_images")`):** galería por `product_id` ordenada por `position`.

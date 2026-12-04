@@ -2,6 +2,7 @@ export interface FamousCharacter {
   id: string;
   name: string;
   characterTitle: string;
+  category?: string;
   universe: string;
   description: string;
   characterImageUrl: string;

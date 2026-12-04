@@ -76,6 +76,10 @@ import type {
 } from "@/lib/db-service";
 import type { FamousCharacter } from "@/data/characters";
 import {
+  CHARACTER_CATEGORIES,
+  inferCharacterCategory,
+} from "@/lib/character-categories";
+import {
   exportPrintReadyImage,
   resolvePrintBleedSpec,
   CANVAS_WRAP_BLEED_CM,
@@ -1048,6 +1052,11 @@ export default function AdminDashboardPage() {
         ...prev,
         name: data.name || prev.name,
         characterTitle: data.characterTitle || prev.characterTitle,
+        category: inferCharacterCategory({
+          category: data.category,
+          name: data.name || prev.name,
+          universe: data.universe || prev.universe,
+        }),
         universe: data.universe || prev.universe,
         description: data.description || prev.description,
         prompt: data.prompt || prev.prompt,
@@ -3514,9 +3523,19 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                             <h4 className="font-serif text-lg font-bold text-stone-900 truncate">
                               {char.name}
                             </h4>
-                            <p className="text-[11px] font-medium text-stone-500">
-                              {char.universe}
-                            </p>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="px-2 py-0.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] border border-[#174B3D]/20 text-[10px] font-bold">
+                                {inferCharacterCategory({
+                                  category: char.category,
+                                  slug: char.id,
+                                  name: char.name,
+                                  universe: char.universe,
+                                })}
+                              </span>
+                              <span className="text-[11px] font-medium text-stone-500 truncate">
+                                {char.universe}
+                              </span>
+                            </div>
                             <p className="text-xs text-stone-600 line-clamp-2">
                               {char.description}
                             </p>
@@ -4331,20 +4350,49 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                         </label>
                       </div>
 
-                      <div className="space-y-1">
-                        <label className="font-semibold text-stone-800 block">
-                          Nombre del Personaje / Escena
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          value={charForm.name}
-                          onChange={(e) =>
-                            setCharForm({ ...charForm, name: e.target.value })
-                          }
-                          placeholder="Ej. Sapa Inca Imperial"
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border border-cream-200 focus:outline-none focus:border-terracotta-500 text-xs"
-                        />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="font-semibold text-stone-800 block">
+                            Nombre del Personaje / Escena
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={charForm.name}
+                            onChange={(e) =>
+                              setCharForm({ ...charForm, name: e.target.value })
+                            }
+                            placeholder="Ej. Sapa Inca Imperial"
+                            className="w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border border-cream-200 focus:outline-none focus:border-terracotta-500 text-xs"
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="font-semibold text-stone-800 block">
+                            Categoría
+                          </label>
+                          <select
+                            value={inferCharacterCategory({
+                              category: charForm.category,
+                              slug: charForm.id,
+                              name: charForm.name,
+                              universe: charForm.universe,
+                            })}
+                            onChange={(e) =>
+                              setCharForm({
+                                ...charForm,
+                                category: e.target.value,
+                              })
+                            }
+                            className="w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border border-cream-200 focus:outline-none focus:border-terracotta-500 text-xs font-semibold text-stone-800"
+                          >
+                            {CHARACTER_CATEGORIES.map((cat) => (
+                              <option key={cat} value={cat}>
+                                {cat}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                       </div>
 
                       <div className="space-y-1">

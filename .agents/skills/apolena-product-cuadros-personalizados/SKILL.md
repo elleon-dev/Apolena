@@ -26,6 +26,7 @@ Este skill documenta el proceso completo de inicio a fin del producto **Estilos 
 
 ### Paso 1 — Selección de Estilo / Personaje
 - Consume `character_templates` vía `/api/templates` y `/api/products`, ordenados en 3 niveles (`sortCharactersByPriority`: Pines manuales -> Likes DESC -> Recientes DESC).
+- **Categorización Oficial (`character_templates.category` + `src/lib/character-categories.ts`):** Todos los personajes pertenecen a una categoría oficial (`Navidad`, `Culturas`, `Personajes`, `Realeza`, `Profesiones`, `Tendencias`) editable desde `/dashboard`, y el Paso 1 expone pestañas de filtro (`Todos`, `Tendencias`, `Navidad`, `Culturas`, `Personajes`, `Realeza`, `Profesiones`) con contadores en vivo (`Tendencias` incluye los marcados como `Tendencias` + top 8 por prioridad/likes).
 - Interacciones sociales (`CharacterSocialActions` + `useCharacterEngagement`): Likes sin login y Compartir nativo/portapapeles.
 - Soporta selección de personaje del catálogo o carga de referencia de vestuario personalizada.
 

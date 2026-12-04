@@ -23,6 +23,11 @@ import {
 import { useCharacterEngagement } from "@/hooks/useCharacterEngagement";
 import { FAMOUS_CHARACTERS, FamousCharacter } from "@/data/characters";
 import {
+  CHARACTER_FILTER_TABS,
+  type CharacterFilterTab,
+  inferCharacterCategory,
+} from "@/lib/character-categories";
+import {
   AIProviderId,
   GeneratedVariant,
 } from "@/lib/types";
@@ -107,6 +112,8 @@ export default function personalizedWallArt() {
   const [catalogCharacters, setCatalogCharacters] = useState<FamousCharacter[]>(
     [],
   );
+  const [selectedCategory, setSelectedCategory] =
+    useState<CharacterFilterTab>("Todos");
   const [catalogSizes, setCatalogSizes] =
     useState<PrintPreset[]>(PRINT_PRESETS);
   const [catalogFrames, setCatalogFrames] =
@@ -1755,6 +1762,87 @@ export default function personalizedWallArt() {
                 </p>
               </div>
 
+              {/* Barra de Filtros por Categoría (Todos | Tendencias | Navidad | Culturas | Personajes | Realeza | Profesiones) */}
+              {catalogCharacters.length > 0 && (() => {
+                const getCharCat = (c: FamousCharacter) =>
+                  inferCharacterCategory({
+                    category: c.category,
+                    slug: c.id,
+                    name: c.name,
+                    universe: c.universe,
+                  });
+
+                const trendingIds = new Set<string>();
+                const trendingList: FamousCharacter[] = [];
+                for (const c of catalogCharacters) {
+                  if (getCharCat(c) === "Tendencias" && !trendingIds.has(c.id)) {
+                    trendingIds.add(c.id);
+                    trendingList.push(c);
+                  }
+                }
+                for (const c of catalogCharacters) {
+                  if (trendingList.length >= 8) break;
+                  if (!trendingIds.has(c.id)) {
+                    trendingIds.add(c.id);
+                    trendingList.push(c);
+                  }
+                }
+
+                const categoryCounts: Record<string, number> = {
+                  Todos: catalogCharacters.length,
+                  Tendencias: trendingList.length,
+                };
+                for (const c of catalogCharacters) {
+                  const cat = getCharCat(c);
+                  categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
+                }
+
+                const visibleTabs = CHARACTER_FILTER_TABS.filter(
+                  (tab) =>
+                    tab === "Todos" ||
+                    tab === "Tendencias" ||
+                    (categoryCounts[tab] || 0) > 0,
+                );
+
+                return (
+                  <div
+                    role="tablist"
+                    aria-label="Categorías de estilos personalizados"
+                    className="flex items-center justify-start sm:justify-center gap-2 overflow-x-auto pb-1 scrollbar-none -mx-1 px-1"
+                  >
+                    {visibleTabs.map((tab) => {
+                      const isActive = selectedCategory === tab;
+                      const count = categoryCounts[tab] || 0;
+                      return (
+                        <button
+                          key={tab}
+                          type="button"
+                          role="tab"
+                          aria-selected={isActive}
+                          onClick={() => setSelectedCategory(tab)}
+                          className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer border ${
+                            isActive
+                              ? "bg-[#174B3D] text-[#FFFBF2] border-[#c6a26c] shadow-sm"
+                              : "bg-white text-[#174B3D] border-[#E8DEC8] hover:border-[#c6a26c] hover:bg-[#FAF0E4]"
+                          }`}
+                        >
+                          <span>{tab}</span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${
+                              isActive
+                                ? "bg-[#c6a26c]/25 text-[#f0d59c]"
+                                : "bg-[#174B3D]/8 text-[#174B3D]/80"
+                            }`}
+                          >
+                            {count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+
               {/* Dynamic Curated Collection Cards (Grid Compacto Vertical 2:3 o Skeleton si no hay conexión a BD) */}
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2.5 sm:gap-3.5">
                 {catalogCharacters.length === 0
@@ -1774,11 +1862,49 @@ export default function personalizedWallArt() {
                         </div>
                       </div>
                     ))
-                  : catalogCharacters.map((char) => {
+                  : (() => {
+                      const getCharCat = (c: FamousCharacter) =>
+                        inferCharacterCategory({
+                          category: c.category,
+                          slug: c.id,
+                          name: c.name,
+                          universe: c.universe,
+                        });
+                      if (selectedCategory === "Todos") {
+                        return catalogCharacters;
+                      }
+                      if (selectedCategory === "Tendencias") {
+                        const seen = new Set<string>();
+                        const list: FamousCharacter[] = [];
+                        for (const c of catalogCharacters) {
+                          if (getCharCat(c) === "Tendencias" && !seen.has(c.id)) {
+                            seen.add(c.id);
+                            list.push(c);
+                          }
+                        }
+                        for (const c of catalogCharacters) {
+                          if (list.length >= 8) break;
+                          if (!seen.has(c.id)) {
+                            seen.add(c.id);
+                            list.push(c);
+                          }
+                        }
+                        return list;
+                      }
+                      return catalogCharacters.filter(
+                        (c) => getCharCat(c) === selectedCategory,
+                      );
+                    })().map((char) => {
                       const isSelected =
                         hasSelectedCharacter &&
                         !useCustomTheme &&
                         selectedCharacter.id === char.id;
+                      const charCategory = inferCharacterCategory({
+                        category: char.category,
+                        slug: char.id,
+                        name: char.name,
+                        universe: char.universe,
+                      });
 
                       return (
                         <div
@@ -1806,8 +1932,8 @@ export default function personalizedWallArt() {
                             />
 
                             <div className="absolute top-1.5 left-1.5 right-8">
-                              <span className="inline-block max-w-full truncate text-[8px] font-medium px-1.5 py-0.5 rounded-full border backdrop-blur-xs bg-white/90 text-stone-800 border-stone-200/80">
-                                {char.universe}
+                              <span className="inline-block max-w-full truncate text-[9px] font-bold px-2 py-0.5 rounded-full border backdrop-blur-xs bg-white/92 text-[#174B3D] border-[#c6a26c]/50">
+                                {charCategory}
                               </span>
                             </div>
 

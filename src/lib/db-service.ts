@@ -11,6 +11,7 @@ import {
 } from "@/lib/auth";
 import { PRINT_PRESETS, FRAME_OPTIONS } from "@/lib/print-export";
 import { FAMOUS_CHARACTERS, FamousCharacter } from "@/data/characters";
+import { inferCharacterCategory } from "@/lib/character-categories";
 import { dispatchEmailWithResend } from "@/lib/email-service";
 import { resolveAppUrl } from "@/lib/app-url";
 import {
@@ -1271,6 +1272,12 @@ export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
             id: c.slug,
             name: c.name,
             characterTitle: c.character_title || "",
+            category: inferCharacterCategory({
+              category: (c as any).category,
+              slug: c.slug,
+              name: c.name,
+              universe: c.universe,
+            }),
             universe: c.universe,
             description: c.description || "",
             characterImageUrl: c.character_image_url,
@@ -1456,6 +1463,12 @@ export async function getWallArtCharacters(
         id: c.slug,
         name: c.name,
         characterTitle: c.character_title || "",
+        category: inferCharacterCategory({
+          category: (c as any).category,
+          slug: c.slug,
+          name: c.name,
+          universe: c.universe,
+        }),
         universe: c.universe,
         description: c.description || "",
         characterImageUrl: c.character_image_url,
@@ -1495,6 +1508,12 @@ export async function getWallArtCharacterById(
           id: row.slug,
           name: row.name,
           characterTitle: row.character_title || "",
+          category: inferCharacterCategory({
+            category: (row as any).category,
+            slug: row.slug,
+            name: row.name,
+            universe: row.universe,
+          }),
           universe: row.universe,
           description: row.description || "",
           characterImageUrl: row.character_image_url,
@@ -1612,6 +1631,12 @@ export async function updateProductCustomizationConfig(
               update: {
                 name: ch.name,
                 character_title: ch.characterTitle || null,
+                category: inferCharacterCategory({
+                  category: ch.category,
+                  slug,
+                  name: ch.name,
+                  universe: ch.universe,
+                }),
                 universe: ch.universe || "General",
                 description: ch.description || null,
                 character_image_url: ch.characterImageUrl,
@@ -1628,6 +1653,12 @@ export async function updateProductCustomizationConfig(
                 slug,
                 name: ch.name,
                 character_title: ch.characterTitle || null,
+                category: inferCharacterCategory({
+                  category: ch.category,
+                  slug,
+                  name: ch.name,
+                  universe: ch.universe,
+                }),
                 universe: ch.universe || "General",
                 description: ch.description || null,
                 character_image_url: ch.characterImageUrl,
@@ -1731,6 +1762,12 @@ export async function updateProductCustomizationConfig(
           id: c.slug,
           name: c.name,
           characterTitle: c.character_title || "",
+          category: inferCharacterCategory({
+            category: (c as any).category,
+            slug: c.slug,
+            name: c.name,
+            universe: c.universe,
+          }),
           universe: c.universe,
           description: c.description || "",
           characterImageUrl: c.character_image_url,
