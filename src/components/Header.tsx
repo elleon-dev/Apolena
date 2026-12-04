@@ -14,6 +14,7 @@ import {
   ChevronDown,
   Truck,
   Sparkles,
+  ArrowRight,
 } from "lucide-react";
 import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
 import type { AIProviderId } from "@/lib/types";
@@ -45,15 +46,52 @@ function getInitials(name?: string | null, email?: string | null): string {
   return source.slice(0, 2).toUpperCase();
 }
 
+interface ServiceMenuItem {
+  id: string;
+  title: string;
+  description: string;
+  imageSrc: string;
+  imageAlt: string;
+  href: string | null;
+  badge: string;
+  footerLabel: string;
+  isComingSoon?: boolean;
+}
+
+const SERVICE_MENU_ITEMS: ServiceMenuItem[] = [
+  {
+    id: "estilos-personalizados",
+    title: "Estilos personalizados",
+    description:
+      "Convertimos a tu mascota en un personaje icónico sobre lienzo canvas.",
+    imageSrc: "/images/services/estilos-personalizados.jpg?v=2",
+    imageAlt:
+      "Cuadros personalizados de gato y perro convertidos en personajes junto a las mascotas reales",
+    href: "/products/cuadros-personalizados",
+    badge: "Disponible",
+    footerLabel: "Desde S/ 160 · Explorar estilos",
+  },
+  {
+    id: "fotolienzo",
+    title: "Fotolienzo",
+    description:
+      "Imprimimos tu fotografía favorita de tu mascota directamente en canvas.",
+    imageSrc: "/images/services/fotolienzo.jpg",
+    imageAlt: "Fotografía real de mascota impresa directamente en cuadro fotolienzo",
+    href: null,
+    badge: "Próximamente",
+    footerLabel: "Tu foto real en lienzo · Muy pronto",
+    isComingSoon: true,
+  },
+];
+
 const NAV_ITEMS = [
-  { label: "Estilos", href: "/products/cuadros-personalizados" },
   { label: "Tracking", href: "/track" },
   { label: "Quiénes Somos", href: "/quienes-somos" },
   { label: "Contacto", href: "/#contacto" },
 ];
 
 const MOBILE_NAV_ITEMS = [
-  { label: "Estilos", href: "/products/cuadros-personalizados" },
   { label: "Tracking", href: "/track" },
   { label: "Quiénes Somos", href: "/quienes-somos" },
   { label: "Contacto", href: "/#contacto" },
@@ -65,6 +103,8 @@ export function Header(_props: HeaderProps = {}) {
   const isHomePage = pathname === "/";
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+  const [isServicesOpen, setIsServicesOpen] = useState(false);
+  const [isMobileServicesOpen, setIsMobileServicesOpen] = useState(true);
   const [sessionUser, setSessionUser] = useState<SessionUserInfo | null>(() =>
     getHydrationSafeSessionUser(),
   );
@@ -73,6 +113,7 @@ export function Header(_props: HeaderProps = {}) {
   );
   const [avatarError, setAvatarError] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const servicesRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -112,9 +153,25 @@ export function Header(_props: HeaderProps = {}) {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         setIsUserMenuOpen(false);
       }
+      if (
+        servicesRef.current &&
+        !servicesRef.current.contains(event.target as Node)
+      ) {
+        setIsServicesOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsUserMenuOpen(false);
+        setIsServicesOpen(false);
+      }
     }
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
 
   const toggleDrawer = () => {
@@ -202,6 +259,138 @@ export function Header(_props: HeaderProps = {}) {
               aria-label="Navegación principal"
               className="hidden lg:flex items-center justify-center gap-8"
             >
+              {/* Dropdown de Servicios */}
+              <div
+                className="relative"
+                ref={servicesRef}
+                onMouseEnter={() => setIsServicesOpen(true)}
+                onMouseLeave={() => setIsServicesOpen(false)}
+              >
+                <button
+                  type="button"
+                  onClick={() => setIsServicesOpen((prev) => !prev)}
+                  aria-expanded={isServicesOpen}
+                  aria-haspopup="menu"
+                  className="inline-flex items-center gap-1.5 text-base font-semibold text-[#174B3D] hover:text-[#c6a26c] transition-colors py-2 cursor-pointer"
+                >
+                  <span>Productos</span>
+                  <ChevronDown
+                    className={`w-4 h-4 transition-transform duration-200 ${
+                      isServicesOpen ? "rotate-180 text-[#c6a26c]" : ""
+                    }`}
+                  />
+                </button>
+
+                {isServicesOpen && (
+                  <div className="absolute left-1/2 -translate-x-1/2 top-full pt-2.5 z-50">
+                    <div
+                      role="menu"
+                      className="relative w-[580px] bg-[#FFFBF2] text-[#141414] rounded-3xl shadow-[0_24px_60px_rgba(23,75,61,0.18)] border border-[#c6a26c]/50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150"
+                    >
+                      {/* Cabecera Editorial del Mega-Menú */}
+                      <div className="flex items-center justify-between px-5 py-3 bg-gradient-to-r from-[#174B3D] via-[#123B30] to-[#174B3D] border-b border-[#c6a26c]/40">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#f0d59c]">
+                          <Sparkles className="w-3.5 h-3.5 text-[#e6c88e]" />
+                          <span>Nuestros Productos · Lienzo Fine Art</span>
+                        </span>
+                        <span className="text-[11px] font-semibold text-white/80">
+                          Delivery incluido
+                        </span>
+                      </div>
+
+                      {/* Grid Visual 2 Columnas */}
+                      <div className="grid grid-cols-2 gap-3.5 p-4">
+                        {SERVICE_MENU_ITEMS.map((service) => {
+                          const cardContent = (
+                            <>
+                              <div className="relative w-full aspect-[16/10] overflow-hidden bg-[#EFE6D5]">
+                                <Image
+                                  src={service.imageSrc}
+                                  alt={service.imageAlt}
+                                  fill
+                                  sizes="270px"
+                                  className={`object-cover transition-transform duration-500 ${
+                                    service.isComingSoon
+                                      ? "opacity-90 group-hover:scale-[1.03]"
+                                      : "group-hover:scale-105"
+                                  }`}
+                                />
+                                <div
+                                  aria-hidden="true"
+                                  className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent"
+                                />
+                                <span
+                                  className={`absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider backdrop-blur-md shadow-xs ${
+                                    service.isComingSoon
+                                      ? "bg-[#FFFBF2]/90 text-[#8A6733] border border-[#c6a26c]/60"
+                                      : "bg-[#174B3D]/90 text-[#f4dcab] border border-[#e6c88e]/60"
+                                  }`}
+                                >
+                                  {service.badge}
+                                </span>
+                              </div>
+
+                              <div className="flex flex-col flex-1 justify-between p-3.5 space-y-2.5">
+                                <div className="space-y-1">
+                                  <h3 className="font-serif text-[17px] font-bold text-[#174B3D] group-hover:text-[#0E2F26] leading-tight">
+                                    {service.title}
+                                  </h3>
+                                  <p className="text-xs text-stone-600 leading-relaxed">
+                                    {service.description}
+                                  </p>
+                                </div>
+
+                                <div className="pt-2 border-t border-[#EFE5D5] flex items-center justify-between gap-2">
+                                  <span
+                                    className={`text-[11px] font-bold ${
+                                      service.isComingSoon
+                                        ? "text-[#8A6733]"
+                                        : "text-[#174B3D] group-hover:text-[#9B1C24] transition-colors"
+                                    }`}
+                                  >
+                                    {service.footerLabel}
+                                  </span>
+                                  {!service.isComingSoon && (
+                                    <span className="w-6 h-6 rounded-full bg-[#174B3D]/10 group-hover:bg-[#174B3D] text-[#174B3D] group-hover:text-white flex items-center justify-center transition-colors shrink-0">
+                                      <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </>
+                          );
+
+                          if (service.href) {
+                            return (
+                              <Link
+                                key={service.id}
+                                href={service.href}
+                                role="menuitem"
+                                onClick={() => setIsServicesOpen(false)}
+                                className="group flex flex-col rounded-2xl overflow-hidden bg-white border border-[#E6DAC6] hover:border-[#c6a26c] shadow-sm hover:shadow-[0_12px_28px_rgba(23,75,61,0.14)] hover:-translate-y-0.5 transition-all duration-200"
+                              >
+                                {cardContent}
+                              </Link>
+                            );
+                          }
+
+                          return (
+                            <div
+                              key={service.id}
+                              role="menuitem"
+                              aria-disabled="true"
+                              className="group flex flex-col rounded-2xl overflow-hidden bg-white/80 border border-dashed border-[#D9C7AE] cursor-default"
+                            >
+                              {cardContent}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {NAV_ITEMS.map((item) => (
                 <Link
                   key={item.label}
@@ -479,6 +668,88 @@ export function Header(_props: HeaderProps = {}) {
 
               {/* Lista de Links Navegación */}
               <nav className="flex flex-col gap-1 pt-1">
+                {/* Sección Desplegable de Servicios en Móvil */}
+                <div className="mb-1">
+                  <button
+                    type="button"
+                    onClick={() => setIsMobileServicesOpen((prev) => !prev)}
+                    aria-expanded={isMobileServicesOpen}
+                    className="w-full flex items-center justify-between px-4 py-2.5 rounded-xl font-bold text-base text-[#174B3D] hover:bg-[#FAF0E4] transition-colors cursor-pointer"
+                  >
+                    <span>Productos</span>
+                    <ChevronDown
+                      className={`w-4 h-4 text-[#c6a26c] transition-transform duration-200 ${
+                        isMobileServicesOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
+
+                  {isMobileServicesOpen && (
+                    <div className="mt-2 px-1 space-y-2.5">
+                      {SERVICE_MENU_ITEMS.map((service) => {
+                        const mobileCard = (
+                          <>
+                            <div className="relative w-full aspect-[16/9] overflow-hidden bg-[#EFE6D5]">
+                              <Image
+                                src={service.imageSrc}
+                                alt={service.imageAlt}
+                                fill
+                                sizes="260px"
+                                className="object-cover"
+                              />
+                              <span
+                                className={`absolute top-2 right-2 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider backdrop-blur-md ${
+                                  service.isComingSoon
+                                    ? "bg-[#FFFBF2]/90 text-[#8A6733] border border-[#c6a26c]/60"
+                                    : "bg-[#174B3D]/90 text-[#f4dcab] border border-[#e6c88e]/60"
+                                }`}
+                              >
+                                {service.badge}
+                              </span>
+                            </div>
+                            <div className="p-3 space-y-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-serif text-sm font-bold text-[#174B3D] leading-tight">
+                                  {service.title}
+                                </span>
+                                {!service.isComingSoon && (
+                                  <ArrowRight className="w-3.5 h-3.5 text-[#174B3D]" />
+                                )}
+                              </div>
+                              <p className="text-[11px] text-stone-600 leading-snug">
+                                {service.description}
+                              </p>
+                            </div>
+                          </>
+                        );
+
+                        if (service.href) {
+                          return (
+                            <Link
+                              key={service.id}
+                              href={service.href}
+                              onClick={toggleDrawer}
+                              className="block rounded-2xl overflow-hidden bg-white border border-[#E8DEC8] hover:border-[#c6a26c] shadow-xs transition-all"
+                            >
+                              {mobileCard}
+                            </Link>
+                          );
+                        }
+
+                        return (
+                          <div
+                            key={service.id}
+                            aria-disabled="true"
+                            className="block rounded-2xl overflow-hidden bg-white/70 border border-dashed border-[#D9C7AE]"
+                          >
+                            {mobileCard}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
                 {MOBILE_NAV_ITEMS.map((item) => (
                   <Link
                     key={item.label}
