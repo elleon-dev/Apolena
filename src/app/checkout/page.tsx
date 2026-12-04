@@ -9,7 +9,6 @@ import {
   CouponInputBox,
 } from "@/components/CouponInputBox";
 import { removeSavedCreation } from "@/lib/studio-drafts";
-import { trackPurchase } from "@/lib/analytics";
 import {
   ArrowLeft,
   MapPin,
@@ -368,7 +367,27 @@ function CheckoutContent() {
         return;
       }
 
+      const orderCode = data.order?.order_code || data.order?.id || "order";
       try {
+        sessionStorage.setItem(
+          "apolena_checkout_success",
+          JSON.stringify({
+            order: data.order,
+            savedAt: Date.now(),
+            purchaseTrack: {
+              transactionId: orderCode,
+              value: totalAmount,
+              shipping: shippingCost,
+              paymentMethod,
+              itemName: draft.customizations?.theme_name
+                ? `Cuadro Personalizado - ${draft.customizations.theme_name}`
+                : "Cuadro Personalizado",
+              itemVariant: draft.customizations?.size_label || undefined,
+              metaEventId: data.metaEventId || null,
+              contentId: draft.product_id || "cuadros-personalizados",
+            },
+          }),
+        );
         localStorage.removeItem("apolena_checkout_draft");
         localStorage.removeItem("apolena_pending_checkout");
         sessionStorage.removeItem("apolena_studio_state");
@@ -377,20 +396,8 @@ function CheckoutContent() {
         }
       } catch {}
 
-      setCreatedOrder(data.order);
-      trackPurchase({
-        transactionId: data.order?.order_code || data.order?.id || "order",
-        value: totalAmount,
-        shipping: shippingCost,
-        paymentMethod,
-        itemName: draft.customizations?.theme_name
-          ? `Cuadro Personalizado - ${draft.customizations.theme_name}`
-          : "Cuadro Personalizado",
-        itemVariant: draft.customizations?.size_label || undefined,
-        metaEventId: data.metaEventId || null,
-        contentId: draft.product_id || "cuadros-personalizados",
-      });
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      router.replace(`/checkout/success?order=${encodeURIComponent(orderCode)}`);
+      return;
     } catch {
       setError("Error de conexión al generar la orden.");
     } finally {
