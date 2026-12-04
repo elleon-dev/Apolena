@@ -18,7 +18,7 @@ import { Footer } from "@/components/Footer";
 import { trackPurchase } from "@/lib/analytics";
 import { parseDeliveryPinFromOrder } from "@/lib/delivery-location";
 
-export const CHECKOUT_SUCCESS_STORAGE_KEY = "apolena_checkout_success";
+const CHECKOUT_SUCCESS_STORAGE_KEY = "apolena_checkout_success";
 
 interface StoredPurchaseTrack {
   transactionId: string;
