@@ -8,6 +8,7 @@ import {
   normalizeCouponCode,
   saveAllCoupons,
 } from "@/lib/coupons";
+import { externalizeBase64Image } from "@/lib/image-storage";
 
 export const dynamic = "force-dynamic";
 
@@ -67,11 +68,20 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const resolvedImageUrl =
+      typeof body.imageUrl === "string" && body.imageUrl.trim()
+        ? await externalizeBase64Image(body.imageUrl.trim(), "coupons", {
+            maxDimension: 1200,
+            quality: 86,
+          })
+        : null;
+
     const newCoupon = buildNewCouponRecord({
       code: cleanCode,
       type,
       value,
       description: body.description,
+      imageUrl: resolvedImageUrl,
       minOrderAmount: body.minOrderAmount,
       maxUses: body.maxUses,
       expiresAt: body.expiresAt || null,
@@ -155,6 +165,19 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
+    let nextImageUrl = target.imageUrl || null;
+    if (body.imageUrl !== undefined) {
+      if (typeof body.imageUrl === "string" && body.imageUrl.trim()) {
+        nextImageUrl = await externalizeBase64Image(
+          body.imageUrl.trim(),
+          "coupons",
+          { maxDimension: 1200, quality: 86 },
+        );
+      } else {
+        nextImageUrl = null;
+      }
+    }
+
     const updatedCoupon = {
       ...target,
       code: nextCode,
@@ -164,6 +187,7 @@ export async function PATCH(request: NextRequest) {
         body.description !== undefined
           ? String(body.description || "").trim().slice(0, 140) || null
           : target.description,
+      imageUrl: nextImageUrl,
       minOrderAmount:
         body.minOrderAmount !== undefined
           ? Math.max(0, Number(body.minOrderAmount) || 0)

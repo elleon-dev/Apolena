@@ -9,6 +9,7 @@ export interface DiscountCoupon {
   type: CouponType;
   value: number;
   description?: string | null;
+  imageUrl?: string | null;
   minOrderAmount: number;
   maxUses: number | null;
   usedCount: number;
@@ -27,6 +28,7 @@ export interface CouponValidationResult {
     type: CouponType;
     value: number;
     description?: string | null;
+    imageUrl?: string | null;
   };
   discountAmount: number;
   finalSubtotal: number;
@@ -140,6 +142,7 @@ export function evaluateCouponForSubtotal(
       type: coupon.type,
       value: coupon.value,
       description: coupon.description || null,
+      imageUrl: coupon.imageUrl || null,
     },
     discountAmount,
     finalSubtotal,
@@ -229,6 +232,7 @@ export function buildNewCouponRecord(input: {
   type: CouponType;
   value: number;
   description?: string | null;
+  imageUrl?: string | null;
   minOrderAmount?: number;
   maxUses?: number | null;
   expiresAt?: string | null;
@@ -244,6 +248,7 @@ export function buildNewCouponRecord(input: {
         ? Math.min(100, Math.max(1, Number(input.value) || 10))
         : Math.max(1, Number(input.value) || 10),
     description: input.description?.trim().slice(0, 140) || null,
+    imageUrl: input.imageUrl?.trim() || null,
     minOrderAmount: Math.max(0, Number(input.minOrderAmount) || 0),
     maxUses:
       input.maxUses !== null &&

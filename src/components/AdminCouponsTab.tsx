@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -16,6 +16,9 @@ import {
   Percent,
   BadgeDollarSign,
   Calendar,
+  ImagePlus,
+  Upload,
+  Eye,
 } from "lucide-react";
 import type { DiscountCoupon } from "@/lib/coupons";
 import {
@@ -47,6 +50,7 @@ const couponFormSchema = z
       .string()
       .max(140, "La nota interna no puede superar 140 caracteres.")
       .optional(),
+    imageUrl: z.string().nullable().optional(),
     minOrderAmount: z
       .string()
       .optional()
@@ -106,6 +110,12 @@ export function AdminCouponsTab({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [imageUploadError, setImageUploadError] = useState<string | null>(null);
+  const [previewLightbox, setPreviewLightbox] = useState<{
+    url: string;
+    code: string;
+  } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const {
     register,
@@ -122,6 +132,7 @@ export function AdminCouponsTab({
       type: "percentage",
       value: "15",
       description: "",
+      imageUrl: null,
       minOrderAmount: "",
       maxUses: "",
       expiresAt: "",
@@ -131,16 +142,48 @@ export function AdminCouponsTab({
 
   const watchedType = watch("type");
   const watchedValue = watch("value");
+  const watchedImageUrl = watch("imageUrl");
   const isFullCourtesyPercent =
     watchedType === "percentage" && Number(watchedValue) === 100;
 
+  const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setImageUploadError(null);
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!/^image\/(jpeg|jpg|png|webp)$/i.test(file.type)) {
+      setImageUploadError("Formato no soportado. Usa JPG, PNG o WEBP.");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setImageUploadError("La imagen no debe superar los 5 MB.");
+      e.target.value = "";
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setValue("imageUrl", reader.result, { shouldDirty: true });
+      }
+    };
+    reader.onerror = () => {
+      setImageUploadError("No se pudo leer el archivo seleccionado.");
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  };
+
   const openCreateModal = () => {
     setEditingCoupon(null);
+    setImageUploadError(null);
     reset({
       code: "",
       type: "percentage",
       value: "15",
       description: "",
+      imageUrl: null,
       minOrderAmount: "",
       maxUses: "",
       expiresAt: "",
@@ -151,11 +194,13 @@ export function AdminCouponsTab({
 
   const openEditModal = (coupon: DiscountCoupon) => {
     setEditingCoupon(coupon);
+    setImageUploadError(null);
     reset({
       code: coupon.code,
       type: coupon.type,
       value: String(coupon.value),
       description: coupon.description || "",
+      imageUrl: coupon.imageUrl || null,
       minOrderAmount:
         coupon.minOrderAmount > 0 ? String(coupon.minOrderAmount) : "",
       maxUses: coupon.maxUses ? String(coupon.maxUses) : "",
@@ -173,6 +218,7 @@ export function AdminCouponsTab({
         type: values.type,
         value: Number(values.value),
         description: values.description?.trim() || null,
+        imageUrl: values.imageUrl || null,
         minOrderAmount: values.minOrderAmount
           ? Number(values.minOrderAmount)
           : 0,
@@ -335,6 +381,28 @@ export function AdminCouponsTab({
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
+                      {coupon.imageUrl && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewLightbox({
+                              url: coupon.imageUrl!,
+                              code: coupon.code,
+                            })
+                          }
+                          title="Ver imagen del cupón"
+                          className="group relative w-11 h-11 rounded-xl overflow-hidden border border-cream-200 bg-cream-50 shrink-0 cursor-pointer"
+                        >
+                          <img
+                            src={coupon.imageUrl}
+                            alt={`Imagen de ${coupon.code}`}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                          />
+                          <span className="absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-colors flex items-center justify-center">
+                            <Eye className="w-3.5 h-3.5 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                          </span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleCopyCode(coupon)}
@@ -478,10 +546,10 @@ export function AdminCouponsTab({
           aria-modal="true"
         >
           <div
-            className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-cream-200 overflow-hidden"
+            className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-cream-200 overflow-hidden max-h-[92vh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-6 py-4 bg-[#174B3D] text-white flex items-center justify-between">
+            <div className="px-6 py-4 bg-[#174B3D] text-white flex items-center justify-between shrink-0">
               <div>
                 <p className="text-[10px] uppercase tracking-widest text-[#c6a26c] font-bold">
                   Gestión de Campañas
@@ -503,7 +571,7 @@ export function AdminCouponsTab({
             <form
               noValidate
               onSubmit={handleSubmit(onSubmitCoupon)}
-              className="p-6 space-y-4 text-xs"
+              className="p-6 space-y-4 text-xs overflow-y-auto"
             >
               <FormInput
                 label="Código del Cupón"
@@ -592,6 +660,80 @@ export function AdminCouponsTab({
                 {...register("description")}
               />
 
+              {/* Imagen opcional del cupón / campaña */}
+              <div className="space-y-1.5">
+                <label className="font-bold text-stone-800 text-xs block">
+                  Imagen de campaña / cupón{" "}
+                  <span className="font-normal text-stone-400">(opcional)</span>
+                </label>
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handleImageFileChange}
+                  className="hidden"
+                />
+
+                {watchedImageUrl ? (
+                  <div className="flex items-center gap-3 p-3 rounded-2xl bg-cream-50 border border-cream-200">
+                    <div className="w-16 h-16 rounded-xl overflow-hidden border border-cream-300 bg-white shrink-0">
+                      <img
+                        src={watchedImageUrl}
+                        alt="Vista previa del cupón"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="flex-1 min-w-0 space-y-1.5">
+                      <p className="text-[11px] font-semibold text-stone-700 truncate">
+                        Imagen adjunta lista para guardar
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white hover:bg-cream-100 border border-cream-300 text-[11px] font-semibold text-stone-700 cursor-pointer"
+                        >
+                          <Upload className="w-3 h-3 text-[#174B3D]" />
+                          <span>Cambiar</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setValue("imageUrl", null, { shouldDirty: true });
+                            setImageUploadError(null);
+                          }}
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-rose-50 hover:bg-rose-100 text-[11px] font-semibold text-rose-700 cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          <span>Quitar</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="w-full p-4 rounded-2xl border-2 border-dashed border-cream-300 hover:border-[#174B3D]/50 bg-cream-50/70 hover:bg-cream-100/60 transition-colors flex flex-col items-center justify-center gap-1.5 text-center cursor-pointer"
+                  >
+                    <span className="w-9 h-9 rounded-xl bg-white border border-cream-200 flex items-center justify-center text-[#174B3D] shadow-2xs">
+                      <ImagePlus className="w-4 h-4" />
+                    </span>
+                    <span className="text-xs font-bold text-stone-800">
+                      Subir imagen del cupón o campaña
+                    </span>
+                    <span className="text-[11px] text-stone-500">
+                      JPG, PNG o WEBP · Máx. 5 MB (opcional)
+                    </span>
+                  </button>
+                )}
+
+                {imageUploadError && (
+                  <FormFieldError message={imageUploadError} />
+                )}
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-start">
                 <FormInput
                   label="Pedido mín. (S/)"
@@ -649,6 +791,42 @@ export function AdminCouponsTab({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Lightbox Vista Previa de Imagen de Cupón */}
+      {previewLightbox && (
+        <div
+          className="fixed inset-0 z-[80] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPreviewLightbox(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Imagen del cupón ${previewLightbox.code}`}
+        >
+          <div
+            className="relative max-w-xl w-full bg-white rounded-3xl overflow-hidden border border-cream-200 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3 bg-[#174B3D] text-white flex items-center justify-between">
+              <span className="font-mono text-xs font-bold tracking-wider">
+                Cupón {previewLightbox.code}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPreviewLightbox(null)}
+                className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 bg-cream-50 flex items-center justify-center">
+              <img
+                src={previewLightbox.url}
+                alt={`Imagen de ${previewLightbox.code}`}
+                className="max-h-[70vh] w-auto max-w-full object-contain rounded-xl shadow-sm"
+              />
+            </div>
           </div>
         </div>
       )}
