@@ -50,7 +50,19 @@ const couponFormSchema = z
       .string()
       .max(140, "La nota interna no puede superar 140 caracteres.")
       .optional(),
-    imageUrl: z.string().nullable().optional(),
+    imageUrl: z
+      .string()
+      .nullable()
+      .optional()
+      .refine(
+        (v) =>
+          !v ||
+          v.startsWith("https://") ||
+          v.startsWith("http://") ||
+          v.startsWith("/") ||
+          /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(v),
+        "La imagen debe ser un archivo JPG, PNG o WEBP válido.",
+      ),
     minOrderAmount: z
       .string()
       .optional()
@@ -110,7 +122,6 @@ export function AdminCouponsTab({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [imageUploadError, setImageUploadError] = useState<string | null>(null);
   const [previewLightbox, setPreviewLightbox] = useState<{
     url: string;
     code: string;
@@ -124,6 +135,7 @@ export function AdminCouponsTab({
     watch,
     setValue,
     setError,
+    clearErrors,
     formState: { errors, isSubmitting },
   } = useForm<CouponFormValues>({
     resolver: zodResolver(couponFormSchema),
@@ -147,17 +159,23 @@ export function AdminCouponsTab({
     watchedType === "percentage" && Number(watchedValue) === 100;
 
   const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setImageUploadError(null);
+    clearErrors("imageUrl");
     const file = e.target.files?.[0];
     if (!file) return;
 
     if (!/^image\/(jpeg|jpg|png|webp)$/i.test(file.type)) {
-      setImageUploadError("Formato no soportado. Usa JPG, PNG o WEBP.");
+      setError("imageUrl", {
+        type: "manual",
+        message: "Formato no soportado. Usa JPG, PNG o WEBP.",
+      });
       e.target.value = "";
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      setImageUploadError("La imagen no debe superar los 5 MB.");
+      setError("imageUrl", {
+        type: "manual",
+        message: "La imagen no debe superar los 5 MB.",
+      });
       e.target.value = "";
       return;
     }
@@ -165,11 +183,17 @@ export function AdminCouponsTab({
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") {
-        setValue("imageUrl", reader.result, { shouldDirty: true });
+        setValue("imageUrl", reader.result, {
+          shouldDirty: true,
+          shouldValidate: true,
+        });
       }
     };
     reader.onerror = () => {
-      setImageUploadError("No se pudo leer el archivo seleccionado.");
+      setError("imageUrl", {
+        type: "manual",
+        message: "No se pudo leer el archivo seleccionado.",
+      });
     };
     reader.readAsDataURL(file);
     e.target.value = "";
@@ -177,7 +201,7 @@ export function AdminCouponsTab({
 
   const openCreateModal = () => {
     setEditingCoupon(null);
-    setImageUploadError(null);
+    clearErrors();
     reset({
       code: "",
       type: "percentage",
@@ -194,7 +218,7 @@ export function AdminCouponsTab({
 
   const openEditModal = (coupon: DiscountCoupon) => {
     setEditingCoupon(coupon);
-    setImageUploadError(null);
+    clearErrors();
     reset({
       code: coupon.code,
       type: coupon.type,
@@ -700,8 +724,11 @@ export function AdminCouponsTab({
                         <button
                           type="button"
                           onClick={() => {
-                            setValue("imageUrl", null, { shouldDirty: true });
-                            setImageUploadError(null);
+                            setValue("imageUrl", null, {
+                              shouldDirty: true,
+                              shouldValidate: true,
+                            });
+                            clearErrors("imageUrl");
                           }}
                           className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-rose-50 hover:bg-rose-100 text-[11px] font-semibold text-rose-700 cursor-pointer"
                         >
@@ -715,7 +742,11 @@ export function AdminCouponsTab({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="w-full p-4 rounded-2xl border-2 border-dashed border-cream-300 hover:border-[#174B3D]/50 bg-cream-50/70 hover:bg-cream-100/60 transition-colors flex flex-col items-center justify-center gap-1.5 text-center cursor-pointer"
+                    className={`w-full p-4 rounded-2xl border-2 border-dashed transition-colors flex flex-col items-center justify-center gap-1.5 text-center cursor-pointer ${
+                      errors.imageUrl
+                        ? "border-red-400 bg-red-50/40"
+                        : "border-cream-300 hover:border-[#174B3D]/50 bg-cream-50/70 hover:bg-cream-100/60"
+                    }`}
                   >
                     <span className="w-9 h-9 rounded-xl bg-white border border-cream-200 flex items-center justify-center text-[#174B3D] shadow-2xs">
                       <ImagePlus className="w-4 h-4" />
@@ -729,9 +760,7 @@ export function AdminCouponsTab({
                   </button>
                 )}
 
-                {imageUploadError && (
-                  <FormFieldError message={imageUploadError} />
-                )}
+                <FormFieldError message={errors.imageUrl?.message} />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-start">
