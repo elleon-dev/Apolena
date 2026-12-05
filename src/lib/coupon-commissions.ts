@@ -137,11 +137,12 @@ export function buildCouponConversionReport(
     }
   }
 
+  // Usar zona horaria oficial de Perú (UTC-5) para que los filtros de fecha coincidan con el día local
   const fromMs = dateRange?.from
-    ? new Date(`${dateRange.from}T00:00:00.000Z`).getTime()
+    ? new Date(`${dateRange.from}T00:00:00.000-05:00`).getTime()
     : null;
   const toMs = dateRange?.to
-    ? new Date(`${dateRange.to}T23:59:59.999Z`).getTime()
+    ? new Date(`${dateRange.to}T23:59:59.999-05:00`).getTime()
     : null;
 
   const rows: CouponConversionRow[] = [];
@@ -226,7 +227,7 @@ export function buildCouponConversionReport(
   let excludedCount = 0;
   let netSalesPen = 0;
   let totalCommissionEarnedPen = 0;
-  let totalPaidToPartnerPen = 0;
+  let totalPaidFromRowsPen = 0;
   let balanceDuePen = 0;
   const payableOrderIds: string[] = [];
 
@@ -240,13 +241,20 @@ export function buildCouponConversionReport(
       netSalesPen += r.netSalePen;
       totalCommissionEarnedPen += r.commissionPen;
       if (r.payoutStatus === "paid_to_partner") {
-        totalPaidToPartnerPen += r.commissionPen;
+        totalPaidFromRowsPen += r.commissionPen;
       } else {
         balanceDuePen += r.commissionPen;
         payableOrderIds.push(r.orderId);
       }
     }
   }
+
+  // Cuando no hay filtro de fecha, usar el monto histórico real pagado en liquidaciones
+  // para que cambiar la tasa de comisión en el futuro nunca altere lo ya pagado.
+  const hasDateFilter = Boolean(dateRange?.from || dateRange?.to);
+  const totalPaidToPartnerPen = hasDateFilter
+    ? totalPaidFromRowsPen
+    : couponPayouts.reduce((sum, p) => sum + Number(p.amountPaid || 0), 0);
 
   return {
     couponId: coupon.id,
