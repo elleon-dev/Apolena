@@ -22,6 +22,8 @@ import {
   Wallet,
   TrendingUp,
   UserCheck,
+  Link2,
+  ExternalLink,
 } from "lucide-react";
 import type { DiscountCoupon } from "@/lib/coupons";
 import type { OrderRecord } from "@/lib/db-service";
@@ -420,6 +422,33 @@ export function AdminCouponsTab({
     setTimeout(() => setCopiedId(null), 1800);
   };
 
+  const handleCopyCampaignLink = (coupon: DiscountCoupon) => {
+    const origin =
+      typeof window !== "undefined"
+        ? window.location.origin
+        : "https://www.apolena.shop";
+    const url = `${origin}/?coupon=${encodeURIComponent(coupon.code)}`;
+    navigator.clipboard?.writeText(url);
+    showToast(
+      "success",
+      `Link con cupón auto-aplicado copiado: /?coupon=${coupon.code}`,
+    );
+  };
+
+  const handleCopyPartnerPortalLink = (coupon: DiscountCoupon) => {
+    const origin =
+      typeof window !== "undefined"
+        ? window.location.origin
+        : "https://www.apolena.shop";
+    const token = coupon.partnerToken || "";
+    const url = `${origin}/partner/${encodeURIComponent(coupon.code)}?key=${encodeURIComponent(token)}`;
+    navigator.clipboard?.writeText(url);
+    showToast(
+      "success",
+      `Enlace privado del portal de socio copiado para ${coupon.partnerName || coupon.code}.`,
+    );
+  };
+
   const activeCount = coupons.filter((c) => c.isActive).length;
   const totalUses = coupons.reduce((sum, c) => sum + (c.usedCount || 0), 0);
 
@@ -609,6 +638,42 @@ export function AdminCouponsTab({
                       </div>
                     </div>
                   )}
+
+                  {/* Accesos rápidos de enlaces para compartir con el influencer */}
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => handleCopyCampaignLink(coupon)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cream-50 hover:bg-cream-100 border border-cream-200 text-stone-700 font-semibold cursor-pointer transition-colors"
+                      title={`Copiar enlace /?coupon=${coupon.code}`}
+                    >
+                      <Link2 className="w-3 h-3 text-[#174B3D]" />
+                      <span>Copiar link campaña</span>
+                    </button>
+                    {coupon.partnerToken && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyPartnerPortalLink(coupon)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cream-50 hover:bg-cream-100 border border-cream-200 text-[#174B3D] font-semibold cursor-pointer transition-colors"
+                          title="Copiar enlace privado de solo lectura para el influencer"
+                        >
+                          <Copy className="w-3 h-3 text-[#94713F]" />
+                          <span>Copiar portal socio</span>
+                        </button>
+                        <a
+                          href={`/partner/${encodeURIComponent(coupon.code)}?key=${encodeURIComponent(coupon.partnerToken)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white hover:bg-cream-50 border border-cream-200 text-stone-600 font-semibold transition-colors"
+                          title="Abrir vista de solo lectura del socio"
+                        >
+                          <ExternalLink className="w-3 h-3 text-[#94713F]" />
+                          <span>Abrir</span>
+                        </a>
+                      </>
+                    )}
+                  </div>
 
                   <div className="grid grid-cols-3 gap-2 text-[11px] bg-cream-50 border border-cream-200 rounded-2xl p-3">
                     <div>

@@ -1,7 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Ticket, CheckCircle2, X, Loader2, AlertCircle } from "lucide-react";
+import {
+  clearPendingCoupon,
+  getPendingCoupon,
+} from "@/lib/pending-coupon";
 
 export interface AppliedCouponClient {
   code: string;
@@ -30,6 +34,41 @@ export function CouponInputBox({
   const [codeInput, setCodeInput] = useState("");
   const [isValidating, setIsValidating] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const autoAttemptedRef = useRef(false);
+
+  // Auto-aplicar cupón guardado desde enlace de influencer (?coupon=CODIGO)
+  useEffect(() => {
+    if (appliedCoupon || autoAttemptedRef.current || subtotal <= 0) return;
+    const pendingCode = getPendingCoupon();
+    if (!pendingCode) return;
+
+    autoAttemptedRef.current = true;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/coupons/validate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: pendingCode, subtotal }),
+        });
+        const data = await res.json();
+        if (!cancelled && res.ok && data.valid && data.coupon) {
+          onApply({
+            code: data.coupon.code,
+            type: data.coupon.type,
+            value: data.coupon.value,
+            description: data.coupon.description || null,
+            discountAmount: Number(data.discountAmount || 0),
+          });
+        }
+      } catch {
+        // Silencioso: no molestar si el cupón del enlace expiró o falló la red
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [appliedCoupon, subtotal, onApply]);
 
   const handleValidate = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -91,6 +130,7 @@ export function CouponInputBox({
         <button
           type="button"
           onClick={() => {
+            clearPendingCoupon();
             onRemove();
             setErrorMsg(null);
           }}

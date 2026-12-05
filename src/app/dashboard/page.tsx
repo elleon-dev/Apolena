@@ -2606,16 +2606,16 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
 
                         <ProductCardContent order={order} item={item} />
 
-                        <div className="col-span-2 sm:col-span-1 space-y-0.5">
-                          <span className="text-[10px] uppercase tracking-wider text-stone-400 font-semibold block">
+                        <div className="col-span-2 sm:col-span-1 space-y-0.5 min-w-0">
+                          <span className="text-[10px] uppercase tracking-wider text-stone-400 font-semibold block truncate">
                             Total & Estado Pago
                           </span>
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-bold text-stone-900">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-bold text-stone-900 whitespace-nowrap">
                               S/ {order.total_amount.toFixed(2)}
                             </span>
                             <span
-                              className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                              className={`text-[10px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${
                                 order.payment_status === "paid_full"
                                   ? "bg-sage-100 text-sage-800"
                                   : order.payment_status === "partial_paid"

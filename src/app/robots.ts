@@ -9,6 +9,8 @@ export default function robots(): MetadataRoute.Robots {
     "/admin/*",
     "/dashboard",
     "/dashboard/*",
+    "/partner",
+    "/partner/*",
     "/api/*",
     "/auth/callback",
     "/auth/reset-password",

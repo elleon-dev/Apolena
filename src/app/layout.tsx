@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { AuthHashListener } from "@/components/AuthHashListener";
+import { CouponUrlListener } from "@/components/CouponUrlListener";
 import { GoogleAnalytics } from "@/components/GoogleAnalytics";
 import { MetaPixel } from "@/components/MetaPixel";
 import { JsonLd } from "@/components/JsonLd";
@@ -121,6 +122,7 @@ export default function RootLayout({
         <GoogleAnalytics />
         <MetaPixel />
         <AuthHashListener />
+        <CouponUrlListener />
         {children}
       </body>
     </html>

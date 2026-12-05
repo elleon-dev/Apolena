@@ -18,6 +18,7 @@ export interface DiscountCoupon {
   imageUrl?: string | null;
   partnerName?: string | null;
   partnerContact?: string | null;
+  partnerToken?: string | null;
   commissionType?: CouponCommissionType;
   commissionValue?: number;
   minOrderAmount: number;
@@ -161,9 +162,25 @@ export function evaluateCouponForSubtotal(
   };
 }
 
+export function resolveCouponPartnerToken(
+  coupon: Pick<DiscountCoupon, "id" | "code" | "partnerToken">,
+): string {
+  if (coupon.partnerToken && coupon.partnerToken.trim().length >= 8) {
+    return coupon.partnerToken.trim();
+  }
+  return crypto
+    .createHash("sha256")
+    .update(`apolena-partner:${coupon.id}:${coupon.code}`)
+    .digest("hex")
+    .slice(0, 16);
+}
+
 export async function getAllCoupons(): Promise<DiscountCoupon[]> {
   if (!isDatabaseConfigured()) {
-    return memoryCouponsFallback;
+    return memoryCouponsFallback.map((c) => ({
+      ...c,
+      partnerToken: resolveCouponPartnerToken(c),
+    }));
   }
 
   try {
@@ -172,7 +189,10 @@ export async function getAllCoupons(): Promise<DiscountCoupon[]> {
     });
     const rawList = (row?.value as any)?.coupons;
     if (!Array.isArray(rawList)) return [];
-    return rawList as DiscountCoupon[];
+    return (rawList as DiscountCoupon[]).map((c) => ({
+      ...c,
+      partnerToken: resolveCouponPartnerToken(c),
+    }));
   } catch (err) {
     console.warn("[coupons] getAllCoupons error:", err);
     return [];
@@ -282,6 +302,7 @@ export function buildNewCouponRecord(input: {
   imageUrl?: string | null;
   partnerName?: string | null;
   partnerContact?: string | null;
+  partnerToken?: string | null;
   commissionType?: CouponCommissionType;
   commissionValue?: number;
   minOrderAmount?: number;
@@ -313,6 +334,7 @@ export function buildNewCouponRecord(input: {
     imageUrl: input.imageUrl?.trim() || null,
     partnerName: input.partnerName?.trim().slice(0, 100) || null,
     partnerContact: input.partnerContact?.trim().slice(0, 120) || null,
+    partnerToken: crypto.randomBytes(8).toString("hex"),
     commissionType: resolvedCommissionType,
     commissionValue: resolvedCommissionValue,
     minOrderAmount: Math.max(0, Number(input.minOrderAmount) || 0),

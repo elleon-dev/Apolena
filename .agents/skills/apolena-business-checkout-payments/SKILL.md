@@ -90,3 +90,5 @@ Cada nueva orden tiene un ciclo financiero de **pago único del 100%** respaldad
   2. `status !== "cancelled"`.
   3. Venta neta `> S/ 0.00` (las cortesías de 100% = `S/ 0.00` no generan comisión).
 - **Protección contra Doble Pago (`POST /api/admin/coupons/payouts`):** Cada liquidación registra `orderIds[]`, monto, método, N° de operación y voucher opcional; el backend rechaza (`409`) cualquier intento de volver a liquidar una orden ya pagada.
+- **Atribución Automática por Enlace (`?coupon=CODIGO`):** `CouponUrlListener` guarda el código en `localStorage` (`apolena_pending_coupon`, vigencia 7 días) y `CouponInputBox` lo valida y auto-aplica automáticamente en Estilos Personalizados, Fotolienzo y Checkout.
+- **Portal Privado de Solo Lectura para Socios (`/partner/[code]?key=<partnerToken>`):** Servido por `GET /api/partner/[code]` (no indexado en `robots.ts` ni SEO); muestra métricas, conversiones anonimizadas (cero PII de compradores) e historial de pagos recibidos.
