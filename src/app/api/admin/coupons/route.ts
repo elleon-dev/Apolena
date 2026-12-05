@@ -3,6 +3,7 @@ import { isAdminRole } from "@/lib/auth";
 import { getAuthoritativeSessionUser } from "@/lib/db-service";
 import {
   buildNewCouponRecord,
+  CouponCommissionType,
   CouponType,
   getAllCoupons,
   normalizeCouponCode,
@@ -76,12 +77,37 @@ export async function POST(request: NextRequest) {
           })
         : null;
 
+    const commissionType: CouponCommissionType =
+      body.commissionType === "percentage" || body.commissionType === "fixed"
+        ? body.commissionType
+        : "none";
+    const commissionValue =
+      commissionType === "none" ? 0 : Number(body.commissionValue || 0);
+    if (commissionType !== "none") {
+      if (!Number.isFinite(commissionValue) || commissionValue <= 0) {
+        return NextResponse.json(
+          { error: "Ingresa un valor de comisión mayor a 0." },
+          { status: 400 },
+        );
+      }
+      if (commissionType === "percentage" && commissionValue > 100) {
+        return NextResponse.json(
+          { error: "La comisión porcentual máxima es 100%." },
+          { status: 400 },
+        );
+      }
+    }
+
     const newCoupon = buildNewCouponRecord({
       code: cleanCode,
       type,
       value,
       description: body.description,
       imageUrl: resolvedImageUrl,
+      partnerName: body.partnerName,
+      partnerContact: body.partnerContact,
+      commissionType,
+      commissionValue,
       minOrderAmount: body.minOrderAmount,
       maxUses: body.maxUses,
       expiresAt: body.expiresAt || null,
@@ -178,6 +204,36 @@ export async function PATCH(request: NextRequest) {
       }
     }
 
+    const nextCommissionType: CouponCommissionType =
+      body.commissionType !== undefined
+        ? body.commissionType === "percentage" ||
+          body.commissionType === "fixed"
+          ? body.commissionType
+          : "none"
+        : target.commissionType || "none";
+
+    const nextCommissionValue =
+      nextCommissionType === "none"
+        ? 0
+        : body.commissionValue !== undefined
+          ? Number(body.commissionValue)
+          : Number(target.commissionValue || 0);
+
+    if (nextCommissionType !== "none") {
+      if (!Number.isFinite(nextCommissionValue) || nextCommissionValue <= 0) {
+        return NextResponse.json(
+          { error: "Ingresa un valor de comisión válido mayor a 0." },
+          { status: 400 },
+        );
+      }
+      if (nextCommissionType === "percentage" && nextCommissionValue > 100) {
+        return NextResponse.json(
+          { error: "La comisión porcentual máxima es 100%." },
+          { status: 400 },
+        );
+      }
+    }
+
     const updatedCoupon = {
       ...target,
       code: nextCode,
@@ -188,6 +244,16 @@ export async function PATCH(request: NextRequest) {
           ? String(body.description || "").trim().slice(0, 140) || null
           : target.description,
       imageUrl: nextImageUrl,
+      partnerName:
+        body.partnerName !== undefined
+          ? String(body.partnerName || "").trim().slice(0, 100) || null
+          : target.partnerName || null,
+      partnerContact:
+        body.partnerContact !== undefined
+          ? String(body.partnerContact || "").trim().slice(0, 120) || null
+          : target.partnerContact || null,
+      commissionType: nextCommissionType,
+      commissionValue: nextCommissionValue,
       minOrderAmount:
         body.minOrderAmount !== undefined
           ? Math.max(0, Number(body.minOrderAmount) || 0)

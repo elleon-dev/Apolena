@@ -75,3 +75,18 @@ Cada nueva orden tiene un ciclo financiero de **pago único del 100%** respaldad
   - Cuando el Admin valida el pago (`verify_advance_50`), como `remaining_amount === 0`, `orders.payment_status` pasa automáticamente a **`"paid_full"` (100% Pagado)**.
 - **Compatibilidad Retroactiva (Órdenes Históricas 50%/50%):**
   - Si una orden antigua posee `remaining_amount > 0`, la interfaz y `updateOrderAdminLifecycle` siguen mostrando el saldo pendiente y permitiendo la verificación en dos etapas (`partial_paid` → `paid_full` con `final_50`) sin errores ni pérdida de datos.
+
+---
+
+## 6. Cupones de Descuento, Comisiones a Influencers / Empresas y Liquidaciones
+
+- **Persistencia:** Los cupones se almacenan en `platform_settings` (`DISCOUNT_COUPONS`) y las liquidaciones pagadas a socios en `platform_settings` (`COUPON_PAYOUTS`), con soporte para imagen opcional de campaña externalizada en Supabase Storage (`apolena-media/coupons/`).
+- **Esquemas de Comisión Configurables por Cupón (`commissionType`):**
+  - `none`: Cupón interno sin comisión.
+  - `percentage`: Porcentaje sobre la **venta neta** (`subtotal - descuento`, sin incluir envío).
+  - `fixed`: Monto fijo en Soles (`S/`) por cada conversión válida.
+- **Regla de Conversión Válida (Comisionable):** Una orden genera comisión únicamente cuando cumple **todas** las condiciones:
+  1. `payment_status === "paid_full"` (pago 100% verificado por administración).
+  2. `status !== "cancelled"`.
+  3. Venta neta `> S/ 0.00` (las cortesías de 100% = `S/ 0.00` no generan comisión).
+- **Protección contra Doble Pago (`POST /api/admin/coupons/payouts`):** Cada liquidación registra `orderIds[]`, monto, método, N° de operación y voucher opcional; el backend rechaza (`409`) cualquier intento de volver a liquidar una orden ya pagada.

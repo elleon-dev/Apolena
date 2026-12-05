@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -19,8 +19,17 @@ import {
   ImagePlus,
   Upload,
   Eye,
+  Wallet,
+  TrendingUp,
+  UserCheck,
 } from "lucide-react";
 import type { DiscountCoupon } from "@/lib/coupons";
+import type { OrderRecord } from "@/lib/db-service";
+import {
+  buildCouponConversionReport,
+  type CouponPayoutRecord,
+} from "@/lib/coupon-commissions";
+import { CouponConversionsModal } from "@/components/CouponConversionsModal";
 import {
   FormCheckbox,
   FormFieldError,
@@ -83,6 +92,16 @@ const couponFormSchema = z
       ),
     expiresAt: z.string().optional(),
     isActive: z.boolean(),
+    partnerName: z
+      .string()
+      .max(100, "Máximo 100 caracteres.")
+      .optional(),
+    partnerContact: z
+      .string()
+      .max(120, "Máximo 120 caracteres.")
+      .optional(),
+    commissionType: z.enum(["none", "percentage", "fixed"]),
+    commissionValue: z.string().optional(),
   })
   .superRefine((data, ctx) => {
     const numVal = Number(data.value);
@@ -100,18 +119,46 @@ const couponFormSchema = z
         message: "El monto fijo no puede superar S/ 9,999.",
       });
     }
+    if (data.commissionType !== "none") {
+      const commVal = Number(data.commissionValue);
+      if (
+        !data.commissionValue?.trim() ||
+        Number.isNaN(commVal) ||
+        commVal <= 0
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["commissionValue"],
+          message: "Ingresa una comisión mayor a 0.",
+        });
+      } else if (data.commissionType === "percentage" && commVal > 100) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["commissionValue"],
+          message: "La comisión porcentual máxima es 100%.",
+        });
+      } else if (data.commissionType === "fixed" && commVal > 9999) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["commissionValue"],
+          message: "La comisión fija no puede superar S/ 9,999.",
+        });
+      }
+    }
   });
 
 type CouponFormValues = z.infer<typeof couponFormSchema>;
 
 interface AdminCouponsTabProps {
   coupons: DiscountCoupon[];
+  orders?: OrderRecord[];
   onCouponsChange: (coupons: DiscountCoupon[]) => void;
   showToast: (type: "success" | "error", text: string) => void;
 }
 
 export function AdminCouponsTab({
   coupons,
+  orders = [],
   onCouponsChange,
   showToast,
 }: AdminCouponsTabProps) {
@@ -122,11 +169,25 @@ export function AdminCouponsTab({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [payouts, setPayouts] = useState<CouponPayoutRecord[]>([]);
+  const [conversionsCoupon, setConversionsCoupon] =
+    useState<DiscountCoupon | null>(null);
   const [previewLightbox, setPreviewLightbox] = useState<{
     url: string;
     code: string;
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    fetch("/api/admin/coupons/payouts", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.payouts)) {
+          setPayouts(data.payouts);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const {
     register,
@@ -149,12 +210,17 @@ export function AdminCouponsTab({
       maxUses: "",
       expiresAt: "",
       isActive: true,
+      partnerName: "",
+      partnerContact: "",
+      commissionType: "none",
+      commissionValue: "",
     },
   });
 
   const watchedType = watch("type");
   const watchedValue = watch("value");
   const watchedImageUrl = watch("imageUrl");
+  const watchedCommissionType = watch("commissionType");
   const isFullCourtesyPercent =
     watchedType === "percentage" && Number(watchedValue) === 100;
 
@@ -212,6 +278,10 @@ export function AdminCouponsTab({
       maxUses: "",
       expiresAt: "",
       isActive: true,
+      partnerName: "",
+      partnerContact: "",
+      commissionType: "none",
+      commissionValue: "",
     });
     setShowModal(true);
   };
@@ -230,6 +300,13 @@ export function AdminCouponsTab({
       maxUses: coupon.maxUses ? String(coupon.maxUses) : "",
       expiresAt: coupon.expiresAt ? coupon.expiresAt.slice(0, 10) : "",
       isActive: coupon.isActive,
+      partnerName: coupon.partnerName || "",
+      partnerContact: coupon.partnerContact || "",
+      commissionType: coupon.commissionType || "none",
+      commissionValue:
+        coupon.commissionValue && coupon.commissionValue > 0
+          ? String(coupon.commissionValue)
+          : "",
     });
     setShowModal(true);
   };
@@ -243,6 +320,13 @@ export function AdminCouponsTab({
         value: Number(values.value),
         description: values.description?.trim() || null,
         imageUrl: values.imageUrl || null,
+        partnerName: values.partnerName?.trim() || null,
+        partnerContact: values.partnerContact?.trim() || null,
+        commissionType: values.commissionType,
+        commissionValue:
+          values.commissionType === "none"
+            ? 0
+            : Number(values.commissionValue || 0),
         minOrderAmount: values.minOrderAmount
           ? Number(values.minOrderAmount)
           : 0,
@@ -392,6 +476,15 @@ export function AdminCouponsTab({
               coupon.maxUses && coupon.usedCount >= coupon.maxUses,
             );
             const isBusy = busyId === coupon.id;
+            const convReport = buildCouponConversionReport(
+              coupon,
+              orders,
+              payouts,
+            );
+            const hasCommission =
+              coupon.commissionType &&
+              coupon.commissionType !== "none" &&
+              Number(coupon.commissionValue || 0) > 0;
 
             return (
               <div
@@ -474,6 +567,49 @@ export function AdminCouponsTab({
                     </p>
                   )}
 
+                  {/* Resumen de Socio / Influencer y Saldo por Pagar */}
+                  {(coupon.partnerName || hasCommission) && (
+                    <div className="p-3 rounded-2xl bg-[#FFFBF2] border border-[#E8DEC8] space-y-1.5 text-[11px]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-bold text-[#174B3D] inline-flex items-center gap-1.5">
+                          <UserCheck className="w-3.5 h-3.5 text-[#94713F]" />
+                          <span>{coupon.partnerName || "Socio / Influencer"}</span>
+                        </span>
+                        {hasCommission && (
+                          <span className="px-2 py-0.5 rounded-full bg-white border border-[#E8DEC8] font-mono font-bold text-[#174B3D] text-[10px]">
+                            Comisión:{" "}
+                            {coupon.commissionType === "percentage"
+                              ? `${coupon.commissionValue}%`
+                              : `S/ ${Number(coupon.commissionValue).toFixed(2)} / venta`}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-stone-600 pt-0.5">
+                        <span>
+                          Válidas:{" "}
+                          <strong className="text-stone-900">
+                            {convReport.validConversions}
+                          </strong>{" "}
+                          · Ventas:{" "}
+                          <strong className="font-mono text-stone-900">
+                            S/ {convReport.netSalesPen.toFixed(0)}
+                          </strong>
+                        </span>
+                        {hasCommission && (
+                          <span
+                            className={`font-mono font-bold ${
+                              convReport.balanceDuePen > 0
+                                ? "text-amber-800"
+                                : "text-emerald-700"
+                            }`}
+                          >
+                            Por pagar: S/ {convReport.balanceDuePen.toFixed(2)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-3 gap-2 text-[11px] bg-cream-50 border border-cream-200 rounded-2xl p-3">
                     <div>
                       <span className="text-stone-400 block">Canjes</span>
@@ -504,8 +640,21 @@ export function AdminCouponsTab({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-1 text-xs">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConversionsCoupon(coupon)}
+                      className="px-3.5 py-1.5 rounded-full bg-[#174B3D] hover:bg-[#123B30] text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <TrendingUp className="w-3 h-3 text-[#c6a26c]" />
+                      <span>Conversiones y Pagos</span>
+                      {convReport.balanceDuePen > 0 && (
+                        <span className="px-1.5 py-0.2 rounded-full bg-amber-400 text-stone-950 text-[10px] font-bold">
+                          S/ {convReport.balanceDuePen.toFixed(0)}
+                        </span>
+                      )}
+                    </button>
                     <button
                       type="button"
                       disabled={isBusy}
@@ -684,6 +833,98 @@ export function AdminCouponsTab({
                 {...register("description")}
               />
 
+              {/* Comisión para Influencer / Empresa (opcional, 100% validado con RHF + Zod) */}
+              <div className="p-4 rounded-2xl bg-[#FFFBF2] border border-[#E8DEC8] space-y-3">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#174B3D]">
+                  <Wallet className="w-3.5 h-3.5 text-[#94713F]" />
+                  <span>Comisión para Influencer / Empresa (opcional)</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <FormInput
+                    label="Nombre del influencer o empresa"
+                    placeholder="Ej. @huellitasperu o Vet. San Borja"
+                    maxLength={100}
+                    error={errors.partnerName?.message}
+                    {...register("partnerName")}
+                  />
+                  <FormInput
+                    label="Yape / Plin / CCI de pago"
+                    placeholder="Ej. Yape 999 888 777"
+                    maxLength={120}
+                    error={errors.partnerContact?.message}
+                    {...register("partnerContact")}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-start">
+                  <div className="space-y-1">
+                    <label className="font-bold text-stone-800 text-xs block">
+                      Esquema de comisión por conversión
+                    </label>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(
+                        [
+                          { id: "none", label: "Sin com." },
+                          { id: "percentage", label: "% Neto" },
+                          { id: "fixed", label: "S/ Fijo" },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setValue("commissionType", opt.id, {
+                              shouldValidate: true,
+                            });
+                            if (opt.id === "none") {
+                              setValue("commissionValue", "", {
+                                shouldValidate: true,
+                              });
+                              clearErrors("commissionValue");
+                            }
+                          }}
+                          className={`py-2 px-2 rounded-xl border text-[11px] font-bold cursor-pointer transition-colors ${
+                            watchedCommissionType === opt.id
+                              ? "bg-[#174B3D] text-white border-[#174B3D]"
+                              : "bg-white text-stone-700 border-cream-300 hover:bg-cream-100"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {watchedCommissionType !== "none" && (
+                    <FormInput
+                      label={
+                        watchedCommissionType === "percentage"
+                          ? "Comisión (% sobre venta neta)"
+                          : "Comisión fija (S/ por venta)"
+                      }
+                      required
+                      type="number"
+                      step={watchedCommissionType === "percentage" ? 0.5 : 1}
+                      placeholder={
+                        watchedCommissionType === "percentage" ? "10" : "20"
+                      }
+                      className="font-mono"
+                      error={errors.commissionValue?.message}
+                      {...register("commissionValue")}
+                    />
+                  )}
+                </div>
+
+                {watchedCommissionType !== "none" && (
+                  <p className="text-[10px] text-stone-500 leading-relaxed">
+                    Solo generan comisión las órdenes con{" "}
+                    <strong>pago 100% verificado</strong>, no canceladas y monto
+                    neto mayor a S/ 0.00.
+                  </p>
+                )}
+              </div>
+
               {/* Imagen opcional del cupón / campaña */}
               <div className="space-y-1.5">
                 <label className="font-bold text-stone-800 text-xs block">
@@ -822,6 +1063,18 @@ export function AdminCouponsTab({
             </form>
           </div>
         </div>
+      )}
+
+      {/* Modal de Conversiones y Liquidación de Pagos al Influencer */}
+      {conversionsCoupon && (
+        <CouponConversionsModal
+          coupon={conversionsCoupon}
+          orders={orders}
+          payouts={payouts}
+          onPayoutsChange={setPayouts}
+          showToast={showToast}
+          onClose={() => setConversionsCoupon(null)}
+        />
       )}
 
       {/* Lightbox Vista Previa de Imagen de Cupón */}

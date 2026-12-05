@@ -5455,6 +5455,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
         ) : activeTab === "coupons" ? (
           <AdminCouponsTab
             coupons={coupons}
+            orders={orders}
             onCouponsChange={setCoupons}
             showToast={showToast}
           />

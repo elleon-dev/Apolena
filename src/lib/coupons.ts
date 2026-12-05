@@ -1,5 +1,11 @@
 import crypto from "crypto";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
+import type {
+  CouponCommissionType,
+  CouponPayoutRecord,
+} from "@/lib/coupon-commissions";
+
+export type { CouponCommissionType, CouponPayoutRecord };
 
 export type CouponType = "percentage" | "fixed";
 
@@ -10,6 +16,10 @@ export interface DiscountCoupon {
   value: number;
   description?: string | null;
   imageUrl?: string | null;
+  partnerName?: string | null;
+  partnerContact?: string | null;
+  commissionType?: CouponCommissionType;
+  commissionValue?: number;
   minOrderAmount: number;
   maxUses: number | null;
   usedCount: number;
@@ -35,7 +45,9 @@ export interface CouponValidationResult {
 }
 
 const SETTING_KEY = "DISCOUNT_COUPONS";
+const PAYOUTS_SETTING_KEY = "COUPON_PAYOUTS";
 let memoryCouponsFallback: DiscountCoupon[] = [];
+let memoryPayoutsFallback: CouponPayoutRecord[] = [];
 
 export function normalizeCouponCode(raw: string): string {
   return String(raw || "")
@@ -227,18 +239,68 @@ export async function incrementCouponUsage(rawCode: string): Promise<void> {
   }
 }
 
+export async function getAllCouponPayouts(): Promise<CouponPayoutRecord[]> {
+  if (!isDatabaseConfigured()) {
+    return memoryPayoutsFallback;
+  }
+  try {
+    const row = await prisma.platformSetting.findUnique({
+      where: { key: PAYOUTS_SETTING_KEY },
+    });
+    const rawList = (row?.value as any)?.payouts;
+    if (!Array.isArray(rawList)) return [];
+    return rawList as CouponPayoutRecord[];
+  } catch (err) {
+    console.warn("[coupons] getAllCouponPayouts error:", err);
+    return [];
+  }
+}
+
+export async function saveAllCouponPayouts(
+  payouts: CouponPayoutRecord[],
+): Promise<void> {
+  memoryPayoutsFallback = payouts;
+  if (!isDatabaseConfigured()) return;
+
+  await prisma.platformSetting.upsert({
+    where: { key: PAYOUTS_SETTING_KEY },
+    update: { value: { payouts } as any },
+    create: {
+      key: PAYOUTS_SETTING_KEY,
+      value: { payouts } as any,
+      description:
+        "Historial auditable de pagos de comisiones a influencers y empresas por cupones",
+    },
+  });
+}
+
 export function buildNewCouponRecord(input: {
   code: string;
   type: CouponType;
   value: number;
   description?: string | null;
   imageUrl?: string | null;
+  partnerName?: string | null;
+  partnerContact?: string | null;
+  commissionType?: CouponCommissionType;
+  commissionValue?: number;
   minOrderAmount?: number;
   maxUses?: number | null;
   expiresAt?: string | null;
   isActive?: boolean;
 }): DiscountCoupon {
   const now = new Date().toISOString();
+  const resolvedCommissionType: CouponCommissionType =
+    input.commissionType === "percentage" || input.commissionType === "fixed"
+      ? input.commissionType
+      : "none";
+  const resolvedCommissionValue =
+    resolvedCommissionType === "none"
+      ? 0
+      : resolvedCommissionType === "percentage"
+        ? Math.min(100, Math.max(0, Number(input.commissionValue) || 0))
+        : Math.max(0, Number(input.commissionValue) || 0);
+
   return {
     id: crypto.randomUUID(),
     code: normalizeCouponCode(input.code),
@@ -249,6 +311,10 @@ export function buildNewCouponRecord(input: {
         : Math.max(1, Number(input.value) || 10),
     description: input.description?.trim().slice(0, 140) || null,
     imageUrl: input.imageUrl?.trim() || null,
+    partnerName: input.partnerName?.trim().slice(0, 100) || null,
+    partnerContact: input.partnerContact?.trim().slice(0, 120) || null,
+    commissionType: resolvedCommissionType,
+    commissionValue: resolvedCommissionValue,
     minOrderAmount: Math.max(0, Number(input.minOrderAmount) || 0),
     maxUses:
       input.maxUses !== null &&
