@@ -2,11 +2,15 @@
 
 import React, { useEffect, useState } from "react";
 import { Ticket, X } from "lucide-react";
-import { savePendingCoupon } from "@/lib/pending-coupon";
+import {
+  normalizePendingCouponCode,
+  savePendingCoupon,
+} from "@/lib/pending-coupon";
 
 /**
- * Escucha parámetros ?coupon=CODIGO (o ?cupon= / ?ref=) en cualquier página
+ * Escucha parámetros ?coupon=CODIGO (o ?cupon=) en cualquier página
  * para atribución automática de campañas con influencers y empresas.
+ * Valida que el cupón exista y esté vigente antes de guardarlo y mostrar aviso.
  */
 export function CouponUrlListener() {
   const [activatedCode, setActivatedCode] = useState<string | null>(null);
@@ -14,16 +18,39 @@ export function CouponUrlListener() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
-    const raw =
-      params.get("coupon") || params.get("cupon") || params.get("ref");
+    const raw = params.get("coupon") || params.get("cupon");
     if (!raw) return;
 
-    const saved = savePendingCoupon(raw);
-    if (!saved) return;
+    const candidate = normalizePendingCouponCode(raw);
+    if (candidate.length < 3) return;
 
-    setActivatedCode(saved);
-    const timer = setTimeout(() => setActivatedCode(null), 6500);
-    return () => clearTimeout(timer);
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    (async () => {
+      try {
+        const res = await fetch("/api/coupons/validate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: candidate, subtotal: 99999 }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (cancelled || !res.ok || !data?.valid || !data?.coupon?.code) {
+          return;
+        }
+        const saved = savePendingCoupon(data.coupon.code);
+        if (!saved || cancelled) return;
+        setActivatedCode(saved);
+        timer = setTimeout(() => setActivatedCode(null), 6500);
+      } catch {
+        // Silencioso si hay error de red
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
   }, []);
 
   if (!activatedCode) return null;

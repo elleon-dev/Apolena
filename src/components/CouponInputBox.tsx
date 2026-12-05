@@ -60,6 +60,11 @@ export function CouponInputBox({
             description: data.coupon.description || null,
             discountAmount: Number(data.discountAmount || 0),
           });
+        } else if (!cancelled && res.status === 400) {
+          const errText = String(data?.error || "").toLowerCase();
+          if (!errText.includes("pedido mínimo")) {
+            clearPendingCoupon();
+          }
         }
       } catch {
         // Silencioso: no molestar si el cupón del enlace expiró o falló la red

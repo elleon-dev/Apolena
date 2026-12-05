@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
@@ -75,7 +75,7 @@ const PAYOUT_METHOD_LABELS: Record<string, string> = {
   other: "Otro",
 };
 
-export default function PartnerPortalPage() {
+function PartnerPortalContent() {
   const params = useParams<{ code: string }>();
   const searchParams = useSearchParams();
   const code = String(params?.code || "").toUpperCase();
@@ -551,5 +551,24 @@ export default function PartnerPortalPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function PartnerPortalPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#FFFBF2] flex items-center justify-center p-6">
+          <div className="bg-white border border-[#E8DEC8] rounded-3xl p-10 text-center space-y-3 shadow-soft">
+            <Loader2 className="w-7 h-7 animate-spin text-[#174B3D] mx-auto" />
+            <p className="text-sm font-semibold text-stone-700">
+              Cargando portal de socio...
+            </p>
+          </div>
+        </div>
+      }
+    >
+      <PartnerPortalContent />
+    </Suspense>
   );
 }

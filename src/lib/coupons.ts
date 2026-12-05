@@ -168,8 +168,13 @@ export function resolveCouponPartnerToken(
   if (coupon.partnerToken && coupon.partnerToken.trim().length >= 8) {
     return coupon.partnerToken.trim();
   }
+  const secret =
+    process.env.SESSION_SECRET ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.DATABASE_URL ||
+    "apolena-partner-fallback";
   return crypto
-    .createHash("sha256")
+    .createHmac("sha256", secret)
     .update(`apolena-partner:${coupon.id}:${coupon.code}`)
     .digest("hex")
     .slice(0, 16);
