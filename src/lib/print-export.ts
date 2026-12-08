@@ -1,3 +1,8 @@
+import {
+  drawPetInscriptionOnCanvas,
+  type PetInscriptionColorId,
+} from "@/lib/pet-inscription";
+
 export interface PrintPreset {
   id: string;
   tier: string;
@@ -349,6 +354,7 @@ export async function exportPrintReadyImage(
   finishMode: PrintFinishMode = "full-bleed",
   bleedCm: number = CANVAS_WRAP_BLEED_CM,
   petName?: string | null,
+  petNameColor?: PetInscriptionColorId | null,
 ): Promise<{
   dataUrl: string;
   blob: Blob | null;
@@ -439,32 +445,12 @@ export async function exportPrintReadyImage(
 
       const inscription = petName?.trim();
       if (inscription) {
-        faceCtx.save();
-        const length = inscription.length;
-        const referenceFontSize =
-          length > 16 ? 24 : length > 11 ? 30 : length > 6 ? 36 : 48;
-        let fontSize = Math.max(24, Math.round(referenceFontSize * (faceH / 560)));
-        faceCtx.font = `400 ${fontSize}px 'Kaushan Script', 'Caveat', 'Brush Script MT', cursive`;
-        const maxTextWidth = faceW * 0.70;
-        const measuredWidth = faceCtx.measureText(inscription).width;
-        if (measuredWidth > maxTextWidth) {
-          fontSize = Math.max(20, Math.floor(fontSize * (maxTextWidth / measuredWidth)));
-          faceCtx.font = `400 ${fontSize}px 'Kaushan Script', 'Caveat', 'Brush Script MT', cursive`;
-        }
-
-        const x = faceW - Math.round(faceW * 0.095);
-        const y = faceH - Math.round(faceH * 0.085);
-        faceCtx.translate(x, y);
-        faceCtx.rotate((-6 * Math.PI) / 180);
-        faceCtx.textAlign = "right";
-        faceCtx.textBaseline = "middle";
-        faceCtx.shadowColor = "rgba(0, 0, 0, 0.72)";
-        faceCtx.shadowBlur = Math.max(8, Math.round(fontSize * 0.18));
-        faceCtx.shadowOffsetX = Math.max(2, Math.round(fontSize * 0.03));
-        faceCtx.shadowOffsetY = Math.max(3, Math.round(fontSize * 0.06));
-        faceCtx.fillStyle = "#FFFFFF";
-        faceCtx.fillText(inscription, 0, 0);
-        faceCtx.restore();
+        drawPetInscriptionOnCanvas(faceCtx, {
+          text: inscription,
+          canvasWidth: faceW,
+          canvasHeight: faceH,
+          color: petNameColor,
+        });
       }
 
       // 2. Calcular los píxeles equivalentes a +5 cm en cada uno de los 4 lados
@@ -672,6 +658,7 @@ export async function exportWatermarkedPreviewImage(
   imageSrc: string,
   themeName: string = "Atelier Apolena",
   petName?: string | null,
+  petNameColor?: PetInscriptionColorId | null,
 ): Promise<{ dataUrl: string; widthPx: number; heightPx: number }> {
   const loadImg = (src: string): Promise<HTMLImageElement> =>
     new Promise((resolve, reject) => {
@@ -726,26 +713,12 @@ export async function exportWatermarkedPreviewImage(
 
   const previewInscription = petName?.trim();
   if (previewInscription) {
-    ctx.save();
-    const length = previewInscription.length;
-    const referenceFontSize =
-      length > 16 ? 24 : length > 11 ? 30 : length > 6 ? 36 : 48;
-    let fontSize = Math.max(24, Math.round(referenceFontSize * (targetH / 560)));
-    ctx.font = `400 ${fontSize}px 'Kaushan Script', 'Caveat', 'Brush Script MT', cursive`;
-    const maxTextWidth = targetW * 0.70;
-    if (ctx.measureText(previewInscription).width > maxTextWidth) {
-      fontSize = Math.max(16, Math.floor(fontSize * (maxTextWidth / ctx.measureText(previewInscription).width)));
-      ctx.font = `400 ${fontSize}px 'Kaushan Script', 'Caveat', 'Brush Script MT', cursive`;
-    }
-    ctx.translate(targetW - Math.round(targetW * 0.095), targetH - Math.round(targetH * 0.085));
-    ctx.rotate((-6 * Math.PI) / 180);
-    ctx.textAlign = "right";
-    ctx.textBaseline = "middle";
-    ctx.shadowColor = "rgba(0, 0, 0, 0.72)";
-    ctx.shadowBlur = Math.max(4, Math.round(fontSize * 0.18));
-    ctx.fillStyle = "#FFFFFF";
-    ctx.fillText(previewInscription, 0, 0);
-    ctx.restore();
+    drawPetInscriptionOnCanvas(ctx, {
+      text: previewInscription,
+      canvasWidth: targetW,
+      canvasHeight: targetH,
+      color: petNameColor,
+    });
   }
 
   // If the image already comes from the server preview generator, return without adding a duplicate watermark layer

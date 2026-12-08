@@ -67,6 +67,8 @@ export function CuadroOrderSpecCard({
                     title: `Retrato Generado · ${order.order_code}`,
                     subtitle: `${item.customizations?.theme_name || "Personalizado"} · ${bleedSpec?.faceCmLabel || item.customizations?.size_label || ""}${inscriptionName ? ` · Nombre: "${inscriptionName}"` : ""}`,
                     petInscriptionName: inscriptionName,
+                    petInscriptionColor:
+                      item.customizations?.pet_inscription?.color || "white",
                   })
                 }
                 title="Clic para ver el retrato en pantalla completa"

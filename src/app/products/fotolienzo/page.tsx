@@ -26,6 +26,12 @@ import { FramePreviewModal } from "@/components/canvas/FramePreviewModal";
 import { OrderSummaryCard } from "@/components/canvas/OrderSummaryCard";
 import { CanvasStagePreview } from "@/components/canvas/CanvasStagePreview";
 import { MobileFotolienzoAppShell } from "@/components/canvas/MobileFotolienzoAppShell";
+import { PetInscriptionColorPicker } from "@/components/canvas/PetInscriptionColorPicker";
+import {
+  DEFAULT_PET_INSCRIPTION_COLOR,
+  resolvePetInscriptionColor,
+  type PetInscriptionColorId,
+} from "@/lib/pet-inscription";
 import {
   type CanvasOrientation,
   formatOrientedDimensions,
@@ -199,6 +205,8 @@ function FotolienzoStudioContent() {
   // Personalización opcional de nombre en el lienzo (desactivado por defecto)
   const [includePetInscription, setIncludePetInscription] = useState(false);
   const [petInscriptionName, setPetInscriptionName] = useState("");
+  const [petInscriptionColor, setPetInscriptionColor] =
+    useState<PetInscriptionColorId>(DEFAULT_PET_INSCRIPTION_COLOR);
 
   // Cupón & Auth
   const [appliedCoupon, setAppliedCoupon] =
@@ -283,6 +291,11 @@ function FotolienzoStudioContent() {
         if (typeof parsed.petInscriptionName === "string") {
           setPetInscriptionName(parsed.petInscriptionName);
         }
+        if (typeof parsed.petInscriptionColor === "string") {
+          setPetInscriptionColor(
+            resolvePetInscriptionColor(parsed.petInscriptionColor).id,
+          );
+        }
         if (searchParams.get("step") === "2" || parsed.step === 2) {
           setStep(2);
         }
@@ -306,6 +319,7 @@ function FotolienzoStudioContent() {
           frameId: selectedFrame.id,
           includePetInscription,
           petInscriptionName,
+          petInscriptionColor,
         }),
       );
     } catch {
@@ -318,6 +332,7 @@ function FotolienzoStudioContent() {
     selectedFrame.id,
     includePetInscription,
     petInscriptionName,
+    petInscriptionColor,
   ]);
 
   const handleFileSelected = async (file?: File | null) => {
@@ -471,7 +486,8 @@ function FotolienzoStudioContent() {
           ? {
               enabled: true,
               pet_name: petInscriptionName.trim(),
-              style: "brush-white-diagonal",
+              color: petInscriptionColor,
+              style: `brush-${petInscriptionColor}-diagonal`,
             }
           : null,
       },
@@ -821,6 +837,8 @@ function FotolienzoStudioContent() {
               }
               petInscriptionName={petInscriptionName}
               onChangePetInscriptionName={(val) => setPetInscriptionName(val)}
+              petInscriptionColor={petInscriptionColor}
+              onChangePetInscriptionColor={(c) => setPetInscriptionColor(c)}
               unitPrice={currentUnitPrice}
               basePricePen={selectedSize.pricePen}
               compareAtPricePen={selectedSize.compareAtPricePen}
@@ -851,6 +869,7 @@ function FotolienzoStudioContent() {
                   petInscription={{
                     enabled: includePetInscription,
                     petName: petInscriptionName,
+                    color: petInscriptionColor,
                   }}
                   onChangePhoto={() => {
                     setStep(1);
@@ -909,6 +928,15 @@ function FotolienzoStudioContent() {
                     )}
                   </div>
                 </div>
+
+                {includePetInscription && (
+                  <div className="pt-2 border-t border-cream-100">
+                    <PetInscriptionColorPicker
+                      value={petInscriptionColor}
+                      onChange={setPetInscriptionColor}
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Columna Derecha: Medidas, Marcos y Detalles de la Orden */}

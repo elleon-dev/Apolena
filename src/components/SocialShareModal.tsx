@@ -19,6 +19,7 @@ import {
   type SocialShareCardResult,
 } from "@/lib/social-share";
 import type { FrameOption } from "@/lib/print-export";
+import type { PetInscriptionColorId } from "@/lib/pet-inscription";
 import { trackSocialShare } from "@/lib/analytics";
 
 interface SocialShareModalProps {
@@ -29,6 +30,7 @@ interface SocialShareModalProps {
   themeName: string;
   characterId: string;
   petName?: string | null;
+  petNameColor?: PetInscriptionColorId | null;
   selectedFrame?: FrameOption | null;
 }
 
@@ -40,6 +42,7 @@ export default function SocialShareModal({
   themeName,
   characterId,
   petName,
+  petNameColor = "white",
   selectedFrame,
 }: SocialShareModalProps) {
   const [format, setFormat] = useState<SocialCardFormat>("story");
@@ -131,6 +134,7 @@ export default function SocialShareModal({
         petImageUrl: includeBefore ? petImageUrl : null,
         themeName,
         petName,
+        petNameColor,
         frame: selectedFrame,
         includeBeforeBadge: includeBefore,
         format,

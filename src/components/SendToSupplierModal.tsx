@@ -18,6 +18,7 @@ import {
   exportPrintReadyImage,
   resolvePrintBleedSpec,
 } from "@/lib/print-export";
+import { resolvePetInscriptionColor } from "@/lib/pet-inscription";
 import { parseDeliveryPinFromOrder } from "@/lib/delivery-location";
 import { resolveOrderProductEntry } from "@/components/admin/orders/orderProductRegistry";
 
@@ -52,7 +53,7 @@ function buildDefaultSupplierContent(order: OrderRecord) {
     cust.pet_inscription?.enabled && cust.pet_inscription?.pet_name?.trim(),
   );
   const inscriptionText = hasInscription
-    ? `SÍ — "${cust.pet_inscription!.pet_name.trim()}" (ya viene impreso en el archivo adjunto, esquina inferior derecha en diagonal)`
+    ? `SÍ — "${cust.pet_inscription!.pet_name.trim()}" en color ${resolvePetInscriptionColor(cust.pet_inscription?.color).label} (ya viene impreso en el archivo adjunto, esquina inferior derecha en diagonal)`
     : "NO (Solo imagen, sin texto en el lienzo)";
   const dedication = cust.dedication_note?.trim() || null;
   const { cleanReference, pin } = parseDeliveryPinFromOrder(
@@ -255,6 +256,7 @@ export function SendToSupplierModal({
             : "full-bleed",
           CANVAS_WRAP_BLEED_CM,
           defaults.inscriptionName,
+          item.customizations?.pet_inscription?.color || "white",
         );
 
         const prepared = await compressDataUrlForEmailAttachment(

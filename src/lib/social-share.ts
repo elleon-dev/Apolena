@@ -6,6 +6,10 @@
  */
 
 import type { FrameOption } from "@/lib/print-export";
+import {
+  drawPetInscriptionOnCanvas,
+  type PetInscriptionColorId,
+} from "@/lib/pet-inscription";
 
 export type SocialCardFormat = "story" | "post";
 
@@ -14,6 +18,7 @@ export interface SocialShareCardOptions {
   petImageUrl?: string | null;
   themeName: string;
   petName?: string | null;
+  petNameColor?: PetInscriptionColorId | null;
   frame?: FrameOption | null;
   includeBeforeBadge?: boolean;
   format?: SocialCardFormat;
@@ -424,30 +429,18 @@ export async function generateSocialShareCard(
   drawCoverImage(ctx, artImg, artX, artY, artW, artH, 0.25);
 
   // Inscripción brush del nombre de la mascota en la MISMA posición proporcional que en el resultado
-  // (bottom ~11.5%, right ~6.8%, rotado -6.5° con origen inferior derecho)
   if (cleanPetName) {
     ctx.save();
-    const len = cleanPetName.length;
-    const baseRatio =
-      len > 16 ? 0.048 : len > 11 ? 0.058 : len > 6 ? 0.07 : 0.082;
-    let brushSize = Math.round(artH * baseRatio);
-    ctx.font = `400 ${brushSize}px 'Kaushan Script', 'Caveat', 'Brush Script MT', cursive`;
-    const maxBrushW = artW * 0.7;
-    while (ctx.measureText(cleanPetName).width > maxBrushW && brushSize > 26) {
-      brushSize -= 2;
-      ctx.font = `400 ${brushSize}px 'Kaushan Script', 'Caveat', 'Brush Script MT', cursive`;
-    }
-    const nameRightInset = Math.round(artW * 0.068);
-    const nameBottomInset = Math.round(artH * 0.115);
-    ctx.translate(artX + artW - nameRightInset, artY + artH - nameBottomInset);
-    ctx.rotate((-6.5 * Math.PI) / 180);
-    ctx.textAlign = "right";
-    ctx.textBaseline = "bottom";
-    ctx.shadowColor = "rgba(0, 0, 0, 0.72)";
-    ctx.shadowBlur = 10;
-    ctx.shadowOffsetY = 3;
-    ctx.fillStyle = "#FFFFFF";
-    ctx.fillText(cleanPetName, 0, 0);
+    ctx.translate(artX, artY);
+    drawPetInscriptionOnCanvas(ctx, {
+      text: cleanPetName,
+      canvasWidth: artW,
+      canvasHeight: artH,
+      color: options.petNameColor,
+      angleDeg: -6.5,
+      marginRightRatio: 0.068,
+      marginBottomRatio: 0.115,
+    });
     ctx.restore();
   }
 

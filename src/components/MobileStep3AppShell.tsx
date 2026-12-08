@@ -30,6 +30,11 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { ProtectedArtworkCanvas } from "@/components/ProtectedArtworkCanvas";
+import { PetInscriptionColorPicker } from "@/components/canvas/PetInscriptionColorPicker";
+import {
+  getPetInscriptionCssStyle,
+  type PetInscriptionColorId,
+} from "@/lib/pet-inscription";
 import type { FrameOption, PrintPreset } from "@/lib/print-export";
 import type { GeneratedVariant } from "@/lib/types";
 import type { VisualFramePresentation } from "@/lib/canvas-visuals";
@@ -61,6 +66,8 @@ interface MobileStep3AppShellProps {
   onTogglePetInscription: (enabled: boolean) => void;
   petInscriptionName: string;
   onChangePetInscriptionName: (value: string) => void;
+  petInscriptionColor?: PetInscriptionColorId;
+  onChangePetInscriptionColor?: (color: PetInscriptionColorId) => void;
   dedicationNote: string;
   onChangeDedicationNote: (value: string) => void;
   isExportingPrint: boolean;
@@ -125,6 +132,8 @@ export function MobileStep3AppShell({
   onTogglePetInscription,
   petInscriptionName,
   onChangePetInscriptionName,
+  petInscriptionColor = "white",
+  onChangePetInscriptionColor,
   dedicationNote,
   onChangeDedicationNote,
   isExportingPrint,
@@ -322,13 +331,14 @@ export function MobileStep3AppShell({
                 {hasName && (
                   <div className="absolute bottom-9 right-7 z-20 pointer-events-none select-none max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
                     <span
+                      style={getPetInscriptionCssStyle(petInscriptionColor)}
                       className={`font-brush ${
                         petInscriptionName.trim().length > 14
                           ? "text-base"
                           : petInscriptionName.trim().length > 9
                             ? "text-xl"
                             : "text-2xl"
-                      } text-white tracking-wide font-normal leading-none whitespace-nowrap block`}
+                      } tracking-wide font-normal leading-none whitespace-nowrap block`}
                     >
                       {petInscriptionName.trim()}
                     </span>
@@ -958,6 +968,12 @@ export function MobileStep3AppShell({
                       placeholder="Ej. CHOPP, Luna, Max..."
                       className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-cream-300 text-sm text-stone-900 focus:border-[#174B3D] focus:outline-none"
                     />
+                    {onChangePetInscriptionColor && (
+                      <PetInscriptionColorPicker
+                        value={petInscriptionColor}
+                        onChange={onChangePetInscriptionColor}
+                      />
+                    )}
                     <p className="text-[11px] text-stone-500">
                       Se pinta en estilo firma artística en la esquina inferior
                       derecha de tu cuadro.
@@ -1289,13 +1305,14 @@ export function MobileStep3AppShell({
                     {hasName && (
                       <div className="absolute bottom-10 right-9 z-20 pointer-events-none select-none max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
                         <span
+                          style={getPetInscriptionCssStyle(petInscriptionColor)}
                           className={`font-brush ${
                             petInscriptionName.trim().length > 14
                               ? "text-lg"
                               : petInscriptionName.trim().length > 9
                                 ? "text-2xl"
                                 : "text-3xl"
-                          } text-white tracking-wide font-normal leading-none whitespace-nowrap block`}
+                          } tracking-wide font-normal leading-none whitespace-nowrap block`}
                         >
                           {petInscriptionName.trim()}
                         </span>

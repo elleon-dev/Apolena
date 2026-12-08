@@ -1,0 +1,192 @@
+import type React from "react";
+
+export type PetInscriptionColorId = "white" | "gold" | "dark";
+
+export interface PetInscriptionColorPreset {
+  id: PetInscriptionColorId;
+  label: string;
+  swatchHex: string;
+  swatchBorderHex: string;
+  fillHex: string;
+  /** Trazo fino dibujado detrás del relleno para separar el texto sobre fondos del mismo tono */
+  strokeRgba: string;
+  strokeWidthRatio: number;
+  /** Sombra cerrada (definición de borde) */
+  closeShadowColor: string;
+  /** Halo suave más amplio (contraste de galería sin parecer contorno grueso) */
+  wideShadowColor: string;
+  cssStyle: React.CSSProperties;
+}
+
+export const DEFAULT_PET_INSCRIPTION_COLOR: PetInscriptionColorId = "white";
+
+export const PET_INSCRIPTION_COLORS: readonly PetInscriptionColorPreset[] = [
+  {
+    id: "white",
+    label: "Blanco",
+    swatchHex: "#FFFFFF",
+    swatchBorderHex: "#D6CFC2",
+    fillHex: "#FFFFFF",
+    strokeRgba: "rgba(18, 28, 24, 0.50)",
+    strokeWidthRatio: 0.045,
+    closeShadowColor: "rgba(15, 23, 20, 0.82)",
+    wideShadowColor: "rgba(0, 0, 0, 0.58)",
+    cssStyle: {
+      color: "#FFFFFF",
+      WebkitTextStroke: "0.9px rgba(18, 28, 24, 0.48)",
+      paintOrder: "stroke fill",
+      textShadow:
+        "0 1px 2px rgba(15, 23, 20, 0.85), 0 3px 12px rgba(0, 0, 0, 0.62)",
+    },
+  },
+  {
+    id: "gold",
+    label: "Dorado",
+    swatchHex: "#DFB864",
+    swatchBorderHex: "#94713F",
+    fillHex: "#E8C678",
+    strokeRgba: "rgba(34, 24, 8, 0.58)",
+    strokeWidthRatio: 0.045,
+    closeShadowColor: "rgba(28, 19, 6, 0.85)",
+    wideShadowColor: "rgba(0, 0, 0, 0.56)",
+    cssStyle: {
+      color: "#E8C678",
+      WebkitTextStroke: "0.9px rgba(34, 24, 8, 0.55)",
+      paintOrder: "stroke fill",
+      textShadow:
+        "0 1px 2px rgba(28, 19, 6, 0.88), 0 3px 12px rgba(0, 0, 0, 0.58)",
+    },
+  },
+  {
+    id: "dark",
+    label: "Negro",
+    swatchHex: "#1C1917",
+    swatchBorderHex: "#44403C",
+    fillHex: "#1C1917",
+    strokeRgba: "rgba(255, 252, 245, 0.72)",
+    strokeWidthRatio: 0.05,
+    closeShadowColor: "rgba(255, 252, 245, 0.82)",
+    wideShadowColor: "rgba(255, 252, 245, 0.55)",
+    cssStyle: {
+      color: "#1C1917",
+      WebkitTextStroke: "1px rgba(255, 252, 245, 0.72)",
+      paintOrder: "stroke fill",
+      textShadow:
+        "0 1px 3px rgba(255, 252, 245, 0.88), 0 0 12px rgba(255, 252, 245, 0.62)",
+    },
+  },
+] as const;
+
+export function resolvePetInscriptionColor(
+  color?: string | null,
+): PetInscriptionColorPreset {
+  const clean = typeof color === "string" ? color.trim().toLowerCase() : "";
+  return (
+    PET_INSCRIPTION_COLORS.find((c) => c.id === clean) ||
+    PET_INSCRIPTION_COLORS[0]
+  );
+}
+
+export function getPetInscriptionCssStyle(
+  color?: string | null,
+  extra?: React.CSSProperties,
+): React.CSSProperties {
+  const preset = resolvePetInscriptionColor(color);
+  return {
+    ...preset.cssStyle,
+    ...extra,
+  };
+}
+
+/**
+ * Dibuja la inscripción del nombre en Canvas 2D con técnica de doble contraste
+ * (halo suave + contorno fino detrás del relleno + relleno principal) para garantizar
+ * legibilidad sobre pelaje blanco, dorado u oscuro tanto en vista previa como a 300 DPI.
+ */
+export function drawPetInscriptionOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  options: {
+    text: string;
+    canvasWidth: number;
+    canvasHeight: number;
+    color?: string | null;
+    angleDeg?: number;
+    marginRightRatio?: number;
+    marginBottomRatio?: number;
+    maxWidthRatio?: number;
+    referenceHeight?: number;
+  },
+): void {
+  const inscription = options.text?.trim();
+  if (!inscription) return;
+
+  const preset = resolvePetInscriptionColor(options.color);
+  const {
+    canvasWidth,
+    canvasHeight,
+    angleDeg = -6,
+    marginRightRatio = 0.095,
+    marginBottomRatio = 0.085,
+    maxWidthRatio = 0.7,
+    referenceHeight = 560,
+  } = options;
+
+  ctx.save();
+  const length = inscription.length;
+  const referenceFontSize =
+    length > 16 ? 24 : length > 11 ? 30 : length > 6 ? 36 : 48;
+  let fontSize = Math.max(
+    20,
+    Math.round(referenceFontSize * (canvasHeight / referenceHeight)),
+  );
+
+  const fontStack = `'Kaushan Script', 'Caveat', 'Brush Script MT', cursive`;
+  ctx.font = `400 ${fontSize}px ${fontStack}`;
+
+  const maxTextWidth = canvasWidth * maxWidthRatio;
+  const measuredWidth = ctx.measureText(inscription).width;
+  if (measuredWidth > maxTextWidth) {
+    fontSize = Math.max(
+      18,
+      Math.floor(fontSize * (maxTextWidth / measuredWidth)),
+    );
+    ctx.font = `400 ${fontSize}px ${fontStack}`;
+  }
+
+  const x = canvasWidth - Math.round(canvasWidth * marginRightRatio);
+  const y = canvasHeight - Math.round(canvasHeight * marginBottomRatio);
+
+  ctx.translate(x, y);
+  ctx.rotate((angleDeg * Math.PI) / 180);
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+
+  // Capa 1: Halo amplio difuminado detrás del texto para separar de fondos del mismo color
+  ctx.save();
+  ctx.shadowColor = preset.wideShadowColor;
+  ctx.shadowBlur = Math.max(10, Math.round(fontSize * 0.24));
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = Math.max(2, Math.round(fontSize * 0.04));
+  ctx.fillStyle = preset.fillHex;
+  ctx.fillText(inscription, 0, 0);
+  ctx.restore();
+
+  // Capa 2: Trazo exterior fino y semitransparente (dibujado ANTES del relleno para no adelgazar la letra)
+  ctx.save();
+  ctx.strokeStyle = preset.strokeRgba;
+  ctx.lineWidth = Math.max(1.5, fontSize * preset.strokeWidthRatio);
+  ctx.shadowColor = preset.closeShadowColor;
+  ctx.shadowBlur = Math.max(4, Math.round(fontSize * 0.09));
+  ctx.shadowOffsetX = Math.max(1, Math.round(fontSize * 0.02));
+  ctx.shadowOffsetY = Math.max(2, Math.round(fontSize * 0.04));
+  ctx.strokeText(inscription, 0, 0);
+  ctx.restore();
+
+  // Capa 3: Relleno principal nítido encima
+  ctx.fillStyle = preset.fillHex;
+  ctx.fillText(inscription, 0, 0);
+
+  ctx.restore();
+}

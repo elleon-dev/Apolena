@@ -128,6 +128,8 @@ export default function CommonUserOrdersPage() {
     const inscriptionName = item.customizations?.pet_inscription?.enabled
       ? item.customizations?.pet_inscription?.pet_name?.trim() || null
       : null;
+    const inscriptionColor =
+      item.customizations?.pet_inscription?.color || "white";
     setDownloadingOrderId(order.id);
     try {
       const exported = await exportPrintReadyImage(
@@ -138,6 +140,7 @@ export default function CommonUserOrdersPage() {
           : "full-bleed",
         0,
         inscriptionName,
+        inscriptionColor,
       );
       const link = document.createElement("a");
       link.href = exported.blob

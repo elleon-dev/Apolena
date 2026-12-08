@@ -10,6 +10,7 @@ export interface ImagePreviewPayload {
   title: string;
   subtitle?: string;
   petInscriptionName?: string | null;
+  petInscriptionColor?: "white" | "gold" | "dark" | null;
 }
 
 export interface OrderCardContentProps {

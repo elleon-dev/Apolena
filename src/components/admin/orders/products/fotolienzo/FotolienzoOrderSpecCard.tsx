@@ -87,6 +87,8 @@ export function FotolienzoOrderSpecCard({
                     title: `Fotolienzo HD Original · ${order.order_code}`,
                     subtitle: `Orientación: ${orientationLabel} · ${bleedSpec?.faceCmLabel || item.customizations?.size_label || ""}${resolutionLabel ? ` · ${resolutionLabel}` : ""}${inscriptionName ? ` · Nombre: "${inscriptionName}"` : ""}`,
                     petInscriptionName: inscriptionName,
+                    petInscriptionColor:
+                      item.customizations?.pet_inscription?.color || "white",
                   })
                 }
                 title="Clic para inspeccionar la fotografía HD original"

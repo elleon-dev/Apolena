@@ -4,6 +4,10 @@ import React, { useState } from "react";
 import { Frame, Home, Maximize2, RefreshCw, X } from "lucide-react";
 import type { FrameOption, PrintPreset } from "@/lib/print-export";
 import {
+  getPetInscriptionCssStyle,
+  type PetInscriptionColorId,
+} from "@/lib/pet-inscription";
+import {
   type CanvasOrientation,
   formatOrientedDimensions,
   getRoomFrameCoordsForSize,
@@ -18,7 +22,11 @@ interface CanvasStagePreviewProps {
   allSizes: PrintPreset[];
   onSelectSize: (preset: PrintPreset) => void;
   selectedFrame: FrameOption;
-  petInscription?: { enabled: boolean; petName: string };
+  petInscription?: {
+    enabled: boolean;
+    petName: string;
+    color?: PetInscriptionColorId;
+  };
   onChangePhoto?: () => void;
 }
 
@@ -162,9 +170,7 @@ export function CanvasStagePreview({
                 {showPetName && (
                   <div className="pointer-events-none select-none absolute bottom-10 right-8 sm:bottom-14 sm:right-11 z-20 max-w-[75%] sm:max-w-[70%] text-right transform -rotate-[6deg] sm:-rotate-[7deg] origin-bottom-right">
                     <span
-                      style={{
-                        textShadow: "0 2px 6px rgba(0,0,0,0.82)",
-                      }}
+                      style={getPetInscriptionCssStyle(petInscription?.color)}
                       className={`font-brush ${
                         petInscription!.petName.trim().length > 16
                           ? "text-base sm:text-xl md:text-2xl"
@@ -173,7 +179,7 @@ export function CanvasStagePreview({
                             : petInscription!.petName.trim().length > 6
                               ? "text-2xl sm:text-3xl md:text-4xl"
                               : "text-3xl sm:text-4xl md:text-5xl"
-                      } text-white tracking-wide font-normal leading-none select-none whitespace-nowrap block`}
+                      } tracking-wide font-normal leading-none select-none whitespace-nowrap block`}
                     >
                       {petInscription!.petName.trim()}
                     </span>
@@ -217,10 +223,8 @@ export function CanvasStagePreview({
                 {showPetName && (
                   <div className="absolute bottom-1 right-2.5 sm:bottom-2 sm:right-3.5 z-20 pointer-events-none select-none max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
                     <span
-                      style={{
-                        textShadow: "0 1px 3px rgba(0,0,0,0.8)",
-                      }}
-                      className="font-brush text-white tracking-wide font-normal leading-none whitespace-nowrap block drop-shadow-md text-[8px] sm:text-xs md:text-sm"
+                      style={getPetInscriptionCssStyle(petInscription?.color)}
+                      className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block text-[8px] sm:text-xs md:text-sm"
                     >
                       {petInscription!.petName.trim()}
                     </span>
@@ -297,10 +301,8 @@ export function CanvasStagePreview({
               {showPetName && (
                 <div className="pointer-events-none select-none absolute bottom-10 right-8 sm:bottom-14 sm:right-12 z-20 max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
                   <span
-                    style={{
-                      textShadow: "0 2px 6px rgba(0,0,0,0.82)",
-                    }}
-                    className="font-brush text-white tracking-wide font-normal leading-none whitespace-nowrap block text-3xl sm:text-5xl drop-shadow-md"
+                    style={getPetInscriptionCssStyle(petInscription?.color)}
+                    className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block text-3xl sm:text-5xl"
                   >
                     {petInscription!.petName.trim()}
                   </span>

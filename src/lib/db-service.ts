@@ -159,6 +159,7 @@ export interface OrderItemCustomizations {
   pet_inscription?: {
     enabled: boolean;
     pet_name: string;
+    color?: "white" | "gold" | "dark";
     style?: string;
   } | null;
   delivery_location?: {

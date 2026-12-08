@@ -14,6 +14,10 @@ import {
   type ProductPricingDiscount,
 } from "@/lib/pricing-discounts";
 import {
+  getPetInscriptionCssStyle,
+  type PetInscriptionColorId,
+} from "@/lib/pet-inscription";
+import {
   AdminDashboardSidebar,
   ADMIN_TAB_META,
   type AdminDashboardTab,
@@ -358,6 +362,7 @@ export default function AdminDashboardPage() {
     title: string;
     subtitle?: string;
     petInscriptionName?: string | null;
+    petInscriptionColor?: PetInscriptionColorId | null;
   } | null>(null);
   const [copiedTrackingId, setCopiedTrackingId] = useState<string | null>(null);
   const [copiedDedicationId, setCopiedDedicationId] = useState<string | null>(null);
@@ -448,6 +453,8 @@ export default function AdminDashboardPage() {
         item.customizations?.pet_inscription?.pet_name?.trim()) ||
       item.customizations?.pet_name?.trim() ||
       null;
+    const inscriptionPetColor =
+      item.customizations?.pet_inscription?.color || "white";
 
     try {
       const exported = await exportPrintReadyImage(
@@ -456,6 +463,7 @@ export default function AdminDashboardPage() {
         finishMode,
         CANVAS_WRAP_BLEED_CM,
         inscriptionPetName,
+        inscriptionPetColor,
       );
 
       const productSlug =
@@ -6601,11 +6609,10 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                   />
                   {voucherPreviewModal.petInscriptionName && (
                     <span
-                      className="font-brush pointer-events-none select-none absolute bottom-4 right-9 sm:bottom-6 sm:right-12 -rotate-[6.5deg] text-white text-2xl sm:text-4xl tracking-wide leading-none"
-                      style={{
-                        textShadow:
-                          "0 2px 10px rgba(0,0,0,0.85), 0 1px 3px rgba(0,0,0,0.9)",
-                      }}
+                      className="font-brush pointer-events-none select-none absolute bottom-4 right-9 sm:bottom-6 sm:right-12 -rotate-[6.5deg] text-2xl sm:text-4xl tracking-wide leading-none"
+                      style={getPetInscriptionCssStyle(
+                        voucherPreviewModal.petInscriptionColor,
+                      )}
                     >
                       {voucherPreviewModal.petInscriptionName}
                     </span>

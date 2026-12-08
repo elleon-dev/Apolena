@@ -57,7 +57,8 @@ Gestionado desde `src/lib/image-storage.ts` (prohibido persistir Base64 en Postg
    - Al exportar el Archivo Maestro HD para imprenta desde `/dashboard` (`exportPrintReadyImage` / `resolvePrintBleedSpec`), se agregan automáticamente **+4 cm en espejo (*Mirror Gallery Wrap*) en los 4 lados** (+8 cm ancho, +8 cm alto), sin líneas guía visibles, respetando orientación vertical u horizontal (`cm_dimensions`).
    - El **Recuerdo Digital HD** para el cliente post-entrega (`delivered`/`completed` + `paid_full`) se exporta con `bleedCm = 0`.
 4. **Inscripción Opcional de Nombre (`pet_inscription`):**
-   - Si `pet_inscription.enabled === true` y `pet_name` no está vacío, se renderiza en tipografía Brush (`Kaushan Script` / `Caveat`), color blanco, esquina inferior derecha en diagonal `-6°/-7°` en vista previa, muestra, Archivo Maestro HD y Recuerdo Digital HD.
+   - Si `pet_inscription.enabled === true` y `pet_name` no está vacío, se renderiza en tipografía Brush (`Kaushan Script` / `Caveat`), esquina inferior derecha en diagonal `-6°/-7°` con contraste de 3 capas (halo difuso + trazo fino detrás del relleno + relleno principal) gestionado de forma centralizada en `src/lib/pet-inscription.ts` y `PetInscriptionColorPicker.tsx`.
+   - Colores curados soportados en `pet_inscription.color`: `"white"` (por defecto, retrocompatible con órdenes históricas), `"gold"` (Dorado Apolena) y `"dark"` (Negro / Grafito con halo claro). Se aplica de forma idéntica en vista previa, muestra, tarjeta compartible, Archivo Maestro HD 300 DPI y Recuerdo Digital HD.
 
 ---
 

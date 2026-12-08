@@ -34,6 +34,11 @@ import {
   CouponInputBox,
   type AppliedCouponClient,
 } from "@/components/CouponInputBox";
+import { PetInscriptionColorPicker } from "@/components/canvas/PetInscriptionColorPicker";
+import {
+  getPetInscriptionCssStyle,
+  type PetInscriptionColorId,
+} from "@/lib/pet-inscription";
 
 interface MobileFotolienzoAppShellProps {
   imageUrl: string;
@@ -51,6 +56,8 @@ interface MobileFotolienzoAppShellProps {
   onTogglePetInscription: (enabled: boolean) => void;
   petInscriptionName: string;
   onChangePetInscriptionName: (value: string) => void;
+  petInscriptionColor?: PetInscriptionColorId;
+  onChangePetInscriptionColor?: (color: PetInscriptionColorId) => void;
   unitPrice: number;
   basePricePen: number;
   compareAtPricePen?: number;
@@ -95,6 +102,8 @@ export function MobileFotolienzoAppShell({
   onTogglePetInscription,
   petInscriptionName,
   onChangePetInscriptionName,
+  petInscriptionColor = "white",
+  onChangePetInscriptionColor,
   unitPrice,
   basePricePen,
   compareAtPricePen,
@@ -250,14 +259,14 @@ export function MobileFotolienzoAppShell({
                 {hasName && (
                   <div className="pointer-events-none select-none absolute bottom-5 right-5 z-20 max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
                     <span
-                      style={{ textShadow: "0 2px 5px rgba(0,0,0,0.82)" }}
+                      style={getPetInscriptionCssStyle(petInscriptionColor)}
                       className={`font-brush ${
                         petInscriptionName.trim().length > 14
                           ? "text-base"
                           : petInscriptionName.trim().length > 8
                             ? "text-xl"
                             : "text-2xl"
-                      } text-white tracking-wide font-normal leading-none whitespace-nowrap block`}
+                      } tracking-wide font-normal leading-none whitespace-nowrap block`}
                     >
                       {petInscriptionName.trim()}
                     </span>
@@ -665,6 +674,12 @@ export function MobileFotolienzoAppShell({
                       placeholder="Ej. Apolo, Luna, Rocky..."
                       className="w-full px-4 py-3 rounded-2xl bg-cream-50 border border-cream-200 text-sm font-medium text-stone-900 focus:outline-none focus:border-[#174B3D]"
                     />
+                    {onChangePetInscriptionColor && (
+                      <PetInscriptionColorPicker
+                        value={petInscriptionColor}
+                        onChange={onChangePetInscriptionColor}
+                      />
+                    )}
                   </div>
                 )}
 
@@ -745,8 +760,8 @@ export function MobileFotolienzoAppShell({
               {hasName && (
                 <div className="pointer-events-none select-none absolute bottom-6 right-6 z-20 max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
                   <span
-                    style={{ textShadow: "0 2px 6px rgba(0,0,0,0.82)" }}
-                    className="font-brush text-white tracking-wide font-normal leading-none whitespace-nowrap block text-3xl"
+                    style={getPetInscriptionCssStyle(petInscriptionColor)}
+                    className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block text-3xl"
                   >
                     {petInscriptionName.trim()}
                   </span>

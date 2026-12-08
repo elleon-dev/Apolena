@@ -16,6 +16,13 @@ import { SizeSelectorGrid } from "@/components/canvas/SizeSelectorGrid";
 import { FrameSelectorList } from "@/components/canvas/FrameSelectorList";
 import { FramePreviewModal } from "@/components/canvas/FramePreviewModal";
 import { OrderSummaryCard } from "@/components/canvas/OrderSummaryCard";
+import { PetInscriptionColorPicker } from "@/components/canvas/PetInscriptionColorPicker";
+import {
+  DEFAULT_PET_INSCRIPTION_COLOR,
+  getPetInscriptionCssStyle,
+  resolvePetInscriptionColor,
+  type PetInscriptionColorId,
+} from "@/lib/pet-inscription";
 import {
   ROOM_SCALE_COORDINATES,
   getVisualFramePresentation,
@@ -103,6 +110,8 @@ export default function personalizedWallArt() {
   const [includePetInscription, setIncludePetInscription] =
     useState<boolean>(false);
   const [petInscriptionName, setPetInscriptionName] = useState<string>("");
+  const [petInscriptionColor, setPetInscriptionColor] =
+    useState<PetInscriptionColorId>(DEFAULT_PET_INSCRIPTION_COLOR);
   const [dedicationNote, setDedicationNote] = useState<string>("");
   const [isSimulationJob, setIsSimulationJob] = useState<boolean>(false);
   const [simulationNotice, setSimulationNotice] = useState<string | null>(null);
@@ -677,6 +686,10 @@ export default function personalizedWallArt() {
             setIncludePetInscription(saved.includePetInscription);
           if (typeof saved.petInscriptionName === "string")
             setPetInscriptionName(saved.petInscriptionName);
+          if (typeof saved.petInscriptionColor === "string")
+            setPetInscriptionColor(
+              resolvePetInscriptionColor(saved.petInscriptionColor).id,
+            );
           if (typeof saved.dedicationNote === "string")
             setDedicationNote(saved.dedicationNote);
           setStep(3);
@@ -746,6 +759,7 @@ export default function personalizedWallArt() {
           selectedFrameId: selectedFrame?.id || null,
           includePetInscription,
           petInscriptionName,
+          petInscriptionColor,
           dedicationNote,
         }),
       }).catch(() => {});
@@ -1356,6 +1370,7 @@ export default function personalizedWallArt() {
         sourceUrl,
         activeThemeName,
         includePetInscription ? petInscriptionName.trim() : null,
+        petInscriptionColor,
       );
       const link = document.createElement("a");
       link.href = exported.dataUrl;
@@ -1385,6 +1400,7 @@ export default function personalizedWallArt() {
     setSimulationNotice(null);
     setIncludePetInscription(false);
     setPetInscriptionName("");
+    setPetInscriptionColor(DEFAULT_PET_INSCRIPTION_COLOR);
     setDedicationNote("");
     setGeneratedVariants([]);
     setActiveCreationId(null);
@@ -1482,7 +1498,8 @@ export default function personalizedWallArt() {
           ? {
               enabled: true,
               pet_name: petInscriptionName.trim(),
-              style: "brush-white-diagonal",
+              color: petInscriptionColor,
+              style: `brush-${petInscriptionColor}-diagonal`,
             }
           : null,
       },
@@ -1515,6 +1532,7 @@ export default function personalizedWallArt() {
           selectedFrame,
           includePetInscription,
           petInscriptionName,
+          petInscriptionColor,
           dedicationNote,
         }),
       );
@@ -2755,6 +2773,8 @@ export default function personalizedWallArt() {
               onTogglePetInscription={setIncludePetInscription}
               petInscriptionName={petInscriptionName}
               onChangePetInscriptionName={setPetInscriptionName}
+              petInscriptionColor={petInscriptionColor}
+              onChangePetInscriptionColor={setPetInscriptionColor}
               dedicationNote={dedicationNote}
               onChangeDedicationNote={setDedicationNote}
               isExportingPrint={isExportingPrint}
@@ -3218,10 +3238,13 @@ export default function personalizedWallArt() {
                             className="rounded-none block"
                           />
 
-                          {/* Nombre de la mascota en tipografía Brush en color blanco estilo autógrafo (esquina inferior derecha en diagonal) */}
+                          {/* Nombre de la mascota en tipografía Brush estilo autógrafo (esquina inferior derecha en diagonal) */}
                           {includePetInscription && petInscriptionName.trim() && (
                             <div className="absolute bottom-12 right-9 sm:bottom-16 sm:right-12 z-20 pointer-events-none select-none max-w-[75%] sm:max-w-[70%] text-right transform -rotate-[6deg] sm:-rotate-[7deg] origin-bottom-right">
                               <span
+                                style={getPetInscriptionCssStyle(
+                                  petInscriptionColor,
+                                )}
                                 className={`font-brush ${
                                   petInscriptionName.trim().length > 16
                                     ? "text-base sm:text-xl md:text-2xl"
@@ -3230,7 +3253,7 @@ export default function personalizedWallArt() {
                                     : petInscriptionName.trim().length > 6
                                     ? "text-2xl sm:text-3xl md:text-4xl"
                                     : "text-3xl sm:text-4xl md:text-5xl"
-                                } text-white tracking-wide font-normal leading-none select-none whitespace-nowrap block`}
+                                } tracking-wide font-normal leading-none select-none whitespace-nowrap block`}
                               >
                                 {petInscriptionName.trim()}
                               </span>
@@ -3393,12 +3416,10 @@ export default function personalizedWallArt() {
                             petInscriptionName.trim() && (
                               <div className="absolute bottom-1 right-2.5 sm:bottom-2 sm:right-3.5 z-20 pointer-events-none select-none max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
                                 <span
-                                  style={{
-                                    fontFamily:
-                                      "'Caveat', 'Dancing Script', cursive, sans-serif",
-                                    textShadow: "0 1px 3px rgba(0,0,0,0.8)",
-                                  }}
-                                  className="font-brush text-white tracking-wide font-normal leading-none select-none whitespace-nowrap block drop-shadow-md text-[8px] sm:text-xs md:text-sm"
+                                  style={getPetInscriptionCssStyle(
+                                    petInscriptionColor,
+                                  )}
+                                  className="font-brush tracking-wide font-normal leading-none select-none whitespace-nowrap block text-[8px] sm:text-xs md:text-sm"
                                 >
                                   {petInscriptionName.trim()}
                                 </span>
@@ -3484,7 +3505,7 @@ export default function personalizedWallArt() {
                         </h4>
                         <p className="text-stone-500 text-[11px] mt-0.5 leading-relaxed">
                           {includePetInscription && petInscriptionName.trim()
-                            ? `Inscribiendo: "${petInscriptionName.trim()}" en pincel blanco.`
+                            ? `Inscribiendo: "${petInscriptionName.trim()}" en pincel ${resolvePetInscriptionColor(petInscriptionColor).label.toLowerCase()}.`
                             : "Lienzo artístico sin texto. Puedes activar el nombre."}
                         </p>
                       </div>
@@ -3528,6 +3549,14 @@ export default function personalizedWallArt() {
                         />
                       )}
                     </div>
+                    {includePetInscription && (
+                      <div className="pt-2 border-t border-cream-100">
+                        <PetInscriptionColorPicker
+                          value={petInscriptionColor}
+                          onChange={setPetInscriptionColor}
+                        />
+                      </div>
+                    )}
                   </div>
 
                   {/* Tarjeta Viral: Compartir creación en redes sociales */}
@@ -3796,13 +3825,35 @@ export default function personalizedWallArt() {
                   className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-cream-300 text-sm text-stone-900 placeholder:text-stone-400 focus:border-[#174B3D] focus:outline-none"
                 />
                 {petInscriptionName.trim() ? (
-                  <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#174B3D] text-white">
-                    <span className="text-[10px] uppercase tracking-wider text-[#e8d5b5] font-semibold">
-                      Vista previa del trazo
-                    </span>
-                    <span className="font-brush text-2xl leading-none -rotate-3 pr-1">
-                      {petInscriptionName.trim()}
-                    </span>
+                  <div className="space-y-2">
+                    <div
+                      className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${
+                        petInscriptionColor === "dark"
+                          ? "bg-cream-100 border-cream-300 text-stone-700"
+                          : "bg-[#174B3D] border-[#174B3D] text-white"
+                      }`}
+                    >
+                      <span
+                        className={`text-[10px] uppercase tracking-wider font-semibold ${
+                          petInscriptionColor === "dark"
+                            ? "text-stone-500"
+                            : "text-[#e8d5b5]"
+                        }`}
+                      >
+                        Vista previa del trazo
+                      </span>
+                      <span
+                        style={getPetInscriptionCssStyle(petInscriptionColor)}
+                        className="font-brush text-2xl leading-none -rotate-3 pr-1"
+                      >
+                        {petInscriptionName.trim()}
+                      </span>
+                    </div>
+                    <PetInscriptionColorPicker
+                      value={petInscriptionColor}
+                      onChange={setPetInscriptionColor}
+                      compact
+                    />
                   </div>
                 ) : (
                   <p className="text-[11px] text-stone-500">
@@ -3881,6 +3932,7 @@ export default function personalizedWallArt() {
               ? petInscriptionName.trim()
               : null
           }
+          petNameColor={petInscriptionColor}
         />
 
         {/* Modal Modelo Híbrido: Solicitud de inicio de sesión para la 2da+ creación */}
