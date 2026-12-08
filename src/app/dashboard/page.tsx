@@ -8,6 +8,11 @@ import { EditTrackingModal } from "@/components/EditTrackingModal";
 import { SendToSupplierModal } from "@/components/SendToSupplierModal";
 import { AdminCouponsTab } from "@/components/AdminCouponsTab";
 import { AdminSubscribersTab } from "@/components/AdminSubscribersTab";
+import { AdminProductDiscountPanel } from "@/components/AdminProductDiscountPanel";
+import {
+  resolveSizePricing,
+  type ProductPricingDiscount,
+} from "@/lib/pricing-discounts";
 import {
   AdminDashboardSidebar,
   ADMIN_TAB_META,
@@ -4339,21 +4344,55 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                   </button>
                 </div>
 
+                <AdminProductDiscountPanel
+                  productName={
+                    isFotolienzoTab ? "Fotolienzo" : "Cuadros Personalizados"
+                  }
+                  sizes={wallArtConfig.sizes || []}
+                  discount={wallArtConfig.pricingDiscount || null}
+                  isSaving={isSavingCuadros}
+                  onSave={async (nextDiscount: ProductPricingDiscount) => {
+                    await persistWallArtConfig(
+                      {
+                        ...wallArtConfig,
+                        pricingDiscount: nextDiscount,
+                      },
+                      nextDiscount.enabled
+                        ? `Descuento promocional guardado y activado para ${
+                            isFotolienzoTab
+                              ? "Fotolienzo"
+                              : "Cuadros Personalizados"
+                          }.`
+                        : `Descuento promocional actualizado (pausado) para ${
+                            isFotolienzoTab
+                              ? "Fotolienzo"
+                              : "Cuadros Personalizados"
+                          }.`,
+                    );
+                  }}
+                />
+
                 <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
                   {(wallArtConfig.sizes || []).map((preset, presetIdx) => {
                     const isActive = preset.isAvailable !== false;
+                    const resolvedPrice = resolveSizePricing(
+                      preset,
+                      wallArtConfig.pricingDiscount,
+                    );
                     return (
                       <div
                         key={`size-${preset.id}-${presetIdx}`}
                         className={`bg-white border rounded-3xl p-5 shadow-soft flex flex-col justify-between gap-4 ${
                           isActive
-                            ? "border-cream-200"
+                            ? resolvedPrice.isPromoApplied
+                              ? "border-emerald-200 ring-1 ring-emerald-100"
+                              : "border-cream-200"
                             : "border-stone-200 opacity-65"
                         }`}
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="space-y-1">
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="font-serif text-lg font-bold text-stone-900">
                                 {preset.cmDimensions} ({preset.inchDimensions})
                               </span>
@@ -4366,6 +4405,14 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                               >
                                 {isActive ? "Activo" : "Oculto"}
                               </span>
+                              {isActive && resolvedPrice.isPromoApplied && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-200">
+                                  {resolvedPrice.promoBadgeLabel}
+                                  {resolvedPrice.promoCampaignLabel
+                                    ? ` · ${resolvedPrice.promoCampaignLabel}`
+                                    : ""}
+                                </span>
+                              )}
                             </div>
                             <p className="text-xs text-stone-500">
                               {preset.recommendedUse}
@@ -4376,13 +4423,33 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                             </p>
                           </div>
 
-                          <div className="flex flex-col items-end gap-1">
-                            <span className="px-3.5 py-1.5 rounded-full bg-stone-900 text-white text-xs font-bold whitespace-nowrap">
-                              S/ {preset.pricePen.toFixed(2)}
+                          <div className="flex flex-col items-end gap-1 shrink-0">
+                            <span
+                              className={`px-3.5 py-1.5 rounded-full text-white text-xs font-bold whitespace-nowrap ${
+                                isActive && resolvedPrice.isPromoApplied
+                                  ? "bg-[#1A3C34]"
+                                  : "bg-stone-900"
+                              }`}
+                            >
+                              S/{" "}
+                              {(isActive && resolvedPrice.isPromoApplied
+                                ? resolvedPrice.finalPricePen
+                                : preset.pricePen
+                              ).toFixed(2)}
                             </span>
-                            {preset.compareAtPricePen &&
+                            {isActive && resolvedPrice.isPromoApplied ? (
+                              <div className="flex items-center gap-1.5 text-[10px] whitespace-nowrap">
+                                <span className="text-stone-400 line-through">
+                                  Base S/ {preset.pricePen.toFixed(2)}
+                                </span>
+                                <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                                  -S/ {resolvedPrice.promoDiscountPen.toFixed(2)}
+                                </span>
+                              </div>
+                            ) : (
+                              preset.compareAtPricePen &&
                               preset.compareAtPricePen > preset.pricePen && (
-                                <div className="flex items-center gap-1.5 text-[10px]">
+                                <div className="flex items-center gap-1.5 text-[10px] whitespace-nowrap">
                                   <span className="text-stone-400 line-through">
                                     Antes S/ {preset.compareAtPricePen.toFixed(2)}
                                   </span>
@@ -4393,7 +4460,8 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                                     ).toFixed(2)}
                                   </span>
                                 </div>
-                              )}
+                              )
+                            )}
                           </div>
                         </div>
 

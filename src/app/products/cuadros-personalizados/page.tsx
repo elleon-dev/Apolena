@@ -40,6 +40,10 @@ import {
   exportWatermarkedPreviewImage,
 } from "@/lib/print-export";
 import {
+  applyPricingDiscountToSizes,
+  type ResolvedPrintPreset,
+} from "@/lib/pricing-discounts";
+import {
   SavedStudioCreation,
   loadSavedCreations,
   upsertSavedCreation,
@@ -115,7 +119,7 @@ export default function personalizedWallArt() {
   const [selectedCategory, setSelectedCategory] =
     useState<CharacterFilterTab>("Todos");
   const [catalogSizes, setCatalogSizes] =
-    useState<PrintPreset[]>(PRINT_PRESETS);
+    useState<ResolvedPrintPreset[]>(PRINT_PRESETS);
   const [catalogFrames, setCatalogFrames] =
     useState<FrameOption[]>(FRAME_OPTIONS);
   const [previewFrame, setPreviewFrame] = useState<FrameOption | null>(null);
@@ -216,7 +220,8 @@ export default function personalizedWallArt() {
   const imageContainerRef = useRef<HTMLDivElement>(null);
 
   // Print Size, Finish & Extensible Frame state (Guía de tamaños oficial Apolena a 300 DPI)
-  const [selectedPrintPreset, setSelectedPrintPreset] = useState<PrintPreset>(
+  const [selectedPrintPreset, setSelectedPrintPreset] =
+    useState<ResolvedPrintPreset>(
     () =>
       PRINT_PRESETS.find(
         (p) => p.isAvailable !== false && p.cmDimensions.includes("40 × 60"),
@@ -899,10 +904,14 @@ export default function personalizedWallArt() {
         if (Array.isArray(cfg?.sizes)) {
           const activeSizes = cfg.sizes.filter((s) => s.isAvailable !== false);
           if (activeSizes.length > 0) {
-            setCatalogSizes(activeSizes);
+            const resolvedSizes = applyPricingDiscountToSizes(
+              activeSizes,
+              cfg.pricingDiscount,
+            );
+            setCatalogSizes(resolvedSizes);
             setSelectedPrintPreset((prev) => {
-              const found = activeSizes.find((s) => s.id === prev.id);
-              return found || activeSizes[1] || activeSizes[0];
+              const found = resolvedSizes.find((s) => s.id === prev.id);
+              return found || resolvedSizes[1] || resolvedSizes[0];
             });
           }
         }
@@ -1402,6 +1411,16 @@ export default function personalizedWallArt() {
 
   const currentUnitPrice =
     selectedPrintPreset.pricePen + (selectedFrame?.priceModifierPen || 0);
+  const couponDisabledReason =
+    selectedPrintPreset?.isPromoApplied && !selectedPrintPreset?.allowCouponStacking
+      ? `Esta medida ya cuenta con descuento promocional (${selectedPrintPreset.promoBadgeLabel || "activo"}) y no es acumulable con cupones.`
+      : null;
+
+  useEffect(() => {
+    if (couponDisabledReason && appliedCoupon) {
+      setAppliedCoupon(null);
+    }
+  }, [couponDisabledReason, appliedCoupon]);
 
   const couponDiscountPen = appliedCoupon
     ? appliedCoupon.type === "percentage"
@@ -1442,6 +1461,19 @@ export default function personalizedWallArt() {
         frame_name:
           selectedFrame?.name || "Foto Lienzo - Estilo 3D (Bastidor)",
         frame_price_pen: selectedFrame?.priceModifierPen || 0,
+        catalog_discount_label: selectedPrintPreset.isPromoApplied
+          ? selectedPrintPreset.promoCampaignLabel ||
+            selectedPrintPreset.promoBadgeLabel ||
+            null
+          : null,
+        catalog_discount_pen: selectedPrintPreset.isPromoApplied
+          ? selectedPrintPreset.promoDiscountPen || 0
+          : 0,
+        original_size_price_pen:
+          selectedPrintPreset.originalPricePen ?? selectedPrintPreset.pricePen,
+        allow_coupon_stacking: selectedPrintPreset.isPromoApplied
+          ? Boolean(selectedPrintPreset.allowCouponStacking)
+          : true,
         pet_count: secondPetImage ? 2 : 1,
         selected_variant_id: selectedVariantId || "variant-1",
         notes: customPrompt.trim() || null,
@@ -3622,6 +3654,9 @@ export default function personalizedWallArt() {
                   compareAtPricePen={selectedPrintPreset.compareAtPricePen}
                   frameModifierPen={selectedFrame?.priceModifierPen || 0}
                   basePricePen={selectedPrintPreset.pricePen}
+                  promoBadgeLabel={selectedPrintPreset.promoBadgeLabel}
+                  promoCampaignLabel={selectedPrintPreset.promoCampaignLabel}
+                  couponDisabledReason={couponDisabledReason}
                   appliedCoupon={
                     appliedCoupon
                       ? { ...appliedCoupon, discountAmount: couponDiscountPen }

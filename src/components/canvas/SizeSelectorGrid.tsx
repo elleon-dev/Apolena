@@ -3,6 +3,7 @@
 import React from "react";
 import { Frame } from "lucide-react";
 import type { PrintPreset } from "@/lib/print-export";
+import type { ResolvedPrintPreset } from "@/lib/pricing-discounts";
 import {
   type CanvasOrientation,
   evaluatePrintResolutionQuality,
@@ -10,9 +11,9 @@ import {
 } from "@/lib/canvas-visuals";
 
 interface SizeSelectorGridProps {
-  sizes: PrintPreset[];
-  selectedSize: PrintPreset;
-  onSelect: (preset: PrintPreset) => void;
+  sizes: ResolvedPrintPreset[];
+  selectedSize: ResolvedPrintPreset;
+  onSelect: (preset: ResolvedPrintPreset) => void;
   orientation?: CanvasOrientation;
   photoDimensions?: { width: number; height: number } | null;
 }
@@ -97,7 +98,9 @@ export function SizeSelectorGrid({
                 </span>
                 {hasDiscount && (
                   <span className="text-[10px] font-bold text-red-600 bg-red-50 px-1.5 py-0.5 rounded border border-red-100 shrink-0">
-                    Ahorras S/ {savings.toFixed(2)}
+                    {preset.isPromoApplied && preset.promoBadgeLabel
+                      ? `${preset.promoBadgeLabel}${preset.promoCampaignLabel ? ` · ${preset.promoCampaignLabel}` : ""}`
+                      : `Ahorras S/ ${savings.toFixed(2)}`}
                   </span>
                 )}
               </div>

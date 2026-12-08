@@ -87,4 +87,9 @@ Cada `order_items` almacena `product_id`, **`product_type`** (columna indexada i
 }
 ```
 
-- **Fórmula de Precio Unitario:** $\text{unit\_price} = \text{precio\_base\_medida} + \sum \text{modificadores (marco, acabado, extras)}$.
+- **Fórmula de Precio Unitario:** $\text{unit\_price} = \text{precio\_efectivo\_medida} + \sum \text{modificadores (marco, acabado, extras)}$.
+- **Descuentos Promocionales No Destructivos por Medida (`customization_config.pricingDiscount`):**
+  - Configurables independientemente para `cuadros-personalizados` y `fotolienzo` desde `/dashboard` (`AdminProductDiscountPanel.tsx`), validados con `react-hook-form` + `zod`.
+  - **Regla inalterable:** NUNCA sobrescriben `pricePen` ni `compareAtPricePen` en base de datos; se calculan en tiempo real vía `src/lib/pricing-discounts.ts` (`resolveSizePricing` / `applyPricingDiscountToSizes`).
+  - Soporta tipo `percentage` (1%–90%) o `fixed` (`S/`), alcance `all` (todas las medidas activas) o `selected` (`sizeIds[]`), etiqueta opcional, vigencia `endsAt` (hora Perú `UTC-5`) y bandera `allowCouponStacking` (por defecto `false`).
+  - Cada orden guarda el snapshot inmutable (`catalog_discount_label`, `catalog_discount_pen`, `original_size_price_pen`, `allow_coupon_stacking`) dentro de `order_items.customizations`.

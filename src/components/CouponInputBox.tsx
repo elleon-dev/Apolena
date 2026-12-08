@@ -21,6 +21,7 @@ interface CouponInputBoxProps {
   onApply: (coupon: AppliedCouponClient) => void;
   onRemove: () => void;
   compact?: boolean;
+  disabledReason?: string | null;
 }
 
 export function CouponInputBox({
@@ -29,6 +30,7 @@ export function CouponInputBox({
   onApply,
   onRemove,
   compact = false,
+  disabledReason = null,
 }: CouponInputBoxProps) {
   const [isOpen, setIsOpen] = useState(Boolean(appliedCoupon));
   const [codeInput, setCodeInput] = useState("");
@@ -38,7 +40,7 @@ export function CouponInputBox({
 
   // Auto-aplicar cupón guardado desde enlace de influencer (?coupon=CODIGO)
   useEffect(() => {
-    if (appliedCoupon || autoAttemptedRef.current || subtotal <= 0) return;
+    if (disabledReason || appliedCoupon || autoAttemptedRef.current || subtotal <= 0) return;
     const pendingCode = getPendingCoupon();
     if (!pendingCode) return;
 
@@ -73,7 +75,7 @@ export function CouponInputBox({
     return () => {
       cancelled = true;
     };
-  }, [appliedCoupon, subtotal, onApply]);
+  }, [disabledReason, appliedCoupon, subtotal, onApply]);
 
   const handleValidate = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -112,6 +114,15 @@ export function CouponInputBox({
       setIsValidating(false);
     }
   };
+
+  if (disabledReason) {
+    return (
+      <div className="flex items-start gap-2 px-3.5 py-2.5 rounded-2xl bg-cream-50 border border-cream-200 text-[11px] text-stone-600">
+        <Ticket className="w-3.5 h-3.5 text-[#94713F] shrink-0 mt-0.5" />
+        <span>{disabledReason}</span>
+      </div>
+    );
+  }
 
   if (appliedCoupon) {
     const label =

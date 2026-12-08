@@ -10,6 +10,10 @@ import {
   UserRole,
 } from "@/lib/auth";
 import { PRINT_PRESETS, FRAME_OPTIONS } from "@/lib/print-export";
+import {
+  normalizeProductPricingDiscount,
+  type ProductPricingDiscount,
+} from "@/lib/pricing-discounts";
 import { FAMOUS_CHARACTERS, FamousCharacter } from "@/data/characters";
 import { inferCharacterCategory } from "@/lib/character-categories";
 import { dispatchEmailWithResend } from "@/lib/email-service";
@@ -76,6 +80,7 @@ export interface ProductCustomizationConfig {
   sizes: typeof PRINT_PRESETS;
   frames: typeof FRAME_OPTIONS;
   finishes: ProductFinishOption[];
+  pricingDiscount?: ProductPricingDiscount | null;
 }
 
 export type ProductType =
@@ -141,6 +146,10 @@ export interface OrderItemCustomizations {
   frame_id: string;
   frame_name: string;
   frame_price_pen: number;
+  catalog_discount_label?: string | null;
+  catalog_discount_pen?: number;
+  original_size_price_pen?: number;
+  allow_coupon_stacking?: boolean;
   pet_count: number;
   notes?: string | null;
   selected_variant_id?: string | null;
@@ -1203,6 +1212,7 @@ function normalizeWallArtCustomizationConfig(
       Array.isArray(raw.finishes) && raw.finishes.length > 0
         ? raw.finishes
         : defaults.finishes,
+    pricingDiscount: normalizeProductPricingDiscount(raw.pricingDiscount),
   };
 }
 

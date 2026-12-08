@@ -13,6 +13,9 @@ interface OrderSummaryCardProps {
   compareAtPricePen?: number | null;
   frameModifierPen?: number;
   basePricePen?: number;
+  promoBadgeLabel?: string | null;
+  promoCampaignLabel?: string | null;
+  couponDisabledReason?: string | null;
   appliedCoupon: AppliedCouponClient | null;
   couponDiscountPen: number;
   onApplyCoupon: (coupon: AppliedCouponClient) => void;
@@ -28,6 +31,9 @@ export function OrderSummaryCard({
   compareAtPricePen,
   frameModifierPen = 0,
   basePricePen,
+  promoBadgeLabel = null,
+  promoCampaignLabel = null,
+  couponDisabledReason = null,
   appliedCoupon,
   couponDiscountPen,
   onApplyCoupon,
@@ -92,7 +98,9 @@ export function OrderSummaryCard({
                   Antes S/ {(compareAtPricePen! + frameModifierPen).toFixed(2)}
                 </span>
                 <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                  Ahorras S/ {savingsPen.toFixed(2)}
+                  {promoBadgeLabel
+                    ? `${promoBadgeLabel}${promoCampaignLabel ? ` · ${promoCampaignLabel}` : ""}`
+                    : `Ahorras S/ ${savingsPen.toFixed(2)}`}
                 </span>
               </div>
             )}
@@ -125,6 +133,7 @@ export function OrderSummaryCard({
         onApply={onApplyCoupon}
         onRemove={onRemoveCoupon}
         compact
+        disabledReason={couponDisabledReason}
       />
 
       {/* Primary Order & Checkout CTA */}

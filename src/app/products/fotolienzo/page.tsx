@@ -34,8 +34,11 @@ import {
   FRAME_OPTIONS,
   type FrameOption,
   PRINT_PRESETS,
-  type PrintPreset,
 } from "@/lib/print-export";
+import {
+  applyPricingDiscountToSizes,
+  type ResolvedPrintPreset,
+} from "@/lib/pricing-discounts";
 import type { ProductRecord } from "@/lib/db-service";
 import { trackBeginCheckout } from "@/lib/analytics";
 
@@ -176,11 +179,11 @@ function FotolienzoStudioContent() {
     DEFAULT_FOTOLIENZO_PRODUCT_ID,
   );
   const [catalogSizes, setCatalogSizes] =
-    useState<PrintPreset[]>(PRINT_PRESETS);
+    useState<ResolvedPrintPreset[]>(PRINT_PRESETS);
   const [catalogFrames, setCatalogFrames] =
     useState<FrameOption[]>(FRAME_OPTIONS);
 
-  const [selectedSize, setSelectedSize] = useState<PrintPreset>(
+  const [selectedSize, setSelectedSize] = useState<ResolvedPrintPreset>(
     () =>
       PRINT_PRESETS.find(
         (p) => p.isAvailable !== false && p.cmDimensions.includes("40 × 60"),
@@ -205,7 +208,7 @@ function FotolienzoStudioContent() {
 
   // Cargar catálogo oficial y estado de sesión
   useEffect(() => {
-    fetch("/api/products")
+    fetch("/api/products", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         const list = (data?.products || []) as ProductRecord[];
@@ -219,13 +222,17 @@ function FotolienzoStudioContent() {
           const cfg = fotoProduct.customization_config;
           if (Array.isArray(cfg?.sizes) && cfg.sizes.length > 0) {
             const avail = cfg.sizes.filter((s) => s.isAvailable !== false);
-            setCatalogSizes(avail.length > 0 ? avail : cfg.sizes);
+            const resolvedAll = applyPricingDiscountToSizes(
+              avail.length > 0 ? avail : cfg.sizes,
+              cfg.pricingDiscount,
+            );
+            setCatalogSizes(resolvedAll);
             setSelectedSize((prev) => {
-              const matched = cfg.sizes.find((s) => s.id === prev.id);
+              const matched = resolvedAll.find((s) => s.id === prev.id);
               return (
                 matched ||
-                avail.find((s) => s.cmDimensions.includes("40 × 60")) ||
-                avail[0] ||
+                resolvedAll.find((s) => s.cmDimensions.includes("40 × 60")) ||
+                resolvedAll[0] ||
                 prev
               );
             });
@@ -395,6 +402,16 @@ function FotolienzoStudioContent() {
 
   const currentUnitPrice =
     (selectedSize?.pricePen || 160) + (selectedFrame?.priceModifierPen || 0);
+  const couponDisabledReason =
+    selectedSize?.isPromoApplied && !selectedSize?.allowCouponStacking
+      ? `Esta medida ya cuenta con descuento promocional (${selectedSize.promoBadgeLabel || "activo"}) y no es acumulable con cupones.`
+      : null;
+
+  useEffect(() => {
+    if (couponDisabledReason && appliedCoupon) {
+      setAppliedCoupon(null);
+    }
+  }, [couponDisabledReason, appliedCoupon]);
 
   const couponDiscountPen = appliedCoupon
     ? appliedCoupon.type === "percentage"
@@ -437,6 +454,17 @@ function FotolienzoStudioContent() {
         frame_id: selectedFrame.id,
         frame_name: selectedFrame.name,
         frame_price_pen: selectedFrame.priceModifierPen || 0,
+        catalog_discount_label: selectedSize.isPromoApplied
+          ? selectedSize.promoCampaignLabel || selectedSize.promoBadgeLabel || null
+          : null,
+        catalog_discount_pen: selectedSize.isPromoApplied
+          ? selectedSize.promoDiscountPen || 0
+          : 0,
+        original_size_price_pen:
+          selectedSize.originalPricePen ?? selectedSize.pricePen,
+        allow_coupon_stacking: selectedSize.isPromoApplied
+          ? Boolean(selectedSize.allowCouponStacking)
+          : true,
         pet_count: 1,
         master_art_url: uploadedPhoto.hdUrl,
         pet_inscription: hasInscription
@@ -798,6 +826,7 @@ function FotolienzoStudioContent() {
               compareAtPricePen={selectedSize.compareAtPricePen}
               appliedCoupon={appliedCoupon}
               couponDiscountPen={couponDiscountPen}
+              couponDisabledReason={couponDisabledReason}
               onApplyCoupon={(coupon) => setAppliedCoupon(coupon)}
               onRemoveCoupon={() => setAppliedCoupon(null)}
               onChangePhoto={() => {
@@ -924,6 +953,9 @@ function FotolienzoStudioContent() {
                   compareAtPricePen={selectedSize.compareAtPricePen}
                   frameModifierPen={selectedFrame?.priceModifierPen || 0}
                   basePricePen={selectedSize.pricePen}
+                  promoBadgeLabel={selectedSize.promoBadgeLabel}
+                  promoCampaignLabel={selectedSize.promoCampaignLabel}
+                  couponDisabledReason={couponDisabledReason}
                   appliedCoupon={
                     appliedCoupon
                       ? { ...appliedCoupon, discountAmount: couponDiscountPen }

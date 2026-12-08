@@ -56,6 +56,7 @@ interface MobileFotolienzoAppShellProps {
   compareAtPricePen?: number;
   appliedCoupon: AppliedCouponClient | null;
   couponDiscountPen: number;
+  couponDisabledReason?: string | null;
   onApplyCoupon: (coupon: AppliedCouponClient) => void;
   onRemoveCoupon: () => void;
   onChangePhoto: () => void;
@@ -99,6 +100,7 @@ export function MobileFotolienzoAppShell({
   compareAtPricePen,
   appliedCoupon,
   couponDiscountPen,
+  couponDisabledReason = null,
   onApplyCoupon,
   onRemoveCoupon,
   onChangePhoto,
@@ -692,6 +694,7 @@ export function MobileFotolienzoAppShell({
                   appliedCoupon={appliedCoupon}
                   onApply={onApplyCoupon}
                   onRemove={onRemoveCoupon}
+                  disabledReason={couponDisabledReason}
                 />
 
                 <button

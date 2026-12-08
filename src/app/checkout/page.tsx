@@ -231,12 +231,30 @@ function CheckoutContent() {
       : shippingRates.provincias_pen;
 
   const subtotal = draft.unit_price;
-  const discountAmount = appliedCoupon
-    ? appliedCoupon.type === "percentage"
+  const catalogDiscountPen = Number(
+    draft.customizations?.catalog_discount_pen || 0,
+  );
+  const catalogDiscountLabel =
+    draft.customizations?.catalog_discount_label || null;
+  const couponDisabledReason =
+    catalogDiscountPen > 0 && draft.customizations?.allow_coupon_stacking === false
+      ? `Este producto ya incluye descuento promocional (${catalogDiscountLabel || `-S/ ${catalogDiscountPen.toFixed(2)}`}) y no es acumulable con cupones.`
+      : null;
+
+  useEffect(() => {
+    if (couponDisabledReason && appliedCoupon) {
+      setAppliedCoupon(null);
+    }
+  }, [couponDisabledReason, appliedCoupon]);
+
+  const effectiveAppliedCoupon = couponDisabledReason ? null : appliedCoupon;
+  const discountAmount = effectiveAppliedCoupon
+    ? effectiveAppliedCoupon.type === "percentage"
       ? Math.round(
-          Math.min((subtotal * appliedCoupon.value) / 100, subtotal) * 100,
+          Math.min((subtotal * effectiveAppliedCoupon.value) / 100, subtotal) *
+            100,
         ) / 100
-      : Math.round(Math.min(appliedCoupon.value, subtotal) * 100) / 100
+      : Math.round(Math.min(effectiveAppliedCoupon.value, subtotal) * 100) / 100
     : 0;
   const totalAmount = Number(
     Math.max(0, subtotal - discountAmount + shippingCost).toFixed(2),
@@ -311,7 +329,7 @@ function CheckoutContent() {
         body: JSON.stringify({
           product_id: draft.product_id,
           generation_job_id: draft.generation_job_id || null,
-          coupon_code: appliedCoupon?.code || null,
+          coupon_code: effectiveAppliedCoupon?.code || null,
           selected_variant_id:
             draft.selected_variant_id ||
             draft.customizations?.selected_variant_id ||
@@ -323,8 +341,8 @@ function CheckoutContent() {
           shipping_cost: shippingCost,
           payment_method: paymentMethod,
           operation_number: isCourtesyOrder
-            ? appliedCoupon?.code
-              ? `CUPON-${appliedCoupon.code}`
+            ? effectiveAppliedCoupon?.code
+              ? `CUPON-${effectiveAppliedCoupon.code}`
               : "CORTESIA-100"
             : operationNumber,
           proof_image_url: isCourtesyOrder ? null : proofImageUrl,
@@ -849,13 +867,14 @@ function CheckoutContent() {
                   <CouponInputBox
                     subtotal={subtotal}
                     appliedCoupon={
-                      appliedCoupon
-                        ? { ...appliedCoupon, discountAmount }
+                      effectiveAppliedCoupon
+                        ? { ...effectiveAppliedCoupon, discountAmount }
                         : null
                     }
                     onApply={(coupon) => setAppliedCoupon(coupon)}
                     onRemove={() => setAppliedCoupon(null)}
                     compact
+                    disabledReason={couponDisabledReason}
                   />
                 </div>
 
@@ -1307,20 +1326,32 @@ function CheckoutContent() {
                     <CouponInputBox
                       subtotal={subtotal}
                       appliedCoupon={
-                        appliedCoupon
-                          ? { ...appliedCoupon, discountAmount }
+                        effectiveAppliedCoupon
+                          ? { ...effectiveAppliedCoupon, discountAmount }
                           : null
                       }
                       onApply={(coupon) => setAppliedCoupon(coupon)}
                       onRemove={() => setAppliedCoupon(null)}
                       compact
+                      disabledReason={couponDisabledReason}
                     />
                   </div>
-                  {appliedCoupon && discountAmount > 0 && (
+                  {catalogDiscountPen > 0 && (
+                    <div className="flex justify-between text-xs font-semibold text-emerald-700 pt-1">
+                      <span>
+                        Descuento promocional incluido
+                        {catalogDiscountLabel ? ` (${catalogDiscountLabel})` : ""}
+                      </span>
+                      <span>- S/ {catalogDiscountPen.toFixed(2)}</span>
+                    </div>
+                  )}
+                  {effectiveAppliedCoupon && discountAmount > 0 && (
                     <div className="flex justify-between text-xs font-semibold text-emerald-700 pt-1">
                       <span>
                         Descuento cupón{" "}
-                        <span className="font-mono">{appliedCoupon.code}</span>
+                        <span className="font-mono">
+                          {effectiveAppliedCoupon.code}
+                        </span>
                       </span>
                       <span>- S/ {discountAmount.toFixed(2)}</span>
                     </div>
