@@ -21,6 +21,7 @@ export interface ResolvedSizePricing {
   promoDiscountPen: number;
   totalSavingsPen: number;
   isPromoApplied: boolean;
+  discountSource: "size" | "product" | "none";
   promoBadgeLabel: string | null;
   promoCampaignLabel: string | null;
   allowCouponStacking: boolean;
@@ -30,6 +31,7 @@ export interface ResolvedPrintPreset extends PrintPreset {
   originalPricePen?: number;
   promoDiscountPen?: number;
   isPromoApplied?: boolean;
+  discountSource?: "size" | "product" | "none";
   promoBadgeLabel?: string | null;
   promoCampaignLabel?: string | null;
   allowCouponStacking?: boolean;
@@ -141,9 +143,12 @@ export function doesDiscountApplyToSize(
 
 /**
  * Calcula el precio efectivo de una medida SIN mutar ni sobrescribir el precio base.
+ * Prioridad:
+ * 1) Descuento individual activo en la propia medida (`preset.sizeDiscount`).
+ * 2) Descuento general del producto (`discount`) si está activo y aplica a esta medida.
  */
 export function resolveSizePricing(
-  preset: Pick<PrintPreset, "id" | "pricePen" | "compareAtPricePen">,
+  preset: Pick<PrintPreset, "id" | "pricePen" | "compareAtPricePen" | "sizeDiscount">,
   discount?: ProductPricingDiscount | null,
   nowMs: number = Date.now(),
 ): ResolvedSizePricing {
@@ -153,7 +158,16 @@ export function resolveSizePricing(
       ? Number(preset.compareAtPricePen)
       : undefined;
 
-  if (!discount || !doesDiscountApplyToSize(preset.id, discount, nowMs) || originalPricePen <= 1) {
+  const hasOwnSizeDiscount = Boolean(
+    preset.sizeDiscount?.enabled &&
+      Number.isFinite(Number(preset.sizeDiscount.value)) &&
+      Number(preset.sizeDiscount.value) > 0,
+  );
+  const hasProductDiscount = Boolean(
+    discount && doesDiscountApplyToSize(preset.id, discount, nowMs),
+  );
+
+  if ((!hasOwnSizeDiscount && !hasProductDiscount) || originalPricePen <= 1) {
     return {
       originalPricePen,
       finalPricePen: originalPricePen,
@@ -163,18 +177,38 @@ export function resolveSizePricing(
         ? Math.round((staticCompareAt - originalPricePen) * 100) / 100
         : 0,
       isPromoApplied: false,
+      discountSource: "none",
       promoBadgeLabel: null,
       promoCampaignLabel: null,
       allowCouponStacking: true,
     };
   }
 
+  const activeRule = hasOwnSizeDiscount
+    ? {
+        source: "size" as const,
+        type:
+          preset.sizeDiscount!.type === "fixed"
+            ? ("fixed" as const)
+            : ("percentage" as const),
+        value: Number(preset.sizeDiscount!.value),
+        label: preset.sizeDiscount!.label?.trim() || null,
+        allowCouponStacking: Boolean(discount?.allowCouponStacking),
+      }
+    : {
+        source: "product" as const,
+        type: discount!.type,
+        value: Number(discount!.value),
+        label: discount!.label || null,
+        allowCouponStacking: Boolean(discount!.allowCouponStacking),
+      };
+
   let rawDiscount = 0;
-  if (discount.type === "percentage") {
-    const pct = Math.min(90, Math.max(0, Number(discount.value) || 0));
+  if (activeRule.type === "percentage") {
+    const pct = Math.min(90, Math.max(0, activeRule.value || 0));
     rawDiscount = (originalPricePen * pct) / 100;
   } else {
-    rawDiscount = Math.max(0, Number(discount.value) || 0);
+    rawDiscount = Math.max(0, activeRule.value || 0);
   }
 
   // Nunca permitir que el precio final baje de S/ 1.00
@@ -194,6 +228,7 @@ export function resolveSizePricing(
         ? Math.round((staticCompareAt - originalPricePen) * 100) / 100
         : 0,
       isPromoApplied: false,
+      discountSource: "none",
       promoBadgeLabel: null,
       promoCampaignLabel: null,
       allowCouponStacking: true,
@@ -201,8 +236,8 @@ export function resolveSizePricing(
   }
 
   const formattedValue =
-    discount.type === "percentage"
-      ? `-${Number.isInteger(discount.value) ? discount.value : discount.value.toFixed(1)}%`
+    activeRule.type === "percentage"
+      ? `-${Number.isInteger(activeRule.value) ? activeRule.value : activeRule.value.toFixed(1)}%`
       : `-S/ ${Number.isInteger(promoDiscountPen) ? promoDiscountPen : promoDiscountPen.toFixed(2)}`;
 
   return {
@@ -212,9 +247,10 @@ export function resolveSizePricing(
     promoDiscountPen,
     totalSavingsPen: promoDiscountPen,
     isPromoApplied: true,
+    discountSource: activeRule.source,
     promoBadgeLabel: formattedValue,
-    promoCampaignLabel: discount.label || null,
-    allowCouponStacking: Boolean(discount.allowCouponStacking),
+    promoCampaignLabel: activeRule.label,
+    allowCouponStacking: activeRule.allowCouponStacking,
   };
 }
 
@@ -247,6 +283,7 @@ export function applyPricingDiscountToSizes(
       originalPricePen: resolved.originalPricePen,
       promoDiscountPen: resolved.promoDiscountPen,
       isPromoApplied: true,
+      discountSource: resolved.discountSource,
       promoBadgeLabel: resolved.promoBadgeLabel,
       promoCampaignLabel: resolved.promoCampaignLabel,
       allowCouponStacking: resolved.allowCouponStacking,

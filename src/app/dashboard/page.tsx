@@ -1033,6 +1033,7 @@ export default function AdminDashboardPage() {
         sizes: [],
         frames: [],
         finishes: [],
+        pricingDiscount: null,
       };
     }
 
@@ -1065,6 +1066,7 @@ export default function AdminDashboardPage() {
       sizes: uniqueSizes,
       frames: uniqueFrames,
       finishes: raw.finishes || [],
+      pricingDiscount: raw.pricingDiscount || null,
     };
   }, [activeCatalogProduct, isFotolienzoTab]);
 
@@ -1778,6 +1780,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
       pricePen: 210,
       compareAtPricePen: 230,
       isAvailable: true,
+      sizeDiscount: null,
     });
     setShowSizeModal(true);
   };
@@ -1788,6 +1791,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
       ...preset,
       compareAtPricePen: preset.compareAtPricePen,
       isAvailable: preset.isAvailable !== false,
+      sizeDiscount: preset.sizeDiscount || null,
     });
     setShowSizeModal(true);
   };
@@ -1802,6 +1806,26 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/(^-|-$)/g, "")}`;
 
+    const rawOwnDiscount = sizeForm.sizeDiscount;
+    const normalizedOwnDiscount =
+      rawOwnDiscount &&
+      rawOwnDiscount.enabled &&
+      Number.isFinite(Number(rawOwnDiscount.value)) &&
+      Number(rawOwnDiscount.value) > 0
+        ? {
+            enabled: true,
+            type:
+              rawOwnDiscount.type === "fixed"
+                ? ("fixed" as const)
+                : ("percentage" as const),
+            value:
+              rawOwnDiscount.type === "percentage"
+                ? Math.min(90, Math.max(1, Number(rawOwnDiscount.value)))
+                : Math.max(1, Number(rawOwnDiscount.value)),
+            label: rawOwnDiscount.label?.trim().slice(0, 60) || null,
+          }
+        : null;
+
     const sizeRecord: PrintPreset = {
       ...sizeForm,
       id: cleanId,
@@ -1814,6 +1838,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
         ? Number(sizeForm.compareAtPricePen)
         : undefined,
       isAvailable: sizeForm.isAvailable !== false,
+      sizeDiscount: normalizedOwnDiscount,
     };
 
     const nextSizes = editingSizeId
@@ -4359,23 +4384,20 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                   sizes={wallArtConfig.sizes || []}
                   discount={wallArtConfig.pricingDiscount || null}
                   isSaving={isSavingCuadros}
-                  onSave={async (nextDiscount: ProductPricingDiscount) => {
+                  onSave={async (nextDiscount: ProductPricingDiscount | null) => {
+                    const productLabel = isFotolienzoTab
+                      ? "Fotolienzo"
+                      : "Cuadros Personalizados";
                     await persistWallArtConfig(
                       {
                         ...wallArtConfig,
                         pricingDiscount: nextDiscount,
                       },
-                      nextDiscount.enabled
-                        ? `Descuento promocional guardado y activado para ${
-                            isFotolienzoTab
-                              ? "Fotolienzo"
-                              : "Cuadros Personalizados"
-                          }.`
-                        : `Descuento promocional actualizado (pausado) para ${
-                            isFotolienzoTab
-                              ? "Fotolienzo"
-                              : "Cuadros Personalizados"
-                          }.`,
+                      nextDiscount === null
+                        ? `Promoción eliminada para ${productLabel}. Se muestran los precios base originales.`
+                        : nextDiscount.enabled
+                          ? `Descuento promocional guardado y activado para ${productLabel}.`
+                          : `Descuento promocional actualizado (pausado) para ${productLabel}.`,
                     );
                   }}
                 />
@@ -5493,6 +5515,175 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                         className="w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border border-cream-200"
                       />
                     </div>
+
+                    {/* Descuento promocional sincronizado para esta medida (no sobrescribe el precio base) */}
+                    {(() => {
+                      const ownEnabled = Boolean(sizeForm.sizeDiscount?.enabled);
+                      const ownType =
+                        sizeForm.sizeDiscount?.type === "fixed"
+                          ? "fixed"
+                          : "percentage";
+                      const ownVal = sizeForm.sizeDiscount?.value ?? 10;
+                      const previewResolved = resolveSizePricing(
+                        sizeForm,
+                        wallArtConfig.pricingDiscount,
+                      );
+                      return (
+                        <div className="p-3.5 rounded-2xl bg-cream-50/90 border border-cream-200 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <label className="inline-flex items-center gap-2 font-bold text-stone-800 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={ownEnabled}
+                                onChange={(e) =>
+                                  setSizeForm({
+                                    ...sizeForm,
+                                    sizeDiscount: e.target.checked
+                                      ? {
+                                          enabled: true,
+                                          type: ownType,
+                                          value: ownVal > 0 ? ownVal : 10,
+                                          label:
+                                            sizeForm.sizeDiscount?.label || null,
+                                        }
+                                      : null,
+                                  })
+                                }
+                                className="rounded border-stone-300 text-[#1A3C34]"
+                              />
+                              <span>Descuento propio para esta medida</span>
+                            </label>
+
+                            {previewResolved.isPromoApplied && (
+                              <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-200 text-[10px] font-bold">
+                                {previewResolved.discountSource === "size"
+                                  ? `Propio ${previewResolved.promoBadgeLabel}`
+                                  : `Campaña general ${previewResolved.promoBadgeLabel}`}{" "}
+                                → S/ {previewResolved.finalPricePen.toFixed(2)}
+                              </span>
+                            )}
+                          </div>
+
+                          {!ownEnabled &&
+                            previewResolved.discountSource === "product" && (
+                              <p className="text-[11px] text-emerald-800">
+                                Esta medida hereda automáticamente el descuento
+                                general del producto ({previewResolved.promoBadgeLabel}
+                                ). Activa el casillero superior solo si deseas
+                                asignarle un descuento diferente.
+                              </p>
+                            )}
+
+                          {ownEnabled && (
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                              <div className="space-y-1">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500 block">
+                                  Tipo
+                                </span>
+                                <div className="grid grid-cols-2 gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setSizeForm({
+                                        ...sizeForm,
+                                        sizeDiscount: {
+                                          enabled: true,
+                                          type: "percentage",
+                                          value: Math.min(90, ownVal || 10),
+                                          label:
+                                            sizeForm.sizeDiscount?.label || null,
+                                        },
+                                      })
+                                    }
+                                    className={`py-2 rounded-xl border text-[11px] font-bold cursor-pointer ${
+                                      ownType === "percentage"
+                                        ? "bg-[#1A3C34] text-white border-[#1A3C34]"
+                                        : "bg-white text-stone-700 border-cream-300"
+                                    }`}
+                                  >
+                                    %
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setSizeForm({
+                                        ...sizeForm,
+                                        sizeDiscount: {
+                                          enabled: true,
+                                          type: "fixed",
+                                          value: ownVal || 20,
+                                          label:
+                                            sizeForm.sizeDiscount?.label || null,
+                                        },
+                                      })
+                                    }
+                                    className={`py-2 rounded-xl border text-[11px] font-bold cursor-pointer ${
+                                      ownType === "fixed"
+                                        ? "bg-[#1A3C34] text-white border-[#1A3C34]"
+                                        : "bg-white text-stone-700 border-cream-300"
+                                    }`}
+                                  >
+                                    S/ Fijo
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div className="space-y-1">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500 block">
+                                  {ownType === "percentage"
+                                    ? "Porcentaje (1-90%)"
+                                    : "Descuento (S/)"}
+                                </span>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={ownType === "percentage" ? 90 : undefined}
+                                  step="0.5"
+                                  value={ownVal}
+                                  onChange={(e) =>
+                                    setSizeForm({
+                                      ...sizeForm,
+                                      sizeDiscount: {
+                                        enabled: true,
+                                        type: ownType,
+                                        value: Number(e.target.value) || 0,
+                                        label:
+                                          sizeForm.sizeDiscount?.label || null,
+                                      },
+                                    })
+                                  }
+                                  className="w-full px-3 py-2 rounded-xl bg-white border border-cream-300 text-xs font-bold text-stone-900"
+                                />
+                              </div>
+
+                              <div className="space-y-1">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500 block">
+                                  Etiqueta (opcional)
+                                </span>
+                                <input
+                                  type="text"
+                                  maxLength={60}
+                                  value={sizeForm.sizeDiscount?.label || ""}
+                                  onChange={(e) =>
+                                    setSizeForm({
+                                      ...sizeForm,
+                                      sizeDiscount: {
+                                        enabled: true,
+                                        type: ownType,
+                                        value: ownVal,
+                                        label: e.target.value,
+                                      },
+                                    })
+                                  }
+                                  placeholder="Ej. Oferta"
+                                  className="w-full px-3 py-2 rounded-xl bg-white border border-cream-300 text-xs text-stone-900"
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     <label className="inline-flex items-center gap-2 font-semibold text-stone-800 cursor-pointer pt-1">
                       <input

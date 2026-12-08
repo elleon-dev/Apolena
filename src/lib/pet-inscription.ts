@@ -1,6 +1,6 @@
 import type React from "react";
 
-export type PetInscriptionColorId = "white" | "gold" | "dark";
+export type PetInscriptionColorId = "white" | "gold" | "green" | "dark";
 
 export interface PetInscriptionColorPreset {
   id: PetInscriptionColorId;
@@ -55,6 +55,24 @@ export const PET_INSCRIPTION_COLORS: readonly PetInscriptionColorPreset[] = [
       paintOrder: "stroke fill",
       textShadow:
         "0 1px 2px rgba(28, 19, 6, 0.88), 0 3px 12px rgba(0, 0, 0, 0.58)",
+    },
+  },
+  {
+    id: "green",
+    label: "Verde Apolena",
+    swatchHex: "#174B3D",
+    swatchBorderHex: "#10352B",
+    fillHex: "#174B3D",
+    strokeRgba: "rgba(255, 251, 242, 0.78)",
+    strokeWidthRatio: 0.05,
+    closeShadowColor: "rgba(255, 251, 242, 0.86)",
+    wideShadowColor: "rgba(255, 251, 242, 0.60)",
+    cssStyle: {
+      color: "#174B3D",
+      WebkitTextStroke: "1px rgba(255, 251, 242, 0.78)",
+      paintOrder: "stroke fill",
+      textShadow:
+        "0 1px 3px rgba(255, 251, 242, 0.90), 0 0 12px rgba(255, 251, 242, 0.65)",
     },
   },
   {

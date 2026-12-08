@@ -14,6 +14,7 @@ import {
   Loader2,
   Sparkles,
   Power,
+  Trash2,
 } from "lucide-react";
 import type { PrintPreset } from "@/lib/print-export";
 import {
@@ -34,7 +35,7 @@ interface AdminProductDiscountPanelProps {
   sizes: PrintPreset[];
   discount?: ProductPricingDiscount | null;
   isSaving?: boolean;
-  onSave: (nextDiscount: ProductPricingDiscount) => Promise<void>;
+  onSave: (nextDiscount: ProductPricingDiscount | null) => Promise<void>;
 }
 
 const discountSchema = z
@@ -175,6 +176,12 @@ export function AdminProductDiscountPanel({
     });
   };
 
+  const handleDeleteDiscount = async () => {
+    await onSave(null);
+    reset(toFormValues(null));
+    setIsExpanded(false);
+  };
+
   return (
     <div
       className={`rounded-3xl border shadow-soft transition-colors overflow-hidden ${
@@ -227,19 +234,31 @@ export function AdminProductDiscountPanel({
 
         <div className="flex items-center gap-2 shrink-0">
           {discount && discount.value > 0 && (
-            <button
-              type="button"
-              disabled={isSaving}
-              onClick={() => void handleQuickToggle()}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
-                discount.enabled
-                  ? "bg-white hover:bg-red-50 text-red-700 border-red-200"
-                  : "bg-[#1A3C34] hover:bg-[#132E28] text-white border-[#1A3C34]"
-              }`}
-            >
-              <Power className="w-3.5 h-3.5" />
-              <span>{discount.enabled ? "Pausar" : "Activar"}</span>
-            </button>
+            <>
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={() => void handleQuickToggle()}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
+                  discount.enabled
+                    ? "bg-white hover:bg-amber-50 text-amber-800 border-amber-200"
+                    : "bg-[#1A3C34] hover:bg-[#132E28] text-white border-[#1A3C34]"
+                }`}
+              >
+                <Power className="w-3.5 h-3.5" />
+                <span>{discount.enabled ? "Pausar" : "Activar"}</span>
+              </button>
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={() => void handleDeleteDiscount()}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-bold border bg-white hover:bg-red-50 text-red-700 border-red-200 transition-colors cursor-pointer disabled:opacity-50"
+                title="Eliminar promoción y restaurar precios originales"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Eliminar</span>
+              </button>
+            </>
           )}
           <button
             type="button"
@@ -427,13 +446,15 @@ export function AdminProductDiscountPanel({
                     </div>
 
                     <div className="text-right shrink-0">
-                      {isSelected && resolved.isPromoApplied ? (
+                      {resolved.isPromoApplied ? (
                         <>
                           <span className="text-xs font-bold text-[#1A3C34] block">
                             S/ {resolved.finalPricePen.toFixed(2)}
                           </span>
                           <span className="text-[10px] font-bold text-emerald-700">
-                            {resolved.promoBadgeLabel}
+                            {resolved.discountSource === "size"
+                              ? `Propio ${resolved.promoBadgeLabel}`
+                              : resolved.promoBadgeLabel}
                           </span>
                         </>
                       ) : (

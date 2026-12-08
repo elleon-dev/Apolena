@@ -3455,8 +3455,8 @@ export default function personalizedWallArt() {
                       </div>
 
                       {/* Selector Rápido de Tamaños en la parte inferior de la sala */}
-                      <div className="absolute bottom-3 left-3 right-3 z-20 bg-stone-900/90 backdrop-blur-md p-2 rounded-2xl border border-stone-800 shadow-xl flex items-center gap-1.5 overflow-x-auto scrollbar-none">
-                        <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-400 px-2 shrink-0">
+                      <div className="absolute bottom-3 left-3 right-3 z-20 bg-stone-900/90 backdrop-blur-md p-2 rounded-2xl border border-stone-800 shadow-xl flex items-center gap-1.5 overflow-x-auto sm:overflow-visible sm:flex-wrap sm:justify-center scrollbar-none">
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-400 px-1.5 shrink-0">
                           Escala:
                         </span>
                         {catalogSizes.map((preset) => {
@@ -3467,7 +3467,7 @@ export default function personalizedWallArt() {
                               key={preset.id}
                               type="button"
                               onClick={() => setSelectedPrintPreset(preset)}
-                              className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold whitespace-nowrap transition-all shrink-0 ${
+                              className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
                                 isCurrent
                                   ? "bg-[#174B3D] text-white ring-1 ring-[#c6a26c]"
                                   : "bg-stone-800 text-stone-300 hover:bg-stone-700 hover:text-white"
@@ -3828,14 +3828,16 @@ export default function personalizedWallArt() {
                   <div className="space-y-2">
                     <div
                       className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${
-                        petInscriptionColor === "dark"
+                        petInscriptionColor === "dark" ||
+                        petInscriptionColor === "green"
                           ? "bg-cream-100 border-cream-300 text-stone-700"
                           : "bg-[#174B3D] border-[#174B3D] text-white"
                       }`}
                     >
                       <span
                         className={`text-[10px] uppercase tracking-wider font-semibold ${
-                          petInscriptionColor === "dark"
+                          petInscriptionColor === "dark" ||
+                          petInscriptionColor === "green"
                             ? "text-stone-500"
                             : "text-[#e8d5b5]"
                         }`}

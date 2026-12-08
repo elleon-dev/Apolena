@@ -58,7 +58,8 @@ Gestionado desde `src/lib/image-storage.ts` (prohibido persistir Base64 en Postg
    - El **Recuerdo Digital HD** para el cliente post-entrega (`delivered`/`completed` + `paid_full`) se exporta con `bleedCm = 0`.
 4. **Inscripción Opcional de Nombre (`pet_inscription`):**
    - Si `pet_inscription.enabled === true` y `pet_name` no está vacío, se renderiza en tipografía Brush (`Kaushan Script` / `Caveat`), esquina inferior derecha en diagonal `-6°/-7°` con contraste de 3 capas (halo difuso + trazo fino detrás del relleno + relleno principal) gestionado de forma centralizada en `src/lib/pet-inscription.ts` y `PetInscriptionColorPicker.tsx`.
-   - Colores curados soportados en `pet_inscription.color`: `"white"` (por defecto, retrocompatible con órdenes históricas), `"gold"` (Dorado Apolena) y `"dark"` (Negro / Grafito con halo claro). Se aplica de forma idéntica en vista previa, muestra, tarjeta compartible, Archivo Maestro HD 300 DPI y Recuerdo Digital HD.
+   - Colores curados soportados en `pet_inscription.color`: `"white"` (por defecto, retrocompatible con órdenes históricas), `"gold"` (Dorado Apolena), `"green"` (Verde Apolena `#174B3D` con halo marfil) y `"dark"` (Negro / Grafito con halo claro). Se aplica de forma idéntica en vista previa, muestra, tarjeta compartible, Archivo Maestro HD 300 DPI y Recuerdo Digital HD.
+   - **Regla de no-espejo en imprenta:** En `exportPrintReadyImage`, el nombre se dibuja **después** de generar los bordes en espejo de `+4 cm` y recortado al área frontal útil `(bleedPxX, bleedPxY, faceW, faceH)`, evitando que el texto aparezca reflejado al revés en los bordes laterales/inferior del bastidor.
 
 ---
 

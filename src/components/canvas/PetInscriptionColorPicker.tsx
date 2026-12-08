@@ -63,7 +63,9 @@ export function PetInscriptionColorPicker({
                 {isSelected && (
                   <Check
                     className={`w-2.5 h-2.5 stroke-[3] ${
-                      preset.id === "dark" ? "text-white" : "text-[#174B3D]"
+                      preset.id === "dark" || preset.id === "green"
+                        ? "text-white"
+                        : "text-[#174B3D]"
                     }`}
                   />
                 )}

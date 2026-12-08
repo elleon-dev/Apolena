@@ -3,6 +3,13 @@ import {
   type PetInscriptionColorId,
 } from "@/lib/pet-inscription";
 
+export interface SizeDiscountRule {
+  enabled: boolean;
+  type: "percentage" | "fixed";
+  value: number;
+  label?: string | null;
+}
+
 export interface PrintPreset {
   id: string;
   tier: string;
@@ -16,6 +23,7 @@ export interface PrintPreset {
   pricePen: number;
   compareAtPricePen?: number;
   isAvailable?: boolean;
+  sizeDiscount?: SizeDiscountRule | null;
 }
 
 export interface FrameOption {
@@ -443,17 +451,7 @@ export async function exportPrintReadyImage(
         faceCtx.drawImage(img, offsetX, offsetY, drawW, drawH);
       }
 
-      const inscription = petName?.trim();
-      if (inscription) {
-        drawPetInscriptionOnCanvas(faceCtx, {
-          text: inscription,
-          canvasWidth: faceW,
-          canvasHeight: faceH,
-          color: petNameColor,
-        });
-      }
-
-      // 2. Calcular los píxeles equivalentes a +5 cm en cada uno de los 4 lados
+      // 2. Calcular los píxeles equivalentes al sangrado (+4 cm en cada uno de los 4 lados)
       const bleedPxX =
         bleedCm > 0 ? Math.round((bleedCm / faceWidthCm) * faceW) : 0;
       const bleedPxY =
@@ -620,6 +618,24 @@ export async function exportPrintReadyImage(
         );
         ctx.restore();
 
+      }
+
+      // 3. Pintar la inscripción del nombre SOLO sobre el área frontal útil (DESPUÉS del espejo de +4 cm)
+      // para que las letras nunca se reflejen invertidas en los bordes de remangado del bastidor.
+      const inscription = petName?.trim();
+      if (inscription) {
+        ctx.save();
+        ctx.translate(bleedPxX, bleedPxY);
+        ctx.beginPath();
+        ctx.rect(0, 0, faceW, faceH);
+        ctx.clip();
+        drawPetInscriptionOnCanvas(ctx, {
+          text: inscription,
+          canvasWidth: faceW,
+          canvasHeight: faceH,
+          color: petNameColor,
+        });
+        ctx.restore();
       }
 
       const totalCmLabel = `${faceWidthCm + bleedCm * 2} × ${faceHeightCm + bleedCm * 2} cm`;

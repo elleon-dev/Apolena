@@ -237,8 +237,8 @@ export function CanvasStagePreview({
             </div>
 
             {/* Selector rápido de escala en sala */}
-            <div className="absolute bottom-3 left-3 right-3 z-20 bg-stone-900/90 backdrop-blur-md p-2 rounded-2xl border border-stone-800 shadow-xl flex items-center gap-1.5 overflow-x-auto scrollbar-none">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-400 px-2 shrink-0">
+            <div className="absolute bottom-3 left-3 right-3 z-20 bg-stone-900/90 backdrop-blur-md p-2 rounded-2xl border border-stone-800 shadow-xl flex items-center gap-1.5 overflow-x-auto sm:overflow-visible sm:flex-wrap sm:justify-center scrollbar-none">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-400 px-1.5 shrink-0">
                 Escala:
               </span>
               {allSizes
@@ -251,7 +251,7 @@ export function CanvasStagePreview({
                       key={preset.id}
                       type="button"
                       onClick={() => onSelectSize(preset)}
-                      className={`px-3 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${
+                      className={`px-2.5 py-1 rounded-xl text-[11px] font-bold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
                         isCurrent
                           ? "bg-[#c6a26c] text-[#174B3D]"
                           : "bg-white/10 text-white hover:bg-white/20"
