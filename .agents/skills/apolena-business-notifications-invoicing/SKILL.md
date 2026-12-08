@@ -74,10 +74,10 @@ Toda notificación por correo electrónico se registra primero en la tabla `emai
 - Tabla relacional en Prisma: `newsletter_subscribers` (`id`, `email @unique`, `source`, `is_active`, `created_at`, `updated_at`).
 - Reglas:
   - `email`: Normalizado en minúsculas y validado bajo formato RFC.
-  - `source`: Canal de procedencia (`"footer"` por defecto, `"checkout"`, `"popup"`).
+  - `source`: Canal de procedencia (`"footer"` por defecto, `"checkout"`, `"popup"`, o `"country_waitlist:<ISO2>"` para la pantalla `/no-disponible` de visitantes fuera de Perú).
   - Manejo idempotente: Si el correo ya existe, se reactiva (`is_active: true`) sin duplicar registros.
-  - Endpoint público: `POST /api/newsletter`.
-  - Endpoint administrativo: Disponible en `GET /api/admin/orders` bajo la propiedad `subscribers` para consulta y exportación.
+  - Endpoints públicos: `POST /api/newsletter` (footer/web) y `POST /api/geo-waitlist` (lista de espera internacional).
+  - Gestión administrativa (`/dashboard` → **Clientes y Marketing → Suscriptores**): Consumido desde `GET /api/admin/orders` (`subscribers`) vía `AdminSubscribersTab.tsx` con KPIs, filtro por canal/país, búsqueda, copiado masivo, exportación CSV y notificación de lanzamiento por país (`POST /api/admin/country-launch`).
 
 ---
 

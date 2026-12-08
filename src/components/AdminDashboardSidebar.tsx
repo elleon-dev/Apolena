@@ -10,6 +10,7 @@ import {
   Settings,
   Ticket,
   Mail,
+  MailOpen,
   ExternalLink,
   Sparkles,
   PanelLeftClose,
@@ -27,6 +28,7 @@ export type AdminDashboardTab =
   | "users"
   | "settings"
   | "coupons"
+  | "subscribers"
   | "emails";
 
 export interface AdminSidebarBadges {
@@ -36,6 +38,7 @@ export interface AdminSidebarBadges {
   fotolienzo: number;
   users: number;
   activeCoupons: number;
+  subscribers: number;
   emails: number;
 }
 
@@ -99,6 +102,11 @@ export const ADMIN_TAB_META: Record<
     title: "Cupones de Descuento",
     subtitle:
       "Crea y administra campañas promocionales con límites de uso y vigencia.",
+  },
+  subscribers: {
+    title: "Suscriptores y Lista de Espera",
+    subtitle:
+      "Consulta correos del newsletter en Perú y demanda internacional por país.",
   },
   emails: {
     title: "Notificaciones y Cola de Correos",
@@ -168,6 +176,13 @@ export function AdminDashboardSidebar({
           shortLabel: "Cupones",
           icon: Ticket,
           badge: badges.activeCoupons,
+        },
+        {
+          id: "subscribers",
+          label: "Suscriptores",
+          shortLabel: "Suscriptores",
+          icon: MailOpen,
+          badge: badges.subscribers,
         },
         {
           id: "users",

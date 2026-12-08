@@ -7,6 +7,7 @@ import { EditOrderModal } from "@/components/EditOrderModal";
 import { EditTrackingModal } from "@/components/EditTrackingModal";
 import { SendToSupplierModal } from "@/components/SendToSupplierModal";
 import { AdminCouponsTab } from "@/components/AdminCouponsTab";
+import { AdminSubscribersTab } from "@/components/AdminSubscribersTab";
 import {
   AdminDashboardSidebar,
   ADMIN_TAB_META,
@@ -94,6 +95,7 @@ import type {
   ProductFinishOption,
   PlatformSettingsMap,
   ProfileRecord,
+  NewsletterSubscriberRecord,
 } from "@/lib/db-service";
 import type { FamousCharacter } from "@/data/characters";
 import {
@@ -183,6 +185,7 @@ export default function AdminDashboardPage() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [coupons, setCoupons] = useState<DiscountCoupon[]>([]);
+  const [subscribers, setSubscribers] = useState<NewsletterSubscriberRecord[]>([]);
 
   const [currentUser, setCurrentUser] = useState<SessionUser | null>(null);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
@@ -595,6 +598,7 @@ export default function AdminDashboardPage() {
       setIsResendConfigured(Boolean(data.is_resend_configured));
       setProducts(data.products || []);
       setSettings(data.settings || null);
+      setSubscribers(data.subscribers || []);
       if (data.settings?.ADMIN_NOTIFICATION_EMAILS?.emails) {
         setAdminEmailsInput(
           data.settings.ADMIN_NOTIFICATION_EMAILS.emails.join(", "),
@@ -2011,6 +2015,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
             fotolienzo: fotolienzoBadgeCount,
             users: users.length,
             activeCoupons: coupons.filter((c) => c.isActive).length,
+            subscribers: subscribers.length,
             emails: emailQueue.length,
           }}
           collapsed={sidebarCollapsed}
@@ -5457,6 +5462,13 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
             coupons={coupons}
             orders={orders}
             onCouponsChange={setCoupons}
+            showToast={showToast}
+          />
+        ) : activeTab === "subscribers" ? (
+          <AdminSubscribersTab
+            subscribers={subscribers}
+            onRefresh={() => void loadAdminData()}
+            isRefreshing={isLoading}
             showToast={showToast}
           />
         ) : activeTab === "settings" ? (
