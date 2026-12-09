@@ -36,6 +36,7 @@ import {
   type PetInscriptionColorId,
 } from "@/lib/pet-inscription";
 import type { FrameOption, PrintPreset } from "@/lib/print-export";
+import type { ResolvedPrintPreset } from "@/lib/pricing-discounts";
 import type { GeneratedVariant } from "@/lib/types";
 import type { VisualFramePresentation } from "@/lib/canvas-visuals";
 
@@ -54,9 +55,9 @@ interface MobileStep3AppShellProps {
   sliderPos: number;
   onChangeSliderPos: (pos: number) => void;
   currentRoomCoords: { bottom: number; width: number; height: number };
-  catalogSizes: PrintPreset[];
-  selectedPrintPreset: PrintPreset;
-  onSelectPrintPreset: (preset: PrintPreset) => void;
+  catalogSizes: ResolvedPrintPreset[];
+  selectedPrintPreset: ResolvedPrintPreset;
+  onSelectPrintPreset: (preset: ResolvedPrintPreset) => void;
   catalogFrames: FrameOption[];
   selectedFrame: FrameOption;
   onSelectFrame: (frame: FrameOption) => void;
@@ -157,7 +158,20 @@ export function MobileStep3AppShell({
   const [showMobileZoomModal, setShowMobileZoomModal] = useState(false);
   const [mobileZoomScale, setMobileZoomScale] = useState<number>(1.75);
 
-  const originalPrice = currentUnitPrice + 20;
+  const savingsPen =
+    selectedPrintPreset.compareAtPricePen &&
+    selectedPrintPreset.compareAtPricePen > selectedPrintPreset.pricePen
+      ? Number(
+          (
+            selectedPrintPreset.compareAtPricePen - selectedPrintPreset.pricePen
+          ).toFixed(2),
+        )
+      : 0;
+  const originalPrice =
+    savingsPen > 0 ? Number((currentUnitPrice + savingsPen).toFixed(2)) : null;
+  const promoBadgeLabel = selectedPrintPreset.isPromoApplied
+    ? selectedPrintPreset.promoBadgeLabel
+    : null;
   const shortSize = getShortSizeLabel(selectedPrintPreset);
   const hasName = includePetInscription && Boolean(petInscriptionName.trim());
   const hasDedication = Boolean(dedicationNote.trim());
@@ -533,14 +547,22 @@ export function MobileStep3AppShell({
               <p className="font-mono text-lg font-extrabold text-[#174B3D] leading-none">
                 S/ {currentUnitPrice.toFixed(2)}
               </p>
-              <div className="flex items-center justify-end gap-1 mt-1">
-                <span className="font-mono text-[10px] text-stone-400 line-through">
-                  S/ {originalPrice.toFixed(0)}
-                </span>
-                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  -S/ 20
-                </span>
-              </div>
+              {originalPrice && savingsPen > 0 && (
+                <div className="flex items-center justify-end gap-1 mt-1">
+                  <span className="font-mono text-[10px] text-stone-400 line-through">
+                    S/ {originalPrice.toFixed(2)}
+                  </span>
+                  <span
+                    className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${
+                      promoBadgeLabel
+                        ? "bg-red-50 text-[#DC2626] border-red-200"
+                        : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                    }`}
+                  >
+                    {promoBadgeLabel || `-S/ ${savingsPen.toFixed(0)}`}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -845,9 +867,24 @@ export function MobileStep3AppShell({
                         <p className="font-mono text-sm font-extrabold text-[#174B3D]">
                           S/ {finalPrice.toFixed(2)}
                         </p>
-                        <p className="font-mono text-[10px] text-stone-400 line-through">
-                          S/ {(finalPrice + 20).toFixed(0)}
-                        </p>
+                        {preset.compareAtPricePen &&
+                          preset.compareAtPricePen > preset.pricePen && (
+                            <div className="flex items-center justify-end gap-1 mt-0.5">
+                              <span className="font-mono text-[10px] text-stone-400 line-through">
+                                S/{" "}
+                                {(
+                                  preset.compareAtPricePen +
+                                  (selectedFrame?.priceModifierPen || 0)
+                                ).toFixed(2)}
+                              </span>
+                              {preset.isPromoApplied &&
+                                preset.promoBadgeLabel && (
+                                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-red-50 text-[#DC2626] border border-red-200">
+                                    {preset.promoBadgeLabel}
+                                  </span>
+                                )}
+                            </div>
+                          )}
                       </div>
                     </button>
                   );

@@ -20,8 +20,11 @@ import {
   Tag,
   Truck,
   X,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
-import type { FrameOption, PrintPreset } from "@/lib/print-export";
+import type { FrameOption } from "@/lib/print-export";
+import type { ResolvedPrintPreset } from "@/lib/pricing-discounts";
 import {
   type CanvasOrientation,
   formatOrientedDimensions,
@@ -45,9 +48,9 @@ interface MobileFotolienzoAppShellProps {
   alt: string;
   orientation: CanvasOrientation;
   photoDimensions?: { width: number; height: number } | null;
-  catalogSizes: PrintPreset[];
-  selectedSize: PrintPreset;
-  onSelectSize: (preset: PrintPreset) => void;
+  catalogSizes: ResolvedPrintPreset[];
+  selectedSize: ResolvedPrintPreset;
+  onSelectSize: (preset: ResolvedPrintPreset) => void;
   catalogFrames: FrameOption[];
   selectedFrame: FrameOption;
   onSelectFrame: (frame: FrameOption) => void;
@@ -118,6 +121,7 @@ export function MobileFotolienzoAppShell({
   const [viewMode, setViewMode] = useState<"canvas" | "room">("canvas");
   const [activeSheet, setActiveSheet] = useState<ActiveSheet>(null);
   const [isZoomOpen, setIsZoomOpen] = useState(false);
+  const [mobileZoomScale, setMobileZoomScale] = useState<number>(1.75);
 
   const frameVisual = getVisualFramePresentation(selectedFrame);
   const oriented = formatOrientedDimensions(selectedSize, orientation);
@@ -127,10 +131,13 @@ export function MobileFotolienzoAppShell({
   const finalPrice = Math.max(0, Number((unitPrice - couponDiscountPen).toFixed(2)));
   const savingsPen =
     compareAtPricePen && compareAtPricePen > basePricePen
-      ? compareAtPricePen - basePricePen
+      ? Number((compareAtPricePen - basePricePen).toFixed(2))
       : 0;
   const originalDisplayPrice =
-    savingsPen > 0 ? unitPrice + savingsPen : unitPrice + 20;
+    savingsPen > 0 ? Number((unitPrice + savingsPen).toFixed(2)) : null;
+  const promoBadgeLabel = selectedSize.isPromoApplied
+    ? selectedSize.promoBadgeLabel
+    : null;
 
   useEffect(() => {
     if (!activeSheet && !isZoomOpen) return;
@@ -329,16 +336,22 @@ export function MobileFotolienzoAppShell({
               <p className="font-mono text-lg font-extrabold text-[#174B3D] leading-none">
                 S/ {finalPrice.toFixed(2)}
               </p>
-              <div className="flex items-center justify-end gap-1 mt-1">
-                <span className="font-mono text-[10px] text-stone-400 line-through">
-                  S/ {originalDisplayPrice.toFixed(0)}
-                </span>
-                {savingsPen > 0 && (
-                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    -S/ {savingsPen.toFixed(0)}
+              {originalDisplayPrice && savingsPen > 0 && (
+                <div className="flex items-center justify-end gap-1 mt-1">
+                  <span className="font-mono text-[10px] text-stone-400 line-through">
+                    S/ {originalDisplayPrice.toFixed(2)}
                   </span>
-                )}
-              </div>
+                  <span
+                    className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${
+                      promoBadgeLabel
+                        ? "bg-red-50 text-[#DC2626] border-red-200"
+                        : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                    }`}
+                  >
+                    {promoBadgeLabel || `-S/ ${savingsPen.toFixed(0)}`}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -725,48 +738,192 @@ export function MobileFotolienzoAppShell({
         </div>
       )}
 
-      {/* MODAL ZOOM FULLSCREEN */}
+      {/* MODAL ZOOM FULLSCREEN (IDÉNTICO A ESTILOS PERSONALIZADOS: CUADRO Y SALA A ESCALA) */}
       {isZoomOpen && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Vista ampliada de tu Fotolienzo"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/85 backdrop-blur-sm animate-in fade-in duration-150"
-          onClick={() => setIsZoomOpen(false)}
+          className="fixed inset-0 z-[90] bg-stone-950/95 backdrop-blur-md flex flex-col"
+          onContextMenu={(e) => e.preventDefault()}
         >
-          <button
-            type="button"
-            onClick={() => setIsZoomOpen(false)}
-            aria-label="Cerrar zoom"
-            className="absolute top-4 right-4 z-30 w-10 h-10 rounded-full bg-white text-stone-900 shadow-lg flex items-center justify-center cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          {/* Barra superior */}
+          <div className="px-4 py-3 flex items-center justify-between gap-2 border-b border-white/10 shrink-0">
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#c6a26c]">
+                {viewMode === "room"
+                  ? `Vista en Sala · ${oriented.cmDimensions}`
+                  : `Vista Detallada · ${oriented.cmDimensions}`}
+              </p>
+              <p className="text-xs font-semibold text-white truncate">
+                Fotolienzo · {getShortFrameName(selectedFrame)}
+              </p>
+            </div>
 
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={frameVisual.outerStyle}
-            className="relative"
-          >
-            <div
-              style={frameVisual.innerStyle}
-              className="relative overflow-hidden bg-stone-900"
-            >
-              <img
-                src={imageUrl}
-                alt={alt}
-                className="block w-auto max-w-[88vw] max-h-[82vh] object-contain"
-              />
-              {hasName && (
-                <div className="pointer-events-none select-none absolute bottom-6 right-6 z-20 max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
-                  <span
-                    style={getPetInscriptionCssStyle(petInscriptionColor)}
-                    className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block text-3xl"
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() =>
+                  setMobileZoomScale((s) => (s >= 2.2 ? 1 : s >= 1.5 ? 2.4 : 1.75))
+                }
+                className="px-2.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                {mobileZoomScale > 1.05 ? (
+                  <ZoomOut className="w-3.5 h-3.5 text-[#c6a26c]" />
+                ) : (
+                  <ZoomIn className="w-3.5 h-3.5 text-[#c6a26c]" />
+                )}
+                <span>{mobileZoomScale.toFixed(1)}x</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsZoomOpen(false)}
+                aria-label="Cerrar zoom"
+                className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Área desplazable con zoom */}
+          <div className="flex-1 overflow-auto flex items-center justify-center p-4 select-none">
+            {viewMode === "room" ? (
+              <div
+                className="relative w-fit max-w-full rounded-2xl overflow-hidden bg-[#EFEFEF] shadow-2xl transition-transform duration-300 origin-center"
+                style={{
+                  transform: `scale(${mobileZoomScale})`,
+                }}
+              >
+                <img
+                  src="/images/room-sizes-reference-2.png"
+                  alt="Escala en sala ampliada"
+                  draggable={false}
+                  className="block w-[88vw] max-w-[440px] h-auto object-contain pointer-events-none"
+                />
+                <div
+                  style={{
+                    left: "50%",
+                    transform: "translateX(-50%)",
+                    bottom: `${roomCoords.bottom}%`,
+                    width: `${roomCoords.width}%`,
+                    height: `${roomCoords.height}%`,
+                  }}
+                  className="absolute transition-all duration-300 z-10"
+                >
+                  <div
+                    style={{
+                      ...frameVisual.roomOuterStyle,
+                      padding: frameVisual.isFramed ? "2.5px" : 0,
+                    }}
+                    className="relative w-full h-full rounded-[1px] shadow-xl ring-1 ring-black/25 overflow-hidden bg-stone-900"
                   >
-                    {petInscriptionName.trim()}
-                  </span>
+                    <img
+                      src={imageUrl}
+                      alt="Fotolienzo ampliado en sala"
+                      draggable={false}
+                      className="w-full h-full object-cover pointer-events-none"
+                    />
+                  </div>
                 </div>
-              )}
+              </div>
+            ) : (
+              <div
+                className="transition-transform duration-300 origin-center"
+                style={{
+                  transform: `scale(${mobileZoomScale})`,
+                }}
+              >
+                <div
+                  className="relative select-none"
+                  style={{
+                    ...frameVisual.outerStyle,
+                    padding: frameVisual.isFramed ? "8px" : 0,
+                    borderRadius: frameVisual.isFramed ? "5px" : "0.5rem",
+                    WebkitTouchCallout: "none",
+                  }}
+                >
+                  <div
+                    className="relative overflow-hidden bg-stone-900"
+                    style={{
+                      ...frameVisual.innerStyle,
+                      boxShadow: frameVisual.isFramed
+                        ? "0 0 0 1.5px rgba(0, 0, 0, 0.6), 0 4px 12px rgba(0, 0, 0, 0.5)"
+                        : frameVisual.innerStyle.boxShadow,
+                    }}
+                  >
+                    <img
+                      src={imageUrl}
+                      alt={alt}
+                      className="block w-auto max-w-[82vw] max-h-[60vh] object-contain"
+                    />
+                    {hasName && (
+                      <div className="pointer-events-none select-none absolute bottom-6 right-6 z-20 max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
+                        <span
+                          style={getPetInscriptionCssStyle(petInscriptionColor)}
+                          className={`font-brush ${
+                            petInscriptionName.trim().length > 14
+                              ? "text-lg"
+                              : petInscriptionName.trim().length > 9
+                                ? "text-2xl"
+                                : "text-3xl"
+                          } tracking-wide font-normal leading-none whitespace-nowrap block`}
+                        >
+                          {petInscriptionName.trim()}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Barra inferior: selector rápido de medidas en Sala + niveles de zoom */}
+          <div className="px-4 py-3 border-t border-white/10 bg-stone-950/90 space-y-2 shrink-0">
+            {viewMode === "room" && (
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 shrink-0 mr-1">
+                  Medida:
+                </span>
+                {catalogSizes.map((preset) => {
+                  const isCurrent = selectedSize.id === preset.id;
+                  const dims = formatOrientedDimensions(preset, orientation);
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => onSelectSize(preset)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                        isCurrent
+                          ? "bg-[#174B3D] text-white ring-1 ring-[#c6a26c]"
+                          : "bg-white/10 text-stone-300"
+                      }`}
+                    >
+                      {dims.cmDimensions}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400">
+              <span>Desliza con el dedo para recorrer la imagen ampliada</span>
+              <div className="flex items-center gap-1 shrink-0">
+                {[1, 1.75, 2.4].map((lvl) => (
+                  <button
+                    key={lvl}
+                    type="button"
+                    onClick={() => setMobileZoomScale(lvl)}
+                    className={`px-2 py-0.5 rounded-full font-bold text-[10px] cursor-pointer ${
+                      Math.abs(mobileZoomScale - lvl) < 0.15
+                        ? "bg-[#c6a26c] text-stone-950"
+                        : "bg-white/10 text-stone-300"
+                    }`}
+                  >
+                    {lvl === 1 ? "1x" : `${lvl}x`}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>
