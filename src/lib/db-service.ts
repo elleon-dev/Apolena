@@ -2712,6 +2712,14 @@ export async function createOrderWithSplitPayment(input: {
   let appliedDiscountAmount = 0;
   let appliedCouponCode: string | null = null;
   if (input.coupon_code && input.coupon_code.trim()) {
+    const hasNonStackableCatalogDiscount =
+      Number(input.customizations?.catalog_discount_pen || 0) > 0 &&
+      input.customizations?.allow_coupon_stacking === false;
+    if (hasNonStackableCatalogDiscount) {
+      throw new Error(
+        "Este pedido ya cuenta con un descuento promocional activo y no es acumulable con cupones.",
+      );
+    }
     const couponCheck = await validateCouponCode(input.coupon_code, subtotal);
     if (!couponCheck.valid || !couponCheck.coupon) {
       throw new Error(

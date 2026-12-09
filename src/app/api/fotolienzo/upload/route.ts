@@ -12,7 +12,8 @@ const ALLOWED_MIME_TYPES = new Set([
   "image/webp",
 ]);
 
-const MAX_FILE_BYTES = 20 * 1024 * 1024; // 20 MB
+const MAX_FILE_BYTES = 50 * 1024 * 1024; // 50 MB
+const HD_MAX_DIMENSION_PX = 4800;
 const MIN_SHORT_SIDE_PX = 600;
 const MIN_LONG_SIDE_PX = 800;
 
@@ -52,7 +53,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "La fotografía supera el peso máximo permitido (20 MB). Intenta con una versión ligeramente optimizada.",
+            "La fotografía supera el peso máximo permitido (50 MB). Intenta con una versión ligeramente optimizada.",
         },
         { status: 400 },
       );
@@ -92,11 +93,11 @@ export async function POST(request: Request) {
       );
     }
 
-    // 1. Archivo Maestro HD para imprenta (preserva hasta 4096 px con calidad 94%)
+    // 1. Archivo Maestro HD para imprenta (preserva hasta 4800 px con calidad 94%)
     const hdResult = await sharp(rotatedBuffer)
       .resize({
-        width: 4096,
-        height: 4096,
+        width: HD_MAX_DIMENSION_PX,
+        height: HD_MAX_DIMENSION_PX,
         fit: "inside",
         withoutEnlargement: true,
       })

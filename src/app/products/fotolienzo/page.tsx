@@ -56,8 +56,9 @@ const ALLOWED_MIME_TYPES = new Set([
   "image/png",
   "image/webp",
 ]);
-const MAX_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB
-const DIRECT_UPLOAD_SAFE_BYTES = 3.8 * 1024 * 1024; // Seguro bajo límite serverless
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB (cámaras profesionales, iPhone 48 MP, etc.)
+const DIRECT_UPLOAD_SAFE_BYTES = 3.8 * 1024 * 1024; // Seguro bajo límite serverless (4.5 MB)
+const HD_TARGET_MAX_PX = 4800; // Máxima nitidez para 60 x 90 cm en lienzo canvas
 const MIN_SHORT_SIDE_PX = 600;
 const MIN_LONG_SIDE_PX = 800;
 
@@ -76,8 +77,9 @@ function getOrientationLabel(orientation: CanvasOrientation): string {
 }
 
 /**
- * Si una imagen pesa más de 3.8 MB o excede 4096 px, genera una copia optimizada
- * hasta 4096 px (calidad 0.93) para garantizar subida rápida sin perder nitidez 300 DPI.
+ * Si una imagen pesa más de 3.8 MB o excede 4800 px, genera una copia optimizada
+ * en navegador (hasta 4800 px en JPEG 92%, con ajuste adaptativo si supera 3.8 MB)
+ * para aceptar originales de hasta 50 MB sin romper el límite serverless ni perder nitidez.
  */
 async function prepareHighResUploadBlob(
   file: File,
@@ -85,52 +87,66 @@ async function prepareHighResUploadBlob(
   naturalHeight: number,
 ): Promise<File | Blob> {
   const maxDim = Math.max(naturalWidth, naturalHeight);
-  if (file.size <= DIRECT_UPLOAD_SAFE_BYTES && maxDim <= 4096) {
+  if (file.size <= DIRECT_UPLOAD_SAFE_BYTES && maxDim <= HD_TARGET_MAX_PX) {
     return file;
   }
+
+  const renderAt = (
+    img: HTMLImageElement,
+    cap: number,
+    quality: number,
+  ): Promise<Blob> =>
+    new Promise((resolve, reject) => {
+      let targetW = img.naturalWidth;
+      let targetH = img.naturalHeight;
+      if (targetW > cap || targetH > cap) {
+        if (targetW >= targetH) {
+          targetH = Math.round((targetH * cap) / targetW);
+          targetW = cap;
+        } else {
+          targetW = Math.round((targetW * cap) / targetH);
+          targetH = cap;
+        }
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        reject(new Error("No se pudo preparar la imagen en alta calidad."));
+        return;
+      }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+
+      canvas.toBlob(
+        (blob) => {
+          if (!blob) {
+            reject(new Error("No se pudo exportar la fotografía."));
+            return;
+          }
+          resolve(blob);
+        },
+        "image/jpeg",
+        quality,
+      );
+    });
 
   return new Promise((resolve, reject) => {
     const objectUrl = URL.createObjectURL(file);
     const img = new Image();
-    img.onload = () => {
+    img.onload = async () => {
       try {
-        const cap = 4096;
-        let targetW = img.naturalWidth;
-        let targetH = img.naturalHeight;
-        if (targetW > cap || targetH > cap) {
-          if (targetW >= targetH) {
-            targetH = Math.round((targetH * cap) / targetW);
-            targetW = cap;
-          } else {
-            targetW = Math.round((targetW * cap) / targetH);
-            targetH = cap;
-          }
+        let blob = await renderAt(img, HD_TARGET_MAX_PX, 0.92);
+        if (blob.size > DIRECT_UPLOAD_SAFE_BYTES) {
+          blob = await renderAt(img, HD_TARGET_MAX_PX, 0.86);
         }
-        const canvas = document.createElement("canvas");
-        canvas.width = targetW;
-        canvas.height = targetH;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          URL.revokeObjectURL(objectUrl);
-          reject(new Error("No se pudo preparar la imagen en alta calidad."));
-          return;
+        if (blob.size > DIRECT_UPLOAD_SAFE_BYTES) {
+          blob = await renderAt(img, 4096, 0.86);
         }
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(img, 0, 0, targetW, targetH);
-
-        canvas.toBlob(
-          (blob) => {
-            URL.revokeObjectURL(objectUrl);
-            if (!blob) {
-              reject(new Error("No se pudo exportar la fotografía."));
-              return;
-            }
-            resolve(blob);
-          },
-          "image/jpeg",
-          0.92,
-        );
+        URL.revokeObjectURL(objectUrl);
+        resolve(blob);
       } catch (err) {
         URL.revokeObjectURL(objectUrl);
         reject(err);
@@ -349,7 +365,7 @@ function FotolienzoStudioContent() {
 
     if (file.size > MAX_UPLOAD_BYTES) {
       setUploadError(
-        "El archivo supera los 20 MB permitidos. Intenta con una fotografía más ligera.",
+        "El archivo supera los 50 MB permitidos. Intenta con una fotografía más ligera.",
       );
       return;
     }
@@ -491,12 +507,13 @@ function FotolienzoStudioContent() {
             }
           : null,
       },
-      coupon: appliedCoupon
-        ? {
-            ...appliedCoupon,
-            discountAmount: couponDiscountPen,
-          }
-        : null,
+      coupon:
+        !couponDisabledReason && appliedCoupon
+          ? {
+              ...appliedCoupon,
+              discountAmount: couponDiscountPen,
+            }
+          : null,
     };
 
     try {
@@ -675,7 +692,7 @@ function FotolienzoStudioContent() {
                         </p>
                         <p className="text-xs sm:text-sm text-stone-600 max-w-md mx-auto">
                           Sube la foto original en alta calidad (JPG, PNG o WEBP
-                          hasta 20 MB). Puedes subir a tu mascota sola o contigo.
+                          hasta 50 MB). Puedes subir a tu mascota sola o contigo.
                         </p>
                       </div>
                       <span className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#174B3D] text-white text-xs sm:text-sm font-bold shadow-sm">

@@ -1503,12 +1503,13 @@ export default function personalizedWallArt() {
             }
           : null,
       },
-      coupon: appliedCoupon
-        ? {
-            ...appliedCoupon,
-            discountAmount: couponDiscountPen,
-          }
-        : null,
+      coupon:
+        !couponDisabledReason && appliedCoupon
+          ? {
+              ...appliedCoupon,
+              discountAmount: couponDiscountPen,
+            }
+          : null,
     };
     try {
       localStorage.setItem("apolena_checkout_draft", JSON.stringify(draft));

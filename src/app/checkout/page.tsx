@@ -146,7 +146,10 @@ function CheckoutContent() {
         if (parsed?.generated_art_url && parsed?.customizations) {
           setDraft(parsed);
           hasValidDraft = true;
-          if (parsed?.coupon?.code) {
+          const isNonStackablePromo =
+            Number(parsed?.customizations?.catalog_discount_pen || 0) > 0 &&
+            parsed?.customizations?.allow_coupon_stacking === false;
+          if (parsed?.coupon?.code && !isNonStackablePromo) {
             setAppliedCoupon(parsed.coupon);
           }
         }

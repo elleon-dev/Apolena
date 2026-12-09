@@ -24,14 +24,14 @@ Este skill documenta el proceso completo de inicio a fin del producto **Fotolien
 ## 2. Flujo Completo de Inicio a Fin (2 Pasos)
 
 ### Paso 1 — Carga y Validación de Calidad para Imprenta (Sin IA)
-- **Formatos permitidos:** `JPG`, `PNG`, `WEBP` hasta `20 MB`.
+- **Formatos permitidos:** `JPG`, `PNG`, `WEBP` hasta `50 MB`.
 - **Validación estrictamente técnica (NO llama a `/api/validate-pet`):**
   - Verifica dimensiones reales en cliente y servidor: mínimo `lado menor >= 600 px` y `lado mayor >= 800 px`. Si es inferior, muestra alerta inline clara sin usar diálogos nativos.
-  - Si el archivo excede `3.8 MB` o `4096 px`, el cliente lo prepara en `<canvas>` hasta `4096 px` (JPEG 0.92) para evitar límites de payload serverless sin perder nitidez.
+  - Si el archivo excede `3.8 MB` o `4800 px`, el cliente lo prepara en `<canvas>` hasta `4800 px` (JPEG 0.92 con ajuste adaptativo si supera `3.8 MB`, hasta `4096 px` JPEG 0.86) para aceptar originales de hasta `50 MB` sin exceder el límite serverless ni perder nitidez.
 - **Endpoint dedicado (`POST /api/fotolienzo/upload` — [route.ts](file:///Users/noel/Desktop/ELLEONDEV/projects/Apolena/src/app/api/fotolienzo/upload/route.ts)):**
   - Aplica rotación EXIF automática (`sharp(rawBuffer).rotate()`) y aplanado sobre fondo blanco (`flatten({ background: "#FFFFFF" })`) para PNGs con transparencia.
   - Genera y sube a **Supabase Storage** (`apolena-media/fotolienzo/`):
-    1. Archivo Maestro HD: hasta **`4096 px`**, JPEG calidad **`94%`**, `chromaSubsampling: "4:4:4"` (`<uuid>-hd.jpg`).
+    1. Archivo Maestro HD: hasta **`4800 px`**, JPEG calidad **`94%`**, `chromaSubsampling: "4:4:4"` (`<uuid>-hd.jpg`).
     2. Vista Previa Web: hasta **`1200 px`**, JPEG calidad `84%` (`<uuid>-preview.jpg`).
   - Detecta orientación automáticamente (`ratio > 1.08` -> `landscape`, `ratio < 0.92` -> `portrait`, sino `square`) y retorna `{ hdUrl, previewUrl, width, height, orientation }`.
 - Muestra tarjeta de verificación con resolución en píxeles, orientación detectada y botón **Continuar**.
