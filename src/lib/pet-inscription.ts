@@ -158,7 +158,15 @@ export function drawPetInscriptionOnCanvas(
     Math.round(referenceFontSize * (canvasHeight / referenceHeight)),
   );
 
-  const fontStack = `'Kaushan Script', 'Caveat', 'Brush Script MT', cursive`;
+  const resolvedKaushan =
+    typeof window !== "undefined" && typeof document !== "undefined"
+      ? getComputedStyle(document.documentElement)
+          .getPropertyValue("--font-kaushan")
+          .trim()
+      : "";
+  const fontStack = resolvedKaushan
+    ? `${resolvedKaushan}, 'Kaushan Script', 'Brush Script MT', cursive`
+    : `'Kaushan Script', 'Caveat', 'Brush Script MT', cursive`;
   ctx.font = `400 ${fontSize}px ${fontStack}`;
 
   const maxTextWidth = canvasWidth * maxWidthRatio;

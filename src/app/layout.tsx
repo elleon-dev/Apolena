@@ -1,4 +1,9 @@
 import type { Metadata, Viewport } from "next";
+import {
+  Plus_Jakarta_Sans,
+  Playfair_Display,
+  Kaushan_Script,
+} from "next/font/google";
 import "./globals.css";
 import { AuthHashListener } from "@/components/AuthHashListener";
 import { CouponUrlListener } from "@/components/CouponUrlListener";
@@ -6,6 +11,29 @@ import { GoogleAnalytics } from "@/components/GoogleAnalytics";
 import { MetaPixel } from "@/components/MetaPixel";
 import { JsonLd } from "@/components/JsonLd";
 import { resolveAppUrl } from "@/lib/app-url";
+
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-jakarta",
+  display: "swap",
+});
+
+const playfairDisplay = Playfair_Display({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  style: ["normal", "italic"],
+  variable: "--font-playfair",
+  display: "swap",
+});
+
+const kaushanScript = Kaushan_Script({
+  subsets: ["latin"],
+  weight: ["400"],
+  variable: "--font-kaushan",
+  display: "swap",
+  preload: false,
+});
 
 const baseUrl = resolveAppUrl();
 
@@ -104,23 +132,18 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="es">
+    <html
+      lang="es"
+      className={`${plusJakartaSans.variable} ${playfairDisplay.variable} ${kaushanScript.variable}`}
+    >
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link
-          rel="preconnect"
-          href="https://fonts.gstatic.com"
-          crossOrigin="anonymous"
-        />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Kaushan+Script&family=Caveat:wght@600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
-          rel="stylesheet"
-        />
+        <link rel="preconnect" href="https://connect.facebook.net" />
+        <link rel="dns-prefetch" href="https://connect.facebook.net" />
         <JsonLd />
       </head>
       <body className="bg-[#FFFBF2] text-[#141414] min-h-screen selection:bg-[#c6a26c]/30 selection:text-[#174B3D]">
-        <GoogleAnalytics />
         <MetaPixel />
+        <GoogleAnalytics />
         <AuthHashListener />
         <CouponUrlListener />
         {children}

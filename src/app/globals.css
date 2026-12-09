@@ -15,9 +15,9 @@
   --text-muted: #4a5550; /* Gris verdoso para textos secundarios */
   --border-color: #e8dec8; /* Borde neutro cálido */
 
-  --font-sans: "Plus Jakarta Sans", sans-serif;
-  --font-serif: "Playfair Display", Georgia, serif;
-  --font-brush: "Kaushan Script", "Caveat", "Brush Script MT", cursive;
+  --font-sans: var(--font-jakarta), "Plus Jakarta Sans", sans-serif;
+  --font-serif: var(--font-playfair), "Playfair Display", Georgia, serif;
+  --font-brush: var(--font-kaushan), "Kaushan Script", "Brush Script MT", cursive;
 }
 
 .font-brush {

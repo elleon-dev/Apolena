@@ -1,19 +1,26 @@
+import dynamic from "next/dynamic";
 import Header from "@/components/Header";
 import BannerCarousel from "@/components/BannerCarousel";
 import StyleSelectionSection from "@/components/StyleSelectionSection";
 import FotolienzoHomeSection from "@/components/FotolienzoHomeSection";
 import HolidayCampaignBanner from "@/components/HolidayCampaignBanner";
-import HolidayGrinchWidget from "@/components/HolidayGrinchWidget";
 import StepsSection from "@/components/StepsSection";
 import AboutSection from "@/components/AboutSection";
-import TestimonialsSection from "@/components/TestimonialsSection";
-import ContactSection from "@/components/ContactSection";
-import FaqSection from "@/components/FaqSection";
 import Footer from "@/components/Footer";
 import { getWallArtCharacters } from "@/lib/db-service";
 import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
 
-export const dynamic = "force-dynamic";
+const TestimonialsSection = dynamic(
+  () => import("@/components/TestimonialsSection"),
+);
+const ContactSection = dynamic(() => import("@/components/ContactSection"));
+const FaqSection = dynamic(() => import("@/components/FaqSection"));
+const HolidayGrinchWidget = dynamic(
+  () => import("@/components/HolidayGrinchWidget"),
+);
+
+// ISR cada 60s: sirve el Home desde el Edge CDN en ~50 ms (mejora directa en tasa de carga Meta Ads)
+export const revalidate = 60;
 
 export default async function Home() {
   const characters = await getWallArtCharacters(true);

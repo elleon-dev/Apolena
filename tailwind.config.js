@@ -3,6 +3,11 @@ module.exports = {
   content: ["./src/**/*.{js,ts,jsx,tsx,mdx}"],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ["var(--font-jakarta)", '"Plus Jakarta Sans"', "sans-serif"],
+        serif: ["var(--font-playfair)", '"Playfair Display"', "Georgia", "serif"],
+        brush: ["var(--font-kaushan)", '"Kaushan Script"', "cursive"],
+      },
       colors: {
         background: "var(--background)",
         foreground: "var(--foreground)",

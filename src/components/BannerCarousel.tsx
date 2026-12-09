@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -20,16 +20,47 @@ import { HeroHolidayDecor } from "@/components/HeroHolidayDecor";
 export default function BannerCarousel() {
   const desktopVideoRef = useRef<HTMLVideoElement>(null);
   const mobileVideoRef = useRef<HTMLVideoElement>(null);
+  // Monta SOLO el video del viewport activo tras el primer pintado para que LCP y Meta Pixel carguen primero
+  const [activeVideoMode, setActiveVideoMode] = useState<
+    "none" | "desktop" | "mobile"
+  >("none");
 
   useEffect(() => {
-    [desktopVideoRef.current, mobileVideoRef.current].forEach((video) => {
-      if (!video) return;
-      video.muted = true;
-      video.defaultMuted = true;
-      video.volume = 0;
-      video.play().catch(() => {});
-    });
+    if (typeof window === "undefined") return;
+    const prefersReducedMotion = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    const saveData = Boolean(
+      (navigator as Navigator & { connection?: { saveData?: boolean } })
+        .connection?.saveData,
+    );
+    if (prefersReducedMotion || saveData) return;
+
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const syncMode = () => {
+      setActiveVideoMode(mq.matches ? "desktop" : "mobile");
+    };
+    const timer = window.setTimeout(syncMode, 350);
+    mq.addEventListener?.("change", syncMode);
+    return () => {
+      window.clearTimeout(timer);
+      mq.removeEventListener?.("change", syncMode);
+    };
   }, []);
+
+  useEffect(() => {
+    const video =
+      activeVideoMode === "desktop"
+        ? desktopVideoRef.current
+        : activeVideoMode === "mobile"
+          ? mobileVideoRef.current
+          : null;
+    if (!video) return;
+    video.muted = true;
+    video.defaultMuted = true;
+    video.volume = 0;
+    video.play().catch(() => {});
+  }, [activeVideoMode]);
 
   return (
     <section
@@ -43,25 +74,28 @@ export default function BannerCarousel() {
         {/* Póster de alta fidelidad + Video Hero en bucle sin velos pesados */}
         <div className="absolute inset-0 z-0">
           <Image
-            src="/banners/hero-pc.png"
+            src="/banners/hero-pc.webp"
             alt="Retrato personalizado de mascota en cuadro canvas de tela Apolena montado en sala"
             fill
             priority
+            fetchPriority="high"
             className="object-cover object-[right_top] xl:object-[82%_0%]"
             sizes="100vw"
           />
-          <video
-            ref={desktopVideoRef}
-            src="/banners/video-here-bg.mp4?v=1080p"
-            poster="/banners/hero-pc.png"
-            autoPlay
-            loop
-            muted
-            playsInline
-            preload="auto"
-            aria-hidden="true"
-            className="absolute inset-0 w-full h-full object-cover object-[right_top] xl:object-[82%_0%] pointer-events-none"
-          />
+          {activeVideoMode === "desktop" && (
+            <video
+              ref={desktopVideoRef}
+              src="/banners/hero-bg-desktop.mp4"
+              poster="/banners/hero-pc.webp"
+              autoPlay
+              loop
+              muted
+              playsInline
+              preload="metadata"
+              aria-hidden="true"
+              className="absolute inset-0 w-full h-full object-cover object-[right_top] xl:object-[82%_0%] pointer-events-none"
+            />
+          )}
           {/* Velo sutil adaptado a la paleta oficial Apolena (#FFFBF2) para legibilidad perfecta */}
           <div className="absolute inset-y-0 left-0 w-[48%] bg-gradient-to-r from-[#FFFBF2]/95 via-[#FFFBF2]/60 to-transparent pointer-events-none" />
         </div>
@@ -208,25 +242,28 @@ export default function BannerCarousel() {
           {/* Video e Imagen Póster de la composición en sala */}
           <div className="relative w-full aspect-[4/5] sm:aspect-[3/4] rounded-2xl overflow-hidden shadow-xl border border-[#E8DEC8] mb-6 bg-[#FAF7F2]">
             <Image
-              src="/banners/hero-movil.png"
+              src="/banners/hero-movil.webp"
               alt="Retrato personalizado de mascota en cuadro canvas de tela Apolena montado en sala"
               fill
               priority
+              fetchPriority="high"
               className="object-cover object-top"
               sizes="(max-width: 768px) 100vw, 600px"
             />
-            <video
-              ref={mobileVideoRef}
-              src="/banners/video-here-bg.mp4?v=1080p"
-              poster="/banners/hero-movil.png"
-              autoPlay
-              loop
-              muted
-              playsInline
-              preload="auto"
-              aria-hidden="true"
-              className="absolute inset-0 w-full h-full object-cover object-[right_center] pointer-events-none"
-            />
+            {activeVideoMode === "mobile" && (
+              <video
+                ref={mobileVideoRef}
+                src="/banners/hero-bg-mobile.mp4"
+                poster="/banners/hero-movil.webp"
+                autoPlay
+                loop
+                muted
+                playsInline
+                preload="metadata"
+                aria-hidden="true"
+                className="absolute inset-0 w-full h-full object-cover object-[right_center] pointer-events-none"
+              />
+            )}
           </div>
 
           {/* Píldora de Precio y Delivery */}

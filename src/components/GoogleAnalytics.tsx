@@ -33,7 +33,7 @@ export function GoogleAnalytics() {
 
   return (
     <>
-      <Script id="google-analytics-bootstrap" strategy="afterInteractive">
+      <Script id="google-analytics-bootstrap" strategy="lazyOnload">
         {`
           window.dataLayer = window.dataLayer || [];
           function gtag(){dataLayer.push(arguments);}
@@ -56,7 +56,7 @@ export function GoogleAnalytics() {
         <Script
           id="google-analytics-script"
           src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`}
-          strategy="afterInteractive"
+          strategy="lazyOnload"
         />
       )}
 
@@ -65,7 +65,7 @@ export function GoogleAnalytics() {
           <Script
             id="google-tag-manager-script"
             src={`https://www.googletagmanager.com/gtm.js?id=${GTM_CONTAINER_ID}`}
-            strategy="afterInteractive"
+            strategy="lazyOnload"
           />
           <noscript>
             <iframe
