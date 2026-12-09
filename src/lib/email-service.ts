@@ -13,6 +13,7 @@ import PasswordResetEmail from "@/emails/PasswordResetEmail";
 import ClaimRegisteredConsumerEmail from "@/emails/ClaimRegisteredConsumerEmail";
 import ClaimRegisteredAdminEmail from "@/emails/ClaimRegisteredAdminEmail";
 import ContactInquiryEmail from "@/emails/ContactInquiryEmail";
+import AbandonedPortraitRecoveryEmail from "@/emails/AbandonedPortraitRecoveryEmail";
 
 export interface EmailAttachmentPayload {
   filename: string;
@@ -134,6 +135,29 @@ export async function renderEmailHtml(
           phone: data.phone,
           subject: data.subject,
           message: data.message,
+        }),
+      );
+
+    case "abandoned_portrait_recovery":
+      return await render(
+        React.createElement(AbandonedPortraitRecoveryEmail, {
+          recipient_name: data.recipient_name,
+          pet_name: data.pet_name,
+          theme_name: data.theme_name,
+          preview_image_url: data.preview_image_url || null,
+          resume_url: data.resume_url,
+          promo_badge: data.promo_badge || null,
+          starting_price_pen:
+            typeof data.starting_price_pen === "number"
+              ? data.starting_price_pen
+              : null,
+          original_price_pen:
+            typeof data.original_price_pen === "number"
+              ? data.original_price_pen
+              : null,
+          promo_ends_label: data.promo_ends_label || null,
+          whatsapp_url: data.whatsapp_url || null,
+          app_url: appUrl,
         }),
       );
 

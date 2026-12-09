@@ -51,7 +51,7 @@ Todos los pagos operan bajo modalidad verificable al confirmar el pedido usando 
 - `plin`: Pago vía Plin (Número de celular y titular configurados en `platform_settings`).
 - `bank_transfer`: Transferencia bancaria (Banco, Número de Cuenta, Código de Cuenta Interbancario `cci` y Nombre del Titular `holder_name` configurados por separado en `platform_settings`).
 
-En el checkout (`/checkout`), cada dato se muestra en bloques interactivos individuales con botones de copiado rápido al portapapeles para evitar errores de digitación del comprador.
+En el checkout (`/checkout`), cada dato se muestra en bloques interactivos individuales con botones de copiado rápido al portapapeles para evitar errores de digitación del comprador, acompañado del botón contextual de cierre asistido por WhatsApp (`WhatsappAssistButton`) que precarga el resumen y monto del pedido usando `platform_settings.ADMIN_NOTIFICATION_EMAILS.whatsapp_support`.
 
 ---
 

@@ -38,6 +38,7 @@ import {
   type AppliedCouponClient,
 } from "@/components/CouponInputBox";
 import { PetInscriptionColorPicker } from "@/components/canvas/PetInscriptionColorPicker";
+import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import {
   getPetInscriptionCssStyle,
   type PetInscriptionColorId,
@@ -547,6 +548,30 @@ export function MobileFotolienzoAppShell({
               <ChevronRight className="w-3.5 h-3.5 text-stone-400 shrink-0" />
             </button>
           </div>
+
+          <WhatsappAssistButton
+            variant="compact"
+            context={{
+              stage: "studio",
+              productType: "fotolienzo",
+              orientation,
+              sizeLabel: formatOrientedDimensions(
+                selectedSize,
+                orientation,
+              ).cmDimensions,
+              frameName: selectedFrame?.name || "Canvas - Estilo 3D",
+              petName: hasName ? petInscriptionName.trim() : null,
+              promoBadge: selectedSize.promoBadgeLabel
+                ? `${selectedSize.promoBadgeLabel}${
+                    selectedSize.promoCampaignLabel
+                      ? ` · ${selectedSize.promoCampaignLabel}`
+                      : ""
+                  }`
+                : null,
+              couponCode: appliedCoupon?.code || null,
+              pricePen: finalPrice,
+            }}
+          />
         </div>
       </div>
 

@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import type { OrderItemCustomizations, OrderRecord } from "@/lib/db-service";
 import { DeliveryMapPicker } from "@/components/DeliveryMapPicker";
+import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import {
   buildGoogleMapsUrl,
   DeliveryPinLocation,
@@ -128,6 +129,7 @@ function CheckoutContent() {
   const [operationNumber, setOperationNumber] = useState("");
   const [proofImageUrl, setProofImageUrl] = useState<string | null>(null);
   const [copiedText, setCopiedText] = useState<string | null>(null);
+  const [supportWhatsapp, setSupportWhatsapp] = useState<string | null>(null);
 
   // Submission & Confirmation State
   const [isDraftReady, setIsDraftReady] = useState(false);
@@ -197,6 +199,7 @@ function CheckoutContent() {
       .then((data) => {
         if (data?.paymentMethods) setPaymentSettings(data.paymentMethods);
         if (data?.shippingRates) setShippingRates(data.shippingRates);
+        if (data?.supportWhatsapp) setSupportWhatsapp(data.supportWhatsapp);
       })
       .catch(() => {});
 
@@ -1418,6 +1421,36 @@ function CheckoutContent() {
                     Entregado).
                   </span>
                 </div>
+
+                <WhatsappAssistButton
+                  variant="card"
+                  whatsappPhone={supportWhatsapp}
+                  context={{
+                    stage: "checkout",
+                    productType:
+                      draft.customizations.product_type === "fotolienzo"
+                        ? "fotolienzo"
+                        : "cuadros_personalizados",
+                    themeName: draft.customizations.theme_name || null,
+                    orientation: draft.customizations.orientation || null,
+                    sizeLabel: draft.customizations.size_label || null,
+                    frameName:
+                      draft.customizations.frame_name ||
+                      "Lienzo en bastidor 3D",
+                    petName:
+                      draft.customizations.pet_inscription?.enabled &&
+                      draft.customizations.pet_inscription.pet_name
+                        ? draft.customizations.pet_inscription.pet_name
+                        : null,
+                    promoBadge: catalogDiscountLabel || null,
+                    couponCode: effectiveAppliedCoupon?.code || null,
+                    paymentMethod,
+                    shippingLocation: [district.trim(), department.trim()]
+                      .filter(Boolean)
+                      .join(", "),
+                    pricePen: totalAmount,
+                  }}
+                />
               </div>
             </div>
           </form>

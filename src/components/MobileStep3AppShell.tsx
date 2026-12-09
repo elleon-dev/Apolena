@@ -30,6 +30,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { ProtectedArtworkCanvas } from "@/components/ProtectedArtworkCanvas";
+import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import { PetInscriptionColorPicker } from "@/components/canvas/PetInscriptionColorPicker";
 import {
   getPetInscriptionCssStyle,
@@ -758,6 +759,26 @@ export function MobileStep3AppShell({
               <ChevronRight className="w-3.5 h-3.5 text-stone-400 shrink-0" />
             </button>
           </div>
+
+          <WhatsappAssistButton
+            variant="compact"
+            context={{
+              stage: "studio",
+              productType: "cuadros_personalizados",
+              themeName: activeThemeName,
+              sizeLabel: selectedPrintPreset.cmDimensions,
+              frameName: selectedFrame?.name || "Canvas - Estilo 3D",
+              petName: hasName ? petInscriptionName.trim() : null,
+              promoBadge: selectedPrintPreset.promoBadgeLabel
+                ? `${selectedPrintPreset.promoBadgeLabel}${
+                    selectedPrintPreset.promoCampaignLabel
+                      ? ` · ${selectedPrintPreset.promoCampaignLabel}`
+                      : ""
+                  }`
+                : null,
+              pricePen: currentUnitPrice,
+            }}
+          />
         </div>
       </div>
 

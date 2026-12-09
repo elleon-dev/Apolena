@@ -9,6 +9,7 @@ import { SendToSupplierModal } from "@/components/SendToSupplierModal";
 import { AdminCouponsTab } from "@/components/AdminCouponsTab";
 import { AdminSubscribersTab } from "@/components/AdminSubscribersTab";
 import { AdminProductDiscountPanel } from "@/components/AdminProductDiscountPanel";
+import { AdminAbandonedRecoveryPanel } from "@/components/AdminAbandonedRecoveryPanel";
 import {
   resolveSizePricing,
   type ProductPricingDiscount,
@@ -6330,6 +6331,8 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
           /* ================================================================= */
           /* TAB 4: COLA DE CORREOS TRANSACCIONALES (email_queue)              */
           /* ================================================================= */
+          <div className="space-y-6">
+            <AdminAbandonedRecoveryPanel onDispatched={loadAdminData} />
           <div className="bg-white border border-cream-200 rounded-3xl p-6 sm:p-8 shadow-soft space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-cream-200">
               <div className="space-y-1">
@@ -6438,7 +6441,9 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                             : "Pendiente de Envío"}
                         </span>
                         <span className="font-mono text-stone-500 bg-white px-2 py-0.5 rounded-md border border-cream-200 text-[10px]">
-                          {mail.template}
+                          {mail.template === "abandoned_portrait_recovery"
+                            ? "Recuperación de Retrato (abandoned_portrait_recovery)"
+                            : mail.template}
                         </span>
                         {mail.attempts > 0 && (
                           <span className="text-[10px] text-stone-400">
@@ -6485,6 +6490,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                 ))}
               </div>
             )}
+          </div>
           </div>
         )}
 

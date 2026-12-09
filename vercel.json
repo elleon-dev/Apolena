@@ -3,6 +3,10 @@
     {
       "path": "/api/cron/cleanup-unpurchased-jobs",
       "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/api/cron/abandoned-portraits",
+      "schedule": "0 23 * * *"
     }
   ]
 }

@@ -24,6 +24,7 @@ import { SizeSelectorGrid } from "@/components/canvas/SizeSelectorGrid";
 import { FrameSelectorList } from "@/components/canvas/FrameSelectorList";
 import { FramePreviewModal } from "@/components/canvas/FramePreviewModal";
 import { OrderSummaryCard } from "@/components/canvas/OrderSummaryCard";
+import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import { CanvasStagePreview } from "@/components/canvas/CanvasStagePreview";
 import { MobileFotolienzoAppShell } from "@/components/canvas/MobileFotolienzoAppShell";
 import { PetInscriptionColorPicker } from "@/components/canvas/PetInscriptionColorPicker";
@@ -1011,6 +1012,37 @@ function FotolienzoStudioContent() {
                   onRemoveCoupon={() => setAppliedCoupon(null)}
                   onContinue={handleProceedToCheckout}
                   continueLabel="Continuar"
+                  extraActions={
+                    <WhatsappAssistButton
+                      variant="card"
+                      context={{
+                        stage: "studio",
+                        productType: "fotolienzo",
+                        orientation: uploadedPhoto.orientation,
+                        sizeLabel: formatOrientedDimensions(
+                          selectedSize,
+                          uploadedPhoto.orientation,
+                        ).cmDimensions,
+                        frameName: selectedFrame?.name || "Canvas - Estilo 3D",
+                        petName:
+                          includePetInscription && petInscriptionName.trim()
+                            ? petInscriptionName.trim()
+                            : null,
+                        promoBadge: selectedSize.promoBadgeLabel
+                          ? `${selectedSize.promoBadgeLabel}${
+                              selectedSize.promoCampaignLabel
+                                ? ` · ${selectedSize.promoCampaignLabel}`
+                                : ""
+                            }`
+                          : null,
+                        couponCode: appliedCoupon?.code || null,
+                        pricePen: Math.max(
+                          0,
+                          currentUnitPrice - couponDiscountPen,
+                        ),
+                      }}
+                    />
+                  }
                 />
               </div>
             </div>

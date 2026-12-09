@@ -16,6 +16,7 @@ import { SizeSelectorGrid } from "@/components/canvas/SizeSelectorGrid";
 import { FrameSelectorList } from "@/components/canvas/FrameSelectorList";
 import { FramePreviewModal } from "@/components/canvas/FramePreviewModal";
 import { OrderSummaryCard } from "@/components/canvas/OrderSummaryCard";
+import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import { PetInscriptionColorPicker } from "@/components/canvas/PetInscriptionColorPicker";
 import {
   DEFAULT_PET_INSCRIPTION_COLOR,
@@ -3699,6 +3700,34 @@ export default function personalizedWallArt() {
                   continueLabel="Continuar"
                   extraActions={
                     <>
+                      <WhatsappAssistButton
+                        variant="card"
+                        context={{
+                          stage: "studio",
+                          productType: "cuadros_personalizados",
+                          themeName: activeThemeName,
+                          sizeLabel: selectedPrintPreset.cmDimensions,
+                          frameName:
+                            selectedFrame?.name || "Canvas - Estilo 3D",
+                          petName:
+                            includePetInscription && petInscriptionName.trim()
+                              ? petInscriptionName.trim()
+                              : null,
+                          promoBadge: selectedPrintPreset.promoBadgeLabel
+                            ? `${selectedPrintPreset.promoBadgeLabel}${
+                                selectedPrintPreset.promoCampaignLabel
+                                  ? ` · ${selectedPrintPreset.promoCampaignLabel}`
+                                  : ""
+                              }`
+                            : null,
+                          couponCode: appliedCoupon?.code || null,
+                          pricePen: Math.max(
+                            0,
+                            currentUnitPrice - couponDiscountPen,
+                          ),
+                        }}
+                      />
+
                       {/* Viral Share Card CTA */}
                       <button
                         type="button"
