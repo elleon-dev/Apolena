@@ -27,6 +27,11 @@ export function JsonLd() {
       areaServed: "PE",
       availableLanguage: ["Spanish"],
     },
+    sameAs: [
+      "https://www.instagram.com/apolenastudio",
+      "https://www.tiktok.com/@apolenastudio",
+      "https://www.facebook.com/profile.php?id=61596492996732",
+    ],
   };
 
   const websiteSchema = {

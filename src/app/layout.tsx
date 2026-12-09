@@ -103,7 +103,7 @@ export const metadata: Metadata = {
     description:
       "Convierte la foto de tu mascota en un cuadro artístico con IA o un Fotolienzo Fine Art 300 DPI. Delivery incluido en Lima Metropolitana.",
     images: ["/og-image.jpg"],
-    creator: "@apolena_shop",
+    creator: "@apolenastudio",
   },
   robots: {
     index: true,

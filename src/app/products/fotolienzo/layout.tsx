@@ -46,7 +46,7 @@ export const metadata: Metadata = {
     description:
       "Convierte tu fotografía favorita en un Fotolienzo Fine Art a 300 DPI con bastidor 3D o marco de galería. Envíos a todo el Perú.",
     images: ["/images/fotolienzo/bastidor-3d.jpg"],
-    creator: "@apolena_shop",
+    creator: "@apolenastudio",
   },
 };
 

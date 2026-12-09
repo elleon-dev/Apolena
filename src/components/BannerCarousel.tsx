@@ -17,7 +17,36 @@ import {
 import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
 import { HeroHolidayDecor } from "@/components/HeroHolidayDecor";
 
-export default function BannerCarousel() {
+import { parseDiscountEndTimestamp } from "@/lib/pricing-discounts";
+
+export interface HeroPromoPricing {
+  fromPricePen: number;
+  originalFromPricePen: number;
+  badgeLabel: string;
+  campaignLabel?: string | null;
+  endsAt?: string | null;
+}
+
+interface BannerCarouselProps {
+  heroPromo?: HeroPromoPricing | null;
+}
+
+function formatShortEndDate(endsAt?: string | null): string | null {
+  if (!endsAt) return null;
+  const ms = parseDiscountEndTimestamp(endsAt);
+  if (ms === null) return null;
+  return new Date(ms).toLocaleDateString("es-PE", {
+    day: "2-digit",
+    month: "short",
+    timeZone: "America/Lima",
+  });
+}
+
+export default function BannerCarousel({ heroPromo = null }: BannerCarouselProps) {
+  const promoEndLabel = formatShortEndDate(heroPromo?.endsAt);
+  const cleanBadgeText = heroPromo?.badgeLabel
+    ? heroPromo.badgeLabel.replace(/^-/, "")
+    : null;
   const desktopVideoRef = useRef<HTMLVideoElement>(null);
   const mobileVideoRef = useRef<HTMLVideoElement>(null);
   // Monta SOLO el video del viewport activo tras el primer pintado para que LCP y Meta Pixel carguen primero
@@ -106,8 +135,17 @@ export default function BannerCarousel() {
         {/* Contenido Editorial alineado a la izquierda sobre la pared iluminada */}
         <div className="relative z-10 w-full max-w-7xl mx-auto px-6 lg:px-8 py-12 lg:py-16">
           <div className="max-w-lg xl:max-w-xl text-left space-y-4 xl:space-y-5">
-            {/* Tag / Kicker Superior */}
-            {ENABLE_HOLIDAY_THEME ? (
+            {/* Tag / Kicker Superior orientado a conversión */}
+            {heroPromo ? (
+              <div className="inline-flex flex-wrap items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#DC2626] text-white border border-white/25 shadow-sm text-[11px] sm:text-xs font-extrabold tracking-[0.08em] uppercase">
+                <Sparkles className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
+                <span>
+                  {heroPromo.campaignLabel || "OFERTA ESPECIAL"} ·{" "}
+                  {cleanBadgeText} DTO.
+                  {promoEndLabel ? ` HASTA EL ${promoEndLabel.toUpperCase()}` : ""}
+                </span>
+              </div>
+            ) : ENABLE_HOLIDAY_THEME ? (
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#9B1C24] text-[#FFFBF2] border border-[#e2c287]/70 shadow-sm text-[11px] sm:text-xs font-bold tracking-[0.1em] uppercase">
                 <Gift className="w-3.5 h-3.5 text-[#f0d59c] shrink-0" />
                 <span>Especial Navidad &amp; Año Nuevo · El regalo perfecto</span>
@@ -140,11 +178,23 @@ export default function BannerCarousel() {
 
             {/* Contenedor de Precio y Delivery */}
             <div className="pt-1">
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="inline-flex items-center bg-[#FAF0E4]/95 backdrop-blur-xs border border-[#DECFBE] px-4 py-2 rounded-xl text-[#174B3D] shadow-xs">
-                  <span className="font-extrabold text-base lg:text-lg tracking-tight">
-                    Desde S/ 160.00
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="inline-flex items-center gap-2 bg-[#FAF0E4]/95 backdrop-blur-xs border border-[#DECFBE] px-4 py-2 rounded-xl text-[#174B3D] shadow-xs">
+                  <span className="font-extrabold text-base lg:text-lg tracking-tight whitespace-nowrap">
+                    Desde S/{" "}
+                    {(heroPromo ? heroPromo.fromPricePen : 160).toFixed(2)}
                   </span>
+                  {heroPromo &&
+                    heroPromo.originalFromPricePen > heroPromo.fromPricePen && (
+                      <>
+                        <span className="text-xs text-stone-400 line-through font-semibold whitespace-nowrap">
+                          S/ {heroPromo.originalFromPricePen.toFixed(2)}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-[#DC2626] text-white text-[11px] font-extrabold tracking-wide whitespace-nowrap">
+                          {heroPromo.badgeLabel}
+                        </span>
+                      </>
+                    )}
                 </div>
 
                 <div className="inline-flex items-center gap-1.5 bg-white/95 backdrop-blur-xs border border-[#DECFBE] px-3.5 py-1.5 rounded-full text-xs font-bold text-[#174B3D] shadow-xs">
@@ -153,8 +203,10 @@ export default function BannerCarousel() {
                 </div>
               </div>
 
-              <p className="text-xs text-stone-600 mt-2 font-medium">
-                Elige tamaño y acabado para ver tu precio final.
+              <p className="text-xs text-stone-700 mt-2 font-medium">
+                {heroPromo
+                  ? "Descuento aplicado automáticamente · Ves la vista previa gratis antes de pagar."
+                  : "Elige tamaño y acabado para ver tu precio final."}
               </p>
             </div>
 
@@ -175,10 +227,12 @@ export default function BannerCarousel() {
                       className="ap-shimmer-sweep pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/25 to-transparent"
                     />
                   )}
-                  {ENABLE_HOLIDAY_THEME && (
-                    <Sparkles className="w-4 h-4 text-[#f0d59c] shrink-0" />
-                  )}
-                  <span>Elegir mi estilo</span>
+                  <Sparkles className="w-4 h-4 text-[#f0d59c] shrink-0" />
+                  <span>
+                    {heroPromo && cleanBadgeText
+                      ? `Crear mi cuadro con ${cleanBadgeText} DTO.`
+                      : "Elegir mi estilo"}
+                  </span>
                   <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
                 </Link>
               </div>
@@ -209,8 +263,16 @@ export default function BannerCarousel() {
       <div className="block lg:hidden relative px-4 sm:px-6 py-8 sm:py-10 bg-[#FAF7F2] overflow-hidden">
         {ENABLE_HOLIDAY_THEME && <HeroHolidayDecor />}
         <div className="relative z-10 max-w-lg mx-auto text-left">
-          {/* Tag / Kicker Superior */}
-          {ENABLE_HOLIDAY_THEME ? (
+          {/* Tag / Kicker Superior móvil */}
+          {heroPromo ? (
+            <div className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1 rounded-full bg-[#DC2626] text-white border border-white/25 shadow-xs text-[10px] font-extrabold tracking-[0.08em] uppercase mb-2.5">
+              <Sparkles className="w-3 h-3 text-[#FDE68A] shrink-0" />
+              <span>
+                {heroPromo.campaignLabel || "OFERTA"} · {cleanBadgeText} DTO.
+                {promoEndLabel ? ` HASTA EL ${promoEndLabel.toUpperCase()}` : ""}
+              </span>
+            </div>
+          ) : ENABLE_HOLIDAY_THEME ? (
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#9B1C24] text-[#FFFBF2] border border-[#e2c287]/70 shadow-xs text-[10px] font-bold tracking-[0.09em] uppercase mb-2.5">
               <Gift className="w-3 h-3 text-[#f0d59c] shrink-0" />
               <span>Especial Navidad &amp; Año Nuevo</span>
@@ -267,11 +329,22 @@ export default function BannerCarousel() {
           </div>
 
           {/* Píldora de Precio y Delivery */}
-          <div className="flex flex-wrap items-center gap-2.5 mb-2">
-            <div className="inline-flex items-center bg-[#FAF0E4] border border-[#DECFBE] px-4 py-2 rounded-xl text-[#174B3D]">
-              <span className="font-extrabold text-base tracking-tight">
-                Desde S/ 160.00
+          <div className="flex flex-wrap items-center gap-2 mb-2">
+            <div className="inline-flex items-center gap-2 bg-[#FAF0E4] border border-[#DECFBE] px-3.5 py-2 rounded-xl text-[#174B3D]">
+              <span className="font-extrabold text-base tracking-tight whitespace-nowrap">
+                Desde S/ {(heroPromo ? heroPromo.fromPricePen : 160).toFixed(2)}
               </span>
+              {heroPromo &&
+                heroPromo.originalFromPricePen > heroPromo.fromPricePen && (
+                  <>
+                    <span className="text-xs text-stone-400 line-through font-semibold whitespace-nowrap">
+                      S/ {heroPromo.originalFromPricePen.toFixed(2)}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-[#DC2626] text-white text-[10px] font-extrabold tracking-wide whitespace-nowrap">
+                      {heroPromo.badgeLabel}
+                    </span>
+                  </>
+                )}
             </div>
 
             <div className="inline-flex items-center gap-1.5 bg-white border border-[#DECFBE] px-3.5 py-1.5 rounded-full text-xs font-bold text-[#174B3D] shadow-xs">
@@ -280,11 +353,13 @@ export default function BannerCarousel() {
             </div>
           </div>
 
-          <p className="text-xs text-stone-500 font-medium mb-5">
-            Elige tamaño y acabado para ver tu precio final.
+          <p className="text-xs text-stone-600 font-medium mb-5">
+            {heroPromo
+              ? "Descuento aplicado automáticamente · Ves la vista previa gratis antes de pagar."
+              : "Elige tamaño y acabado para ver tu precio final."}
           </p>
 
-          {/* Botón CTA Elegir mi estilo */}
+          {/* Botón CTA Principal */}
           <Link
             href="/products/cuadros-personalizados?step=1"
             className={`relative overflow-hidden w-full inline-flex items-center justify-center gap-2.5 bg-[#174B3D] hover:bg-[#0E2F26] text-white py-3.5 rounded-full font-bold text-sm active:scale-95 transition-all mb-3.5 ${
@@ -293,10 +368,12 @@ export default function BannerCarousel() {
                 : "shadow-md"
             }`}
           >
-            {ENABLE_HOLIDAY_THEME && (
-              <Sparkles className="w-4 h-4 text-[#f0d59c] shrink-0" />
-            )}
-            <span>Elegir mi estilo</span>
+            <Sparkles className="w-4 h-4 text-[#f0d59c] shrink-0" />
+            <span>
+              {heroPromo && cleanBadgeText
+                ? `Crear mi cuadro con ${cleanBadgeText} DTO.`
+                : "Elegir mi estilo"}
+            </span>
             <ArrowRight className="w-4 h-4" />
           </Link>
 

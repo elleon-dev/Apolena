@@ -19,6 +19,20 @@ function TikTokIcon({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+function FacebookIcon({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <path d="M13.5 22v-8.2h2.76l.41-3.2H13.5V8.56c0-.93.26-1.56 1.59-1.56h1.7V4.14c-.29-.04-1.3-.14-2.47-.14-2.45 0-4.12 1.49-4.12 4.24v2.36H7.44v3.2h2.76V22h3.3z" />
+    </svg>
+  );
+}
+
 export function Footer() {
   const currentYear = new Date().getFullYear();
   const [email, setEmail] = useState("");
@@ -92,10 +106,10 @@ export function Footer() {
               </span>
               <div className="flex flex-wrap items-center gap-2">
                 <a
-                  href="https://www.tiktok.com/@apolenaperu"
+                  href="https://www.tiktok.com/@apolenastudio"
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label="TikTok @apolenaperu"
+                  aria-label="TikTok @apolenastudio"
                   className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#11382D] hover:bg-[#11382D]/80 border border-[#c6a26c]/40 hover:border-[#c6a26c] text-white/90 hover:text-white transition-all text-xs font-semibold shadow-xs group cursor-pointer"
                 >
                   <TikTokIcon className="w-3.5 h-3.5 text-[#c6a26c] group-hover:scale-110 transition-transform" />
@@ -103,14 +117,25 @@ export function Footer() {
                 </a>
 
                 <a
-                  href="https://www.instagram.com/apolenaperu"
+                  href="https://www.instagram.com/apolenastudio"
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label="Instagram @apolenaperu"
+                  aria-label="Instagram @apolenastudio"
                   className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#11382D] hover:bg-[#11382D]/80 border border-[#c6a26c]/40 hover:border-[#c6a26c] text-white/90 hover:text-white transition-all text-xs font-semibold shadow-xs group cursor-pointer"
                 >
                   <Instagram className="w-3.5 h-3.5 text-[#c6a26c] group-hover:scale-110 transition-transform" />
                   <span>Instagram</span>
+                </a>
+
+                <a
+                  href="https://www.facebook.com/profile.php?id=61596492996732"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Facebook Apolena"
+                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#11382D] hover:bg-[#11382D]/80 border border-[#c6a26c]/40 hover:border-[#c6a26c] text-white/90 hover:text-white transition-all text-xs font-semibold shadow-xs group cursor-pointer"
+                >
+                  <FacebookIcon className="w-3.5 h-3.5 text-[#c6a26c] group-hover:scale-110 transition-transform" />
+                  <span>Facebook</span>
                 </a>
               </div>
             </div>
@@ -165,7 +190,7 @@ export function Footer() {
                 </li>
                 <li>
                   <Link
-                    href="/#contacto"
+                    href="/contacto"
                     className="hover:text-[#c6a26c] transition-colors"
                   >
                     Atención al Cliente
@@ -279,24 +304,34 @@ export function Footer() {
             {/* Redes Sociales en Barra Inferior */}
             <div className="flex items-center gap-2">
               <a
-                href="https://www.tiktok.com/@apolenaperu"
+                href="https://www.tiktok.com/@apolenastudio"
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="TikTok @apolenaperu"
-                title="TikTok @apolenaperu"
+                aria-label="TikTok @apolenastudio"
+                title="TikTok @apolenastudio"
                 className="w-7 h-7 rounded-full bg-[#11382D] hover:bg-[#1a4a3c] border border-[#c6a26c]/40 hover:border-[#c6a26c] flex items-center justify-center text-[#c6a26c] hover:text-white transition-all cursor-pointer"
               >
                 <TikTokIcon className="w-3.5 h-3.5" />
               </a>
               <a
-                href="https://www.instagram.com/apolenaperu"
+                href="https://www.instagram.com/apolenastudio"
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="Instagram @apolenaperu"
-                title="Instagram @apolenaperu"
+                aria-label="Instagram @apolenastudio"
+                title="Instagram @apolenastudio"
                 className="w-7 h-7 rounded-full bg-[#11382D] hover:bg-[#1a4a3c] border border-[#c6a26c]/40 hover:border-[#c6a26c] flex items-center justify-center text-[#c6a26c] hover:text-white transition-all cursor-pointer"
               >
                 <Instagram className="w-3.5 h-3.5" />
+              </a>
+              <a
+                href="https://www.facebook.com/profile.php?id=61596492996732"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Facebook Apolena"
+                title="Facebook Apolena"
+                className="w-7 h-7 rounded-full bg-[#11382D] hover:bg-[#1a4a3c] border border-[#c6a26c]/40 hover:border-[#c6a26c] flex items-center justify-center text-[#c6a26c] hover:text-white transition-all cursor-pointer"
+              >
+                <FacebookIcon className="w-3.5 h-3.5" />
               </a>
             </div>
           </div>

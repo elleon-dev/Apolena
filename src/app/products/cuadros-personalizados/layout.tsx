@@ -39,7 +39,7 @@ export const metadata: Metadata = {
     description:
       "Crea el retrato artístico de tu mascota en lienzo 300 DPI listo para colgar. Delivery incluido en Lima y envíos a todo el Perú.",
     images: ["/og-image.jpg"],
-    creator: "@apolena_shop",
+    creator: "@apolenastudio",
   },
 };
 

@@ -149,7 +149,7 @@ export default function FotolienzoHomeSection() {
 
               <p className="text-stone-600 text-sm sm:text-base leading-relaxed max-w-2xl">
                 ¿Ya tienes esa fotografía perfecta de tu mascota? Imprímela tal
-                cual, sin edición IA, en lienzo de algodón de calidad galería.
+                cual, conservando tu foto original intacta en lienzo de algodón de calidad galería.
                 Solo sube tu foto, elige la medida y el marco que mejor combine
                 con tu espacio.
               </p>

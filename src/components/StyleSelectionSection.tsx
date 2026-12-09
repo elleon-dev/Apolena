@@ -7,29 +7,70 @@ import { Swiper, SwiperSlide } from "swiper/react";
 import { Autoplay } from "swiper/modules";
 import type { Swiper as SwiperInstance } from "swiper";
 import "swiper/css";
-import { ChevronLeft, ChevronRight, Sparkles, ArrowRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Sparkles, ArrowRight, Gift } from "lucide-react";
 import type { FamousCharacter } from "@/data/characters";
+import { inferCharacterCategory } from "@/lib/character-categories";
 import { CharacterSocialActions } from "@/components/CharacterSocialActions";
 import { useCharacterEngagement } from "@/hooks/useCharacterEngagement";
 import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
 
 interface StyleSelectionSectionProps {
   initialCharacters?: FamousCharacter[];
+  sectionId?: string;
+  filterCategory?: string | null;
+  hideIfEmpty?: boolean;
+  kickerText?: string;
+  titlePrefix?: string;
+  titleHighlight?: string;
+  subtitleText?: string;
+  ctaLabel?: string;
+  ctaHref?: string;
+  showArtisanFooter?: boolean;
+  variant?: "default" | "holiday";
 }
 
 const SKELETON_COUNT = 6;
 
+function matchesCategoryFilter(
+  char: FamousCharacter,
+  filterCategory?: string | null,
+): boolean {
+  if (!filterCategory) return true;
+  const resolved = inferCharacterCategory({
+    category: char.category,
+    slug: char.id,
+    name: char.name,
+    universe: char.universe,
+  });
+  return resolved.toLowerCase() === filterCategory.trim().toLowerCase();
+}
+
 export default function StyleSelectionSection({
   initialCharacters,
+  sectionId = "estilos",
+  filterCategory = null,
+  hideIfEmpty = false,
+  kickerText,
+  titlePrefix,
+  titleHighlight,
+  subtitleText,
+  ctaLabel = "Ver todos los atuendos y personajes en el Estudio",
+  ctaHref = "/products/cuadros-personalizados",
+  showArtisanFooter = true,
+  variant = "default",
 }: StyleSelectionSectionProps) {
   const swiperRef = useRef<SwiperInstance | null>(null);
   const { getCounts, isLiked, copiedSlug, toggleLike, shareCharacter } =
     useCharacterEngagement();
 
+  const initialFiltered =
+    initialCharacters && initialCharacters.length > 0
+      ? initialCharacters.filter((c) => matchesCategoryFilter(c, filterCategory))
+      : [];
+
   // Solo mostrar personajes provenientes de la base de datos (jamás fallbacks locales)
-  const [characters, setCharacters] = useState<FamousCharacter[]>(
-    initialCharacters && initialCharacters.length > 0 ? initialCharacters : [],
-  );
+  const [characters, setCharacters] =
+    useState<FamousCharacter[]>(initialFiltered);
 
   // Sincronización dinámica del cliente con la base de datos (vía /api/templates)
   useEffect(() => {
@@ -42,7 +83,9 @@ export default function StyleSelectionSection({
           data.templates.length > 0
         ) {
           const active = data.templates.filter(
-            (c: FamousCharacter) => c.isAvailable !== false,
+            (c: FamousCharacter) =>
+              c.isAvailable !== false &&
+              matchesCategoryFilter(c, filterCategory),
           );
           setCharacters(active);
         }
@@ -50,8 +93,13 @@ export default function StyleSelectionSection({
       .catch(() => {
         // Sin internet o sin acceso a la BD: mantener skeleton si no hay datos de BD
       });
-  }, []);
+  }, [filterCategory]);
 
+  if (hideIfEmpty && characters.length === 0) {
+    return null;
+  }
+
+  const isHolidayVariant = variant === "holiday";
   const showSkeleton = characters.length === 0;
   // Duplicar si hubiera pocos elementos para garantizar loop infinito continuo en desktop y mobile
   const carouselCharacters =
@@ -61,29 +109,47 @@ export default function StyleSelectionSection({
 
   return (
     <section
-      id="estilos"
-      className="relative py-14 sm:py-20 bg-[#FFFBF2] text-[#141414] overflow-hidden scroll-mt-24"
+      id={sectionId}
+      className={`relative py-14 sm:py-20 text-[#141414] overflow-hidden scroll-mt-24 ${
+        isHolidayVariant
+          ? "bg-gradient-to-b from-[#FAF3E6] via-[#FFFBF2] to-[#FFFBF2] border-y border-[#E8DEC8]/70"
+          : "bg-[#FFFBF2]"
+      }`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Cabecera de Sección */}
         <div className="text-center max-w-2xl mx-auto mb-8 sm:mb-10">
           <div
             className={`inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-xs font-bold tracking-wider uppercase mb-3 ${
-              ENABLE_HOLIDAY_THEME
-                ? "bg-gradient-to-r from-[#174B3D]/10 via-[#c6a26c]/20 to-[#174B3D]/10 border border-[#c6a26c]/55 text-[#174B3D] shadow-xs"
-                : "bg-[#174B3D]/8 text-[#174B3D]"
+              isHolidayVariant
+                ? "bg-[#9B1C24] text-[#FFFBF2] border border-[#e2c287]/70 shadow-xs"
+                : ENABLE_HOLIDAY_THEME
+                  ? "bg-gradient-to-r from-[#174B3D]/10 via-[#c6a26c]/20 to-[#174B3D]/10 border border-[#c6a26c]/55 text-[#174B3D] shadow-xs"
+                  : "bg-[#174B3D]/8 text-[#174B3D]"
             }`}
           >
-            <Sparkles className="w-3.5 h-3.5 text-[#c6a26c]" />
+            {isHolidayVariant ? (
+              <Gift className="w-3.5 h-3.5 text-[#f0d59c]" />
+            ) : (
+              <Sparkles className="w-3.5 h-3.5 text-[#c6a26c]" />
+            )}
             <span>
-              {ENABLE_HOLIDAY_THEME
-                ? "Edición Navidad & Año Nuevo · Colecciones Exclusivas"
-                : "Colecciones Exclusivas"}
+              {kickerText ||
+                (ENABLE_HOLIDAY_THEME
+                  ? "Edición Navidad & Año Nuevo · Colecciones Exclusivas"
+                  : "Colecciones Exclusivas")}
             </span>
           </div>
 
           <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-[#174B3D] tracking-tight">
-            {ENABLE_HOLIDAY_THEME ? (
+            {titlePrefix || titleHighlight ? (
+              <>
+                {titlePrefix}{" "}
+                {titleHighlight && (
+                  <span className="text-[#9B1C24]">{titleHighlight}</span>
+                )}
+              </>
+            ) : ENABLE_HOLIDAY_THEME ? (
               <>
                 Regala su{" "}
                 <span className="text-[#9B1C24]">estilo favorito</span>
@@ -94,7 +160,8 @@ export default function StyleSelectionSection({
           </h2>
 
           <p className="mt-3 text-stone-600 text-sm sm:text-base font-normal">
-            Elige la personalidad de tu engreído: desde soberanos de nuestra historia hasta íconos del cine y la nobleza.
+            {subtitleText ||
+              "Elige la personalidad de tu engreído: desde soberanos de nuestra historia hasta íconos del cine y la nobleza."}
           </p>
         </div>
 
@@ -221,25 +288,27 @@ export default function StyleSelectionSection({
         {/* Footer de la Sección con Enlace al Estudio Completo */}
         <div className="text-center mt-8">
           <Link
-            href="/products/cuadros-personalizados"
+            href={ctaHref}
             className="inline-flex items-center gap-2 text-sm font-bold text-[#174B3D] hover:text-[#0E2F26] border-b-2 border-[#c6a26c] pb-0.5 transition-all group"
           >
-            <span>Ver todos los atuendos y personajes en el Estudio</span>
+            <span>{ctaLabel}</span>
             <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1 text-[#c6a26c]" />
           </Link>
         </div>
 
         {/* Mensaje Editorial: Manos artesanas detrás de cada retrato */}
-        <div className="mt-8 sm:mt-10 flex items-center justify-center gap-3 sm:gap-6 text-center">
-          <div className="hidden sm:block h-px w-12 lg:w-20 bg-gradient-to-r from-transparent to-[#c6a26c]/60" />
-          <div className="inline-flex items-center gap-2.5 px-6 py-2.5 rounded-full bg-white/95 border border-[#E8DEC8] shadow-xs">
-            <Sparkles className="w-4 h-4 text-[#c6a26c] shrink-0" />
-            <span className="font-serif text-sm sm:text-base lg:text-lg font-bold text-[#174B3D] tracking-tight">
-              Manos artesanas detrás de cada retrato
-            </span>
+        {showArtisanFooter && (
+          <div className="mt-8 sm:mt-10 flex items-center justify-center gap-3 sm:gap-6 text-center">
+            <div className="hidden sm:block h-px w-12 lg:w-20 bg-gradient-to-r from-transparent to-[#c6a26c]/60" />
+            <div className="inline-flex items-center gap-2.5 px-6 py-2.5 rounded-full bg-white/95 border border-[#E8DEC8] shadow-xs">
+              <Sparkles className="w-4 h-4 text-[#c6a26c] shrink-0" />
+              <span className="font-serif text-sm sm:text-base lg:text-lg font-bold text-[#174B3D] tracking-tight">
+                Manos artesanas detrás de cada retrato
+              </span>
+            </div>
+            <div className="hidden sm:block h-px w-12 lg:w-20 bg-gradient-to-l from-transparent to-[#c6a26c]/60" />
           </div>
-          <div className="hidden sm:block h-px w-12 lg:w-20 bg-gradient-to-l from-transparent to-[#c6a26c]/60" />
-        </div>
+        )}
       </div>
     </section>
   );

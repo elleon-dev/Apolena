@@ -88,13 +88,13 @@ const SERVICE_MENU_ITEMS: ServiceMenuItem[] = [
 const NAV_ITEMS = [
   { label: "Tracking", href: "/track" },
   { label: "Quiénes Somos", href: "/quienes-somos" },
-  { label: "Contacto", href: "/#contacto" },
+  { label: "Contacto", href: "/contacto" },
 ];
 
 const MOBILE_NAV_ITEMS = [
   { label: "Tracking", href: "/track" },
   { label: "Quiénes Somos", href: "/quienes-somos" },
-  { label: "Contacto", href: "/#contacto" },
+  { label: "Contacto", href: "/contacto" },
 ];
 
 export function Header(_props: HeaderProps = {}) {

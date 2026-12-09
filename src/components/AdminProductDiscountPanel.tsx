@@ -29,6 +29,7 @@ import {
   FormFieldError,
   FormInput,
 } from "@/components/ui/FormFields";
+import { ConfirmModal } from "@/components/ConfirmModal";
 
 interface AdminProductDiscountPanelProps {
   productName: string;
@@ -110,6 +111,7 @@ export function AdminProductDiscountPanel({
     Boolean(discount?.enabled) && isPricingDiscountExpired(discount);
 
   const [isExpanded, setIsExpanded] = useState(currentlyActive || currentlyExpired);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   const {
     register,
@@ -180,6 +182,7 @@ export function AdminProductDiscountPanel({
     await onSave(null);
     reset(toFormValues(null));
     setIsExpanded(false);
+    setShowDeleteConfirm(false);
   };
 
   return (
@@ -251,7 +254,7 @@ export function AdminProductDiscountPanel({
               <button
                 type="button"
                 disabled={isSaving}
-                onClick={() => void handleDeleteDiscount()}
+                onClick={() => setShowDeleteConfirm(true)}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-bold border bg-white hover:bg-red-50 text-red-700 border-red-200 transition-colors cursor-pointer disabled:opacity-50"
                 title="Eliminar promoción y restaurar precios originales"
               >
@@ -498,6 +501,30 @@ export function AdminProductDiscountPanel({
           </div>
         </form>
       )}
+
+      <ConfirmModal
+        open={showDeleteConfirm}
+        onOpenChange={setShowDeleteConfirm}
+        variant="destructive"
+        title={`¿Eliminar promoción de ${productName}?`}
+        description={
+          <span>
+            Se eliminará la campaña{" "}
+            <strong>
+              {discount?.label ? `"${discount.label}"` : "promocional activa"}
+            </strong>{" "}
+            ({discount?.type === "percentage"
+              ? `-${discount.value}%`
+              : `-S/ ${Number(discount?.value || 0).toFixed(2)}`}
+            ). Todas las medidas volverán inmediatamente a sus precios base
+            originales y se actualizará el Home y la tienda.
+          </span>
+        }
+        confirmLabel="Sí, eliminar promoción"
+        cancelLabel="Cancelar"
+        isLoading={isSaving}
+        onConfirm={handleDeleteDiscount}
+      />
     </div>
   );
 }
