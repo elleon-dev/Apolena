@@ -22,6 +22,7 @@ import {
   recordIntegrationSuccess,
   resolveIntegrationCredential,
 } from "./integrations-service";
+import { recordAiImageSpend } from "./ai-balance-monitor";
 
 export interface PipelineProgressCallback {
   (progress: number, stepLabel: string, stage: string): void;
@@ -1721,8 +1722,8 @@ export async function runMultiModelFusionPipeline(
       hasValidOpenAI
         ? runWithQualityGuard(
             proposal1Input,
-            (attemptInput, retryCtx) =>
-              runOpenAIFusion(
+            async (attemptInput, retryCtx) => {
+              const res = await runOpenAIFusion(
                 attemptInput,
                 character,
                 openaiKey,
@@ -1733,15 +1734,18 @@ export async function runMultiModelFusionPipeline(
                 retryCtx?.excludeModelId
                   ? [retryCtx.excludeModelId]
                   : undefined,
-              ),
+              );
+              void recordAiImageSpend("openai", 1);
+              return res;
+            },
             "Propuesta 1 (OpenAI)",
           )
         : Promise.reject(new Error("OpenAI no configurado")),
       hasValidGemini
         ? runWithQualityGuard(
             proposal2Input,
-            (attemptInput) =>
-              runGeminiFusion(
+            async (attemptInput) => {
+              const res = await runGeminiFusion(
                 attemptInput,
                 character,
                 geminiKey,
@@ -1749,7 +1753,10 @@ export async function runMultiModelFusionPipeline(
                 sharedPetFingerprint,
                 sharedWardrobeDesc,
                 sharedAssets,
-              ),
+              );
+              void recordAiImageSpend("gemini", 1);
+              return res;
+            },
             "Propuesta 2 (Gemini)",
           )
         : Promise.reject(new Error("Gemini no configurado")),

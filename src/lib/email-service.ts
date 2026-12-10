@@ -178,6 +178,78 @@ export async function renderEmailHtml(
         }),
       );
 
+    case "ai_low_balance_alert": {
+      const providerName = String(data.provider_name || "Motor IA")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+      const severity = String(data.severity || "low");
+      const isCritical = severity === "critical";
+      const remainingFormatted = String(data.remaining_formatted || "0.00");
+      const thresholdFormatted = String(data.threshold_formatted || "0.00");
+      const costPerImageFormatted = String(
+        data.cost_per_image_formatted || "0.00",
+      );
+      const remainingImages = Number(data.remaining_images_estimate || 0);
+      const imagesSinceRecharge = Number(data.images_since_recharge || 0);
+      const billingUrl =
+        typeof data.billing_url === "string" &&
+        data.billing_url.startsWith("http")
+          ? data.billing_url
+          : null;
+      const targetUrl = String(data.app_url || appUrl);
+      const borderColor = isCritical ? "#DC2626" : "#D97706";
+      const badgeColor = isCritical ? "#DC2626" : "#B45309";
+      const kickerText = isCritical
+        ? "ALERTA CRITICA · SALDO IA CASI AGOTADO"
+        : "ALERTA PREVENTIVA · SALDO BAJO EN MOTOR IA";
+
+      return `
+        <div style="font-family: Georgia, serif; max-width: 600px; margin: 0 auto; background: #FFFBF2; padding: 30px; border-radius: 22px; color: #141414; border: 2px solid ${borderColor};">
+          <p style="font-family: sans-serif; font-size: 11px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: ${badgeColor}; margin: 0 0 10px;">
+            ${kickerText}
+          </p>
+          <h1 style="color: #174B3D; font-size: 24px; margin: 0 0 14px; line-height: 1.3;">
+            Es momento de recargar ${providerName}
+          </h1>
+          <p style="font-family: sans-serif; font-size: 14px; color: #3E3C37; line-height: 1.6; margin: 0 0 18px;">
+            El saldo estimado de <strong>${providerName}</strong> bajó del mínimo configurado (<strong>${thresholdFormatted}</strong>). Recarga a tiempo para evitar que los clientes dejen de ver sus retratos personalizados.
+          </p>
+          <table width="100%" cellpadding="0" cellspacing="0" style="background: #FFFFFF; border: 1px solid #E8DEC8; border-radius: 16px; margin-bottom: 20px; font-family: sans-serif; font-size: 13px;">
+            <tr>
+              <td style="padding: 12px 16px; color: #57534E; border-bottom: 1px solid #F3ECE0;">Saldo estimado restante</td>
+              <td style="padding: 12px 16px; text-align: right; font-weight: 800; color: ${badgeColor}; font-size: 16px; border-bottom: 1px solid #F3ECE0;">${remainingFormatted}</td>
+            </tr>
+            <tr>
+              <td style="padding: 12px 16px; color: #57534E; border-bottom: 1px solid #F3ECE0;">Imágenes restantes aprox.</td>
+              <td style="padding: 12px 16px; text-align: right; font-weight: 700; color: #174B3D; border-bottom: 1px solid #F3ECE0;">~${remainingImages} imágenes (${costPerImageFormatted}/img)</td>
+            </tr>
+            <tr>
+              <td style="padding: 12px 16px; color: #57534E; border-bottom: 1px solid #F3ECE0;">Umbral de alerta configurado</td>
+              <td style="padding: 12px 16px; text-align: right; font-weight: 600; color: #141414; border-bottom: 1px solid #F3ECE0;">${thresholdFormatted}</td>
+            </tr>
+            <tr>
+              <td style="padding: 12px 16px; color: #57534E;">Imágenes generadas desde última recarga</td>
+              <td style="padding: 12px 16px; text-align: right; font-weight: 600; color: #141414;">${imagesSinceRecharge}</td>
+            </tr>
+          </table>
+          <div style="margin: 22px 0;">
+            ${
+              billingUrl
+                ? `<a href="${billingUrl}" style="display: inline-block; background: #174B3D; color: #FFFFFF; text-decoration: none; padding: 12px 24px; border-radius: 999px; font-family: sans-serif; font-size: 13px; font-weight: 700; margin-right: 10px; margin-bottom: 8px;">Recargar ${providerName}</a>`
+                : ""
+            }
+            <a href="${targetUrl}/dashboard" style="display: inline-block; background: #c6a26c; color: #174B3D; text-decoration: none; padding: 12px 20px; border-radius: 999px; font-family: sans-serif; font-size: 13px; font-weight: 700;">
+              Actualizar saldo en Dashboard
+            </a>
+          </div>
+          <p style="font-family: sans-serif; font-size: 11px; color: #78716C; margin: 0;">
+            No enviaremos correos repetidos por este mismo umbral hasta que registres tu nueva recarga en Integraciones &amp; APIs.
+          </p>
+        </div>
+      `;
+    }
+
     case "ai_quota_alert": {
       const providerLabel = String(data.provider || "OpenAI / Gemini").toUpperCase();
       const alertReason = String(

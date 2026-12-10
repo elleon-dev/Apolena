@@ -24,6 +24,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Trash2,
+  Wallet,
   X,
 } from "lucide-react";
 import {
@@ -31,6 +32,11 @@ import {
   INTEGRATION_MARKETPLACE_TEMPLATES,
   type IntegrationCatalogTemplate,
 } from "@/components/admin/integrations/integrationBrandCatalog";
+import { AiBudgetModal } from "@/components/admin/integrations/AiBudgetModal";
+import {
+  computeBudgetSnapshot,
+  formatBudgetMoney,
+} from "@/lib/ai-balance-shared";
 import {
   FormCheckbox,
   FormInput,
@@ -250,6 +256,12 @@ export function AdminIntegrationsPanel({
   const [deleteTarget, setDeleteTarget] =
     useState<SafeApiIntegrationDto | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // Modal Control de Saldo Preventivo IA
+  const [budgetModalState, setBudgetModalState] = useState<{
+    integration: SafeApiIntegrationDto;
+    mode: "sync_exact" | "recharge_add";
+  } | null>(null);
 
   const loadIntegrations = useCallback(async (forceRefreshModels = false) => {
     if (forceRefreshModels) setIsRefreshing(true);
@@ -918,8 +930,21 @@ export function AdminIntegrationsPanel({
                       )}
                   </div>
 
-                  {/* Selector de modelo dinámico + métricas (solo motores IA) */}
-                  {isAiProvider && (
+                  {/* Selector de modelo dinámico + métricas + control de saldo (motores IA) */}
+                  {(isAiProvider || item.category === "ai_image") && (() => {
+                    const budgetSnap = computeBudgetSnapshot({
+                      slug: item.slug,
+                      name: item.name,
+                      billingUrl: item.billingUrl,
+                      rawConfig: item.config,
+                    });
+                    const isLowOrCritical =
+                      budgetSnap.status === "low" ||
+                      budgetSnap.status === "critical";
+
+                    return (
+                    <>
+                    {isAiProvider && (
                     <div className="p-3 rounded-2xl bg-cream-50/70 border border-cream-200 space-y-2.5 text-xs">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-stone-600">
@@ -979,7 +1004,150 @@ export function AdminIntegrationsPanel({
                         </p>
                       )}
                     </div>
-                  )}
+                    )}
+
+                    {/* Control Preventivo de Saldo y Alertas */}
+                    <div
+                      className={`p-3 rounded-2xl border space-y-2 text-xs ${
+                        budgetSnap.status === "critical"
+                          ? "bg-red-50/80 border-red-300"
+                          : budgetSnap.status === "low"
+                            ? "bg-amber-50/80 border-amber-300"
+                            : "bg-[#FFFBF2] border-[#E8DEC8]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-stone-700">
+                          <Wallet className="w-3.5 h-3.5 text-[#94713F]" />
+                          <span>Control de saldo</span>
+                        </span>
+                        {budgetSnap.status === "disabled" ||
+                        budgetSnap.status === "unconfigured" ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setBudgetModalState({
+                                integration: item,
+                                mode: "sync_exact",
+                              })
+                            }
+                            className="px-2.5 py-1 rounded-full bg-white hover:bg-cream-100 border border-[#D9C7AE] text-[#174B3D] text-[11px] font-bold cursor-pointer"
+                          >
+                            Configurar alerta
+                          </button>
+                        ) : (
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              budgetSnap.status === "critical"
+                                ? "bg-red-600 text-white"
+                                : budgetSnap.status === "low"
+                                  ? "bg-amber-200 text-amber-950"
+                                  : "bg-emerald-100 text-emerald-900"
+                            }`}
+                          >
+                            {budgetSnap.status === "critical"
+                              ? "Saldo crítico"
+                              : budgetSnap.status === "low"
+                                ? "Saldo bajo"
+                                : "Saldo saludable"}
+                          </span>
+                        )}
+                      </div>
+
+                      {budgetSnap.status !== "disabled" &&
+                        budgetSnap.status !== "unconfigured" && (
+                          <>
+                            <div className="flex items-baseline justify-between gap-2">
+                              <div>
+                                <span
+                                  className={`font-mono text-base font-extrabold ${
+                                    budgetSnap.status === "critical"
+                                      ? "text-red-700"
+                                      : budgetSnap.status === "low"
+                                        ? "text-amber-900"
+                                        : "text-[#174B3D]"
+                                  }`}
+                                >
+                                  {formatBudgetMoney(
+                                    budgetSnap.remainingBalance,
+                                    budgetSnap.budget.currency,
+                                  )}
+                                </span>
+                                <span className="text-[11px] text-stone-500 ml-1.5">
+                                  (~{budgetSnap.remainingImagesEstimate} img.)
+                                </span>
+                              </div>
+                              <span className="text-[11px] text-stone-500 font-mono">
+                                Mín:{" "}
+                                {formatBudgetMoney(
+                                  budgetSnap.budget.lowBalanceThreshold,
+                                  budgetSnap.budget.currency,
+                                )}
+                              </span>
+                            </div>
+
+                            <div className="w-full h-1.5 rounded-full bg-stone-200/80 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all ${
+                                  budgetSnap.status === "critical"
+                                    ? "bg-red-600"
+                                    : budgetSnap.status === "low"
+                                      ? "bg-amber-500"
+                                      : "bg-[#174B3D]"
+                                }`}
+                                style={{
+                                  width: `${Math.max(4, budgetSnap.percentRemaining)}%`,
+                                }}
+                              />
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2 flex-wrap pt-0.5">
+                              <span className="text-[10px] text-stone-500">
+                                {budgetSnap.budget.imagesSinceRecharge} img.
+                                generadas ·{" "}
+                                {formatBudgetMoney(
+                                  budgetSnap.budget.costPerImage,
+                                  budgetSnap.budget.currency,
+                                )}
+                                /img
+                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setBudgetModalState({
+                                      integration: item,
+                                      mode: "recharge_add",
+                                    })
+                                  }
+                                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer ${
+                                    isLowOrCritical
+                                      ? "bg-[#174B3D] hover:bg-[#123d31] text-white"
+                                      : "bg-white hover:bg-cream-100 border border-[#D9C7AE] text-[#174B3D]"
+                                  }`}
+                                >
+                                  + Recargar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setBudgetModalState({
+                                      integration: item,
+                                      mode: "sync_exact",
+                                    })
+                                  }
+                                  className="px-2.5 py-1 rounded-full bg-white hover:bg-cream-100 border border-cream-300 text-stone-700 text-[11px] font-semibold cursor-pointer"
+                                >
+                                  Ajustar
+                                </button>
+                              </div>
+                            </div>
+                          </>
+                        )}
+                    </div>
+                    </>
+                    );
+                  })()}
 
                   {/* Alerta de error si aplica */}
                   {item.lastError &&
@@ -1645,6 +1813,18 @@ export function AdminIntegrationsPanel({
           </div>
         </div>
       )}
+
+      {/* Modal Control Preventivo de Saldo IA */}
+      <AiBudgetModal
+        integration={budgetModalState?.integration || null}
+        initialMode={budgetModalState?.mode || "sync_exact"}
+        onClose={() => setBudgetModalState(null)}
+        onSaved={() => {
+          void loadIntegrations(false);
+          onRefreshHealth?.();
+        }}
+        showToast={showToast}
+      />
 
       {/* Modal confirmar eliminación (solo integraciones personalizadas) */}
       <ConfirmModal

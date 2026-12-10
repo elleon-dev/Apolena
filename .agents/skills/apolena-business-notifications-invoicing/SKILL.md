@@ -42,7 +42,13 @@ Toda notificación por correo electrónico se registra primero en la tabla `emai
    - Idempotencia y Anti-Spam: registra `job_id` dentro de `email_queue.data`; nunca reenvía el mismo `job_id`, limita a 1 correo por usuario por lote y aplica enfriamiento (`cooldownHours = 72 h`) por correo destino.
    - **Invariante de Marca de Agua:** solo incluye `output_image_url` (vista previa con marca de agua) y jamás `hd_output_image_url` ni `settings.master_variants`; enlaza al estudio en `/products/cuadros-personalizados?job=<id>&step=3` con la promoción activa del catálogo si existe.
 
-6. **Autenticación DNS del Remitente (`notificaciones@apolena.shop` vía Resend):**
+6. **Alertas Preventivas de Saldo Bajo en Motores IA (`template = "ai_low_balance_alert"`):**
+   - Servicios: `src/lib/ai-balance-shared.ts` + `src/lib/ai-balance-monitor.ts` · UI: `AdminIntegrationsPanel.tsx` + `AiBudgetModal.tsx` (`/dashboard` → Integraciones & APIs) y banner preventivo en `/dashboard` (Gestión de Órdenes).
+   - Persistencia: bloque `config.budget` dentro de `api_integrations` por proveedor `ai_image` (OpenAI, Gemini y futuros motores IA) sin requerir tablas adicionales; soporta moneda configurable (`USD` / `PEN`), saldo actual o recarga sumable, costo estimado por imagen generada y umbral mínimo de alerta.
+   - Descuento en tiempo real: `src/lib/ai-providers.ts` invoca `recordAiImageSpend(slug, 1)` de forma no bloqueante cada vez que un proveedor genera una imagen (incluyendo auto-reintentos del Juez IA).
+   - Anti-spam: envía 1 correo automático (a todos los correos en `ADMIN_NOTIFICATION_EMAILS`, `to` + `cc`) al cruzar el umbral mínimo (`low`) y 1 aviso crítico (`critical`) cuando el saldo está próximo a cero; los avisos se rearman automáticamente al registrar una recarga o sincronizar el saldo en `/dashboard`.
+
+7. **Autenticación DNS del Remitente (`notificaciones@apolena.shop` vía Resend):**
    - Para evitar entregas a Spam en Gmail y otros proveedores, el dominio `apolena.shop` (gestionado en GoDaddy DNS) mantiene publicados y verificados los registros **DKIM** (`TXT resend._domainkey`), **SPF** (`CNAME rsend` y `CNAME send`) y **DMARC** (`TXT _dmarc`).
 
 ---

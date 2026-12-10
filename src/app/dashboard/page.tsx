@@ -11,6 +11,10 @@ import { AdminSubscribersTab } from "@/components/AdminSubscribersTab";
 import { AdminProductDiscountPanel } from "@/components/AdminProductDiscountPanel";
 import { AdminAbandonedRecoveryPanel } from "@/components/AdminAbandonedRecoveryPanel";
 import { AdminIntegrationsPanel } from "@/components/AdminIntegrationsPanel";
+import {
+  formatBudgetMoney,
+  type AiProviderBudgetSnapshot,
+} from "@/lib/ai-balance-shared";
 import { WorldCountryMultiSelect } from "@/components/ui/WorldCountryMultiSelect";
 import {
   resolveSizePricing,
@@ -366,6 +370,8 @@ export default function AdminDashboardPage() {
         feedbackCount: number;
       }>;
     };
+    budgetSnapshots?: AiProviderBudgetSnapshot[];
+    lowBalanceAlerts?: AiProviderBudgetSnapshot[];
     modelRegistry?: {
       config: {
         openaiImageModel: string;
@@ -2421,6 +2427,97 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
             </div>
           </div>
         )}
+
+        {/* ALERTA PREVENTIVA DE SALDO BAJO EN MOTORES IA */}
+        {aiHealthData?.lowBalanceAlerts &&
+          aiHealthData.lowBalanceAlerts.length > 0 && (
+            <div className="mb-5 space-y-2.5 animate-in fade-in duration-200">
+              {aiHealthData.lowBalanceAlerts.map((alert) => {
+                const isCritical = alert.status === "critical";
+                return (
+                  <div
+                    key={alert.slug}
+                    className={`p-4 sm:px-6 rounded-2xl border-2 shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      isCritical
+                        ? "bg-red-50 border-red-300"
+                        : "bg-amber-50 border-amber-300"
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div
+                        className={`w-9 h-9 rounded-xl text-white flex items-center justify-center shrink-0 ${
+                          isCritical ? "bg-red-600" : "bg-amber-600"
+                        }`}
+                      >
+                        <AlertCircle className="w-5 h-5" />
+                      </div>
+                      <div className="text-xs space-y-0.5">
+                        <p
+                          className={`font-bold text-sm ${
+                            isCritical ? "text-red-950" : "text-amber-950"
+                          }`}
+                        >
+                          {isCritical
+                            ? `Saldo crítico en ${alert.name}`
+                            : `Saldo bajo en ${alert.name}`}{" "}
+                          · Quedan{" "}
+                          <span className="font-mono">
+                            {formatBudgetMoney(
+                              alert.remainingBalance,
+                              alert.budget.currency,
+                            )}
+                          </span>
+                        </p>
+                        <p
+                          className={
+                            isCritical ? "text-red-800" : "text-amber-900"
+                          }
+                        >
+                          Aprox.{" "}
+                          <strong>
+                            {alert.remainingImagesEstimate} imágenes
+                          </strong>{" "}
+                          restantes (umbral configurado:{" "}
+                          {formatBudgetMoney(
+                            alert.budget.lowBalanceThreshold,
+                            alert.budget.currency,
+                          )}
+                          ). Recarga pronto para evitar interrupciones en
+                          Estilos Personalizados.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                      {alert.billingUrl && (
+                        <a
+                          href={alert.billingUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={`px-3.5 py-2 rounded-full bg-white border text-xs font-bold inline-flex items-center gap-1 transition-colors ${
+                            isCritical
+                              ? "border-red-300 text-red-900 hover:bg-red-100"
+                              : "border-amber-300 text-amber-950 hover:bg-amber-100"
+                          }`}
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>Recargar</span>
+                        </a>
+                      )}
+                      {isSuperAdmin && activeTab !== "integrations" && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab("integrations")}
+                          className="px-4 py-2 rounded-full bg-[#174B3D] hover:bg-[#123B30] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <span>Registrar recarga</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
         {activeTab === "orders" ? (
           /* ================================================================= */

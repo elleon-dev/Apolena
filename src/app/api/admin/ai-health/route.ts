@@ -12,6 +12,7 @@ import {
   saveAiModelConfig,
 } from "@/lib/ai-model-registry";
 import { resolveIntegrationCredential } from "@/lib/integrations-service";
+import { listAiBudgetSnapshots } from "@/lib/ai-balance-monitor";
 
 export const dynamic = "force-dynamic";
 
@@ -292,16 +293,22 @@ export async function GET(request: NextRequest) {
         }),
       ],
     );
-    const [openaiOrdered, geminiOrdered] = await Promise.all([
+    const [openaiOrdered, geminiOrdered, budgetSnapshots] = await Promise.all([
       resolveOrderedImageModels("openai", openaiKey, { forceRefresh: false }),
       resolveOrderedImageModels("gemini", geminiKey, { forceRefresh: false }),
+      listAiBudgetSnapshots(),
     ]);
+    const lowBalanceAlerts = budgetSnapshots.filter(
+      (b) => b.status === "low" || b.status === "critical",
+    );
 
     return NextResponse.json({
       health,
       envStatus,
       providerStats,
       qualityAnalytics,
+      budgetSnapshots,
+      lowBalanceAlerts,
       modelRegistry: {
         config: modelConfig,
         openai: {

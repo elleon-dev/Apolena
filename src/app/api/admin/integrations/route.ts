@@ -16,6 +16,7 @@ import {
   invalidateAiModelCache,
   resolveOrderedImageModels,
 } from "@/lib/ai-model-registry";
+import { updateAiProviderBudget } from "@/lib/ai-balance-monitor";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -266,6 +267,35 @@ export async function PATCH(request: NextRequest) {
         modelMode: isAuto ? "auto" : "pinned",
         pinnedModel: isAuto ? null : rawModel,
       });
+    }
+
+    if (action === "update_budget") {
+      const budgetSchema = z.object({
+        mode: z.enum(["configure", "recharge_add", "sync_exact"]),
+        enabled: z.boolean().optional(),
+        currency: z.enum(["USD", "PEN"]).optional(),
+        amount: z.number().min(0).max(1000000).optional(),
+        costPerImage: z.number().gt(0).max(1000).optional(),
+        lowBalanceThreshold: z.number().min(0).max(1000000).optional(),
+        resetBalance: z.boolean().optional(),
+      });
+      const parsedBudget = budgetSchema.safeParse(body?.budget);
+      if (!parsedBudget.success) {
+        return NextResponse.json(
+          {
+            error:
+              parsedBudget.error.issues[0]?.message ||
+              "Datos inválidos para el presupuesto de saldo.",
+          },
+          { status: 400 },
+        );
+      }
+      const snapshot = await updateAiProviderBudget(
+        slug,
+        parsedBudget.data,
+        superAdmin.email,
+      );
+      return NextResponse.json({ ok: true, budgetSnapshot: snapshot });
     }
 
     return NextResponse.json({ error: "Acción no válida." }, { status: 400 });
