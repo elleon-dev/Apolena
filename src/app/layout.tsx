@@ -7,6 +7,7 @@ import {
 import "./globals.css";
 import { AuthHashListener } from "@/components/AuthHashListener";
 import { CouponUrlListener } from "@/components/CouponUrlListener";
+import { CartProvider } from "@/components/CartProvider";
 import { GoogleAnalytics } from "@/components/GoogleAnalytics";
 import { MetaPixel } from "@/components/MetaPixel";
 import { JsonLd } from "@/components/JsonLd";
@@ -146,7 +147,7 @@ export default function RootLayout({
         <GoogleAnalytics />
         <AuthHashListener />
         <CouponUrlListener />
-        {children}
+        <CartProvider>{children}</CartProvider>
       </body>
     </html>
   );

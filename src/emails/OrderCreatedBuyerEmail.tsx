@@ -16,6 +16,19 @@ import {
   Text,
 } from "@react-email/components";
 
+export interface OrderCreatedEmailItemSummary {
+  product_type?: string;
+  theme_name?: string | null;
+  orientation?: string | null;
+  size_label?: string | null;
+  frame_name?: string | null;
+  quantity?: number;
+  unit_price?: number;
+  subtotal?: number;
+  pet_name?: string | null;
+  dedication_note?: string | null;
+}
+
 export interface OrderCreatedBuyerEmailProps {
   order_code: string;
   tracking_id: string;
@@ -26,6 +39,7 @@ export interface OrderCreatedBuyerEmailProps {
   payment_method: string;
   shipping_address?: string;
   product_type?: string;
+  items?: OrderCreatedEmailItemSummary[];
   customizations?: {
     product_type?: string;
     orientation?: string;
@@ -63,6 +77,7 @@ export default function OrderCreatedBuyerEmail({
   payment_method = "yape",
   shipping_address = "Av. Pardo 450, Dpto 802, Miraflores, Lima",
   product_type,
+  items,
   customizations = {
     size_label: "Grande (L) · 40 × 50 cm",
     frame_name: "Lienzo en Bastidor de Madera",
@@ -76,6 +91,10 @@ export default function OrderCreatedBuyerEmail({
   const resolvedProductType =
     product_type || customizations?.product_type || "cuadros_personalizados";
   const isFotolienzo = resolvedProductType === "fotolienzo";
+  const hasMultipleItems = Array.isArray(items) && items.length > 1;
+  const totalUnits = hasMultipleItems
+    ? items.reduce((sum, it) => sum + Math.max(1, Number(it.quantity) || 1), 0)
+    : 1;
   const orientationLabel = customizations?.orientation
     ? ORIENTATION_LABEL_MAP[customizations.orientation] ||
       customizations.orientation
@@ -115,41 +134,85 @@ export default function OrderCreatedBuyerEmail({
           {/* Order Details Card */}
           <Section style={cardSection}>
             <Heading as="h2" style={sectionTitle}>
-              {isFotolienzo
-                ? "Detalles de tu Fotolienzo Personalizado"
-                : "Detalles de tu Cuadro Personalizado"}
+              {hasMultipleItems
+                ? `Productos de tu Pedido (${totalUnits} unidades)`
+                : isFotolienzo
+                  ? "Detalles de tu Fotolienzo Personalizado"
+                  : "Detalles de tu Cuadro Personalizado"}
             </Heading>
             <Hr style={divider} />
 
-            <Row style={itemRow}>
-              <Column style={itemKey}>Producto:</Column>
-              <Column style={itemValue}>
-                {isFotolienzo
-                  ? `Fotolienzo Personalizado${orientationLabel ? ` (${orientationLabel})` : ""}`
-                  : `Estilos Personalizados${customizations.theme_name ? ` · ${customizations.theme_name}` : ""}`}
-              </Column>
-            </Row>
-            <Row style={itemRow}>
-              <Column style={itemKey}>Tamaño del Lienzo:</Column>
-              <Column style={itemValue}>{customizations.size_label || "Grande (L)"}</Column>
-            </Row>
-            <Row style={itemRow}>
-              <Column style={itemKey}>Acabado y Presentación:</Column>
-              <Column style={itemValue}>{customizations.frame_name || "Lienzo en Bastidor de Madera"}</Column>
-            </Row>
-            {petName && (
-              <Row style={itemRow}>
-                <Column style={itemKey}>
-                  {isFotolienzo ? "Nombre en el Lienzo:" : "Nombre de tu Mascota:"}
-                </Column>
-                <Column style={itemValueGold}>&ldquo;{petName}&rdquo; (Caligrafía blanca)</Column>
-              </Row>
-            )}
-            {customizations.dedication_note && (
-              <Row style={itemRow}>
-                <Column style={itemKey}>Dedicatoria (Regalo):</Column>
-                <Column style={itemValue}>&ldquo;{customizations.dedication_note}&rdquo;</Column>
-              </Row>
+            {hasMultipleItems ? (
+              <>
+                {items.map((it, idx) => {
+                  const itemIsFoto = it.product_type === "fotolienzo";
+                  const itemOrient = it.orientation
+                    ? ORIENTATION_LABEL_MAP[it.orientation] || it.orientation
+                    : null;
+                  const qty = Math.max(1, Number(it.quantity) || 1);
+                  const lineSub = Number(
+                    it.subtotal ?? (Number(it.unit_price || 0) * qty),
+                  );
+                  return (
+                    <Row key={idx} style={itemRow}>
+                      <Column style={itemKey}>
+                        <strong>
+                          {qty}x{" "}
+                          {itemIsFoto
+                            ? `Fotolienzo${itemOrient ? ` (${itemOrient})` : ""}`
+                            : `Estilo Personalizado${it.theme_name ? ` · ${it.theme_name}` : ""}`}
+                        </strong>
+                        <br />
+                        <span style={{ fontSize: "11px", color: "#6B665C" }}>
+                          {it.size_label || "Medida personalizada"}
+                          {it.frame_name ? ` · ${it.frame_name}` : ""}
+                          {it.pet_name ? ` · Nombre: "${it.pet_name}"` : ""}
+                        </span>
+                      </Column>
+                      <Column style={itemValueBold}>
+                        S/ {lineSub.toFixed(2)}
+                      </Column>
+                    </Row>
+                  );
+                })}
+                <Text style={{ fontSize: "11px", color: "#174B3D", margin: "8px 0 10px" }}>
+                  Cada producto se fabrica en su taller y consolidamos todos en
+                  nuestra oficina para enviártelos juntos en una sola entrega.
+                </Text>
+              </>
+            ) : (
+              <>
+                <Row style={itemRow}>
+                  <Column style={itemKey}>Producto:</Column>
+                  <Column style={itemValue}>
+                    {isFotolienzo
+                      ? `Fotolienzo Personalizado${orientationLabel ? ` (${orientationLabel})` : ""}`
+                      : `Estilos Personalizados${customizations.theme_name ? ` · ${customizations.theme_name}` : ""}`}
+                  </Column>
+                </Row>
+                <Row style={itemRow}>
+                  <Column style={itemKey}>Tamaño del Lienzo:</Column>
+                  <Column style={itemValue}>{customizations.size_label || "Grande (L)"}</Column>
+                </Row>
+                <Row style={itemRow}>
+                  <Column style={itemKey}>Acabado y Presentación:</Column>
+                  <Column style={itemValue}>{customizations.frame_name || "Lienzo en Bastidor de Madera"}</Column>
+                </Row>
+                {petName && (
+                  <Row style={itemRow}>
+                    <Column style={itemKey}>
+                      {isFotolienzo ? "Nombre en el Lienzo:" : "Nombre de tu Mascota:"}
+                    </Column>
+                    <Column style={itemValueGold}>&ldquo;{petName}&rdquo;</Column>
+                  </Row>
+                )}
+                {customizations.dedication_note && (
+                  <Row style={itemRow}>
+                    <Column style={itemKey}>Dedicatoria (Regalo):</Column>
+                    <Column style={itemValue}>&ldquo;{customizations.dedication_note}&rdquo;</Column>
+                  </Row>
+                )}
+              </>
             )}
             <Row style={itemRow}>
               <Column style={itemKey}>Dirección de Entrega:</Column>

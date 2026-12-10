@@ -2,8 +2,9 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import {
+  Check,
   Clock,
-  ExternalLink,
+  Copy,
   Loader2,
   MailCheck,
   RefreshCw,
@@ -63,6 +64,17 @@ export function AdminAbandonedRecoveryPanel({
   const [isLoading, setIsLoading] = useState(true);
   const [isDispatching, setIsDispatching] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [copiedJobId, setCopiedJobId] = useState<string | null>(null);
+
+  const handleCopyResumeUrl = (jobId: string, resumeUrl: string) => {
+    try {
+      navigator.clipboard.writeText(resumeUrl);
+      setCopiedJobId(jobId);
+      setTimeout(() => {
+        setCopiedJobId((prev) => (prev === jobId ? null : prev));
+      }, 2000);
+    } catch {}
+  };
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
@@ -307,15 +319,26 @@ export function AdminAbandonedRecoveryPanel({
                   </p>
                   <div className="flex items-center gap-3 text-[11px] text-stone-400">
                     <span>Hace {cand.hoursAgo} h</span>
-                    <a
-                      href={cand.resumeUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-[#174B3D] font-semibold hover:underline"
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleCopyResumeUrl(cand.jobId, cand.resumeUrl)
+                      }
+                      title="Copiar enlace privado del cliente (solo el dueño de la cuenta puede abrirlo)"
+                      className="inline-flex items-center gap-1 text-[#174B3D] font-semibold hover:underline cursor-pointer"
                     >
-                      <span>Ver link</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
+                      {copiedJobId === cand.jobId ? (
+                        <>
+                          <Check className="w-3 h-3" />
+                          <span>Link copiado</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" />
+                          <span>Copiar link</span>
+                        </>
+                      )}
+                    </button>
                   </div>
                 </div>
               </div>

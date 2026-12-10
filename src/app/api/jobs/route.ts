@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
   try {
     const user = await getSessionUser(req);
     if (!user) {
-      return NextResponse.json({ success: true, jobs: [] });
+      return NextResponse.json({ success: true, authenticated: false, jobs: [] });
     }
 
     const guestJobId = req.cookies.get("apolena_guest_last_job")?.value || null;
@@ -28,6 +28,7 @@ export async function GET(req: NextRequest) {
 
     const response = NextResponse.json({
       success: true,
+      authenticated: true,
       jobs: safeJobs,
     });
 

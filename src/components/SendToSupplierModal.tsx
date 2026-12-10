@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   X,
   Send,
@@ -11,6 +11,8 @@ import {
   Mail,
   FileImage,
   Upload,
+  Check,
+  Package,
 } from "lucide-react";
 import type { OrderRecord } from "@/lib/db-service";
 import {
@@ -21,46 +23,66 @@ import {
 import { resolvePetInscriptionColor } from "@/lib/pet-inscription";
 import { parseDeliveryPinFromOrder } from "@/lib/delivery-location";
 import { resolveOrderProductEntry } from "@/components/admin/orders/orderProductRegistry";
+import { supabaseBrowser } from "@/lib/supabase-browser";
+import {
+  getAllOrderItems,
+  getItemProductType,
+  getOrderItemStatusMeta,
+  ORDER_PRODUCT_META,
+  type OrderPackageItem,
+} from "@/components/admin/orders/types";
 
 export const DEFAULT_SUPPLIER_EMAIL = "mariano260996@gmail.com";
 
 interface SendToSupplierModalProps {
   order: OrderRecord | null;
+  targetItem?: OrderPackageItem | null;
   defaultSupplierEmail?: string;
   onClose: () => void;
   onSentSuccess: (message: string) => void;
 }
 
-function buildDefaultSupplierContent(order: OrderRecord) {
-  const item = order.packages?.[0]?.items?.[0];
-  const cust = item?.customizations || {};
-  const productEntry = resolveOrderProductEntry(order);
-  const bleedSpec = resolvePrintBleedSpec(
+interface PreparedItemAttachment {
+  itemId: string;
+  filename: string;
+  url?: string;
+  base64?: string;
+  previewUrl: string;
+  sizeKb: number;
+  dimensionsLabel: string;
+  status: "preparing" | "ready" | "error";
+  error?: string;
+}
+
+function buildSupplierContentForItems(
+  order: OrderRecord,
+  selectedItems: OrderPackageItem[],
+  allItems: OrderPackageItem[],
+) {
+  const allItemsCount = allItems.length;
+  const isMultiSelected = selectedItems.length > 1;
+  const isMultiOrder = allItemsCount > 1;
+  const totalSelectedUnits = selectedItems.reduce(
+    (sum, it) => sum + Math.max(1, Number(it.quantity) || 1),
+    0,
+  );
+
+  const firstItem = selectedItems[0];
+  const firstCust = firstItem?.customizations || {};
+  const firstEntry = resolveOrderProductEntry(getItemProductType(firstItem));
+  const firstBleed = resolvePrintBleedSpec(
     {
-      sizeId: cust.size_id,
-      cmDimensions: cust.cm_dimensions || cust.size_label,
+      sizeId: firstCust.size_id,
+      cmDimensions: firstCust.cm_dimensions || firstCust.size_label,
     },
     CANVAS_WRAP_BLEED_CM,
   );
+  const firstFrameName =
+    firstCust.frame_name || "Canvas - Estilo 3D (Sin marco)";
 
-  const frameName = cust.frame_name || "Canvas - Estilo 3D (Sin marco)";
-  const finishLabel =
-    cust.finish_label ||
-    (cust.finish_mode === "museum-matte"
-      ? "Con Borde Blanco (Passepartout)"
-      : "Lienzo Completo (Full Screen)");
-  const hasInscription = Boolean(
-    cust.pet_inscription?.enabled && cust.pet_inscription?.pet_name?.trim(),
-  );
-  const inscriptionText = hasInscription
-    ? `SÍ — "${cust.pet_inscription!.pet_name.trim()}" en color ${resolvePetInscriptionColor(cust.pet_inscription?.color).label} (ya viene impreso en el archivo adjunto, esquina inferior derecha en diagonal)`
-    : "NO (Solo imagen, sin texto en el lienzo)";
-  const dedication = cust.dedication_note?.trim() || null;
-  const { cleanReference, pin } = parseDeliveryPinFromOrder(
-    order.shipping?.reference,
-    cust.delivery_location,
-    order.shipping,
-  );
+  const subject = isMultiSelected
+    ? `[ORDEN DE FABRICACIÓN APOLENA] ${order.order_code} (${selectedItems.length} productos · ${totalSelectedUnits} unid.) · Consolidación en Oficina`
+    : `[ORDEN DE FABRICACIÓN APOLENA] ${order.order_code}${isMultiOrder ? ` (1 de ${allItemsCount})` : ""} · ${firstEntry.meta.supplierProductLabel} ${firstBleed.faceCmLabel} (Impresión ${firstBleed.totalCmLabel}) · ${firstFrameName}`;
 
   const shipping = order.shipping;
   const locationParts = [
@@ -70,76 +92,124 @@ function buildDefaultSupplierContent(order: OrderRecord) {
   ]
     .filter(Boolean)
     .join(", ");
-
-  const subject = `[ORDEN DE FABRICACIÓN APOLENA] ${order.order_code} · ${productEntry.meta.supplierProductLabel} ${bleedSpec.faceCmLabel} (Impresión ${bleedSpec.totalCmLabel}) · ${frameName}`;
-
-  const productSpecLines = productEntry.buildSupplierHeaderLines(item);
+  const { cleanReference, pin } = parseDeliveryPinFromOrder(
+    shipping?.reference,
+    firstCust.delivery_location,
+    shipping,
+  );
 
   const lines: string[] = [
     `Hola equipo de producción,`,
     ``,
-    `Se confirma PAGO 100% VERIFICADO para iniciar la fabricación del siguiente pedido (${productEntry.meta.supplierProductLabel}):`,
+    `Se confirma PAGO 100% VERIFICADO para iniciar la fabricación de la orden ${order.order_code} (${selectedItems.length} ${selectedItems.length === 1 ? "producto" : "productos"} · ${totalSelectedUnits} ${totalSelectedUnits === 1 ? "unidad" : "unidades"}):`,
+    ...(isMultiOrder
+      ? [
+          ``,
+          `IMPORTANTE (CONSOLIDACIÓN EN OFICINA APOLENA): Esta orden corresponde a un carrito multi-producto. Enviar los productos terminados a la oficina de Apolena para consolidarlos en un solo envío final al cliente.`,
+        ]
+      : []),
     ``,
     `=== 1. IDENTIFICACIÓN DE LA ORDEN ===`,
     `- Código de Orden: ${order.order_code}`,
-    `- Tracking ID: ${order.tracking_id}`,
-    `- Cantidad: ${item?.quantity || 1} unidad(es)`,
-    ...productSpecLines,
+    `- Total productos en este despacho: ${selectedItems.length} (${totalSelectedUnits} unidad/es)`,
     ``,
-    `=== 2. ESPECIFICACIONES TÉCNICAS DE IMPRESIÓN Y ARMADO ===`,
-    `- Medida visible (bastidor frontal): ${bleedSpec.faceCmLabel}`,
-    `- Medida TOTAL de impresión (+${CANVAS_WRAP_BLEED_CM} cm por los 4 lados para remangado): ${bleedSpec.totalCmLabel} a 300 DPI`,
-    `- Presentación / Marco: ${frameName}`,
-    `- Acabado de lienzo: ${finishLabel}`,
-    `- Nombre en lienzo: ${inscriptionText}`,
-    ...(dedication
-      ? [`- Tarjeta de dedicatoria impresa: "${dedication}"`]
-      : []),
-    ``,
-    `=== 3. DATOS DE ENTREGA / ROTULADO ===`,
-    `- Destinatario: ${shipping?.name || "Por confirmar"}`,
-    `- Teléfono / WhatsApp: ${shipping?.phone || "Por confirmar"}`,
-    `- Ubicación: ${locationParts || "Lima, Perú"}`,
-    `- Dirección exacta: ${shipping?.address || "Por confirmar"}`,
+  ];
+
+  selectedItems.forEach((item, idx) => {
+    const globalIdx = Math.max(
+      0,
+      allItems.findIndex((it) => it.id === item.id),
+    );
+    const cust = item.customizations || {};
+    const productEntry = resolveOrderProductEntry(getItemProductType(item));
+    const bleedSpec = resolvePrintBleedSpec(
+      {
+        sizeId: cust.size_id,
+        cmDimensions: cust.cm_dimensions || cust.size_label,
+      },
+      CANVAS_WRAP_BLEED_CM,
+    );
+    const itemTypeSlug =
+      getItemProductType(item) === "fotolienzo" ? "fotolienzo" : "cuadro";
+    const itemRefCode = isMultiOrder
+      ? `${order.order_code}-item${globalIdx + 1}`
+      : order.order_code;
+    const expectedFilename = `Orden-${itemRefCode}-${itemTypeSlug}-${bleedSpec.faceWidthCm}x${bleedSpec.faceHeightCm}cm-impresion-${bleedSpec.totalWidthCm}x${bleedSpec.totalHeightCm}cm-300DPI`;
+    const frameName = cust.frame_name || "Canvas - Estilo 3D (Sin marco)";
+    const finishLabel =
+      cust.finish_label ||
+      (cust.finish_mode === "museum-matte"
+        ? "Con Borde Blanco (Passepartout)"
+        : "Lienzo Completo (Full Screen)");
+    const hasInscription = Boolean(
+      cust.pet_inscription?.enabled && cust.pet_inscription?.pet_name?.trim(),
+    );
+    const inscriptionText = hasInscription
+      ? `SÍ — "${cust.pet_inscription!.pet_name.trim()}" en color ${resolvePetInscriptionColor(cust.pet_inscription?.color).label} (ya viene impreso en el archivo HD)`
+      : "NO (Solo imagen, sin texto en el lienzo)";
+    const dedication = cust.dedication_note?.trim() || null;
+    const productSpecLines = productEntry.buildSupplierHeaderLines(item);
+
+    lines.push(
+      isMultiSelected
+        ? `=== ÍTEM #${globalIdx + 1} (${idx + 1} de ${selectedItems.length}) · ${productEntry.meta.supplierProductLabel} ===`
+        : `=== 2. ESPECIFICACIONES TÉCNICAS DE IMPRESIÓN Y ARMADO ===`,
+      `- Código de Ítem / Imagen: ${itemRefCode} (archivo: ${expectedFilename}.jpg)`,
+      `- Cantidad: ${item.quantity || 1} unidad(es)`,
+      ...productSpecLines,
+      `- Medida visible (bastidor frontal): ${bleedSpec.faceCmLabel}`,
+      `- Medida TOTAL de impresión (+${CANVAS_WRAP_BLEED_CM} cm por los 4 lados para remangado): ${bleedSpec.totalCmLabel} a 300 DPI`,
+      `- Presentación / Marco: ${frameName}`,
+      `- Acabado de lienzo: ${finishLabel}`,
+      `- Nombre en lienzo: ${inscriptionText}`,
+      ...(dedication
+        ? [`- Dedicatoria para tarjeta de regalo: "${dedication}"`]
+        : []),
+      ``,
+    );
+  });
+
+  lines.push(
+    `=== DATOS DE REFERENCIA DEL CLIENTE FINAL ===`,
+    `- Destinatario: ${shipping?.name || "No registrado"}`,
+    `- Teléfono / WhatsApp: ${shipping?.phone || "No registrado"}`,
+    ...(locationParts ? [`- Ubicación: ${locationParts}`] : []),
+    `- Dirección exacta: ${shipping?.address || "No registrada"}`,
     ...(cleanReference ? [`- Referencia: ${cleanReference}`] : []),
-    ...(pin?.googleMapsUrl
-      ? [`- Pin GPS Google Maps: ${pin.googleMapsUrl}`]
+    ...(pin
+      ? [
+          `- Pin GPS Google Maps: ${pin.googleMapsUrl || `https://www.google.com/maps?q=${pin.lat},${pin.lng}`}`,
+        ]
       : []),
-    ...(order.notes?.trim() ? [``, `=== 4. NOTAS ADICIONALES ===`, order.notes.trim()] : []),
     ``,
-    `El archivo maestro en alta resolución con el margen de +${CANVAS_WRAP_BLEED_CM} cm por lado se encuentra adjunto a este correo.`,
+    `Los enlaces directos de descarga HD (300 DPI con margen de +${CANVAS_WRAP_BLEED_CM} cm por lado) para cada ítem se encuentran al final de este correo.`,
     `Por favor confirmar recepción y fecha estimada de entrega.`,
     ``,
     `Saludos,`,
     `Equipo Apolena`,
-  ];
+  );
 
-  return {
-    subject,
-    message: lines.join("\n"),
-    bleedSpec,
-    inscriptionName: hasInscription
-      ? cust.pet_inscription!.pet_name.trim()
-      : null,
-  };
+  return { subject, message: lines.join("\n") };
 }
 
-async function compressDataUrlForEmailAttachment(
+async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
+  const res = await fetch(dataUrl);
+  return await res.blob();
+}
+
+/**
+ * Conserva exactamente los píxeles 300 DPI (+4 cm), convirtiendo PNG pesados (> 2.5 MB)
+ * a JPEG de máxima calidad de imprenta (0.94) para subidas rápidas y entrega garantizada.
+ */
+async function optimizePrintBlobKeep300Dpi(
   dataUrl: string,
-  maxBytes = 2_400_000,
-): Promise<{ base64: string; ext: "png" | "jpg"; approxKb: number }> {
-  const rawB64 = dataUrl.replace(/^data:[^;]+;base64,/, "");
-  const approxBytes = Math.round((rawB64.length * 3) / 4);
-  if (approxBytes <= maxBytes) {
-    return {
-      base64: rawB64,
-      ext: dataUrl.startsWith("data:image/jpeg") ? "jpg" : "png",
-      approxKb: Math.round(approxBytes / 1024),
-    };
+  rawBlob: Blob,
+): Promise<{ blob: Blob; ext: "png" | "jpg" }> {
+  const isPng = rawBlob.type.includes("png");
+  if (!isPng || rawBlob.size <= 2_500_000) {
+    return { blob: rawBlob, ext: isPng ? "png" : "jpg" };
   }
 
-  // Si el PNG supera ~2.4MB (ej. cuadro 2XL), convertir a JPEG de máxima calidad (0.93)
-  // para mantener 300 DPI sin exceder el límite de carga serverless/Resend
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
@@ -148,95 +218,224 @@ async function compressDataUrlForEmailAttachment(
       canvas.height = img.height;
       const ctx = canvas.getContext("2d");
       if (!ctx) {
-        resolve({
-          base64: rawB64,
-          ext: "png",
-          approxKb: Math.round(approxBytes / 1024),
-        });
+        resolve({ blob: rawBlob, ext: "png" });
         return;
       }
       ctx.fillStyle = "#FFFFFF";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0);
-
-      for (const quality of [0.93, 0.86, 0.78]) {
-        const jpgDataUrl = canvas.toDataURL("image/jpeg", quality);
-        const jpgB64 = jpgDataUrl.replace(/^data:[^;]+;base64,/, "");
-        const jpgBytes = Math.round((jpgB64.length * 3) / 4);
-        if (jpgBytes <= maxBytes || quality === 0.78) {
-          resolve({
-            base64: jpgB64,
-            ext: "jpg",
-            approxKb: Math.round(jpgBytes / 1024),
-          });
-          return;
-        }
-      }
+      canvas.toBlob(
+        (jpgBlob) => {
+          if (jpgBlob && jpgBlob.size < rawBlob.size) {
+            resolve({ blob: jpgBlob, ext: "jpg" });
+          } else {
+            resolve({ blob: rawBlob, ext: "png" });
+          }
+        },
+        "image/jpeg",
+        0.94,
+      );
     };
-    img.onerror = () => {
-      resolve({
-        base64: rawB64,
-        ext: "png",
-        approxKb: Math.round(approxBytes / 1024),
-      });
-    };
+    img.onerror = () => resolve({ blob: rawBlob, ext: "png" });
     img.src = dataUrl;
   });
 }
 
+async function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || "");
+      resolve(result.replace(/^data:[^;]+;base64,/, ""));
+    };
+    reader.onerror = () => reject(new Error("No se pudo leer el archivo."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+/**
+ * Sube el archivo HD directamente a Supabase Storage mediante URL firmada oficial
+ * (`uploadToSignedUrl` con fallback FormData PUT) para eliminar límites de peso.
+ */
+async function uploadPrintFileToStorage(
+  orderId: string,
+  filename: string,
+  blob: Blob,
+): Promise<{ url?: string; base64?: string }> {
+  try {
+    const signRes = await fetch(
+      `/api/admin/orders/${orderId}/print-upload-url`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          filename,
+          contentType: blob.type || "image/jpeg",
+        }),
+      },
+    );
+    const signData = await signRes.json().catch(() => null);
+    if (
+      signRes.ok &&
+      signData?.configured &&
+      signData?.path &&
+      signData?.token &&
+      signData?.publicUrl
+    ) {
+      // 1. Método oficial de Supabase JS SDK (uploadToSignedUrl)
+      if (supabaseBrowser) {
+        const { error: uploadErr } = await supabaseBrowser.storage
+          .from("apolena-media")
+          .uploadToSignedUrl(signData.path, signData.token, blob, {
+            contentType: blob.type || "image/jpeg",
+            upsert: true,
+          });
+        if (!uploadErr) {
+          return { url: signData.publicUrl };
+        }
+      }
+
+      // 2. Fallback FormData PUT directo al signedUrl
+      if (signData.signedUrl) {
+        const fd = new FormData();
+        fd.append("cacheControl", "3600");
+        fd.append("", blob, filename);
+        const putRes = await fetch(signData.signedUrl, {
+          method: "PUT",
+          headers: { "x-upsert": "true" },
+          body: fd,
+        });
+        if (putRes.ok) {
+          return { url: signData.publicUrl };
+        }
+      }
+    }
+  } catch {
+    // Fallback controlado si Storage no está configurado en local
+  }
+
+  const base64 = await blobToBase64(blob);
+  return { base64 };
+}
+
 export function SendToSupplierModal({
   order,
+  targetItem,
   defaultSupplierEmail,
   onClose,
   onSentSuccess,
 }: SendToSupplierModalProps) {
-  const customFileRef = useRef<HTMLInputElement>(null);
+  const fileInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const activeOrderIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    activeOrderIdRef.current = order?.id || null;
+    return () => {
+      activeOrderIdRef.current = null;
+    };
+  }, [order?.id]);
+
+  const allItems = useMemo(() => (order ? getAllOrderItems(order) : []), [order]);
+  const isMultiItemOrder = allItems.length > 1;
 
   const resolvedDefaultEmail =
     defaultSupplierEmail?.trim() || DEFAULT_SUPPLIER_EMAIL;
+
+  const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
   const [toEmail, setToEmail] = useState(resolvedDefaultEmail);
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
-
-  const [isPreparingAttachment, setIsPreparingAttachment] = useState(false);
-  const [attachment, setAttachment] = useState<{
-    filename: string;
-    base64: string;
-    previewUrl: string;
-    sizeKb: number;
-    dimensionsLabel: string;
-  } | null>(null);
-  const [attachmentError, setAttachmentError] = useState<string | null>(null);
-
+  const [attachmentsByItemId, setAttachmentsByItemId] = useState<
+    Record<string, PreparedItemAttachment>
+  >({});
   const [isSending, setIsSending] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
+  // Inicializar selección al abrir el modal
   useEffect(() => {
     if (!order) return;
-    let cancelled = false;
+    const items = getAllOrderItems(order);
+    let initialIds: string[] = [];
+    if (targetItem?.id) {
+      initialIds = [targetItem.id];
+    } else {
+      const pendingIds = items
+        .filter((it) => it.status === "pending")
+        .map((it) => it.id);
+      initialIds =
+        pendingIds.length > 0 ? pendingIds : items.map((it) => it.id);
+    }
 
-    const defaults = buildDefaultSupplierContent(order);
-    const prevDispatch = (
-      order.packages?.[0]?.items?.[0]?.customizations as any
-    )?.production_dispatch;
+    const firstSelected =
+      items.find((it) => it.id === initialIds[0]) || items[0];
+    const prevDispatch = (firstSelected?.customizations as any)
+      ?.production_dispatch;
 
+    setSelectedItemIds(initialIds);
     setToEmail(prevDispatch?.supplier_email || resolvedDefaultEmail);
+    setAttachmentsByItemId({});
+    setSubmitError(null);
+  }, [order, targetItem, resolvedDefaultEmail]);
+
+  const selectedItems = useMemo(
+    () => allItems.filter((it) => selectedItemIds.includes(it.id)),
+    [allItems, selectedItemIds],
+  );
+
+  // Reconstruir asunto y ficha técnica cuando cambia la selección de productos
+  useEffect(() => {
+    if (!order || selectedItems.length === 0) return;
+    const defaults = buildSupplierContentForItems(
+      order,
+      selectedItems,
+      allItems,
+    );
     setSubject(defaults.subject);
     setMessage(defaults.message);
-    setSubmitError(null);
-    setAttachment(null);
-    setAttachmentError(null);
+  }, [order, selectedItems, allItems]);
 
-    // Preparar automáticamente el Archivo Maestro HD con +4 cm para adjuntar
-    const prepareMasterAttachment = async () => {
-      const item = order.packages?.[0]?.items?.[0];
-      if (!item) return;
+  // Preparar y subir automáticamente los archivos HD (+4 cm) para cada ítem seleccionado
+  useEffect(() => {
+    if (!order || selectedItems.length === 0) return;
+    const currentOrderId = order.id;
 
-      setIsPreparingAttachment(true);
+    const prepareItem = async (item: OrderPackageItem, idx: number) => {
+      setAttachmentsByItemId((prev) => {
+        if (prev[item.id]?.status === "ready" || prev[item.id]?.status === "preparing") {
+          return prev;
+        }
+        return {
+          ...prev,
+          [item.id]: {
+            itemId: item.id,
+            filename: "",
+            previewUrl: item.generated_art_url || "/samples/cat-suit.jpg",
+            sizeKb: 0,
+            dimensionsLabel: "",
+            status: "preparing",
+          },
+        };
+      });
+
       try {
-        let imageSrc = item.customizations?.master_art_url || null;
+        const cust = item.customizations || {};
+        const bleedSpec = resolvePrintBleedSpec(
+          {
+            sizeId: cust.size_id,
+            cmDimensions: cust.cm_dimensions || cust.size_label,
+          },
+          CANVAS_WRAP_BLEED_CM,
+        );
+        const inscriptionName =
+          cust.pet_inscription?.enabled && cust.pet_inscription?.pet_name?.trim()
+            ? cust.pet_inscription.pet_name.trim()
+            : null;
+
+        let imageSrc = cust.master_art_url || null;
         if (!imageSrc || imageSrc.includes("/previews/")) {
-          const res = await fetch(`/api/admin/orders/${order.id}`);
+          const res = await fetch(
+            `/api/admin/orders/${order.id}?itemId=${encodeURIComponent(item.id)}`,
+          );
           if (res.ok) {
             const data = await res.json();
             if (data?.masterArtUrl) {
@@ -250,83 +449,151 @@ export function SendToSupplierModal({
 
         const exported = await exportPrintReadyImage(
           imageSrc,
-          defaults.bleedSpec.preset,
-          item.customizations?.finish_mode === "museum-matte"
-            ? "museum-matte"
-            : "full-bleed",
+          bleedSpec.preset,
+          cust.finish_mode === "museum-matte" ? "museum-matte" : "full-bleed",
           CANVAS_WRAP_BLEED_CM,
-          defaults.inscriptionName,
-          item.customizations?.pet_inscription?.color || "white",
+          inscriptionName,
+          cust.pet_inscription?.color || "white",
         );
 
-        const prepared = await compressDataUrlForEmailAttachment(
+        const rawBlob =
+          exported.blob || (await dataUrlToBlob(exported.dataUrl));
+        const { blob: finalBlob, ext } = await optimizePrintBlobKeep300Dpi(
           exported.dataUrl,
+          rawBlob,
         );
-        if (cancelled) return;
+        const itemTypeSlug =
+          getItemProductType(item) === "fotolienzo" ? "fotolienzo" : "cuadro";
+        const itemTag = allItems.length > 1 ? `-item${idx + 1}` : "";
+        const filename = `Orden-${order.order_code}${itemTag}-${itemTypeSlug}-${bleedSpec.faceWidthCm}x${bleedSpec.faceHeightCm}cm-impresion-${bleedSpec.totalWidthCm}x${bleedSpec.totalHeightCm}cm-300DPI.${ext}`;
 
-        const productSlug =
-          resolveOrderProductEntry(order).meta.type === "fotolienzo"
-            ? "fotolienzo"
-            : "cuadro";
-        const fileName = `Orden-${order.order_code}-${productSlug}-${defaults.bleedSpec.faceWidthCm}x${defaults.bleedSpec.faceHeightCm}cm-impresion-${defaults.bleedSpec.totalWidthCm}x${defaults.bleedSpec.totalHeightCm}cm-300DPI.${prepared.ext}`;
-        setAttachment({
-          filename: fileName,
-          base64: prepared.base64,
-          previewUrl: exported.dataUrl,
-          sizeKb: prepared.approxKb,
-          dimensionsLabel: `${defaults.bleedSpec.totalCmLabel} (+${CANVAS_WRAP_BLEED_CM} cm por lado)`,
-        });
-      } catch (err) {
-        console.warn("[SendToSupplierModal] Error preparando adjunto:", err);
-        if (!cancelled) {
-          setAttachmentError(
-            "No se pudo generar el adjunto automático. Puedes adjuntar el archivo manualmente abajo.",
-          );
-        }
-      } finally {
-        if (!cancelled) setIsPreparingAttachment(false);
+        const uploaded = await uploadPrintFileToStorage(
+          order.id,
+          filename,
+          finalBlob,
+        );
+
+        if (activeOrderIdRef.current !== currentOrderId) return;
+
+        setAttachmentsByItemId((prev) => ({
+          ...prev,
+          [item.id]: {
+            itemId: item.id,
+            filename,
+            url: uploaded.url,
+            base64: uploaded.base64,
+            previewUrl: exported.dataUrl,
+            sizeKb: Math.round(finalBlob.size / 1024),
+            dimensionsLabel: `${bleedSpec.totalCmLabel} (+${CANVAS_WRAP_BLEED_CM} cm por lado)`,
+            status: "ready",
+          },
+        }));
+      } catch {
+        if (activeOrderIdRef.current !== currentOrderId) return;
+        setAttachmentsByItemId((prev) => ({
+          ...prev,
+          [item.id]: {
+            itemId: item.id,
+            filename: "",
+            previewUrl: item.generated_art_url || "/samples/cat-suit.jpg",
+            sizeKb: 0,
+            dimensionsLabel: "",
+            status: "error",
+            error:
+              "No se pudo generar automáticamente el archivo maestro. Puedes adjuntarlo manualmente.",
+          },
+        }));
       }
     };
 
-    void prepareMasterAttachment();
-    return () => {
-      cancelled = true;
-    };
-  }, [order, resolvedDefaultEmail]);
+    selectedItems.forEach((item) => {
+      const existing = attachmentsByItemId[item.id];
+      if (!existing) {
+        const globalIdx = Math.max(
+          0,
+          allItems.findIndex((it) => it.id === item.id),
+        );
+        void prepareItem(item, globalIdx);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [order, selectedItems]);
 
   if (!order) return null;
 
-  const handleCustomFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    if (file.size > 3.0 * 1024 * 1024) {
-      setAttachmentError(
-        "El archivo seleccionado supera los 3.0 MB. Usa una versión optimizada para envío por correo.",
-      );
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const result = String(ev.target?.result || "");
-      const base64 = result.replace(/^data:[^;]+;base64,/, "");
-      setAttachment({
-        filename: file.name,
-        base64,
-        previewUrl: file.type.startsWith("image/") ? result : "",
-        sizeKb: Math.round(file.size / 1024),
-        dimensionsLabel: "Archivo adjunto manualmente",
-      });
-      setAttachmentError(null);
-    };
-    reader.readAsDataURL(file);
+  const toggleItemSelection = (itemId: string) => {
+    setSelectedItemIds((prev) => {
+      if (prev.includes(itemId)) {
+        if (prev.length === 1) return prev; // Siempre mantener al menos 1 seleccionado
+        return prev.filter((id) => id !== itemId);
+      }
+      return [...prev, itemId];
+    });
   };
+
+  const handleCustomFileForItem = async (
+    item: OrderPackageItem,
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const previewUrl = URL.createObjectURL(file);
+    setAttachmentsByItemId((prev) => ({
+      ...prev,
+      [item.id]: {
+        itemId: item.id,
+        filename: file.name,
+        previewUrl,
+        sizeKb: Math.round(file.size / 1024),
+        dimensionsLabel: "Archivo personalizado (sin límite)",
+        status: "preparing",
+      },
+    }));
+
+    try {
+      const uploaded = await uploadPrintFileToStorage(order.id, file.name, file);
+      setAttachmentsByItemId((prev) => ({
+        ...prev,
+        [item.id]: {
+          itemId: item.id,
+          filename: file.name,
+          url: uploaded.url,
+          base64: uploaded.base64,
+          previewUrl,
+          sizeKb: Math.round(file.size / 1024),
+          dimensionsLabel: "Archivo personalizado",
+          status: "ready",
+        },
+      }));
+    } catch {
+      setAttachmentsByItemId((prev) => ({
+        ...prev,
+        [item.id]: {
+          itemId: item.id,
+          filename: file.name,
+          previewUrl,
+          sizeKb: Math.round(file.size / 1024),
+          dimensionsLabel: "",
+          status: "error",
+          error: "Error al subir el archivo personalizado.",
+        },
+      }));
+    }
+  };
+
+  const isAnyPreparing = selectedItems.some(
+    (it) => attachmentsByItemId[it.id]?.status === "preparing",
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitError(null);
 
+    if (selectedItems.length === 0) {
+      setSubmitError("Selecciona al menos un producto para enviar al taller.");
+      return;
+    }
     if (!toEmail.trim()) {
       setSubmitError("Ingresa el correo del proveedor.");
       return;
@@ -336,18 +603,36 @@ export function SendToSupplierModal({
       return;
     }
 
+    const readyAttachments = selectedItems
+      .map((it) => {
+        const att = attachmentsByItemId[it.id];
+        if (!att || att.status !== "ready" || !att.filename) return null;
+        const globalIdx = Math.max(
+          0,
+          allItems.findIndex((x) => x.id === it.id),
+        );
+        return {
+          itemId: att.itemId,
+          itemLabel: allItems.length > 1 ? `Ítem #${globalIdx + 1}` : undefined,
+          filename: att.filename,
+          url: att.url,
+          base64: att.url ? undefined : att.base64,
+          sizeKb: att.sizeKb,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
     setIsSending(true);
     try {
       const res = await fetch(`/api/admin/orders/${order.id}/send-to-supplier`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          itemIds: selectedItems.map((it) => it.id),
           toEmail: toEmail.trim(),
           subject: subject.trim(),
           message: message.trim(),
-          attachment: attachment
-            ? { filename: attachment.filename, base64: attachment.base64 }
-            : null,
+          attachments: readyAttachments,
         }),
       });
       const data = await res.json();
@@ -374,16 +659,16 @@ export function SendToSupplierModal({
       onClick={() => !isSending && onClose()}
       role="dialog"
       aria-modal="true"
-      aria-label="Enviar orden a proveedor de fabricación"
+      aria-label="Enviar orden de fabricación al proveedor"
     >
       <div
-        className="w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-cream-200 overflow-hidden flex flex-col max-h-[92vh]"
+        className="w-full max-w-2xl bg-[#FFFBF2] border border-[#E8DEC8] rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-6 py-4 bg-[#174B3D] text-white flex items-center justify-between gap-3 shrink-0">
+        <div className="px-5 sm:px-6 py-4 bg-[#174B3D] text-white flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-[#c6a26c]">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-[#e6c88e]">
               Despacho a Taller / Proveedor
             </p>
             <h3 className="font-serif text-lg sm:text-xl font-bold truncate">
@@ -395,25 +680,129 @@ export function SendToSupplierModal({
             disabled={isSending}
             onClick={onClose}
             aria-label="Cerrar modal"
-            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer"
+            className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Form Body */}
+        {/* Body */}
         <form
           onSubmit={handleSubmit}
-          className="p-5 sm:p-6 overflow-y-auto flex-1 space-y-4 text-xs"
+          className="p-5 sm:p-6 space-y-4 overflow-y-auto flex-1 text-xs"
         >
           {submitError && (
-            <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-900 flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{submitError}</span>
             </div>
           )}
 
-          {/* Campo 1: Correo del proveedor */}
+          {/* Selector de Productos (solo si la orden tiene 2+ ítems) */}
+          {isMultiItemOrder && (
+            <div className="p-3.5 rounded-2xl bg-white border border-[#E8DEC8] space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-bold text-[#174B3D]">
+                  <Package className="w-3.5 h-3.5 text-[#94713F]" />
+                  <span>
+                    Productos a incluir en este correo ({selectedItems.length}{" "}
+                    de {allItems.length})
+                  </span>
+                </span>
+                <div className="flex items-center gap-2 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedItemIds(allItems.map((it) => it.id))
+                    }
+                    className="font-bold text-[#174B3D] hover:underline cursor-pointer"
+                  >
+                    Seleccionar todos
+                  </button>
+                  <span className="text-stone-300">|</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const pend = allItems
+                        .filter((it) => it.status === "pending")
+                        .map((it) => it.id);
+                      if (pend.length > 0) setSelectedItemIds(pend);
+                    }}
+                    className="font-semibold text-stone-600 hover:underline cursor-pointer"
+                  >
+                    Solo pendientes
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                {allItems.map((it, idx) => {
+                  const isChecked = selectedItemIds.includes(it.id);
+                  const pt = getItemProductType(it);
+                  const meta = ORDER_PRODUCT_META[pt];
+                  const stMeta = getOrderItemStatusMeta(it.status);
+                  return (
+                    <button
+                      key={it.id}
+                      type="button"
+                      onClick={() => toggleItemSelection(it.id)}
+                      className={`w-full flex items-center gap-3 p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                        isChecked
+                          ? "bg-[#174B3D]/5 border-[#174B3D] ring-1 ring-[#174B3D]/20"
+                          : "bg-[#FAF8F5] border-[#E8DEC8] hover:border-stone-300"
+                      }`}
+                    >
+                      <span
+                        className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+                          isChecked
+                            ? "bg-[#174B3D] border-[#174B3D] text-white"
+                            : "bg-white border-stone-300"
+                        }`}
+                      >
+                        {isChecked && <Check className="w-3.5 h-3.5" />}
+                      </span>
+                      <img
+                        src={
+                          it.generated_art_url ||
+                          it.pet_photo_url ||
+                          "/samples/cat-suit.jpg"
+                        }
+                        alt=""
+                        className="w-10 h-12 rounded-lg object-cover border border-[#E8DEC8] shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-bold text-stone-900">
+                            #{idx + 1} · {it.quantity}x{" "}
+                            {pt === "fotolienzo"
+                              ? "Fotolienzo"
+                              : it.customizations?.theme_name || "Cuadro IA"}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[9px] font-bold border ${meta.badgeClassName}`}
+                          >
+                            {meta.shortLabel}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[9px] font-bold border ${stMeta.badgeClass}`}
+                          >
+                            {stMeta.shortLabel}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-stone-500 truncate mt-0.5">
+                          {it.customizations?.cm_dimensions ||
+                            it.customizations?.size_label}{" "}
+                          · {it.customizations?.frame_name || "Bastidor 3D"}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Correo destino */}
           <div className="space-y-1.5">
             <label className="font-bold text-stone-800 flex items-center gap-1.5">
               <Mail className="w-3.5 h-3.5 text-[#94713F]" />
@@ -424,12 +813,12 @@ export function SendToSupplierModal({
               required
               value={toEmail}
               onChange={(e) => setToEmail(e.target.value)}
-              placeholder="proveedor@correo.com"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border border-cream-300 text-sm text-stone-900 focus:border-[#174B3D] focus:bg-white focus:outline-none"
+              placeholder="proveedor@taller.com"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#E8DEC8] focus:border-[#174B3D] focus:outline-none text-stone-900 font-medium"
             />
           </div>
 
-          {/* Campo 2: Asunto */}
+          {/* Asunto */}
           <div className="space-y-1.5">
             <label className="font-bold text-stone-800 block">Asunto *</label>
             <input
@@ -437,13 +826,13 @@ export function SendToSupplierModal({
               required
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border border-cream-300 text-sm text-stone-900 font-medium focus:border-[#174B3D] focus:bg-white focus:outline-none"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#E8DEC8] focus:border-[#174B3D] focus:outline-none text-stone-900 font-medium"
             />
           </div>
 
-          {/* Campo 3: Mensaje técnico detallado */}
+          {/* Mensaje / Ficha técnica */}
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <label className="font-bold text-stone-800">
                 Mensaje y Ficha Técnica Detallada *
               </label>
@@ -453,104 +842,137 @@ export function SendToSupplierModal({
             </div>
             <textarea
               required
-              rows={11}
+              rows={9}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              className="w-full px-3.5 py-3 rounded-xl bg-cream-50 border border-cream-300 text-xs font-mono leading-relaxed text-stone-900 focus:border-[#174B3D] focus:bg-white focus:outline-none resize-y"
+              className="w-full px-3.5 py-3 rounded-xl bg-white border border-[#E8DEC8] focus:border-[#174B3D] focus:outline-none text-stone-800 font-mono text-[11px] leading-relaxed resize-y"
             />
           </div>
 
-          {/* Campo 4: Archivo Maestro HD adjunto (+4 cm) */}
-          <div className="space-y-2 p-3.5 rounded-2xl bg-cream-50 border border-cream-200">
+          {/* Archivos Adjuntos HD (+4 cm) — Sin límite de peso vía Storage */}
+          <div className="p-4 rounded-2xl bg-white border border-[#E8DEC8] space-y-3">
             <div className="flex items-center justify-between gap-2">
               <span className="font-bold text-stone-800 flex items-center gap-1.5">
                 <Paperclip className="w-3.5 h-3.5 text-[#174B3D]" />
-                <span>Archivo Adjunto para Imprenta (HD con +4 cm)</span>
+                <span>
+                  Archivos Adjuntos para Imprenta HD (+4 cm · sin límite de
+                  peso)
+                </span>
               </span>
-              <button
-                type="button"
-                onClick={() => customFileRef.current?.click()}
-                className="text-[11px] font-bold text-[#174B3D] hover:underline inline-flex items-center gap-1 cursor-pointer"
-              >
-                <Upload className="w-3 h-3" />
-                <span>Cambiar archivo</span>
-              </button>
-              <input
-                ref={customFileRef}
-                type="file"
-                accept="image/*,.pdf"
-                onChange={handleCustomFileChange}
-                className="hidden"
-              />
             </div>
 
-            {isPreparingAttachment ? (
-              <div className="flex items-center gap-2.5 py-2 text-stone-600">
-                <Loader2 className="w-4 h-4 animate-spin text-[#174B3D]" />
-                <span>
-                  Preparando Archivo Maestro HD con margen de +{CANVAS_WRAP_BLEED_CM} cm por lado...
-                </span>
-              </div>
-            ) : attachment ? (
-              <div className="flex items-center gap-3 p-2.5 rounded-xl bg-white border border-emerald-200">
-                {attachment.previewUrl ? (
-                  <img
-                    src={attachment.previewUrl}
-                    alt="Vista previa adjunto"
-                    className="w-12 h-12 rounded-lg object-cover border border-cream-200 shrink-0"
-                  />
-                ) : (
-                  <div className="w-12 h-12 rounded-lg bg-cream-100 flex items-center justify-center shrink-0">
-                    <FileImage className="w-5 h-5 text-[#174B3D]" />
-                  </div>
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="font-bold text-stone-900 truncate flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span className="truncate">{attachment.filename}</span>
-                  </p>
-                  <p className="text-[11px] text-stone-500 mt-0.5">
-                    {attachment.dimensionsLabel} · {attachment.sizeKb} KB
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <p className="text-stone-500 italic">
-                Sin archivo adjunto listo todavía.
-              </p>
-            )}
+            <div className="space-y-2.5">
+              {selectedItems.map((item) => {
+                const att = attachmentsByItemId[item.id];
+                const globalIdx = Math.max(
+                  0,
+                  allItems.findIndex((it) => it.id === item.id),
+                );
+                return (
+                  <div
+                    key={item.id}
+                    className="p-2.5 rounded-xl bg-[#FAF8F5] border border-[#E8DEC8]"
+                  >
+                    <input
+                      ref={(el) => {
+                        fileInputRefs.current[item.id] = el;
+                      }}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,application/pdf"
+                      className="hidden"
+                      onChange={(e) => handleCustomFileForItem(item, e)}
+                    />
 
-            {attachmentError && (
-              <p className="text-[11px] text-amber-800 font-medium">
-                {attachmentError}
-              </p>
-            )}
+                    {!att || att.status === "preparing" ? (
+                      <div className="flex items-center gap-2.5 text-stone-600 py-1">
+                        <Loader2 className="w-4 h-4 animate-spin text-[#174B3D] shrink-0" />
+                        <span>
+                          Generando y subiendo arte HD (+4 cm) para Producto #
+                          {globalIdx + 1}...
+                        </span>
+                      </div>
+                    ) : att.status === "error" ? (
+                      <div className="flex items-center justify-between gap-2 text-amber-800">
+                        <span className="text-[11px]">{att.error}</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            fileInputRefs.current[item.id]?.click()
+                          }
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-[#174B3D] hover:underline shrink-0 cursor-pointer"
+                        >
+                          <Upload className="w-3 h-3" />
+                          <span>Adjuntar archivo</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={att.previewUrl}
+                          alt={att.filename}
+                          className="w-12 h-14 object-cover rounded-lg border border-[#E8DEC8] shrink-0"
+                        />
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <p className="font-semibold text-stone-900 truncate flex items-center gap-1.5">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span className="truncate">{att.filename}</span>
+                          </p>
+                          <p className="text-[11px] text-stone-500">
+                            {att.dimensionsLabel} ·{" "}
+                            {att.sizeKb >= 1024
+                              ? `${(att.sizeKb / 1024).toFixed(2)} MB`
+                              : `${att.sizeKb} KB`}
+                            {att.url ? " · Alojado en Storage HD" : ""}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            fileInputRefs.current[item.id]?.click()
+                          }
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-[#174B3D] hover:underline shrink-0 cursor-pointer"
+                        >
+                          <FileImage className="w-3.5 h-3.5" />
+                          <span>Cambiar</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
-          {/* Botones de acción */}
-          <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-cream-200">
+          {/* Footer Buttons */}
+          <div className="flex items-center justify-end gap-2.5 pt-2">
             <button
               type="button"
               disabled={isSending}
               onClick={onClose}
-              className="px-4 py-2.5 rounded-full bg-cream-100 hover:bg-cream-200 text-stone-700 text-xs font-bold cursor-pointer"
+              className="px-5 py-2.5 rounded-full bg-white hover:bg-stone-50 border border-[#E8DEC8] text-stone-700 font-semibold transition-colors cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              disabled={isSending || isPreparingAttachment}
-              className="px-6 py-2.5 rounded-full bg-[#174B3D] hover:bg-[#123B30] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-2 shadow-soft cursor-pointer transition-colors"
+              disabled={isSending || isAnyPreparing || selectedItems.length === 0}
+              className="px-6 py-2.5 rounded-full bg-[#174B3D] hover:bg-[#123b30] text-white font-bold flex items-center gap-2 shadow-soft transition-all disabled:opacity-60 cursor-pointer"
             >
               {isSending ? (
                 <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Enviando al proveedor...</span>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Enviando al taller...</span>
                 </>
               ) : (
                 <>
-                  <Send className="w-3.5 h-3.5 text-[#c6a26c]" />
-                  <span>Enviar Orden al Proveedor</span>
+                  <Send className="w-4 h-4 text-[#e6c88e]" />
+                  <span>
+                    Enviar{" "}
+                    {selectedItems.length > 1
+                      ? `${selectedItems.length} productos`
+                      : "orden"}{" "}
+                    a fabricación
+                  </span>
                 </>
               )}
             </button>

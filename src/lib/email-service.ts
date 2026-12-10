@@ -17,7 +17,8 @@ import AbandonedPortraitRecoveryEmail from "@/emails/AbandonedPortraitRecoveryEm
 
 export interface EmailAttachmentPayload {
   filename: string;
-  content: string; // Base64 sin prefijo data:
+  content?: string; // Base64 sin prefijo data:
+  path?: string; // URL pública HTTPS (Resend descarga el archivo directamente sin límite serverless)
 }
 
 export interface SendEmailPayload {
@@ -57,6 +58,7 @@ export async function renderEmailHtml(
             data.shipping_address ||
             (data.shipping ? `${data.shipping.address}, ${data.shipping.district || ""}` : ""),
           product_type: data.product_type || data.customizations?.product_type,
+          items: Array.isArray(data.items) ? data.items : undefined,
           customizations: data.customizations,
           app_url: appUrl,
         }),
@@ -76,6 +78,7 @@ export async function renderEmailHtml(
           advance_amount: Number(data.advance_amount || 0),
           remaining_amount: Number(data.remaining_amount || 0),
           product_type: data.product_type || data.customizations?.product_type,
+          items: Array.isArray(data.items) ? data.items : undefined,
           customizations: data.customizations,
           app_url: appUrl,
         }),
@@ -215,6 +218,30 @@ export async function renderEmailHtml(
           ? data.master_art_url
           : null;
 
+      const attachmentLinks: Array<{
+        filename: string;
+        url: string;
+        itemLabel?: string;
+      }> = Array.isArray(data.attachment_links)
+        ? data.attachment_links.filter(
+            (a: any) =>
+              a &&
+              typeof a.url === "string" &&
+              a.url.startsWith("http") &&
+              typeof a.filename === "string",
+          )
+        : [];
+      const attachmentNamesList: string[] = Array.isArray(data.attachment_filenames)
+        ? data.attachment_filenames.map((n: unknown) =>
+            String(n)
+              .replace(/&/g, "&amp;")
+              .replace(/</g, "&lt;")
+              .replace(/>/g, "&gt;"),
+          )
+        : attachmentName
+          ? [attachmentName]
+          : [];
+
       return `
         <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 660px; margin: 0 auto; background: #FFFBF2; padding: 28px; border-radius: 20px; color: #141414; border: 1px solid #E8DEC8;">
           <div style="border-bottom: 2px solid #174B3D; padding-bottom: 14px; margin-bottom: 18px;">
@@ -222,7 +249,7 @@ export async function renderEmailHtml(
               APOLENA · ORDEN DE FABRICACIÓN PARA TALLER
             </p>
             <h1 style="font-family: Georgia, serif; color: #174B3D; font-size: 24px; margin: 0;">
-              Orden ${orderCode}${trackingId ? ` · Tracking ${trackingId}` : ""}
+              Orden ${orderCode}
             </h1>
           </div>
 
@@ -231,21 +258,47 @@ export async function renderEmailHtml(
           </div>
 
           ${
-            attachmentName
-              ? `<div style="margin-top: 16px; padding: 12px 16px; background: #ECFDF5; border: 1px solid #A7F3D0; border-radius: 12px; font-size: 13px; color: #065F46;">
-                  <strong>Archivo adjunto incluido:</strong> ${attachmentName} (listo para impresión a 300 DPI con margen de +4 cm por lado).
+            attachmentLinks.length > 0
+              ? `<div style="margin-top: 16px; padding: 16px 18px; background: #FFFFFF; border: 1px solid #E8DEC8; border-radius: 14px;">
+                  <p style="font-size: 12px; font-weight: 700; color: #174B3D; margin: 0 0 4px;">
+                    Archivos maestros HD para imprenta (300 DPI · +4 cm por lado):
+                  </p>
+                  <p style="font-size: 11px; color: #57534E; margin: 0 0 12px;">
+                    Haz clic en cada botón para descargar el archivo en máxima resolución sin compresión.
+                  </p>
+                  ${attachmentLinks
+                    .map((link) => {
+                      const safeName = link.filename
+                        .replace(/&/g, "&amp;")
+                        .replace(/</g, "&lt;")
+                        .replace(/>/g, "&gt;");
+                      const safePrefix = link.itemLabel
+                        ? `${link.itemLabel
+                            .replace(/&/g, "&amp;")
+                            .replace(/</g, "&lt;")
+                            .replace(/>/g, "&gt;")} · `
+                        : "";
+                      return `<div style="margin-bottom: 8px;">
+                          <a href="${link.url}" style="display: inline-block; background: #174B3D; color: #FFFFFF; text-decoration: none; padding: 10px 18px; border-radius: 999px; font-size: 12px; font-weight: 700;">
+                            ${safePrefix}Descargar ${safeName}
+                          </a>
+                        </div>`;
+                    })
+                    .join("")}
                 </div>`
-              : ""
-          }
-
-          ${
-            masterUrl
-              ? `<div style="margin-top: 16px;">
-                  <a href="${masterUrl}" style="display: inline-block; background: #174B3D; color: #FFFFFF; text-decoration: none; padding: 11px 22px; border-radius: 999px; font-size: 13px; font-weight: 700;">
-                    Descargar arte base HD de respaldo
-                  </a>
-                </div>`
-              : ""
+              : attachmentNamesList.length > 0
+                ? `<div style="margin-top: 16px; padding: 12px 16px; background: #ECFDF5; border: 1px solid #A7F3D0; border-radius: 12px; font-size: 13px; color: #065F46;">
+                    <strong>${attachmentNamesList.length === 1 ? "Archivo adjunto incluido:" : `Archivos adjuntos incluidos (${attachmentNamesList.length}):`}</strong><br/>
+                    ${attachmentNamesList.map((name) => `• ${name}`).join("<br/>")}
+                    <div style="font-size: 11px; margin-top: 6px; color: #047857;">Listos para impresión a 300 DPI con margen de +4 cm por lado.</div>
+                  </div>`
+                : masterUrl
+                  ? `<div style="margin-top: 16px;">
+                      <a href="${masterUrl}" style="display: inline-block; background: #174B3D; color: #FFFFFF; text-decoration: none; padding: 11px 22px; border-radius: 999px; font-size: 13px; font-weight: 700;">
+                        Descargar arte base HD de respaldo
+                      </a>
+                    </div>`
+                  : ""
           }
 
           <p style="font-size: 11px; color: #78716C; margin: 22px 0 0; border-top: 1px solid #E8DEC8; padding-top: 12px;">

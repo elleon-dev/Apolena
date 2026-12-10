@@ -3,6 +3,14 @@ import { isAdminRole } from "@/lib/auth";
 import { getAuthoritativeSessionUser } from "@/lib/db-service";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
 import type { AiProviderHealthState } from "@/app/api/ai-quota-alert/route";
+import {
+  discoverGeminiImageModels,
+  discoverOpenAIImageModels,
+  getAiModelConfig,
+  invalidateAiModelCache,
+  resolveOrderedImageModels,
+  saveAiModelConfig,
+} from "@/lib/ai-model-registry";
 
 export const dynamic = "force-dynamic";
 
@@ -268,11 +276,45 @@ export async function GET(request: NextRequest) {
         .slice(0, 8);
     }
 
+    const forceRefreshModels =
+      request.nextUrl.searchParams.get("refreshModels") === "1";
+    const openaiKey = process.env.OPENAI_API_KEY?.trim() || "";
+    const geminiKey = process.env.GEMINI_API_KEY?.trim() || "";
+
+    const [modelConfig, openaiDiscovered, geminiDiscovered] = await Promise.all(
+      [
+        getAiModelConfig({ forceRefresh: forceRefreshModels }),
+        discoverOpenAIImageModels(openaiKey, {
+          forceRefresh: forceRefreshModels,
+        }),
+        discoverGeminiImageModels(geminiKey, {
+          forceRefresh: forceRefreshModels,
+        }),
+      ],
+    );
+    const [openaiOrdered, geminiOrdered] = await Promise.all([
+      resolveOrderedImageModels("openai", openaiKey, { forceRefresh: false }),
+      resolveOrderedImageModels("gemini", geminiKey, { forceRefresh: false }),
+    ]);
+
     return NextResponse.json({
       health,
       envStatus,
       providerStats,
       qualityAnalytics,
+      modelRegistry: {
+        config: modelConfig,
+        openai: {
+          activeModel: openaiOrdered[0] || "auto",
+          orderedModels: openaiOrdered,
+          discovered: openaiDiscovered,
+        },
+        gemini: {
+          activeModel: geminiOrdered[0] || "auto",
+          orderedModels: geminiOrdered,
+          discovered: geminiDiscovered,
+        },
+      },
     });
   } catch (err) {
     console.error("[admin/ai-health GET] Error:", err);
@@ -291,6 +333,38 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json().catch(() => ({}));
+
+    if (body?.action === "update_model_config") {
+      if (admin.role !== "super_admin") {
+        return NextResponse.json(
+          {
+            error:
+              "Solo el Super Admin puede modificar la configuración de modelos IA.",
+          },
+          { status: 403 },
+        );
+      }
+
+      const openaiImageModel =
+        typeof body?.openaiImageModel === "string" &&
+        body.openaiImageModel.trim()
+          ? body.openaiImageModel.trim()
+          : "auto";
+      const geminiImageModel =
+        typeof body?.geminiImageModel === "string" &&
+        body.geminiImageModel.trim()
+          ? body.geminiImageModel.trim()
+          : "auto";
+
+      const savedConfig = await saveAiModelConfig(
+        { openaiImageModel, geminiImageModel },
+        admin.email,
+      );
+      invalidateAiModelCache();
+
+      return NextResponse.json({ ok: true, config: savedConfig });
+    }
+
     if (body?.action !== "resolve_alert") {
       return NextResponse.json({ error: "Acción no válida." }, { status: 400 });
     }

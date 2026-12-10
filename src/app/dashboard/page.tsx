@@ -25,14 +25,19 @@ import {
 } from "@/components/AdminDashboardSidebar";
 import { resolveOrderProductEntry } from "@/components/admin/orders/orderProductRegistry";
 import {
+  getAllOrderItems,
+  getOrderConsolidationProgress,
   getOrderProductType,
+  getOrderProductTypes,
   ORDER_PRODUCT_META,
+  type OrderPackageItem,
 } from "@/components/admin/orders/types";
 import { OrderProductBadge } from "@/components/admin/orders/shared/OrderProductBadge";
 import { OrderCustomerShippingCard } from "@/components/admin/orders/shared/OrderCustomerShippingCard";
 import { OrderFinanceBillingCard } from "@/components/admin/orders/shared/OrderFinanceBillingCard";
 import { OrderSupplierDispatchCard } from "@/components/admin/orders/shared/OrderSupplierDispatchCard";
 import { OrderCourierCard } from "@/components/admin/orders/shared/OrderCourierCard";
+import { OrderMultiItemPanel } from "@/components/admin/orders/shared/OrderMultiItemPanel";
 import type { DiscountCoupon } from "@/lib/coupons";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { OrderTrackingStepper } from "@/components/OrderTrackingStepper";
@@ -314,6 +319,9 @@ export default function AdminDashboardPage() {
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [supplierModalOrder, setSupplierModalOrder] =
     useState<OrderRecord | null>(null);
+  const [supplierModalItem, setSupplierModalItem] =
+    useState<OrderPackageItem | null>(null);
+  const [updatingItemId, setUpdatingItemId] = useState<string | null>(null);
   const [aiHealthData, setAiHealthData] = useState<{
     health: {
       activeAlert: boolean;
@@ -356,8 +364,40 @@ export default function AdminDashboardPage() {
         feedbackCount: number;
       }>;
     };
+    modelRegistry?: {
+      config: {
+        openaiImageModel: string;
+        geminiImageModel: string;
+        updatedAt?: string;
+        updatedBy?: string;
+      };
+      openai: {
+        activeModel: string;
+        orderedModels: string[];
+        discovered: Array<{
+          id: string;
+          displayName?: string;
+          shutdownDate?: string | null;
+        }>;
+      };
+      gemini: {
+        activeModel: string;
+        orderedModels: string[];
+        discovered: Array<{
+          id: string;
+          displayName?: string;
+          shutdownDate?: string | null;
+        }>;
+      };
+    };
   } | null>(null);
   const [isResolvingAiAlert, setIsResolvingAiAlert] = useState(false);
+  const [isRefreshingAiHealth, setIsRefreshingAiHealth] = useState(false);
+  const [isSavingAiModels, setIsSavingAiModels] = useState(false);
+  const [aiModelDraft, setAiModelDraft] = useState<{
+    openaiImageModel: string;
+    geminiImageModel: string;
+  }>({ openaiImageModel: "auto", geminiImageModel: "auto" });
   const [voucherPreviewModal, setVoucherPreviewModal] = useState<{
     url: string;
     title: string;
@@ -371,8 +411,53 @@ export default function AdminDashboardPage() {
     string | null
   >(null);
 
-  const handleDownloadMasterWithBleed = async (order: OrderRecord) => {
-    const item = order.packages?.[0]?.items?.[0];
+  const handleUpdateItemStatus = async (
+    orderId: string,
+    itemId: string,
+    itemStatus: "pending" | "manufacturing" | "ready_at_hub",
+  ) => {
+    setUpdatingItemId(itemId);
+    try {
+      const res = await fetch(`/api/admin/orders/${orderId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_item_status",
+          itemId,
+          itemStatus,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(
+          "error",
+          data?.error || "No se pudo actualizar el estado del producto.",
+        );
+        return;
+      }
+      if (data?.order) {
+        setOrders((prev) =>
+          prev.map((o) => (o.id === orderId ? data.order : o)),
+        );
+      }
+      showToast(
+        "success",
+        itemStatus === "ready_at_hub"
+          ? "Producto marcado como recibido en oficina Apolena."
+          : "Estado del producto actualizado.",
+      );
+    } catch {
+      showToast("error", "Error de conexión al actualizar el producto.");
+    } finally {
+      setUpdatingItemId(null);
+    }
+  };
+
+  const handleDownloadMasterWithBleed = async (
+    order: OrderRecord,
+    explicitItem?: OrderPackageItem,
+  ) => {
+    const item = explicitItem || order.packages?.[0]?.items?.[0];
     if (!item) return;
 
     setDownloadingMasterOrderId(order.id);
@@ -387,34 +472,33 @@ export default function AdminDashboardPage() {
     // Si no tiene master_art_url o apunta a una vista previa con marca de agua, consultar al servidor
     if (!imageSrc || isWatermarked(imageSrc)) {
       try {
-        const res = await fetch(`/api/admin/orders/${order.id}`);
+        const res = await fetch(
+          `/api/admin/orders/${order.id}?itemId=${encodeURIComponent(item.id)}`,
+        );
         if (res.ok) {
           const data = await res.json();
           if (data.masterArtUrl && !isWatermarked(data.masterArtUrl)) {
             imageSrc = data.masterArtUrl;
-            // Actualizar la orden en el estado local para futuras descargas inmediatas
+            // Actualizar solo el item descargado en el estado local preservando los demás ítems
             setOrders((prev) =>
               prev.map((o) => {
                 if (o.id !== order.id) return o;
-                const pkg = o.packages?.[0];
-                const itm = pkg?.items?.[0];
-                if (!itm) return o;
                 return {
                   ...o,
-                  packages: [
-                    {
-                      ...pkg,
-                      items: [
-                        {
-                          ...itm,
-                          customizations: {
-                            ...(itm.customizations || {}),
-                            master_art_url: data.masterArtUrl,
-                          },
-                        },
-                      ],
-                    },
-                  ],
+                  packages: (o.packages || []).map((pkg) => ({
+                    ...pkg,
+                    items: (pkg.items || []).map((itm) =>
+                      itm.id === item.id
+                        ? {
+                            ...itm,
+                            customizations: {
+                              ...(itm.customizations || {}),
+                              master_art_url: data.masterArtUrl,
+                            },
+                          }
+                        : itm,
+                    ),
+                  })),
                 };
               }),
             );
@@ -687,14 +771,63 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const loadAiHealth = async () => {
+  const loadAiHealth = async (forceRefreshModels = false) => {
+    if (forceRefreshModels) setIsRefreshingAiHealth(true);
     try {
-      const res = await fetch("/api/admin/ai-health", { cache: "no-store" });
+      const url = forceRefreshModels
+        ? "/api/admin/ai-health?refreshModels=1"
+        : "/api/admin/ai-health";
+      const res = await fetch(url, { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         setAiHealthData(data);
+        if (data?.modelRegistry?.config) {
+          setAiModelDraft({
+            openaiImageModel:
+              data.modelRegistry.config.openaiImageModel || "auto",
+            geminiImageModel:
+              data.modelRegistry.config.geminiImageModel || "auto",
+          });
+        }
       }
-    } catch {}
+    } catch {} finally {
+      if (forceRefreshModels) setIsRefreshingAiHealth(false);
+    }
+  };
+
+  const handleSaveAiModelConfig = async () => {
+    setIsSavingAiModels(true);
+    try {
+      const res = await fetch("/api/admin/ai-health", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_model_config",
+          openaiImageModel: aiModelDraft.openaiImageModel,
+          geminiImageModel: aiModelDraft.geminiImageModel,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(
+          "error",
+          data.error || "No se pudo guardar la configuración de modelos IA.",
+        );
+        return;
+      }
+      showToast(
+        "success",
+        "Configuración de modelos IA guardada y sincronizada en vivo.",
+      );
+      await loadAiHealth(true);
+    } catch {
+      showToast(
+        "error",
+        "No se pudo guardar la configuración de modelos IA.",
+      );
+    } finally {
+      setIsSavingAiModels(false);
+    }
   };
 
   const handleResolveAiAlert = async () => {
@@ -832,9 +965,9 @@ export default function AdminDashboardPage() {
     let cuadros_personalizados = 0;
     let fotolienzo = 0;
     for (const order of orders) {
-      const pt = getOrderProductType(order);
-      if (pt === "fotolienzo") fotolienzo += 1;
-      else cuadros_personalizados += 1;
+      const types = getOrderProductTypes(order);
+      if (types.includes("fotolienzo")) fotolienzo += 1;
+      if (types.includes("cuadros_personalizados")) cuadros_personalizados += 1;
     }
     return {
       all: orders.length,
@@ -847,8 +980,8 @@ export default function AdminDashboardPage() {
     const scoped =
       orderProductTypeFilter === "all"
         ? orders
-        : orders.filter(
-            (o) => getOrderProductType(o) === orderProductTypeFilter,
+        : orders.filter((o) =>
+            getOrderProductTypes(o).includes(orderProductTypeFilter),
           );
     return {
       all: scoped.length,
@@ -865,7 +998,7 @@ export default function AdminDashboardPage() {
     return prioritizedOrders.filter((order) => {
       if (
         orderProductTypeFilter !== "all" &&
-        getOrderProductType(order) !== orderProductTypeFilter
+        !getOrderProductTypes(order).includes(orderProductTypeFilter)
       ) {
         return false;
       }
@@ -2271,7 +2404,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
               </div>
               <div className="text-xs space-y-0.5">
                 <p className="font-bold text-red-950 text-sm">
-                  Alerta de Créditos IA ({aiHealthData.health.lastProvider.toUpperCase()}) ·{" "}
+                  Alerta de Motor IA ({aiHealthData.health.lastProvider.toUpperCase()}) ·{" "}
                   {aiHealthData.health.alertCount}{" "}
                   {aiHealthData.health.alertCount === 1 ? "reporte" : "reportes"}
                 </p>
@@ -2502,7 +2635,9 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
             ) : (
               <div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-4">
                 {filteredOrders.map((order, orderIdx) => {
-                  const item = order.packages?.[0]?.items?.[0];
+                  const allItems = getAllOrderItems(order);
+                  const item = allItems[0];
+                  const consolidation = getOrderConsolidationProgress(order);
                   const productEntry = resolveOrderProductEntry(order);
                   const ProductCardContent = productEntry.CardContent;
                   const isBusy = updatingOrderId === order.id;
@@ -2583,6 +2718,25 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                                 {order.order_code}
                               </span>
                               <OrderProductBadge order={order} compact />
+                              {consolidation.isMultiItem && (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] border border-[#174B3D]/25 text-[10px] font-bold">
+                                  {consolidation.totalUnits} productos
+                                </span>
+                              )}
+                              {consolidation.isMultiItem &&
+                                order.status === "manufacturing" && (
+                                  <span
+                                    className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                      consolidation.allReadyAtHub
+                                        ? "bg-emerald-100 text-emerald-800 border-emerald-300"
+                                        : "bg-amber-50 text-amber-900 border-amber-200"
+                                    }`}
+                                  >
+                                    {consolidation.allReadyAtHub
+                                      ? "Listo para consolidar"
+                                      : `Oficina: ${consolidation.readyAtHubCount}/${consolidation.totalItems}`}
+                                  </span>
+                                )}
                               {item?.customizations?.dedication_note && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 text-[10px] font-semibold">
                                   <Gift className="w-3 h-3 text-[#c6a26c]" />
@@ -5761,11 +5915,18 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                 </div>
                 <button
                   type="button"
-                  onClick={loadAiHealth}
-                  className="self-start sm:self-auto px-3.5 py-1.5 rounded-full bg-cream-100 hover:bg-cream-200 border border-cream-300 text-stone-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  disabled={isRefreshingAiHealth}
+                  onClick={() => void loadAiHealth(true)}
+                  className="self-start sm:self-auto px-3.5 py-1.5 rounded-full bg-cream-100 hover:bg-cream-200 border border-cream-300 text-stone-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Actualizar</span>
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${isRefreshingAiHealth ? "animate-spin" : ""}`}
+                  />
+                  <span>
+                    {isRefreshingAiHealth
+                      ? "Descubriendo modelos..."
+                      : "Actualizar y descubrir modelos"}
+                  </span>
                 </button>
               </div>
 
@@ -5773,7 +5934,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                 {[
                   {
                     key: "openai",
-                    label: "OpenAI (gpt-image-1 / gpt-4o-mini)",
+                    label: "OpenAI (Auto-descubrimiento / gpt-4o-mini)",
                     billingUrl:
                       "https://platform.openai.com/settings/organization/billing/overview",
                   },
@@ -5799,6 +5960,23 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                         .toLowerCase()
                         .includes(item.key),
                   );
+                  const providerRegistry =
+                    aiHealthData?.modelRegistry?.[
+                      item.key as "openai" | "gemini"
+                    ];
+                  const configuredMode =
+                    item.key === "openai"
+                      ? aiModelDraft.openaiImageModel
+                      : aiModelDraft.geminiImageModel;
+                  const savedMode =
+                    item.key === "openai"
+                      ? aiHealthData?.modelRegistry?.config?.openaiImageModel ||
+                        "auto"
+                      : aiHealthData?.modelRegistry?.config?.geminiImageModel ||
+                        "auto";
+                  const activeModelInfo = providerRegistry?.discovered?.find(
+                    (m) => m.id === providerRegistry.activeModel,
+                  );
 
                   return (
                     <div
@@ -5811,7 +5989,9 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <strong className="text-sm text-stone-900">
-                          {item.label}
+                          {item.key === "openai"
+                            ? "Propuesta 1 · OpenAI"
+                            : "Propuesta 2 · Google Gemini"}
                         </strong>
                         <span
                           className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
@@ -5823,11 +6003,71 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                           }`}
                         >
                           {hasActiveAlert
-                            ? "Alerta de créditos"
+                            ? "Alerta de motor IA"
                             : hasKey
                               ? "Clave activa"
                               : "Sin configurar"}
                         </span>
+                      </div>
+
+                      {/* Modelo vigente auto-descubierto + selector opcional (Super Admin) */}
+                      <div className="p-2.5 rounded-xl bg-white border border-cream-200 space-y-2 text-xs">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500">
+                            Modelo activo
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-[#174B3D] border border-emerald-200">
+                            {savedMode === "auto"
+                              ? "Auto-descubrimiento"
+                              : "Fijado manualmente"}
+                          </span>
+                        </div>
+                        <p className="font-mono text-xs font-bold text-stone-900 truncate">
+                          {providerRegistry?.activeModel || "Detectando..."}
+                        </p>
+                        {activeModelInfo?.shutdownDate && (
+                          <p className="text-[10px] text-amber-700">
+                            Retiro programado por proveedor:{" "}
+                            {activeModelInfo.shutdownDate} (failover automático listo)
+                          </p>
+                        )}
+                        {isSuperAdmin && providerRegistry && (
+                          <div className="pt-1 border-t border-cream-100">
+                            <label className="text-[10px] text-stone-500 block mb-1">
+                              Selección de modelo (failover automático siempre activo):
+                            </label>
+                            <select
+                              value={configuredMode}
+                              onChange={(e) =>
+                                setAiModelDraft((prev) =>
+                                  item.key === "openai"
+                                    ? {
+                                        ...prev,
+                                        openaiImageModel: e.target.value,
+                                      }
+                                    : {
+                                        ...prev,
+                                        geminiImageModel: e.target.value,
+                                      },
+                                )
+                              }
+                              className="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF8F5] border border-cream-300 text-xs text-stone-800 font-mono focus:outline-none focus:ring-2 focus:ring-[#174B3D]/20"
+                            >
+                              <option value="auto">
+                                Automático (último vigente:{" "}
+                                {providerRegistry.discovered[0]?.id || "auto"})
+                              </option>
+                              {providerRegistry.discovered.map((m) => (
+                                <option key={m.id} value={m.id}>
+                                  {m.id}
+                                  {m.shutdownDate
+                                    ? ` (retiro: ${m.shutdownDate})`
+                                    : ""}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
                       </div>
                       <div className="grid grid-cols-2 gap-2 text-xs">
                         <div className="p-2.5 rounded-xl bg-white border border-cream-200">
@@ -5867,6 +6107,39 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                   );
                 })}
               </div>
+
+              {isSuperAdmin &&
+                aiHealthData?.modelRegistry &&
+                (aiModelDraft.openaiImageModel !==
+                  (aiHealthData.modelRegistry.config.openaiImageModel ||
+                    "auto") ||
+                  aiModelDraft.geminiImageModel !==
+                    (aiHealthData.modelRegistry.config.geminiImageModel ||
+                      "auto")) && (
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200">
+                    <p className="text-xs text-[#174B3D]">
+                      Tienes cambios pendientes en la selección de modelos IA.
+                      El sistema mantiene failover automático ante cualquier retiro de modelo.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={isSavingAiModels}
+                      onClick={handleSaveAiModelConfig}
+                      className="px-4 py-2 rounded-full bg-[#174B3D] hover:bg-[#123d31] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shrink-0 self-start sm:self-auto"
+                    >
+                      {isSavingAiModels ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {isSavingAiModels
+                          ? "Guardando..."
+                          : "Guardar modelos IA"}
+                      </span>
+                    </button>
+                  </div>
+                )}
 
               {/* Analítica de Calidad IA (Juez Automático + Win-Rate de Clientes + Feedback) */}
               {aiHealthData?.qualityAnalytics && (() => {
@@ -6696,34 +6969,20 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                 />
               </div>
 
-              {/* Complete Details Grid: Product-Specific Spec + Shared Customer/Finance/Supplier/Courier */}
+              {/* Complete Details Grid: Unified Order Layout (1 or N items) */}
               {(() => {
-                const modalItem = selectedOrder.packages?.[0]?.items?.[0];
-                const productEntry = resolveOrderProductEntry(selectedOrder);
-                const ProductSpecCard = productEntry.SpecCard;
-                return (
-                  <div className="space-y-4 text-xs">
-                    {/* Fila 1 (2 columnas): Especificación del Producto (dinámica por product_type) + Cliente y Dirección */}
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                      <ProductSpecCard
-                        order={selectedOrder}
-                        item={modalItem}
-                        downloadingMasterOrderId={downloadingMasterOrderId}
-                        copiedDedicationId={copiedDedicationId}
-                        onDownloadMasterWithBleed={handleDownloadMasterWithBleed}
-                        onCopyDedication={copyDedication}
-                        onPreviewImage={setVoucherPreviewModal}
-                      />
+                const allModalItems = getAllOrderItems(selectedOrder);
+                const modalItem = allModalItems[0];
 
+                return (
+                  <div className="space-y-5 text-xs">
+                    {/* Nivel Orden (1 sola vez): Cliente/GPS + Finanzas 100% + Courier Consolidado */}
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                       <OrderCustomerShippingCard
                         order={selectedOrder}
                         copiedKey={copiedDedicationId}
                         onCopyText={copyDedication}
                       />
-                    </div>
-
-                    {/* Fila 2 (3 columnas en orden operativo): 1. Finanzas -> 2. Proveedor -> 3. Courier */}
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                       <OrderFinanceBillingCard
                         order={selectedOrder}
                         item={modalItem}
@@ -6733,19 +6992,27 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                         }
                         onPreviewImage={setVoucherPreviewModal}
                       />
-
-                      <OrderSupplierDispatchCard
-                        order={selectedOrder}
-                        item={modalItem}
-                        defaultSupplierEmail={supplierEmailInput}
-                        onOpenSupplierModal={setSupplierModalOrder}
-                      />
-
                       <OrderCourierCard
                         order={selectedOrder}
                         onEditTracking={setEditingTrackingOrder}
                       />
                     </div>
+
+                    {/* Nivel Producto Individual: Taller + Recepción en Oficina Apolena */}
+                    <OrderMultiItemPanel
+                      order={selectedOrder}
+                      downloadingMasterOrderId={downloadingMasterOrderId}
+                      copiedDedicationId={copiedDedicationId}
+                      updatingItemId={updatingItemId}
+                      onDownloadMasterWithBleed={handleDownloadMasterWithBleed}
+                      onCopyDedication={copyDedication}
+                      onPreviewImage={setVoucherPreviewModal}
+                      onOpenSupplierModalForItem={(ord, targetIt) => {
+                        setSupplierModalOrder(ord);
+                        setSupplierModalItem(targetIt);
+                      }}
+                      onUpdateItemStatus={handleUpdateItemStatus}
+                    />
                   </div>
                 );
               })()}
@@ -6823,8 +7090,12 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
         {/* Modal de Envío de Orden de Fabricación al Proveedor */}
         <SendToSupplierModal
           order={supplierModalOrder}
+          targetItem={supplierModalItem}
           defaultSupplierEmail={supplierEmailInput}
-          onClose={() => setSupplierModalOrder(null)}
+          onClose={() => {
+            setSupplierModalOrder(null);
+            setSupplierModalItem(null);
+          }}
           onSentSuccess={(msg) => {
             showToast("success", msg);
             void loadAdminData();

@@ -2594,14 +2594,25 @@ export async function syncLocalOrdersToDatabase(): Promise<void> {
   }
 }
 
-export async function createOrderWithSplitPayment(input: {
-  buyer_id: string;
+export interface CreateOrderItemInput {
   product_id?: string;
   generation_job_id?: string | null;
   pet_photo_url?: string | null;
   generated_art_url: string;
   quantity?: number;
   unit_price: number;
+  customizations: OrderItemCustomizations;
+}
+
+export async function createOrderWithSplitPayment(input: {
+  buyer_id: string;
+  product_id?: string;
+  generation_job_id?: string | null;
+  pet_photo_url?: string | null;
+  generated_art_url?: string;
+  quantity?: number;
+  unit_price?: number;
+  items?: CreateOrderItemInput[];
   shipping_cost: number;
   payment_method: PaymentMethod;
   operation_number?: string | null;
@@ -2609,7 +2620,7 @@ export async function createOrderWithSplitPayment(input: {
   notes?: string | null;
   app_url?: string | null;
   coupon_code?: string | null;
-  customizations: OrderItemCustomizations;
+  customizations?: OrderItemCustomizations;
   shipping: {
     name: string;
     phone: string;
@@ -2638,86 +2649,137 @@ export async function createOrderWithSplitPayment(input: {
   const orderId = crypto.randomUUID();
   const packageId = crypto.randomUUID();
 
-  const isFotolienzo =
-    input.customizations?.product_type === "fotolienzo" ||
-    input.customizations?.theme_id === "fotolienzo" ||
-    input.product_id === "fotolienzo" ||
-    input.product_id === DEFAULT_FOTOLIENZO_PRODUCT.id;
+  const rawItems: CreateOrderItemInput[] =
+    Array.isArray(input.items) && input.items.length > 0
+      ? input.items
+      : [
+          {
+            product_id: input.product_id,
+            generation_job_id: input.generation_job_id || null,
+            pet_photo_url: input.pet_photo_url || null,
+            generated_art_url: input.generated_art_url || "/samples/cat-suit.jpg",
+            quantity: input.quantity ?? 1,
+            unit_price: input.unit_price ?? 160,
+            customizations: (input.customizations || {}) as OrderItemCustomizations,
+          },
+        ];
 
-  const [
-    settings,
-    dbOrderCount,
-    validBuyerId,
-    validProductId,
-    existingJob,
-    cleanPetPhotoUrl,
-    cleanGeneratedArtUrl,
-    cleanProofImageUrl,
-    cleanMasterArtUrl,
-  ] = await Promise.all([
-    getPlatformSettings(),
-    isDatabaseConfigured()
-      ? prisma.order.count().catch(() => 0)
-      : readLocalDb().then((d) => d.orders.length),
-    ensureValidBuyerIdInDatabase(input.buyer_id, input.shipping),
-    ensureValidProductIdInDatabase(
-      input.product_id,
-      isFotolienzo ? "fotolienzo" : "cuadros-personalizados",
-    ),
-    input.generation_job_id && isDatabaseConfigured()
-      ? prisma.generationJob
-          .findUnique({ where: { id: input.generation_job_id } })
-          .catch(() => null)
-      : Promise.resolve(null),
-    isolateOrderAsset(input.pet_photo_url, orderId, "pet", {
-      maxDimension: isFotolienzo ? 4096 : 1200,
-      quality: isFotolienzo ? 92 : 82,
-    }),
-    isolateOrderAsset(input.generated_art_url, orderId, "artwork", {
-      maxDimension: isFotolienzo ? 1200 : 900,
-      quality: isFotolienzo ? 84 : 80,
-    }),
-    isolateOrderAsset(input.proof_image_url, orderId, "proof", {
-      maxDimension: 1200,
-      quality: 82,
-    }),
-    isolateOrderAsset(input.customizations?.master_art_url, orderId, "master", {
-      maxDimension: isFotolienzo ? 4096 : 2048,
-      quality: isFotolienzo ? 94 : 88,
-    }),
-  ]);
+  const [settings, dbOrderCount, validBuyerId, cleanProofImageUrl, resolvedItems] =
+    await Promise.all([
+      getPlatformSettings(),
+      isDatabaseConfigured()
+        ? prisma.order.count().catch(() => 0)
+        : readLocalDb().then((d) => d.orders.length),
+      ensureValidBuyerIdInDatabase(input.buyer_id, input.shipping),
+      isolateOrderAsset(input.proof_image_url, orderId, "proof", {
+        maxDimension: 1200,
+        quality: 82,
+      }),
+      Promise.all(
+        rawItems.map(async (rawItem, idx) => {
+          const itemIsFotolienzo =
+            rawItem.customizations?.product_type === "fotolienzo" ||
+            rawItem.customizations?.theme_id === "fotolienzo" ||
+            rawItem.product_id === "fotolienzo" ||
+            rawItem.product_id === DEFAULT_FOTOLIENZO_PRODUCT.id;
+          const filePrefix = idx === 0 ? undefined : `item-${idx + 1}`;
 
-  const validGenerationJobId = existingJob?.id || null;
-  const finalPetPhotoUrl = cleanPetPhotoUrl || input.pet_photo_url || null;
-  const finalGeneratedArtUrl = cleanGeneratedArtUrl || input.generated_art_url;
+          const [
+            validProductId,
+            existingJob,
+            cleanPetPhotoUrl,
+            cleanGeneratedArtUrl,
+            cleanMasterArtUrl,
+          ] = await Promise.all([
+            ensureValidProductIdInDatabase(
+              rawItem.product_id,
+              itemIsFotolienzo ? "fotolienzo" : "cuadros-personalizados",
+            ),
+            rawItem.generation_job_id && isDatabaseConfigured()
+              ? prisma.generationJob
+                  .findUnique({ where: { id: rawItem.generation_job_id } })
+                  .catch(() => null)
+              : Promise.resolve(null),
+            isolateOrderAsset(rawItem.pet_photo_url, orderId, "pet", {
+              maxDimension: itemIsFotolienzo ? 4096 : 1200,
+              quality: itemIsFotolienzo ? 92 : 82,
+              filePrefix,
+            }),
+            isolateOrderAsset(rawItem.generated_art_url, orderId, "artwork", {
+              maxDimension: itemIsFotolienzo ? 1200 : 900,
+              quality: itemIsFotolienzo ? 84 : 80,
+              filePrefix,
+            }),
+            isolateOrderAsset(
+              rawItem.customizations?.master_art_url,
+              orderId,
+              "master",
+              {
+                maxDimension: itemIsFotolienzo ? 4096 : 2048,
+                quality: itemIsFotolienzo ? 94 : 88,
+                filePrefix,
+              },
+            ),
+          ]);
+
+          const resolvedProductType = resolveProductType({
+            productType: rawItem.customizations?.product_type,
+            slug: itemIsFotolienzo ? "fotolienzo" : "cuadros-personalizados",
+            themeId: rawItem.customizations?.theme_id,
+          });
+
+          const itemCustomizations: OrderItemCustomizations = {
+            ...rawItem.customizations,
+            product_type: resolvedProductType,
+            ...(cleanMasterArtUrl ? { master_art_url: cleanMasterArtUrl } : {}),
+          };
+
+          const qty = Math.min(20, Math.max(1, Math.floor(Number(rawItem.quantity) || 1)));
+          const unitPrice = Number(Number(rawItem.unit_price || 0).toFixed(2));
+          const itemSubtotal = Number((unitPrice * qty).toFixed(2));
+
+          return {
+            id: crypto.randomUUID(),
+            package_id: packageId,
+            product_id: validProductId,
+            product_type: resolvedProductType,
+            generation_job_id: existingJob?.id || null,
+            existingJob,
+            quantity: qty,
+            unit_price: unitPrice,
+            subtotal: itemSubtotal,
+            status: "pending" as const,
+            pet_photo_url: cleanPetPhotoUrl || rawItem.pet_photo_url || null,
+            generated_art_url: cleanGeneratedArtUrl || rawItem.generated_art_url,
+            customizations: itemCustomizations,
+          };
+        }),
+      ),
+    ]);
+
+  const primaryItem = resolvedItems[0];
+  const finalCustomizations = primaryItem.customizations;
+  const resolvedItemProductType = primaryItem.product_type;
   const finalProofImageUrl =
     cleanProofImageUrl || input.proof_image_url || null;
-  const resolvedItemProductType = resolveProductType({
-    productType: input.customizations?.product_type,
-    slug: isFotolienzo ? "fotolienzo" : "cuadros-personalizados",
-    themeId: input.customizations?.theme_id,
-  });
 
-  const finalCustomizations: OrderItemCustomizations = {
-    ...input.customizations,
-    product_type: resolvedItemProductType,
-    ...(cleanMasterArtUrl ? { master_art_url: cleanMasterArtUrl } : {}),
-  };
-
-  const quantity = Math.max(1, input.quantity || 1);
-  const subtotal = Number((input.unit_price * quantity).toFixed(2));
+  const subtotal = Number(
+    resolvedItems.reduce((sum, it) => sum + it.subtotal, 0).toFixed(2),
+  );
   const shippingCost = Number(input.shipping_cost.toFixed(2));
 
   // Validación autoritativa de cupón de descuento en servidor
   let appliedDiscountAmount = 0;
   let appliedCouponCode: string | null = null;
   if (input.coupon_code && input.coupon_code.trim()) {
-    const hasNonStackableCatalogDiscount =
-      Number(input.customizations?.catalog_discount_pen || 0) > 0 &&
-      input.customizations?.allow_coupon_stacking === false;
+    const hasNonStackableCatalogDiscount = resolvedItems.some(
+      (it) =>
+        Number(it.customizations?.catalog_discount_pen || 0) > 0 &&
+        it.customizations?.allow_coupon_stacking === false,
+    );
     if (hasNonStackableCatalogDiscount) {
       throw new Error(
-        "Este pedido ya cuenta con un descuento promocional activo y no es acumulable con cupones.",
+        "Uno o más productos de este pedido ya cuentan con un descuento promocional activo y no es acumulable con cupones.",
       );
     }
     const couponCheck = await validateCouponCode(input.coupon_code, subtotal);
@@ -2874,22 +2936,20 @@ export async function createOrderWithSplitPayment(input: {
         estimated_delivery: estimatedDelivery,
         destination_address: `${input.shipping.address}, ${input.shipping.district}, ${input.shipping.department}`,
         subtotal,
-        items: [
-          {
-            id: crypto.randomUUID(),
-            package_id: packageId,
-            product_id: validProductId,
-            product_type: resolvedItemProductType,
-            generation_job_id: validGenerationJobId,
-            quantity,
-            unit_price: input.unit_price,
-            subtotal,
-            status: "pending",
-            pet_photo_url: finalPetPhotoUrl,
-            generated_art_url: finalGeneratedArtUrl,
-            customizations: finalCustomizations,
-          },
-        ],
+        items: resolvedItems.map((it) => ({
+          id: it.id,
+          package_id: packageId,
+          product_id: it.product_id,
+          product_type: it.product_type,
+          generation_job_id: it.generation_job_id,
+          quantity: it.quantity,
+          unit_price: it.unit_price,
+          subtotal: it.subtotal,
+          status: it.status,
+          pet_photo_url: it.pet_photo_url,
+          generated_art_url: it.generated_art_url,
+          customizations: it.customizations,
+        })),
       },
     ],
     paymentTransactions: [
@@ -2980,21 +3040,21 @@ export async function createOrderWithSplitPayment(input: {
           destination_address: `${input.shipping.address}, ${input.shipping.district}, ${input.shipping.department}`,
           subtotal,
           items: {
-            create: {
-              id: newOrder.packages[0].items[0].id,
-              product_id: validProductId,
+            create: resolvedItems.map((it) => ({
+              id: it.id,
+              product_id: it.product_id,
               ...(includeItemProductType
-                ? { product_type: resolvedItemProductType }
+                ? { product_type: it.product_type }
                 : {}),
-              generation_job_id: validGenerationJobId,
-              quantity,
-              unit_price: input.unit_price,
-              subtotal,
+              generation_job_id: it.generation_job_id,
+              quantity: it.quantity,
+              unit_price: it.unit_price,
+              subtotal: it.subtotal,
               status: "pending",
-              pet_photo_url: finalPetPhotoUrl,
-              generated_art_url: finalGeneratedArtUrl,
-              customizations: finalCustomizations as any,
-            },
+              pet_photo_url: it.pet_photo_url,
+              generated_art_url: it.generated_art_url,
+              customizations: it.customizations as any,
+            })),
           },
         },
       },
@@ -3031,11 +3091,13 @@ export async function createOrderWithSplitPayment(input: {
         await prisma.order.create({
           data: buildOrderCreateData(false),
         });
-        await prisma
-          .$executeRaw`UPDATE order_items SET product_type = ${resolvedItemProductType} WHERE id = ${newOrder.packages[0].items[0].id}::uuid`
-          .catch((sqlErr) =>
-            console.warn("No se pudo actualizar product_type vía SQL:", sqlErr),
-          );
+        for (const it of resolvedItems) {
+          await prisma
+            .$executeRaw`UPDATE order_items SET product_type = ${it.product_type} WHERE id = ${it.id}::uuid`
+            .catch((sqlErr) =>
+              console.warn("No se pudo actualizar product_type vía SQL:", sqlErr),
+            );
+        }
       } else {
         console.error("Prisma createOrderWithSplitPayment error:", e);
         throw new Error(
@@ -3053,8 +3115,34 @@ export async function createOrderWithSplitPayment(input: {
   // Doble notificación obligatoria en email_queue (await para garantizar envío antes del freeze de Vercel Serverless):
   const adminEmails = settings.ADMIN_NOTIFICATION_EMAILS.emails;
   const effectiveAppUrl = resolveAppUrl(input.app_url);
+  const totalItemsQty = resolvedItems.reduce((sum, it) => sum + it.quantity, 0);
+  const distinctProductTypes = Array.from(
+    new Set(resolvedItems.map((it) => it.product_type)),
+  );
   const adminProductTag =
-    resolvedItemProductType === "fotolienzo" ? "FOTOLIENZO" : "CUADRO IA";
+    distinctProductTypes.length > 1
+      ? `CARRITO MULTI-PRODUCTO (${totalItemsQty})`
+      : totalItemsQty > 1
+        ? `${totalItemsQty}x ${resolvedItemProductType === "fotolienzo" ? "FOTOLIENZO" : "CUADRO IA"}`
+        : resolvedItemProductType === "fotolienzo"
+          ? "FOTOLIENZO"
+          : "CUADRO IA";
+
+  const emailItemsSummary = resolvedItems.map((it) => ({
+    product_type: it.product_type,
+    theme_name: it.customizations?.theme_name || null,
+    orientation: it.customizations?.orientation || null,
+    size_label: it.customizations?.size_label || null,
+    frame_name: it.customizations?.frame_name || null,
+    quantity: it.quantity,
+    unit_price: it.unit_price,
+    subtotal: it.subtotal,
+    pet_name: it.customizations?.pet_inscription?.enabled
+      ? it.customizations.pet_inscription.pet_name || null
+      : null,
+    dedication_note: it.customizations?.dedication_note || null,
+  }));
+
   try {
     await Promise.all([
       enqueueEmail({
@@ -3076,6 +3164,7 @@ export async function createOrderWithSplitPayment(input: {
           holder_name: bankCfg.holder_name,
           product_type: resolvedItemProductType,
           customizations: stripHeavyFieldsForEmailData(finalCustomizations),
+          items: emailItemsSummary,
           app_url: effectiveAppUrl,
           tracking_url: `${effectiveAppUrl}/track/${trackingId}`,
         },
@@ -3099,6 +3188,7 @@ export async function createOrderWithSplitPayment(input: {
           remaining_amount: remainingAmount,
           product_type: resolvedItemProductType,
           customizations: stripHeavyFieldsForEmailData(finalCustomizations),
+          items: emailItemsSummary,
           app_url: effectiveAppUrl,
           admin_url: `${effectiveAppUrl}/dashboard`,
         },
@@ -3112,26 +3202,35 @@ export async function createOrderWithSplitPayment(input: {
     await incrementCouponUsage(appliedCouponCode);
   }
 
-  // Ocultar automáticamente la creación ya ordenada del historial activo del Estudio IA
-  // (el registro permanece en generation_jobs para integridad y archivo maestro de la orden)
-  if (validGenerationJobId && isDatabaseConfigured()) {
-    try {
-      const prevSettings =
-        existingJob?.settings && typeof existingJob.settings === "object"
-          ? (existingJob.settings as Record<string, unknown>)
-          : {};
-      await prisma.generationJob.update({
-        where: { id: validGenerationJobId },
-        data: {
-          settings: {
-            ...prevSettings,
-            dismissed_from_studio: true,
-          } as any,
-        },
-      });
-    } catch (dismissErr) {
-      console.warn("[createOrderWithSplitPayment] dismiss studio job warning:", dismissErr);
-    }
+  // Ocultar automáticamente las creaciones ya ordenadas del historial activo del Estudio IA
+  if (isDatabaseConfigured()) {
+    const jobsToDismiss = resolvedItems.filter(
+      (it) => it.generation_job_id && it.existingJob,
+    );
+    await Promise.all(
+      jobsToDismiss.map(async (it) => {
+        try {
+          const prevSettings =
+            it.existingJob?.settings && typeof it.existingJob.settings === "object"
+              ? (it.existingJob.settings as Record<string, unknown>)
+              : {};
+          await prisma.generationJob.update({
+            where: { id: it.generation_job_id! },
+            data: {
+              settings: {
+                ...prevSettings,
+                dismissed_from_studio: true,
+              } as any,
+            },
+          });
+        } catch (dismissErr) {
+          console.warn(
+            "[createOrderWithSplitPayment] dismiss studio job warning:",
+            dismissErr,
+          );
+        }
+      }),
+    );
   }
 
   await broadcastAdminOrderEvent({

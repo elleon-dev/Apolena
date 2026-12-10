@@ -6,12 +6,24 @@ import {
   updateOrderAdminLifecycle,
 } from "@/lib/db-service";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
-import { dispatchEmailWithResend } from "@/lib/email-service";
+import {
+  dispatchEmailWithResend,
+  type EmailAttachmentPayload,
+} from "@/lib/email-service";
 import { broadcastAdminOrderEvent } from "@/lib/realtime-broadcast";
 
 export const dynamic = "force-dynamic";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+interface IncomingAttachment {
+  filename?: string;
+  url?: string;
+  base64?: string;
+  itemId?: string;
+  itemLabel?: string;
+  sizeKb?: number;
+}
 
 export async function POST(
   request: NextRequest,
@@ -65,46 +77,105 @@ export async function POST(
       );
     }
 
-    const attachmentFilename =
-      typeof body.attachment?.filename === "string" &&
-      body.attachment.filename.trim()
-        ? body.attachment.filename.trim()
-        : null;
-    const rawBase64 =
-      typeof body.attachment?.base64 === "string"
-        ? body.attachment.base64.replace(/^data:[^;]+;base64,/, "").trim()
-        : "";
+    const allOrderItems = (order.packages || []).flatMap((p) => p.items || []);
 
-    if (rawBase64.length > 4_300_000) {
+    // Resolver ítems seleccionados (soporta itemIds[], itemId individual o primer ítem por defecto)
+    let requestedIds: string[] = [];
+    if (Array.isArray(body.itemIds) && body.itemIds.length > 0) {
+      requestedIds = body.itemIds
+        .filter((v: unknown): v is string => typeof v === "string" && v.trim().length > 0)
+        .map((v: string) => v.trim());
+    } else if (typeof body.itemId === "string" && body.itemId.trim()) {
+      requestedIds = [body.itemId.trim()];
+    }
+
+    const targetItems =
+      requestedIds.length > 0
+        ? allOrderItems.filter((it) => requestedIds.includes(it.id))
+        : allOrderItems.length > 0
+          ? [allOrderItems[0]]
+          : [];
+
+    if (targetItems.length === 0) {
       return NextResponse.json(
-        {
-          error:
-            "El archivo adjunto excede el límite permitido (máx. 3 MB). Usa una versión optimizada.",
-        },
+        { error: "Selecciona al menos un producto válido para despachar a taller." },
         { status: 400 },
       );
     }
 
-    const attachments =
-      attachmentFilename && rawBase64
-        ? [{ filename: attachmentFilename, content: rawBase64 }]
-        : undefined;
+    // Normalizar adjuntos múltiples (preferencia por URL pública HTTPS sin límite serverless)
+    const rawAttachments: IncomingAttachment[] = Array.isArray(body.attachments)
+      ? body.attachments
+      : body.attachment
+        ? [body.attachment]
+        : [];
 
-    const firstItem = order.packages?.[0]?.items?.[0];
-    const masterArtUrl =
-      firstItem?.customizations?.master_art_url ||
-      firstItem?.generated_art_url ||
+    // Si los archivos ya tienen URL pública en Supabase Storage, enviar solo enlaces directos HD
+    // (correo instantáneo, sin duplicar adjuntos ni límites de peso). Usar MIME solo como fallback local.
+    const resendAttachments: EmailAttachmentPayload[] = [];
+    const attachmentLinks: Array<{
+      filename: string;
+      url: string;
+      itemLabel?: string;
+    }> = [];
+    const attachmentFilenames: string[] = [];
+    let cumulativeBase64Bytes = 0;
+    const MAX_BASE64_ATTACH_BYTES = 4_000_000;
+
+    for (const att of rawAttachments) {
+      const filename =
+        typeof att?.filename === "string" && att.filename.trim()
+          ? att.filename.trim()
+          : null;
+      if (!filename) continue;
+
+      const remoteUrl =
+        typeof att.url === "string" && att.url.trim().startsWith("http")
+          ? att.url.trim()
+          : null;
+      const rawBase64 =
+        typeof att.base64 === "string"
+          ? att.base64.replace(/^data:[^;]+;base64,/, "").trim()
+          : "";
+      const itemLabel =
+        typeof att.itemLabel === "string" && att.itemLabel.trim()
+          ? att.itemLabel.trim()
+          : undefined;
+
+      if (remoteUrl) {
+        const downloadUrl = remoteUrl.includes("?")
+          ? `${remoteUrl}&download=${encodeURIComponent(filename)}`
+          : `${remoteUrl}?download=${encodeURIComponent(filename)}`;
+        attachmentLinks.push({ filename, url: downloadUrl, itemLabel });
+        attachmentFilenames.push(filename);
+      } else if (rawBase64) {
+        if (cumulativeBase64Bytes + rawBase64.length <= MAX_BASE64_ATTACH_BYTES) {
+          resendAttachments.push({ filename, content: rawBase64 });
+          cumulativeBase64Bytes += rawBase64.length;
+        }
+        attachmentFilenames.push(filename);
+      }
+    }
+
+    const primaryItem = targetItems[0];
+    const fallbackMasterUrl =
+      primaryItem?.customizations?.master_art_url ||
+      primaryItem?.generated_art_url ||
       null;
 
     const emailData = {
       order_id: order.id,
       order_code: order.order_code,
       tracking_id: order.tracking_id,
+      item_ids: targetItems.map((it) => it.id),
       message,
-      attachment_filename: attachmentFilename,
+      attachment_filename: attachmentFilenames[0] || null,
+      attachment_filenames: attachmentFilenames,
+      attachment_links: attachmentLinks,
       master_art_url:
-        typeof masterArtUrl === "string" && masterArtUrl.startsWith("http")
-          ? masterArtUrl
+        typeof fallbackMasterUrl === "string" &&
+        fallbackMasterUrl.startsWith("http")
+          ? fallbackMasterUrl
           : null,
     };
 
@@ -122,13 +193,30 @@ export async function POST(
       queueRowId = queueRow.id;
     }
 
-    const dispatch = await dispatchEmailWithResend({
+    let dispatch = await dispatchEmailWithResend({
       to: toEmail,
       subject,
       template: "supplier_production_order",
       data: emailData,
-      attachments,
+      attachments: resendAttachments.length > 0 ? resendAttachments : undefined,
     });
+
+    // Si Resend/Cloudflare responde 413 (Payload Too Large) pero tenemos enlaces directos HD en Storage,
+    // reintentar enviando el correo con los botones de descarga directa HD sin adjuntos MIME pesados.
+    if (
+      !dispatch.sent &&
+      !dispatch.simulated &&
+      attachmentLinks.length > 0 &&
+      /413|payload too large|too large|size/i.test(dispatch.error || "")
+    ) {
+      dispatch = await dispatchEmailWithResend({
+        to: toEmail,
+        subject,
+        template: "supplier_production_order",
+        data: emailData,
+        attachments: undefined,
+      });
+    }
 
     if (isDatabaseConfigured() && queueRowId) {
       await prisma.emailQueue.update({
@@ -143,43 +231,53 @@ export async function POST(
       });
     }
 
-    // Registrar historial de envío a proveedor dentro de customizations del item
+    // Registrar historial de envío a proveedor en cada ítem seleccionado
     const nowIso = new Date().toISOString();
     const dispatchRecord = {
       sent_at: nowIso,
       sent_by: admin.email,
       supplier_email: toEmail,
       subject,
-      attachment_filename: attachmentFilename,
+      attachment_filename: attachmentFilenames.join(", ") || null,
       email_sent: dispatch.sent,
+      batched_items_count: targetItems.length,
     };
 
-    if (isDatabaseConfigured() && firstItem?.id) {
-      const prevCustomizations = (firstItem.customizations || {}) as Record<
-        string,
-        any
-      >;
-      const prevHistory = Array.isArray(
-        prevCustomizations.production_dispatch_history,
-      )
-        ? prevCustomizations.production_dispatch_history
-        : prevCustomizations.production_dispatch
-          ? [prevCustomizations.production_dispatch]
-          : [];
-      const updatedCustomizations = {
-        ...prevCustomizations,
-        production_dispatch: dispatchRecord,
-        production_dispatch_history: [dispatchRecord, ...prevHistory].slice(
-          0,
-          20,
-        ),
-      };
-      await prisma.orderItem
-        .update({
-          where: { id: firstItem.id },
-          data: { customizations: updatedCustomizations as any },
-        })
-        .catch(() => {});
+    if (isDatabaseConfigured()) {
+      await Promise.all(
+        targetItems.map(async (item) => {
+          const prevCustomizations = (item.customizations || {}) as Record<
+            string,
+            any
+          >;
+          const prevHistory = Array.isArray(
+            prevCustomizations.production_dispatch_history,
+          )
+            ? prevCustomizations.production_dispatch_history
+            : prevCustomizations.production_dispatch
+              ? [prevCustomizations.production_dispatch]
+              : [];
+          const updatedCustomizations = {
+            ...prevCustomizations,
+            production_dispatch: dispatchRecord,
+            production_dispatch_history: [dispatchRecord, ...prevHistory].slice(
+              0,
+              20,
+            ),
+          };
+          const nextItemStatus =
+            item.status === "pending" ? "manufacturing" : item.status;
+          await prisma.orderItem
+            .update({
+              where: { id: item.id },
+              data: {
+                status: nextItemStatus,
+                customizations: updatedCustomizations as any,
+              },
+            })
+            .catch(() => {});
+        }),
+      );
     }
 
     if (!dispatch.sent && !dispatch.simulated) {
@@ -194,7 +292,13 @@ export async function POST(
       );
     }
 
-    // Si la orden está en estado inicial "pending", pasa automáticamente a "manufacturing" (En Fabricación)
+    // Si la orden estaba en "pending", pasa automáticamente a "manufacturing"
+    // preservando como "pending" los ítems hermanos que NO fueron seleccionados en este envío.
+    const selectedIdSet = new Set(targetItems.map((it) => it.id));
+    const unselectedPendingIds = allOrderItems
+      .filter((it) => !selectedIdSet.has(it.id) && it.status === "pending")
+      .map((it) => it.id);
+
     let transitionedToManufacturing = false;
     let finalOrderStatus = order.status;
     if (order.status === "pending") {
@@ -208,6 +312,14 @@ export async function POST(
         finalOrderStatus = updatedOrder.status;
         transitionedToManufacturing = updatedOrder.status === "manufacturing";
       }
+      if (isDatabaseConfigured() && unselectedPendingIds.length > 0) {
+        await prisma.orderItem
+          .updateMany({
+            where: { id: { in: unselectedPendingIds } },
+            data: { status: "pending" },
+          })
+          .catch(() => {});
+      }
     }
 
     await broadcastAdminOrderEvent({
@@ -216,20 +328,26 @@ export async function POST(
       orderCode: order.order_code,
     });
 
+    const itemsSummary =
+      targetItems.length === 1
+        ? "1 producto"
+        : `${targetItems.length} productos`;
+
     return NextResponse.json({
       success: true,
       sent: dispatch.sent,
       simulated: Boolean(dispatch.simulated),
+      itemIds: targetItems.map((it) => it.id),
       dispatch: dispatchRecord,
       orderStatus: finalOrderStatus,
       transitionedToManufacturing,
       message: dispatch.sent
         ? transitionedToManufacturing
-          ? `Orden enviada al proveedor (${toEmail}) y pasada automáticamente a En Fabricación.`
-          : `Orden de fabricación enviada correctamente a ${toEmail}.`
+          ? `Orden (${itemsSummary}) enviada al proveedor (${toEmail}) y pasada automáticamente a En Fabricación.`
+          : `Orden de fabricación (${itemsSummary}) enviada correctamente a ${toEmail}.`
         : transitionedToManufacturing
-          ? `Orden registrada en email_queue para ${toEmail} y pasada a En Fabricación (modo simulación).`
-          : `Orden registrada en email_queue para ${toEmail} (Resend en modo simulación).`,
+          ? `Orden (${itemsSummary}) registrada en email_queue para ${toEmail} y pasada a En Fabricación (modo simulación).`
+          : `Orden (${itemsSummary}) registrada en email_queue para ${toEmail} (Resend en modo simulación).`,
     });
   } catch (err: any) {
     console.error("[send-to-supplier] Error:", err);

@@ -117,6 +117,58 @@ export function getPetInscriptionCssStyle(
 }
 
 /**
+ * Resuelve el nombre de familia CSS real generado por next/font/google para Kaushan Script
+ * y fuerza su descarga en document.fonts antes de dibujar sobre un <canvas>.
+ */
+export function resolveKaushanFontStack(): {
+  primaryFamily: string;
+  fontStack: string;
+} {
+  const resolvedKaushan =
+    typeof window !== "undefined" && typeof document !== "undefined"
+      ? getComputedStyle(document.documentElement)
+          .getPropertyValue("--font-kaushan")
+          .trim()
+      : "";
+  const primaryFamily = resolvedKaushan
+    ? resolvedKaushan.split(",")[0].trim()
+    : "'Kaushan Script'";
+  const fontStack = resolvedKaushan
+    ? `${resolvedKaushan}, 'Kaushan Script', 'Brush Script MT', cursive`
+    : `'Kaushan Script', 'Caveat', 'Brush Script MT', cursive`;
+  return { primaryFamily, fontStack };
+}
+
+export async function ensurePetInscriptionFontLoaded(): Promise<void> {
+  if (typeof document === "undefined" || !document.fonts) return;
+  try {
+    const { primaryFamily } = resolveKaushanFontStack();
+    const cleanPrimary = primaryFamily.replace(/^['"]|['"]$/g, "");
+    const loadTasks: Promise<unknown>[] = [
+      document.fonts.load(`400 72px "${cleanPrimary}"`, "ApolenaRositaPocho"),
+      document.fonts.load(`400 72px 'Kaushan Script'`, "ApolenaRositaPocho"),
+    ];
+
+    // Recorrer document.fonts explícitamente para disparar .load() sobre la FontFace real
+    // generada por next/font/google (incluso con preload: false)
+    document.fonts.forEach((face) => {
+      const fam = face.family.toLowerCase();
+      if (
+        fam.includes("kaushan") ||
+        fam.includes(cleanPrimary.toLowerCase())
+      ) {
+        loadTasks.push(face.load().catch(() => undefined));
+      }
+    });
+
+    await Promise.allSettled(loadTasks);
+    await document.fonts.ready;
+  } catch {
+    // ignore font loading errors
+  }
+}
+
+/**
  * Dibuja la inscripción del nombre en Canvas 2D con técnica de doble contraste
  * (halo suave + contorno fino detrás del relleno + relleno principal) para garantizar
  * legibilidad sobre pelaje blanco, dorado u oscuro tanto en vista previa como a 300 DPI.
@@ -158,15 +210,7 @@ export function drawPetInscriptionOnCanvas(
     Math.round(referenceFontSize * (canvasHeight / referenceHeight)),
   );
 
-  const resolvedKaushan =
-    typeof window !== "undefined" && typeof document !== "undefined"
-      ? getComputedStyle(document.documentElement)
-          .getPropertyValue("--font-kaushan")
-          .trim()
-      : "";
-  const fontStack = resolvedKaushan
-    ? `${resolvedKaushan}, 'Kaushan Script', 'Brush Script MT', cursive`
-    : `'Kaushan Script', 'Caveat', 'Brush Script MT', cursive`;
+  const { fontStack } = resolveKaushanFontStack();
   ctx.font = `400 ${fontSize}px ${fontStack}`;
 
   const maxTextWidth = canvasWidth * maxWidthRatio;

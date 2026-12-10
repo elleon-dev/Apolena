@@ -12,6 +12,12 @@ import {
   getLearnedCharacterPromptHints,
   QualityBreakdown,
 } from "./ai-quality-judge";
+import {
+  invalidateAiModelCache,
+  isModelRetiredOrMissingError,
+  reportAiProviderDegradation,
+  resolveOrderedImageModels,
+} from "./ai-model-registry";
 
 export interface PipelineProgressCallback {
   (progress: number, stepLabel: string, stage: string): void;
@@ -311,24 +317,24 @@ function buildFusionPrompt(
       `Theme: ${character.name} (${character.characterTitle || character.universe}). Wardrobe and atmosphere: ${safeCatalogDescription}`;
 
   const multiImageAssignment = hasVisualRef
-    ? `INPUT IMAGES ROLE ASSIGNMENT (STRICT, NON-NEGOTIABLE SEPARATION):
-- IMAGE 1${hasSecondPet ? " & IMAGE 2" : ""}: THE PROTAGONIST PET (WHOLE-BODY IDENTITY LOCK). Preserve 100% of this exact animal's species, breed, facial bone structure, muzzle/snout shape, exact fur colors, exact facial markings/spots/stripes, exact eye color, nose color, ear shape/posture, AND its exact coat texture and color across ALL visible body parts (head, neck, chest, shoulders, legs, and paws). NEVER blend or replace any part of this animal with the model from Image ${refImageIndex}.
-- IMAGE ${refImageIndex}: THE EXACT COSTUME, HEADWEAR, LIGHTING & BACKGROUND BLUEPRINT ONLY. Replicate 100% of the exact outfit design, fabric textures, embroidery, jewelry, headwear style, color palette, studio lighting, and background scenery from Image ${refImageIndex}, and fit them organically onto the pet from Image 1. COMPLETELY DISCARD AND REPLACE 100% of the original animal in Image ${refImageIndex} — including its face, ears, neck, chest fur, legs, and paws. ZERO fur, paws, or body parts from Image ${refImageIndex}'s original animal may remain in the output.\n\n`
+    ? `STUDIO ART DIRECTION — REFERENCE ROLES:
+- IMAGE 1${hasSecondPet ? " & IMAGE 2" : ""}: THE BELOVED PET SUBJECT. Faithfully paint this exact pet's species, breed, facial structure, muzzle/snout shape, fur colors, natural markings/spots/stripes, eye color, nose color, ear shape/posture, and coat texture across head, neck, chest, and visible paws.
+- IMAGE ${refImageIndex}: THE COSTUME, HEADWEAR, LIGHTING & BACKGROUND STYLE REFERENCE ONLY. Recreate the outfit design, fabric textures, embroidery, jewelry, headwear style, warm color palette, studio lighting, and background scenery inspired by Image ${refImageIndex}, tailored naturally onto the pet from Image 1. The animal depicted in the final painting must be solely the pet from Image 1 (do not depict the sample animal from Image ${refImageIndex}).\n\n`
     : "";
 
-  const protagonistSection = `${multiImageAssignment}PRIMARY PROTAGONIST (HIGHEST PRIORITY - THE USER'S PET MUST BE INSTANTLY RECOGNIZABLE):
-Create an ultra-realistic 8K fine art portrait of ${petCountText}.${
+  const protagonistSection = `${multiImageAssignment}PRIMARY SUBJECT (FINE ART PET PORTRAIT):
+Create an ultra-realistic 8K fine art studio portrait of ${petCountText}.${
     petIdentityFingerprint
-      ? `\nFORENSIC PET IDENTITY TO LOCK 100% (DO NOT ALTER ANY COLOR, FUR LENGTH, OR MARKING): ${petIdentityFingerprint}`
+      ? `\nPET SUBJECT VISUAL NOTES (PRESERVE ACCURATELY): ${petIdentityFingerprint}`
       : ""
   }`;
 
   const themeGuideSection = hasVisualRef
     ? `
-EXACT COSTUME, ACCESSORIES & BACKGROUND FIDELITY (FROM IMAGE ${refImageIndex}):
-Dress the pet from Image 1 in the EXACT outfit, jewelry, headwear, lighting mood, and background environment shown in Image ${refImageIndex} ("${character.name}"):
+COSTUME, ACCESSORIES & BACKGROUND STYLE (INSPIRED BY IMAGE ${refImageIndex}):
+Dress the pet from Image 1 in the outfit, jewelry, headwear, lighting mood, and background setting shown in Image ${refImageIndex} ("${character.name}"):
 ${themeGuideText}
-CRITICAL WHOLE-BODY TRANSFER RULE: Match Image ${refImageIndex}'s exact wardrobe colors, embroidery, props, and background scenery faithfully, while ensuring ZERO facial features, fur textures, fur lengths, paws, legs, or species traits from Image ${refImageIndex}'s original model leak onto the user's pet. Every visible paw, wrist, neck, or chest area MUST strictly match the coat length, texture, and color of Image 1's pet.`
+COAT CONSISTENCY NOTE: Match Image ${refImageIndex}'s wardrobe colors, embroidery, props, and background scenery faithfully while keeping the pet's natural face, fur texture, fur length, and paws 100% faithful to the pet in Image 1.`
     : `
 THEMATIC WARDROBE & SCENE GUIDE (USE "${character.name}" AS COSTUME & ENVIRONMENT GUIDE AROUND THE USER'S PET):
 Adapt the following thematic attire, accessories, lighting mood, and background setting onto the user's pet:
@@ -475,9 +481,13 @@ CRITICAL RULE: Completely ignore whatever animal or person is wearing the costum
 
 /**
  * ============================================================================
- * 1. OPENAI PIPELINE: gpt-image-1.5 (Pet Image Edit) + GPT-4o Vision Fallback
+ * 1. OPENAI PIPELINE: Dynamic Auto-Discovery (gpt-image-2.6-sunburst+) + Fallback
  * ============================================================================
  */
+function supportsLegacyInputFidelity(model: string): boolean {
+  return model.startsWith("gpt-image-1");
+}
+
 interface PrecomputedFusionAssets {
   pet1Data: ResolvedImageData;
   extraPetImages?: ResolvedImageData[];
@@ -489,15 +499,12 @@ async function runOpenAIFusion(
   input: MultiModelFusionInput,
   character: FamousCharacter,
   openaiKey: string,
-  preferredModels: string[] = [
-    "gpt-image-1.5",
-    "chatgpt-image-latest",
-    "gpt-image-2",
-  ],
+  preferredModels?: string[],
   precomputedPetFingerprint?: string | null,
   precomputedWardrobeDesc?: string | null,
   precomputedAssets?: PrecomputedFusionAssets,
-): Promise<{ imageUrl: string; modelUsed: string }> {
+  excludeModels?: string[],
+): Promise<{ imageUrl: string; modelUsed: string; providerModelId?: string }> {
   const {
     petImageUrl,
     secondPetImageUrl,
@@ -586,18 +593,26 @@ async function runOpenAIFusion(
       input.species,
     ) + multiAnglePromptNote;
 
-  // Attempt 1: Native Multi-Image Fusion (/v1/images/edits) with High Input Fidelity
-  const editModels = preferredModels;
+  // Attempt 1: Native Multi-Image Fusion (/v1/images/edits) con auto-descubrimiento dinámico
+  const rawEditModels = preferredModels?.length
+    ? [...preferredModels]
+    : await resolveOrderedImageModels("openai", openaiKey);
+  const excludedSet = new Set(excludeModels || []);
+  const editModels = rawEditModels.filter((m) => !excludedSet.has(m));
+  if (editModels.length === 0) editModels.push(...rawEditModels);
+  let didForceRefreshOpenAi = false;
 
   const buildEditFormData = (editModel: string, withHighFidelity: boolean) => {
     const formData = new FormData();
     formData.append("model", editModel);
     formData.append("prompt", fusionPrompt);
     formData.append("size", hasSecondPet ? "1536x1024" : "1024x1536");
-    // Cost-optimized quality tier: 'medium' reduces cost by ~75% ($0.034 vs $0.133) while preserving photorealism
+    // Cost-optimized quality tier: 'medium' balances photorealism and unit cost
     formData.append("quality", "medium");
-    if (withHighFidelity) {
-      // High input fidelity locks the pet's exact facial geometry, fur colors, markings, and eye color
+    // Always request an opaque studio canvas (prevents transparent PNG outputs on 2.6 models)
+    formData.append("background", "opaque");
+    if (withHighFidelity && supportsLegacyInputFidelity(editModel)) {
+      // Legacy gpt-image-1.x parameter; gpt-image-2.x preserves high input fidelity natively
       formData.append("input_fidelity", "high");
     }
 
@@ -642,7 +657,8 @@ async function runOpenAIFusion(
     return formData;
   };
 
-  for (const editModel of editModels) {
+  for (let i = 0; i < editModels.length; i++) {
+    const editModel = editModels[i];
     try {
       onProgress?.(
         45,
@@ -674,6 +690,21 @@ async function runOpenAIFusion(
           });
         } else {
           console.warn(`[OpenAI ${editModel} fallback notice]:`, firstErr);
+          if (
+            !didForceRefreshOpenAi &&
+            isModelRetiredOrMissingError(editRes.status, firstErr)
+          ) {
+            didForceRefreshOpenAi = true;
+            invalidateAiModelCache("openai");
+            const refreshed = await resolveOrderedImageModels(
+              "openai",
+              openaiKey,
+              { forceRefresh: true },
+            );
+            for (const candidate of refreshed) {
+              if (!editModels.includes(candidate)) editModels.push(candidate);
+            }
+          }
           continue;
         }
       }
@@ -691,6 +722,7 @@ async function runOpenAIFusion(
           return {
             imageUrl: `data:image/png;base64,${b64}`,
             modelUsed: "Técnica Óleo Bellas Artes",
+            providerModelId: editModel,
           };
         }
         if (url) {
@@ -702,6 +734,7 @@ async function runOpenAIFusion(
           return {
             imageUrl: url,
             modelUsed: "Técnica Óleo Bellas Artes",
+            providerModelId: editModel,
           };
         }
       } else {
@@ -719,6 +752,21 @@ async function runOpenAIFusion(
           throw new Error(
             "Tu cuenta de OpenAI no tiene saldo disponible (insufficient_quota).",
           );
+        }
+        if (
+          !didForceRefreshOpenAi &&
+          isModelRetiredOrMissingError(editRes.status, errBody)
+        ) {
+          didForceRefreshOpenAi = true;
+          invalidateAiModelCache("openai");
+          const refreshed = await resolveOrderedImageModels(
+            "openai",
+            openaiKey,
+            { forceRefresh: true },
+          );
+          for (const candidate of refreshed) {
+            if (!editModels.includes(candidate)) editModels.push(candidate);
+          }
         }
       }
     } catch (err: any) {
@@ -807,42 +855,52 @@ Output ONLY the raw prompt text, nothing else.`,
     "inpainting",
   );
 
-  const genRes = await fetch("https://api.openai.com/v1/images/generations", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${openaiKey}`,
-    },
-    body: JSON.stringify({
-      model: "gpt-image-1.5",
-      prompt: detailedPrompt,
-      n: 1,
-      size: hasSecondPet ? "1536x1024" : "1024x1536",
-      quality: "medium",
-    }),
-  });
+  let lastGenErr = "";
+  for (const genModel of editModels) {
+    const genRes = await fetch("https://api.openai.com/v1/images/generations", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${openaiKey}`,
+      },
+      body: JSON.stringify({
+        model: genModel,
+        prompt: detailedPrompt,
+        n: 1,
+        size: hasSecondPet ? "1536x1024" : "1024x1536",
+        quality: "medium",
+        background: "opaque",
+      }),
+    });
 
-  if (!genRes.ok) {
-    const errText = await genRes.text();
-    throw new Error(`Error en atelier artístico: ${errText}`);
+    if (!genRes.ok) {
+      lastGenErr = await genRes.text();
+      console.warn(`[OpenAI generations ${genModel} fallback notice]:`, lastGenErr);
+      continue;
+    }
+
+    const genJson = await genRes.json();
+    const b64 = genJson?.data?.[0]?.b64_json;
+    const genUrl = genJson?.data?.[0]?.url;
+    if (b64) {
+      return {
+        imageUrl: `data:image/png;base64,${b64}`,
+        modelUsed: "Técnica Óleo Bellas Artes",
+      };
+    }
+    if (genUrl) {
+      return {
+        imageUrl: genUrl,
+        modelUsed: "Técnica Óleo Bellas Artes",
+      };
+    }
   }
 
-  const genJson = await genRes.json();
-  const b64 = genJson?.data?.[0]?.b64_json;
-  const genUrl = genJson?.data?.[0]?.url;
-  if (b64) {
-    return {
-      imageUrl: `data:image/png;base64,${b64}`,
-      modelUsed: "Técnica Óleo Bellas Artes",
-    };
-  }
-  if (genUrl) {
-    return {
-      imageUrl: genUrl,
-      modelUsed: "Técnica Óleo Bellas Artes",
-    };
-  }
-  throw new Error("OpenAI no devolvió una imagen válida.");
+  throw new Error(
+    lastGenErr
+      ? `Error en atelier artístico: ${lastGenErr}`
+      : "OpenAI no devolvió una imagen válida.",
+  );
 }
 
 /**
@@ -1022,16 +1080,13 @@ async function runGeminiFusion(
     },
   ];
 
-  // Priorizar gemini-3.1-flash-image-preview (mejor edición multi-imagen) con fallback a gemini-2.5-flash-image
-  const candidateModels = [
-    "gemini-3.1-flash-image-preview",
-    "gemini-3.1-flash-image",
-    "gemini-2.5-flash-image",
-  ];
-
+  // Auto-descubrimiento dinámico de modelos Gemini de imagen (prioriza última versión estable)
+  const candidateModels = await resolveOrderedImageModels("gemini", geminiKey);
+  let didForceRefreshGemini = false;
   let lastError = "";
 
-  for (const modelId of candidateModels) {
+  for (let i = 0; i < candidateModels.length; i++) {
+    const modelId = candidateModels[i];
     onProgress?.(
       45,
       "Componiendo contrastes de luz y atmósfera escénica...",
@@ -1072,6 +1127,21 @@ async function runGeminiFusion(
         throw new Error(
           "La clave GEMINI_API_KEY no es válida. Verifica tu API Key en Google AI Studio.",
         );
+      }
+      if (
+        !didForceRefreshGemini &&
+        isModelRetiredOrMissingError(res.status, lastError)
+      ) {
+        didForceRefreshGemini = true;
+        invalidateAiModelCache("gemini");
+        const refreshed = await resolveOrderedImageModels("gemini", geminiKey, {
+          forceRefresh: true,
+        });
+        for (const candidate of refreshed) {
+          if (!candidateModels.includes(candidate)) {
+            candidateModels.push(candidate);
+          }
+        }
       }
     }
   }
@@ -1146,7 +1216,7 @@ Output ONLY the direction note, nothing else.`;
       },
       character,
       openaiKeyFallback,
-      ["gpt-image-1.5", "chatgpt-image-latest"],
+      undefined,
       petIdentityFingerprint,
       wardrobeDesc,
       { pet1Data, pet2Data, themeData },
@@ -1485,7 +1555,12 @@ export async function runMultiModelFusionPipeline(
       baseInput: MultiModelFusionInput,
       generator: (
         attemptInput: MultiModelFusionInput,
-      ) => Promise<{ imageUrl: string; modelUsed: string }>,
+        retryCtx?: { excludeModelId?: string; isRefusalRetry?: boolean },
+      ) => Promise<{
+        imageUrl: string;
+        modelUsed: string;
+        providerModelId?: string;
+      }>,
       label: string,
     ): Promise<{
       imageUrl: string;
@@ -1511,7 +1586,12 @@ export async function runMultiModelFusionPipeline(
         return first;
       }
 
-      if (eval1.passed || !eval1.correctionNote) {
+      const isFirstUnusable =
+        eval1.isRefusalOrTextCard ||
+        !eval1.isValidPetPortrait ||
+        eval1.score <= 2.5;
+
+      if (!isFirstUnusable && (eval1.passed || !eval1.correctionNote)) {
         return {
           ...first,
           qualityScore: eval1.score,
@@ -1520,9 +1600,10 @@ export async function runMultiModelFusionPipeline(
         };
       }
 
-      // Auto-reintento inteligente (máx. 1 vez) inyectando la corrección exacta del Juez de Calidad
+      // Auto-reintento inteligente (máx. 1 vez): si el modelo devolvió una tarjeta de rechazo/inválida,
+      // cambiamos inmediatamente al siguiente modelo disponible y descartamos la imagen inválida.
       console.info(
-        `[AI Quality Judge] ${label} scored ${eval1.score}/10 — auto-retrying with correction: ${eval1.correctionNote}`,
+        `[AI Quality Judge] ${label} scored ${eval1.score}/10 (refusal=${eval1.isRefusalOrTextCard}) — auto-retrying with correction: ${eval1.correctionNote}`,
       );
       onProgress?.(
         78,
@@ -1533,15 +1614,20 @@ export async function runMultiModelFusionPipeline(
       try {
         const retryInput: MultiModelFusionInput = {
           ...baseInput,
-          customPrompt: [
-            baseInput.customPrompt?.trim(),
-            `CRITICAL QUALITY CORRECTION FROM ART INSPECTOR (FIX THIS IMMEDIATELY): ${eval1.correctionNote}`,
-          ]
-            .filter(Boolean)
-            .join("\n"),
+          customPrompt: isFirstUnusable
+            ? "Create a classic warm museum oil painting portrait of this beloved pet wearing the festive traditional costume and background scenery. Pure artistic pet portrait, no text, no icons."
+            : [
+                baseInput.customPrompt?.trim(),
+                `ART STUDIO REFINEMENT NOTE: ${eval1.correctionNote}`,
+              ]
+                .filter(Boolean)
+                .join("\n"),
         };
 
-        const second = await generator(retryInput);
+        const second = await generator(retryInput, {
+          excludeModelId: isFirstUnusable ? first.providerModelId : undefined,
+          isRefusalRetry: isFirstUnusable,
+        });
         const eval2 = await evaluatePortraitQuality({
           pet1Data: sharedAssets.pet1Data,
           themeData: sharedAssets.themeData,
@@ -1550,10 +1636,31 @@ export async function runMultiModelFusionPipeline(
           characterName: character.name,
         });
 
-        if (!eval2 || eval2.score >= eval1.score) {
+        const isSecondUnusable = Boolean(
+          eval2 &&
+            (eval2.isRefusalOrTextCard ||
+              !eval2.isValidPetPortrait ||
+              eval2.score <= 2.5),
+        );
+
+        if (isSecondUnusable) {
+          if (isFirstUnusable) {
+            throw new Error(
+              `${label} generó una imagen de rechazo o no válida en ambos intentos y fue descartada.`,
+            );
+          }
+          return {
+            ...first,
+            qualityScore: eval1.score,
+            qualityBreakdown: eval1.breakdown,
+            wasAutoRetried: true,
+          };
+        }
+
+        if (isFirstUnusable || !eval2 || eval2.score >= eval1.score) {
           return {
             ...second,
-            qualityScore: eval2?.score ?? eval1.score,
+            qualityScore: eval2?.score ?? (isFirstUnusable ? 8 : eval1.score),
             qualityBreakdown: eval2?.breakdown ?? eval1.breakdown,
             wasAutoRetried: true,
           };
@@ -1567,7 +1674,13 @@ export async function runMultiModelFusionPipeline(
           wasAutoRetried: true,
         };
       } catch (retryErr) {
-        console.warn(`[AI Quality Judge] ${label} retry failed, keeping first attempt:`, retryErr);
+        if (isFirstUnusable) {
+          throw retryErr;
+        }
+        console.warn(
+          `[AI Quality Judge] ${label} retry failed, keeping first attempt:`,
+          retryErr,
+        );
         return {
           ...first,
           qualityScore: eval1.score,
@@ -1578,12 +1691,12 @@ export async function runMultiModelFusionPipeline(
     };
 
     // Arquitectura 1 propuesta = 1 proveedor en paralelo:
-    // Propuesta 1: OpenAI (gpt-image-1.5) | Propuesta 2: Google Gemini (gemini-3.1-flash-image-preview)
+    // Propuesta 1: OpenAI (auto-descubrimiento) | Propuesta 2: Google Gemini (auto-descubrimiento)
     const [openaiResult, geminiResult] = await Promise.allSettled([
       hasValidOpenAI
         ? runWithQualityGuard(
             proposal1Input,
-            (attemptInput) =>
+            (attemptInput, retryCtx) =>
               runOpenAIFusion(
                 attemptInput,
                 character,
@@ -1592,6 +1705,9 @@ export async function runMultiModelFusionPipeline(
                 sharedPetFingerprint,
                 sharedWardrobeDesc,
                 sharedAssets,
+                retryCtx?.excludeModelId
+                  ? [retryCtx.excludeModelId]
+                  : undefined,
               ),
             "Propuesta 1 (OpenAI)",
           )
@@ -1629,10 +1745,13 @@ export async function runMultiModelFusionPipeline(
         wasAutoRetried: openaiResult.value.wasAutoRetried,
       });
     } else {
-      console.warn(
-        "[OpenAI Proposal 1 Error]:",
-        (openaiResult as PromiseRejectedResult).reason,
-      );
+      const errObj = (openaiResult as PromiseRejectedResult).reason;
+      const reason =
+        errObj?.message || String(errObj || "Error en OpenAI");
+      console.warn("[OpenAI Proposal 1 Error]:", errObj?.stack || reason);
+      if (hasValidOpenAI) {
+        void reportAiProviderDegradation({ provider: "openai", reason });
+      }
     }
 
     if (geminiResult.status === "fulfilled") {
@@ -1650,10 +1769,13 @@ export async function runMultiModelFusionPipeline(
         wasAutoRetried: geminiResult.value.wasAutoRetried,
       });
     } else {
-      console.warn(
-        "[Gemini Proposal 2 Error]:",
-        (geminiResult as PromiseRejectedResult).reason,
-      );
+      const errObj = (geminiResult as PromiseRejectedResult).reason;
+      const reason =
+        errObj?.message || String(errObj || "Error en Gemini");
+      console.warn("[Gemini Proposal 2 Error]:", errObj?.stack || reason);
+      if (hasValidGemini) {
+        void reportAiProviderDegradation({ provider: "gemini", reason });
+      }
     }
 
     // Entregar exclusivamente las propuestas reales generadas por los modelos que respondieron

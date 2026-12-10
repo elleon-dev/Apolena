@@ -15,6 +15,19 @@ import {
   Text,
 } from "@react-email/components";
 
+export interface OrderCreatedAdminEmailItemSummary {
+  product_type?: string;
+  theme_name?: string | null;
+  orientation?: string | null;
+  size_label?: string | null;
+  frame_name?: string | null;
+  quantity?: number;
+  unit_price?: number;
+  subtotal?: number;
+  pet_name?: string | null;
+  dedication_note?: string | null;
+}
+
 export interface OrderCreatedAdminEmailProps {
   order_code: string;
   tracking_id: string;
@@ -27,6 +40,7 @@ export interface OrderCreatedAdminEmailProps {
   advance_amount: number;
   remaining_amount: number;
   product_type?: string;
+  items?: OrderCreatedAdminEmailItemSummary[];
   customizations?: {
     product_type?: string;
     orientation?: string;
@@ -65,6 +79,7 @@ export default function OrderCreatedAdminEmail({
   advance_amount = 195,
   remaining_amount = 0,
   product_type,
+  items,
   customizations = {
     size_label: "Grande (L) · 40 × 50 cm",
     frame_name: "Lienzo en Bastidor de Madera",
@@ -77,13 +92,19 @@ export default function OrderCreatedAdminEmail({
   const resolvedProductType =
     product_type || customizations?.product_type || "cuadros_personalizados";
   const isFotolienzo = resolvedProductType === "fotolienzo";
+  const hasMultipleItems = Array.isArray(items) && items.length > 1;
+  const totalUnits = hasMultipleItems
+    ? items.reduce((sum, it) => sum + Math.max(1, Number(it.quantity) || 1), 0)
+    : 1;
   const orientationLabel = customizations?.orientation
     ? ADMIN_ORIENTATION_LABEL_MAP[customizations.orientation] ||
       customizations.orientation
     : null;
-  const productBadgeLabel = isFotolienzo
-    ? "FOTOLIENZO PERSONALIZADO"
-    : "ESTILOS PERSONALIZADOS IA";
+  const productBadgeLabel = hasMultipleItems
+    ? `CARRITO MULTI-PRODUCTO (${totalUnits} UNIDADES)`
+    : isFotolienzo
+      ? "FOTOLIENZO PERSONALIZADO"
+      : "ESTILOS PERSONALIZADOS IA";
 
   return (
     <Html lang="es">
@@ -125,29 +146,68 @@ export default function OrderCreatedAdminEmail({
           {/* Especificaciones de Taller */}
           <Section style={infoCard}>
             <Heading as="h2" style={cardTitle}>
-              {isFotolienzo
-                ? "Especificaciones del Fotolienzo"
-                : "Especificaciones del Cuadro IA"}
+              {hasMultipleItems
+                ? `Productos del Carrito (${totalUnits} unidades · Envío consolidado)`
+                : isFotolienzo
+                  ? "Especificaciones del Fotolienzo"
+                  : "Especificaciones del Cuadro IA"}
             </Heading>
             <Hr style={divider} />
-            <Text style={line}>
-              <strong>Producto:</strong>{" "}
-              {isFotolienzo
-                ? `Fotolienzo Personalizado${orientationLabel ? ` · Orientación ${orientationLabel}` : ""}`
-                : `Estilos Personalizados${customizations.theme_name ? ` · ${customizations.theme_name}` : ""}`}
-            </Text>
-            <Text style={line}><strong>Medida Lienzo:</strong> {customizations.size_label || "No especificado"}</Text>
-            <Text style={line}><strong>Presentación:</strong> {customizations.frame_name || "Lienzo en bastidor"}</Text>
-            {petName && (
-              <Text style={lineGold}>
-                <strong>
-                  {isFotolienzo ? "Nombre grabado en lienzo:" : "Nombre de Mascota grabado:"}
-                </strong>{" "}
-                &ldquo;{petName}&rdquo;
-              </Text>
-            )}
-            {customizations.dedication_note && (
-              <Text style={line}><strong>Dedicatoria (Regalo):</strong> &ldquo;{customizations.dedication_note}&rdquo;</Text>
+            {hasMultipleItems ? (
+              <>
+                {items.map((it, idx) => {
+                  const itemIsFoto = it.product_type === "fotolienzo";
+                  const itemOrient = it.orientation
+                    ? ADMIN_ORIENTATION_LABEL_MAP[it.orientation] ||
+                      it.orientation
+                    : null;
+                  const qty = Math.max(1, Number(it.quantity) || 1);
+                  const lineSub = Number(
+                    it.subtotal ?? (Number(it.unit_price || 0) * qty),
+                  );
+                  return (
+                    <Text key={idx} style={line}>
+                      <strong>
+                        {idx + 1}. ({qty}x){" "}
+                        {itemIsFoto
+                          ? `Fotolienzo${itemOrient ? ` (${itemOrient})` : ""}`
+                          : `Estilo Personalizado${it.theme_name ? ` · ${it.theme_name}` : ""}`}
+                      </strong>{" "}
+                      — {it.size_label || "Medida"} ·{" "}
+                      {it.frame_name || "Bastidor 3D"}
+                      {it.pet_name ? ` · Nombre: "${it.pet_name}"` : ""} ·{" "}
+                      <strong>S/ {lineSub.toFixed(2)}</strong>
+                    </Text>
+                  );
+                })}
+                <Text style={lineGold}>
+                  <strong>Nota logística:</strong> Despachar cada producto a su
+                  taller correspondiente, recepcionar en oficina Apolena y
+                  consolidar en un solo envío al cliente.
+                </Text>
+              </>
+            ) : (
+              <>
+                <Text style={line}>
+                  <strong>Producto:</strong>{" "}
+                  {isFotolienzo
+                    ? `Fotolienzo Personalizado${orientationLabel ? ` · Orientación ${orientationLabel}` : ""}`
+                    : `Estilos Personalizados${customizations.theme_name ? ` · ${customizations.theme_name}` : ""}`}
+                </Text>
+                <Text style={line}><strong>Medida Lienzo:</strong> {customizations.size_label || "No especificado"}</Text>
+                <Text style={line}><strong>Presentación:</strong> {customizations.frame_name || "Lienzo en bastidor"}</Text>
+                {petName && (
+                  <Text style={lineGold}>
+                    <strong>
+                      {isFotolienzo ? "Nombre grabado en lienzo:" : "Nombre de Mascota grabado:"}
+                    </strong>{" "}
+                    &ldquo;{petName}&rdquo;
+                  </Text>
+                )}
+                {customizations.dedication_note && (
+                  <Text style={line}><strong>Dedicatoria (Regalo):</strong> &ldquo;{customizations.dedication_note}&rdquo;</Text>
+                )}
+              </>
             )}
           </Section>
 

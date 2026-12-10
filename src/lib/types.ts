@@ -23,7 +23,7 @@ export const AI_PROVIDERS: AIProviderInfo[] = [
   {
     id: "openai",
     name: "OpenAI Studio",
-    modelName: "gpt-image-1.5 (Medium · ~$0.04)",
+    modelName: "Auto (gpt-image-2.6-flare+)",
     badge: "Recomendado",
     description:
       "Integra 1 o 2 mascotas junto con la imagen de referencia manteniendo el pelaje, manchas y facciones reales a bajo costo.",

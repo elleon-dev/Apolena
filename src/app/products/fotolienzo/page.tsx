@@ -18,6 +18,8 @@ import {
   X,
 } from "lucide-react";
 import { Header } from "@/components/Header";
+import { useCart } from "@/components/CartProvider";
+import { loadStoredCart } from "@/lib/cart";
 import { Footer } from "@/components/Footer";
 import type { AppliedCouponClient } from "@/components/CouponInputBox";
 import { SizeSelectorGrid } from "@/components/canvas/SizeSelectorGrid";
@@ -187,8 +189,12 @@ function readLocalImageDimensions(
 
 function FotolienzoStudioContent() {
   const router = useRouter();
+  const { addItem: addItemToCart, updateItem: updateCartItem } = useCart();
   const searchParams = useSearchParams();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [editingCartItemId, setEditingCartItemId] = useState<string | null>(
+    null,
+  );
 
   const [step, setStep] = useState<1 | 2>(1);
   const [isDragging, setIsDragging] = useState(false);
@@ -230,6 +236,76 @@ function FotolienzoStudioContent() {
     useState<AppliedCouponClient | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [showAuthGateModal, setShowAuthGateModal] = useState(false);
+
+  // Hidratación de modo edición desde el carrito (?editCartItem=<id>)
+  const hydrateFromCartItem = React.useCallback((cartItemId: string) => {
+    const found = loadStoredCart().items.find(
+      (it) =>
+        it.id === cartItemId &&
+        it.customizations?.product_type === "fotolienzo",
+    );
+    if (!found) return;
+    const c = found.customizations || {};
+    const rawOrient = c.orientation;
+    const orientation: CanvasOrientation =
+      rawOrient === "landscape" || rawOrient === "square"
+        ? rawOrient
+        : "portrait";
+    const dims = c.source_dimensions;
+    setEditingCartItemId(found.id);
+    setUploadedPhoto({
+      hdUrl:
+        (typeof c.master_art_url === "string" && c.master_art_url) ||
+        found.pet_photo_url ||
+        found.generated_art_url,
+      previewUrl: found.generated_art_url,
+      width: typeof dims?.width === "number" ? dims.width : 2400,
+      height: typeof dims?.height === "number" ? dims.height : 3600,
+      orientation,
+    });
+    if (c.pet_inscription?.enabled && c.pet_inscription.pet_name) {
+      setIncludePetInscription(true);
+      setPetInscriptionName(c.pet_inscription.pet_name);
+      if (c.pet_inscription.color) {
+        setPetInscriptionColor(
+          resolvePetInscriptionColor(c.pet_inscription.color).id,
+        );
+      }
+    } else {
+      setIncludePetInscription(false);
+      setPetInscriptionName("");
+    }
+    setStep(2);
+  }, []);
+
+  useEffect(() => {
+    const editId = searchParams.get("editCartItem");
+    if (editId) {
+      hydrateFromCartItem(editId);
+    }
+    const onEditEvent = (ev: Event) => {
+      const itemId = (ev as CustomEvent<{ itemId?: string }>).detail?.itemId;
+      if (itemId) hydrateFromCartItem(itemId);
+    };
+    window.addEventListener("apolena:edit-cart-item", onEditEvent);
+    return () =>
+      window.removeEventListener("apolena:edit-cart-item", onEditEvent);
+  }, [searchParams, hydrateFromCartItem]);
+
+  useEffect(() => {
+    if (!editingCartItemId) return;
+    const found = loadStoredCart().items.find((it) => it.id === editingCartItemId);
+    if (!found) return;
+    const c = found.customizations || {};
+    if (c.size_id) {
+      const sizeMatch = catalogSizes.find((s) => s.id === c.size_id);
+      if (sizeMatch) setSelectedSize(sizeMatch);
+    }
+    if (c.frame_id) {
+      const frameMatch = catalogFrames.find((f) => f.id === c.frame_id);
+      if (frameMatch) setSelectedFrame(frameMatch);
+    }
+  }, [editingCartItemId, catalogSizes, catalogFrames]);
 
   // Cargar catálogo oficial y estado de sesión
   useEffect(() => {
@@ -517,12 +593,6 @@ function FotolienzoStudioContent() {
           : null,
     };
 
-    try {
-      localStorage.setItem("apolena_checkout_draft", JSON.stringify(draft));
-    } catch {
-      // Ignorar
-    }
-
     trackBeginCheckout({
       value: currentUnitPrice,
       characterId: "fotolienzo",
@@ -531,12 +601,33 @@ function FotolienzoStudioContent() {
       frameName: selectedFrame.name,
     });
 
-    if (!isAuthenticated) {
-      setShowAuthGateModal(true);
-      return;
-    }
+    const cartPayload = {
+      product_id: draft.product_id,
+      generation_job_id: draft.generation_job_id,
+      selected_variant_id: draft.selected_variant_id,
+      pet_photo_url: draft.pet_photo_url,
+      generated_art_url: draft.generated_art_url,
+      unit_price: draft.unit_price,
+      customizations: draft.customizations,
+    };
 
-    router.push("/checkout");
+    if (editingCartItemId) {
+      updateCartItem(editingCartItemId, cartPayload, {
+        openDrawer: true,
+        coupon: draft.coupon,
+      });
+      setEditingCartItemId(null);
+      try {
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete("editCartItem");
+        window.history.replaceState({}, "", cleanUrl.toString());
+      } catch {}
+    } else {
+      addItemToCart(cartPayload, {
+        openDrawer: true,
+        coupon: draft.coupon,
+      });
+    }
   };
 
   return (
@@ -819,6 +910,28 @@ function FotolienzoStudioContent() {
         {/* ================================================================= */}
         {step === 2 && uploadedPhoto && (
           <div className="space-y-6 animate-in fade-in duration-300">
+            {editingCartItemId && (
+              <div className="px-4 py-2.5 rounded-2xl bg-[#174B3D]/10 border border-[#174B3D]/25 flex items-center justify-between gap-3 text-xs text-[#174B3D]">
+                <span className="font-semibold">
+                  Editando un Fotolienzo de tu carrito · Ajusta medida, marco o
+                  nombre y guarda los cambios.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingCartItemId(null);
+                    try {
+                      const cleanUrl = new URL(window.location.href);
+                      cleanUrl.searchParams.delete("editCartItem");
+                      window.history.replaceState({}, "", cleanUrl.toString());
+                    } catch {}
+                  }}
+                  className="font-bold underline shrink-0 cursor-pointer"
+                >
+                  Cancelar edición
+                </button>
+              </div>
+            )}
             <div className="hidden lg:block">
               <button
                 type="button"
@@ -870,6 +983,11 @@ function FotolienzoStudioContent() {
                 window.scrollTo({ top: 0, behavior: "smooth" });
               }}
               onContinue={handleProceedToCheckout}
+              ctaLabel={
+                editingCartItemId
+                  ? "Guardar cambios en el carrito"
+                  : "Agregar al carrito"
+              }
             />
 
             {/* DESKTOP 2-COLUMN LAYOUT (lg+) */}
@@ -1011,7 +1129,11 @@ function FotolienzoStudioContent() {
                   onApplyCoupon={(coupon) => setAppliedCoupon(coupon)}
                   onRemoveCoupon={() => setAppliedCoupon(null)}
                   onContinue={handleProceedToCheckout}
-                  continueLabel="Continuar"
+                  continueLabel={
+                    editingCartItemId
+                      ? "Guardar cambios en el carrito"
+                      : "Agregar al carrito"
+                  }
                   extraActions={
                     <WhatsappAssistButton
                       variant="card"

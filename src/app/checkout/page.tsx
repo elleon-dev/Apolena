@@ -30,10 +30,22 @@ import {
   PenTool,
   Gift,
   Truck,
+  Minus,
+  Pencil,
+  Plus,
+  Trash2,
 } from "lucide-react";
 import type { OrderItemCustomizations, OrderRecord } from "@/lib/db-service";
 import { DeliveryMapPicker } from "@/components/DeliveryMapPicker";
 import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
+import { useCart } from "@/components/CartProvider";
+import {
+  CART_MAX_ITEM_QUANTITY,
+  getCartItemDisplayTitle,
+  getCartItemEditHref,
+  loadStoredCart,
+  type CartItem,
+} from "@/lib/cart";
 import {
   buildGoogleMapsUrl,
   DeliveryPinLocation,
@@ -76,6 +88,14 @@ const DEFAULT_DRAFT: CheckoutDraft = {
 function CheckoutContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const {
+    items: cartItems,
+    coupon: cartCoupon,
+    isHydrated: isCartHydrated,
+    updateQuantity: updateCartQuantity,
+    removeItem: removeCartItem,
+    clearCart,
+  } = useCart();
 
   const [draft, setDraft] = useState<CheckoutDraft>(DEFAULT_DRAFT);
   const [paymentSettings, setPaymentSettings] = useState<any>(null);
@@ -158,6 +178,26 @@ function CheckoutContent() {
       }
 
       if (!hasValidDraft) {
+        const storedCart = loadStoredCart();
+        if (storedCart.items.length > 0) {
+          const first = storedCart.items[0];
+          setDraft({
+            product_id: first.product_id,
+            generation_job_id: first.generation_job_id ?? null,
+            selected_variant_id: first.selected_variant_id ?? null,
+            pet_photo_url: first.pet_photo_url ?? null,
+            generated_art_url: first.generated_art_url,
+            unit_price: first.unit_price,
+            customizations: first.customizations as OrderItemCustomizations,
+          });
+          if (storedCart.coupon) {
+            setAppliedCoupon(storedCart.coupon);
+          }
+          hasValidDraft = true;
+        }
+      }
+
+      if (!hasValidDraft) {
         router.replace("/");
         return;
       }
@@ -231,21 +271,85 @@ function CheckoutContent() {
     setCurrentUser(null);
   };
 
+  const effectiveItems: CartItem[] =
+    cartItems.length > 0
+      ? cartItems
+      : [
+          {
+            id: "legacy-draft",
+            signature: "legacy-draft",
+            added_at: "",
+            quantity: 1,
+            product_id: draft.product_id,
+            generation_job_id: draft.generation_job_id ?? null,
+            selected_variant_id: draft.selected_variant_id ?? null,
+            pet_photo_url: draft.pet_photo_url ?? null,
+            generated_art_url: draft.generated_art_url,
+            unit_price: draft.unit_price,
+            customizations: draft.customizations as any,
+          },
+        ];
+
+  const totalItemCount = effectiveItems.reduce(
+    (sum, it) => sum + Math.max(1, it.quantity || 1),
+    0,
+  );
+  const isMultiItemCart = totalItemCount > 1 || effectiveItems.length > 1;
+
+  useEffect(() => {
+    if (isCartHydrated && cartCoupon && !appliedCoupon) {
+      setAppliedCoupon(cartCoupon);
+    }
+  }, [isCartHydrated, cartCoupon, appliedCoupon]);
+
+  useEffect(() => {
+    if (!isCartHydrated || !isDraftReady || createdOrder || isSubmitting) return;
+    if (cartItems.length === 0) {
+      try {
+        if (!localStorage.getItem("apolena_checkout_draft")) {
+          router.replace("/");
+        }
+      } catch {}
+    }
+  }, [isCartHydrated, isDraftReady, cartItems.length, createdOrder, isSubmitting, router]);
+
   const shippingCost =
     department.trim().toLowerCase() === "lima"
       ? shippingRates.lima_metropolitana_pen
       : shippingRates.provincias_pen;
 
-  const subtotal = draft.unit_price;
+  const subtotal = Number(
+    effectiveItems
+      .reduce(
+        (sum, it) => sum + Number(it.unit_price || 0) * Math.max(1, it.quantity || 1),
+        0,
+      )
+      .toFixed(2),
+  );
   const catalogDiscountPen = Number(
-    draft.customizations?.catalog_discount_pen || 0,
+    effectiveItems
+      .reduce(
+        (sum, it) =>
+          sum +
+          Number(it.customizations?.catalog_discount_pen || 0) *
+            Math.max(1, it.quantity || 1),
+        0,
+      )
+      .toFixed(2),
+  );
+  const nonStackableItem = effectiveItems.find(
+    (it) =>
+      Number(it.customizations?.catalog_discount_pen || 0) > 0 &&
+      it.customizations?.allow_coupon_stacking === false,
   );
   const catalogDiscountLabel =
-    draft.customizations?.catalog_discount_label || null;
-  const couponDisabledReason =
-    catalogDiscountPen > 0 && draft.customizations?.allow_coupon_stacking === false
-      ? `Este producto ya incluye descuento promocional (${catalogDiscountLabel || `-S/ ${catalogDiscountPen.toFixed(2)}`}) y no es acumulable con cupones.`
-      : null;
+    nonStackableItem?.customizations?.catalog_discount_label ||
+    effectiveItems.find((it) => it.customizations?.catalog_discount_label)
+      ?.customizations?.catalog_discount_label ||
+    null;
+  const couponDisabledReason = nonStackableItem
+    ? `Uno o más productos ya incluyen descuento promocional (${catalogDiscountLabel || `-S/ ${catalogDiscountPen.toFixed(2)}`}) y no es acumulable con cupones.`
+    : null;
 
   useEffect(() => {
     if (couponDisabledReason && appliedCoupon) {
@@ -329,21 +433,40 @@ function CheckoutContent() {
     setIsSubmitting(true);
 
     try {
+      const primaryItem = effectiveItems[0];
+      const payloadItems = effectiveItems.map((it, idx) => ({
+        product_id: it.product_id,
+        generation_job_id: it.generation_job_id || null,
+        selected_variant_id:
+          it.selected_variant_id ||
+          it.customizations?.selected_variant_id ||
+          "variant-1",
+        pet_photo_url: it.pet_photo_url || null,
+        generated_art_url: it.generated_art_url,
+        quantity: Math.max(1, it.quantity || 1),
+        unit_price: it.unit_price,
+        customizations: {
+          ...it.customizations,
+          ...(idx === 0 && deliveryPin ? { delivery_location: deliveryPin } : {}),
+        },
+      }));
+
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          product_id: draft.product_id,
-          generation_job_id: draft.generation_job_id || null,
+          product_id: primaryItem.product_id,
+          generation_job_id: primaryItem.generation_job_id || null,
           coupon_code: effectiveAppliedCoupon?.code || null,
           selected_variant_id:
-            draft.selected_variant_id ||
-            draft.customizations?.selected_variant_id ||
+            primaryItem.selected_variant_id ||
+            primaryItem.customizations?.selected_variant_id ||
             "variant-1",
-          pet_photo_url: draft.pet_photo_url,
-          generated_art_url: draft.generated_art_url,
-          quantity: 1,
-          unit_price: subtotal,
+          pet_photo_url: primaryItem.pet_photo_url,
+          generated_art_url: primaryItem.generated_art_url,
+          quantity: primaryItem.quantity,
+          unit_price: primaryItem.unit_price,
+          items: payloadItems,
           shipping_cost: shippingCost,
           payment_method: paymentMethod,
           operation_number: isCourtesyOrder
@@ -353,10 +476,7 @@ function CheckoutContent() {
             : operationNumber,
           proof_image_url: isCourtesyOrder ? null : proofImageUrl,
           notes,
-          customizations: {
-            ...draft.customizations,
-            ...(deliveryPin ? { delivery_location: deliveryPin } : {}),
-          },
+          customizations: payloadItems[0].customizations,
           shipping: {
             name,
             phone,
@@ -412,11 +532,14 @@ function CheckoutContent() {
             },
           }),
         );
+        clearCart();
         localStorage.removeItem("apolena_checkout_draft");
         localStorage.removeItem("apolena_pending_checkout");
         sessionStorage.removeItem("apolena_studio_state");
-        if (draft.generation_job_id) {
-          removeSavedCreation(draft.generation_job_id);
+        for (const it of effectiveItems) {
+          if (it.generation_job_id) {
+            removeSavedCreation(it.generation_job_id);
+          }
         }
       } catch {}
 
@@ -1237,70 +1360,179 @@ function CheckoutContent() {
             {/* Right 5 Columns: Order Summary & Payment Breakdown */}
             <div className="lg:col-span-5 space-y-5 lg:sticky lg:top-28">
               <div className="bg-white border border-cream-200 rounded-3xl p-6 shadow-soft space-y-5">
-                <h3 className="font-serif text-xl font-semibold text-stone-900">
-                  Resumen de tu Cuadro Personalizado
-                </h3>
-
-                <div className="flex items-start gap-4 p-3.5 rounded-2xl bg-cream-50 border border-cream-200">
-                  <img
-                    src={draft.generated_art_url}
-                    alt="Retrato seleccionado"
-                    className="w-24 h-24 rounded-xl object-cover border border-cream-200 flex-shrink-0"
-                  />
-                  <div className="text-xs space-y-1 min-w-0">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-terracotta-600">
-                      {draft.customizations.theme_name}
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-serif text-xl font-semibold text-stone-900">
+                    {isMultiItemCart
+                      ? `Resumen de tu Carrito (${totalItemCount})`
+                      : "Resumen de tu Cuadro Personalizado"}
+                  </h3>
+                  {isMultiItemCart && (
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#174B3D]/10 text-[#174B3D] border border-[#174B3D]/20">
+                      Envío único
                     </span>
-                    <h4 className="font-semibold text-stone-900">
-                      {draft.customizations?.product_type === "fotolienzo"
-                        ? "Fotolienzo Personalizado"
-                        : "Cuadro Artístico Personalizado"}
-                    </h4>
-                    <p className="text-stone-600">
-                      Medida: <strong>{draft.customizations.size_label}</strong>
-                    </p>
-                    <p className="text-stone-600">
-                      Presentación:{" "}
-                      <strong>
-                        {draft.customizations.frame_name ||
-                          "Lienzo de tela canvas en bastidor"}
-                      </strong>
-                    </p>
-                    {draft.customizations?.pet_inscription?.enabled &&
-                      draft.customizations.pet_inscription.pet_name && (
-                        <div className="pt-1.5">
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-50 text-amber-900 border border-amber-200 text-[11px] font-medium">
-                            <PenTool className="w-3 h-3 text-[#c6a26c]" />
-                            <span>
-                              Nombre grabado:{" "}
-                              <strong className="font-brush text-stone-950 font-bold text-sm tracking-wide">
-                                &ldquo;{draft.customizations.pet_inscription.pet_name}&rdquo;
-                              </strong>{" "}
-                              <span className="text-[10px] text-stone-500">(Brush blanco diagonal)</span>
-                            </span>
-                          </span>
-                        </div>
-                      )}
-                    {draft.customizations?.dedication_note && (
-                      <div className="pt-1.5">
-                        <span className="inline-flex items-start gap-1.5 px-2.5 py-1.5 rounded-xl bg-terracotta-50/70 text-stone-800 border border-terracotta-200/80 text-[11px] font-medium w-full">
-                          <Gift className="w-3.5 h-3.5 text-[#c6a26c] shrink-0 mt-0.5" />
-                          <span className="leading-relaxed">
-                            Dedicatoria (Regalo):{" "}
-                            <strong className="text-stone-900 font-semibold italic">
-                              &ldquo;{draft.customizations.dedication_note}&rdquo;
-                            </strong>
-                          </span>
-                        </span>
-                      </div>
-                    )}
+                  )}
+                </div>
+
+                {isMultiItemCart && (
+                  <div className="p-3 rounded-2xl bg-emerald-50/80 border border-emerald-200 flex items-start gap-2.5 text-[11px] text-emerald-900 leading-relaxed">
+                    <Truck className="w-4 h-4 text-[#174B3D] shrink-0 mt-0.5" />
+                    <span>
+                      Cada producto pasa por su propio taller y luego los
+                      consolidamos en nuestra oficina para entregártelos juntos
+                      en un solo envío.
+                    </span>
                   </div>
+                )}
+
+                <div className="space-y-3 max-h-[380px] overflow-y-auto pr-0.5">
+                  {effectiveItems.map((item) => {
+                    const isItemFotolienzo =
+                      item.customizations?.product_type === "fotolienzo";
+                    const itemLineTotal = item.unit_price * item.quantity;
+                    const canManageCartItem = cartItems.length > 0;
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-cream-50 border border-cream-200"
+                      >
+                        <img
+                          src={item.generated_art_url}
+                          alt={getCartItemDisplayTitle(item)}
+                          className="w-20 h-24 rounded-xl object-cover border border-cream-200 flex-shrink-0"
+                        />
+                        <div className="text-xs space-y-1 min-w-0 flex-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-[10px] font-semibold uppercase tracking-wider text-terracotta-600 truncate">
+                              {isItemFotolienzo
+                                ? "Fotolienzo Personalizado"
+                                : item.customizations?.theme_name ||
+                                  "Estilo Personalizado"}
+                            </span>
+                            {canManageCartItem && (
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    router.push(getCartItemEditHref(item))
+                                  }
+                                  aria-label="Editar producto"
+                                  title="Editar medida, marco o nombre"
+                                  className="p-1 rounded-lg text-stone-400 hover:text-[#174B3D] hover:bg-[#174B3D]/10 transition-colors cursor-pointer"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                                {effectiveItems.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => removeCartItem(item.id)}
+                                    aria-label="Quitar producto"
+                                    title="Eliminar del carrito"
+                                    className="p-1 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                          <h4 className="font-semibold text-stone-900 leading-snug">
+                            {isItemFotolienzo
+                              ? "Fotolienzo Personalizado"
+                              : "Cuadro Artístico Personalizado"}
+                          </h4>
+                          <p className="text-stone-600">
+                            Medida:{" "}
+                            <strong>{item.customizations?.size_label}</strong>
+                          </p>
+                          <p className="text-stone-600">
+                            Presentación:{" "}
+                            <strong>
+                              {item.customizations?.frame_name ||
+                                "Lienzo de tela canvas en bastidor"}
+                            </strong>
+                          </p>
+                          {item.customizations?.pet_inscription?.enabled &&
+                            item.customizations.pet_inscription.pet_name && (
+                              <div className="pt-1">
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-50 text-amber-900 border border-amber-200 text-[11px] font-medium">
+                                  <PenTool className="w-3 h-3 text-[#c6a26c]" />
+                                  <span>
+                                    Nombre:{" "}
+                                    <strong className="font-brush text-stone-950 font-bold text-sm tracking-wide">
+                                      &ldquo;
+                                      {item.customizations.pet_inscription.pet_name}
+                                      &rdquo;
+                                    </strong>
+                                  </span>
+                                </span>
+                              </div>
+                            )}
+                          {item.customizations?.dedication_note && (
+                            <div className="pt-1">
+                              <span className="inline-flex items-start gap-1.5 px-2.5 py-1.5 rounded-xl bg-terracotta-50/70 text-stone-800 border border-terracotta-200/80 text-[11px] font-medium w-full">
+                                <Gift className="w-3.5 h-3.5 text-[#c6a26c] shrink-0 mt-0.5" />
+                                <span className="leading-relaxed">
+                                  Dedicatoria:{" "}
+                                  <strong className="text-stone-900 font-semibold italic">
+                                    &ldquo;{item.customizations.dedication_note}&rdquo;
+                                  </strong>
+                                </span>
+                              </span>
+                            </div>
+                          )}
+
+                          <div className="flex items-center justify-between gap-2 pt-2 mt-1 border-t border-cream-200/80">
+                            {canManageCartItem ? (
+                              <div className="inline-flex items-center gap-1 rounded-full border border-cream-200 bg-white px-1 py-0.5">
+                                <button
+                                  type="button"
+                                  disabled={item.quantity <= 1}
+                                  onClick={() =>
+                                    updateCartQuantity(item.id, item.quantity - 1)
+                                  }
+                                  aria-label="Disminuir cantidad"
+                                  className="w-5 h-5 rounded-full hover:bg-cream-50 text-stone-700 disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                                >
+                                  <Minus className="w-3 h-3" />
+                                </button>
+                                <span className="w-5 text-center text-[11px] font-bold text-stone-900">
+                                  {item.quantity}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={item.quantity >= CART_MAX_ITEM_QUANTITY}
+                                  onClick={() =>
+                                    updateCartQuantity(item.id, item.quantity + 1)
+                                  }
+                                  aria-label="Aumentar cantidad"
+                                  className="w-5 h-5 rounded-full hover:bg-cream-50 text-stone-700 disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-stone-500">
+                                Cantidad: {item.quantity}
+                              </span>
+                            )}
+                            <span className="font-bold text-[#174B3D] text-xs">
+                              S/ {itemLineTotal.toFixed(2)}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
 
                 {/* Financial Breakdown */}
                 <div className="space-y-2.5 text-xs pt-2 border-t border-cream-200">
                   <div className="flex justify-between text-stone-600">
-                    <span>Subtotal Cuadro</span>
+                    <span>
+                      {isMultiItemCart
+                        ? `Subtotal (${totalItemCount} productos)`
+                        : "Subtotal Cuadro"}
+                    </span>
                     <span className="font-medium text-stone-900">
                       S/ {subtotal.toFixed(2)}
                     </span>
@@ -1428,19 +1660,34 @@ function CheckoutContent() {
                   context={{
                     stage: "checkout",
                     productType:
-                      draft.customizations.product_type === "fotolienzo"
+                      effectiveItems[0]?.customizations?.product_type ===
+                      "fotolienzo"
                         ? "fotolienzo"
                         : "cuadros_personalizados",
-                    themeName: draft.customizations.theme_name || null,
-                    orientation: draft.customizations.orientation || null,
-                    sizeLabel: draft.customizations.size_label || null,
-                    frameName:
-                      draft.customizations.frame_name ||
-                      "Lienzo en bastidor 3D",
+                    themeName: isMultiItemCart
+                      ? `Carrito (${totalItemCount} productos)`
+                      : effectiveItems[0]?.customizations?.theme_name || null,
+                    orientation:
+                      !isMultiItemCart
+                        ? effectiveItems[0]?.customizations?.orientation || null
+                        : null,
+                    sizeLabel: isMultiItemCart
+                      ? effectiveItems
+                          .map(
+                            (it) =>
+                              `${it.quantity}x ${it.customizations?.cm_dimensions || it.customizations?.size_label || "Cuadro"}`,
+                          )
+                          .join(", ")
+                      : effectiveItems[0]?.customizations?.size_label || null,
+                    frameName: isMultiItemCart
+                      ? "Consolidado en 1 envío"
+                      : effectiveItems[0]?.customizations?.frame_name ||
+                        "Lienzo en bastidor 3D",
                     petName:
-                      draft.customizations.pet_inscription?.enabled &&
-                      draft.customizations.pet_inscription.pet_name
-                        ? draft.customizations.pet_inscription.pet_name
+                      !isMultiItemCart &&
+                      effectiveItems[0]?.customizations?.pet_inscription?.enabled &&
+                      effectiveItems[0]?.customizations?.pet_inscription?.pet_name
+                        ? effectiveItems[0].customizations.pet_inscription.pet_name
                         : null,
                     promoBadge: catalogDiscountLabel || null,
                     couponCode: effectiveAppliedCoupon?.code || null,

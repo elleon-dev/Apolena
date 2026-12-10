@@ -76,6 +76,7 @@ interface MobileStep3AppShellProps {
   onDownloadSample: () => void;
   onOpenShareModal: () => void;
   onOrderClick: () => void;
+  ctaLabel?: string;
   onUploadNewPhotos: () => void;
   onTryAnotherStyle: () => void;
   isSimulationJob: boolean;
@@ -142,6 +143,7 @@ export function MobileStep3AppShell({
   onDownloadSample,
   onOpenShareModal,
   onOrderClick,
+  ctaLabel = "Agregar al carrito",
   onUploadNewPhotos,
   onTryAnotherStyle,
   isSimulationJob,
@@ -802,7 +804,8 @@ export function MobileStep3AppShell({
             onClick={onOrderClick}
             className="flex-1 py-3.5 px-4 rounded-full bg-[#174B3D] hover:bg-[#123B30] active:scale-[0.99] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-card transition-all"
           >
-            <span className="truncate">Continuar</span>
+            <ShoppingBag className="w-4 h-4 text-[#c6a26c] shrink-0" />
+            <span className="truncate">{ctaLabel}</span>
             <ArrowRight className="w-4 h-4 text-[#c6a26c] shrink-0" />
           </button>
         </div>

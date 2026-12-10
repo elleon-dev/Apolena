@@ -8,6 +8,7 @@
 import type { FrameOption } from "@/lib/print-export";
 import {
   drawPetInscriptionOnCanvas,
+  ensurePetInscriptionFontLoaded,
   type PetInscriptionColorId,
 } from "@/lib/pet-inscription";
 
@@ -135,10 +136,8 @@ export async function generateSocialShareCard(
     fileSlug = "retrato",
   } = options;
 
-  // Esperar carga de tipografías (Kaushan Script / Playfair Display) antes de pintar en canvas
-  if (typeof document !== "undefined" && document.fonts?.ready) {
-    await document.fonts.ready.catch(() => {});
-  }
+  // Esperar carga explícita de Kaushan Script / Playfair Display antes de pintar en canvas
+  await ensurePetInscriptionFontLoaded();
 
   const isStory = format === "story";
   const width = 1080;

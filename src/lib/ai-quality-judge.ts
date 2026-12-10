@@ -10,6 +10,8 @@ export interface QualityBreakdown {
 export interface PortraitQualityEvaluation {
   score: number;
   passed: boolean;
+  isValidPetPortrait: boolean;
+  isRefusalOrTextCard: boolean;
   breakdown: QualityBreakdown;
   correctionNote: string | null;
 }
@@ -37,9 +39,15 @@ const learnedHintsCache = new Map<
 >();
 
 function parseDataUrl(dataUrl: string): JudgeImageInput | null {
-  const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
-  if (!match) return null;
-  return { mimeType: match[1], base64: match[2] };
+  if (!dataUrl || !dataUrl.startsWith("data:")) return null;
+  const marker = ";base64,";
+  const idx = dataUrl.indexOf(marker);
+  if (idx === -1) return null;
+  const mimeType = dataUrl.slice(5, idx).trim();
+  if (!mimeType.startsWith("image/")) return null;
+  const base64 = dataUrl.slice(idx + marker.length);
+  if (!base64) return null;
+  return { mimeType, base64 };
 }
 
 function clampScore(value: unknown, fallback = 8): number {
@@ -101,7 +109,9 @@ export async function evaluatePortraitQuality(params: {
     },
     {
       text: `You are a strict art quality inspector for luxury custom pet portraits. Evaluate IMAGE C against IMAGE A${themeData ? " and IMAGE B" : ""}.
-Score each metric from 1 (terrible) to 10 (perfect):
+FIRST CHECK (CRITICAL): Is IMAGE C actually a pet portrait? If IMAGE C is an AI policy refusal graphic (e.g., a shield icon or text like "I'm sorry, but I can't assist with that"), a text card, an error screen, blank/corrupted, or does NOT show a pet portrait at all, you MUST set "isRefusalOrTextCard": true, "isValidPetPortrait": false, and set all 4 scores to 1.
+
+Otherwise set "isRefusalOrTextCard": false, "isValidPetPortrait": true, and score each metric from 1 (terrible) to 10 (perfect):
 1. "petFidelity": Does IMAGE C depict the EXACT same animal species, face, natural real eye color/expression, fur colors/markings, and ears as IMAGE A? (Score <= 5 if it kept the sample animal from Image B, changed fur/species, or over-brightened/cartoonized the face).
 2. "proportions": Are the head-to-body proportions, neck-to-collar blending, and visible paws/limbs anatomically faithful to the EXACT SPECIES of IMAGE A (e.g., dainty cat paws for a cat, canine paws for a dog)? (Score <= 5 if bobblehead, pasted/floating cutout head at the collar, wrong-species paws like chunky dog paws on a cat, or oversized/bulky/splayed paws).
 3. "characterMatch": Does IMAGE C match the costume, accessories, brightness, and vibrant colors of "${characterName}"${themeData ? " in IMAGE B" : ""}? (Score <= 5 if overly dark/gloomy or wrong costume).
@@ -109,6 +119,8 @@ Score each metric from 1 (terrible) to 10 (perfect):
 
 Return STRICT JSON ONLY:
 {
+  "isValidPetPortrait": boolean,
+  "isRefusalOrTextCard": boolean,
   "petFidelity": number,
   "proportions": number,
   "characterMatch": number,
@@ -119,11 +131,11 @@ If any metric is below 7, write a concise, concrete English "correctionNote" (ma
     },
   ];
 
-  const models = ["gemini-flash-lite-latest", "gemini-flash-latest"];
+  const models = ["gemini-flash-latest", "gemini-2.5-flash"];
 
   for (const modelId of models) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 8000);
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${encodeURIComponent(geminiKey)}`;
       const res = await fetch(url, {
@@ -135,7 +147,6 @@ If any metric is below 7, write a concise, concrete English "correctionNote" (ma
           generationConfig: {
             temperature: 0.1,
             responseMimeType: "application/json",
-            thinkingConfig: { thinkingBudget: 0 },
           },
         }),
       });
@@ -150,6 +161,27 @@ If any metric is below 7, write a concise, concrete English "correctionNote" (ma
       if (!rawText) continue;
 
       const parsed = JSON.parse(rawText);
+      const isRefusalOrTextCard = Boolean(parsed.isRefusalOrTextCard);
+      const isValidPetPortrait =
+        !isRefusalOrTextCard && parsed.isValidPetPortrait !== false;
+
+      if (isRefusalOrTextCard || !isValidPetPortrait) {
+        return {
+          score: 1,
+          passed: false,
+          isValidPetPortrait: false,
+          isRefusalOrTextCard: true,
+          breakdown: {
+            petFidelity: 1,
+            proportions: 1,
+            characterMatch: 1,
+            framing: 1,
+          },
+          correctionNote:
+            "Previous attempt rendered a refusal or invalid graphic. Generate a warm, artistic fine-art oil portrait of the pet from Image 1 wearing the festive/royal costume inspired by Image 2.",
+        };
+      }
+
       const breakdown: QualityBreakdown = {
         petFidelity: clampScore(parsed.petFidelity, 8),
         proportions: clampScore(parsed.proportions, 8),
@@ -181,6 +213,8 @@ If any metric is below 7, write a concise, concrete English "correctionNote" (ma
       return {
         score,
         passed,
+        isValidPetPortrait: true,
+        isRefusalOrTextCard: false,
         breakdown,
         correctionNote,
       };

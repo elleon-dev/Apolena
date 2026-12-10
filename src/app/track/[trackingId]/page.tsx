@@ -5,10 +5,13 @@ import Link from "next/link";
 import { Header } from "@/components/Header";
 import Footer from "@/components/Footer";
 import { OrderTrackingStepper } from "@/components/OrderTrackingStepper";
+import { OrderItemsProgressList } from "@/components/OrderItemsProgressList";
 import { OrderProductBadge } from "@/components/admin/orders/shared/OrderProductBadge";
 import {
+  getAllOrderItems,
   getOrderProductType,
   getOrderItemOrientationLabel,
+  type OrderPackageItem,
 } from "@/components/admin/orders/types";
 import {
   ArrowLeft,
@@ -37,6 +40,7 @@ import {
   exportWatermarkedPreviewImage,
   resolvePrintBleedSpec,
 } from "@/lib/print-export";
+import { getPetInscriptionCssStyle } from "@/lib/pet-inscription";
 
 export default function TrackingDetailPage({
   params,
@@ -50,10 +54,14 @@ export default function TrackingDetailPage({
   const [isLoading, setIsLoading] = useState(true);
   const [downloadingOrderId, setDownloadingOrderId] = useState<string | null>(null);
   const [downloadingPreview, setDownloadingPreview] = useState<boolean>(false);
-  const [showPreviewModal, setShowPreviewModal] = useState<boolean>(false);
+  const [previewModalItem, setPreviewModalItem] =
+    useState<OrderPackageItem | null>(null);
 
-  const handleDownloadWatermarkedPreview = async (order: OrderRecord) => {
-    const item = order.packages?.[0]?.items?.[0];
+  const handleDownloadWatermarkedPreview = async (
+    order: OrderRecord,
+    explicitItem?: OrderPackageItem,
+  ) => {
+    const item = explicitItem || order.packages?.[0]?.items?.[0];
     if (!item) return;
     const previewSrc = item.generated_art_url || "/samples/cat-suit.jpg";
     const themeName = item.customizations?.theme_name || "Apolena";
@@ -63,12 +71,15 @@ export default function TrackingDetailPage({
       item.customizations?.pet_name?.trim() ||
       null;
 
+    const petNameColor = item.customizations?.pet_inscription?.color || "white";
+
     setDownloadingPreview(true);
     try {
       const exported = await exportWatermarkedPreviewImage(
         previewSrc,
         themeName,
         petName,
+        petNameColor,
       );
       const link = document.createElement("a");
       link.href = exported.dataUrl;
@@ -83,8 +94,11 @@ export default function TrackingDetailPage({
     }
   };
 
-  const handleDownloadMemoryHd = async (order: OrderRecord) => {
-    const item = order.packages?.[0]?.items?.[0];
+  const handleDownloadMemoryHd = async (
+    order: OrderRecord,
+    explicitItem?: OrderPackageItem,
+  ) => {
+    const item = explicitItem || order.packages?.[0]?.items?.[0];
     if (!item) return;
     const imageSrc =
       item.customizations?.master_art_url ||
@@ -347,6 +361,18 @@ export default function TrackingDetailPage({
                 completedAt={order.completed_at}
               />
 
+              <OrderItemsProgressList
+                order={order}
+                onPreviewItem={(it) => setPreviewModalItem(it)}
+                onDownloadWatermarked={(it) =>
+                  handleDownloadWatermarkedPreview(order, it)
+                }
+                onDownloadCleanHd={(it) => handleDownloadMemoryHd(order, it)}
+                canDownloadCleanHd={canDownloadHdMaster}
+                isDownloadingPreview={downloadingPreview}
+                isDownloadingCleanHd={downloadingOrderId === order.id}
+              />
+
               {/* Courier & Despacho Badge / Card (solo visible al pasar a En Camino / Entregado) */}
               {order.status === "in_transit" ||
               order.status === "delivered" ||
@@ -425,161 +451,8 @@ export default function TrackingDetailPage({
               )}
             </div>
 
-            {/* Product & Payment Split Details */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {item && (
-                <div className="bg-white border border-[#E8DEC8] rounded-3xl p-6 shadow-soft flex items-start gap-4">
-                  <button
-                    type="button"
-                    onClick={() => setShowPreviewModal(true)}
-                    title="Ver muestra con marca de agua"
-                    className="group relative w-24 h-24 rounded-2xl overflow-hidden border border-[#E8DEC8] flex-shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#174B3D]"
-                  >
-                    <img
-                      src={item.generated_art_url || "/samples/cat-suit.jpg"}
-                      alt="Cuadro"
-                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                    />
-                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-colors flex items-center justify-center">
-                      <span className="opacity-0 group-hover:opacity-100 transition-opacity w-7 h-7 rounded-full bg-white/95 text-[#174B3D] flex items-center justify-center shadow-sm">
-                        <Eye className="w-3.5 h-3.5" />
-                      </span>
-                    </div>
-                  </button>
-                  <div className="text-xs space-y-1.5 min-w-0 flex-1">
-                    {(() => {
-                      const pt = getOrderProductType(order);
-                      const oriLabel = getOrderItemOrientationLabel(item);
-                      return (
-                        <>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <OrderProductBadge order={order} />
-                            {pt === "fotolienzo" && oriLabel ? (
-                              <span className="text-[#174B3D] font-bold">
-                                Orientación {oriLabel}
-                              </span>
-                            ) : (
-                              item.customizations?.theme_name && (
-                                <span className="text-[#94713F] font-bold">
-                                  {item.customizations.theme_name}
-                                </span>
-                              )
-                            )}
-                          </div>
-                          <h3 className="font-serif text-sm font-bold text-[#174B3D]">
-                            {pt === "fotolienzo"
-                              ? `Fotolienzo Personalizado (${item.customizations?.size_label})`
-                              : `Cuadro Personalizado (${item.customizations?.size_label})`}
-                          </h3>
-                          <p className="text-stone-600">
-                            Presentación:{" "}
-                            <strong>
-                              {item.customizations?.frame_name ||
-                                "Lienzo en Bastidor (Full Screen)"}
-                            </strong>
-                            {item.customizations?.finish_label
-                              ? ` · ${item.customizations.finish_label}`
-                              : ""}
-                          </p>
-                        </>
-                      );
-                    })()}
-                    <p className="text-stone-500">
-                      Listo para colgar · Algodón 100% de bellas artes
-                    </p>
-                    {item.customizations?.dedication_note && (
-                      <p className="text-[#174B3D] bg-[#F7EFE0] p-2 rounded-xl border border-[#EDE0C4] text-[11px] font-medium flex items-start gap-1.5 mt-1">
-                        <Gift className="w-3.5 h-3.5 text-[#94713F] shrink-0 mt-0.5" />
-                        <span>
-                          <strong>Dedicatoria (Regalo):</strong> &ldquo;
-                          {item.customizations.dedication_note}
-                          &rdquo;
-                        </span>
-                      </p>
-                    )}
-
-                    {/* Ver y descargar imagen con marca de agua + Recuerdo HD exclusivo del dueño */}
-                    <div className="pt-2 space-y-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setShowPreviewModal(true)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FFFBF2] hover:bg-cream-100 border border-[#E8DEC8] text-[#174B3D] text-[11px] font-semibold transition-colors cursor-pointer"
-                        >
-                          <Eye className="w-3.5 h-3.5 text-[#94713F]" />
-                          <span>Ver imagen</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleDownloadWatermarkedPreview(order)
-                          }
-                          disabled={downloadingPreview}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FFFBF2] hover:bg-cream-100 border border-[#E8DEC8] disabled:opacity-60 text-stone-800 text-[11px] font-semibold transition-colors cursor-pointer"
-                        >
-                          {downloadingPreview ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#174B3D]" />
-                          ) : (
-                            <Download className="w-3.5 h-3.5 text-[#174B3D]" />
-                          )}
-                          <span>
-                            {downloadingPreview
-                              ? "Preparando..."
-                              : "Descargar con marca"}
-                          </span>
-                        </button>
-                      </div>
-
-                      {canDownloadHdMaster ? (
-                        <button
-                          type="button"
-                          onClick={() => handleDownloadMemoryHd(order)}
-                          disabled={downloadingOrderId === order.id}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#174B3D] hover:bg-[#134034] disabled:opacity-60 text-white text-[11px] font-bold shadow-xs transition-all cursor-pointer"
-                        >
-                          {downloadingOrderId === order.id ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#c6a26c]" />
-                          ) : (
-                            <Download className="w-3.5 h-3.5 text-[#c6a26c]" />
-                          )}
-                          <span>
-                            {downloadingOrderId === order.id
-                              ? "Generando Recuerdo HD..."
-                              : "Descargar Recuerdo Digital HD (Sin Marca)"}
-                          </span>
-                        </button>
-                      ) : (order.status === "delivered" ||
-                        order.status === "completed") &&
-                        order.payment_status === "paid_full" &&
-                        !isOwner ? (
-                        <div className="inline-flex flex-wrap items-center gap-1.5 text-[11px] text-stone-600 font-medium">
-                          <Lock className="w-3 h-3 text-[#174B3D] shrink-0" />
-                          <span>
-                            Recuerdo Digital HD sin marca disponible solo para
-                            el dueño de la orden.
-                          </span>
-                          <Link
-                            href={`/auth/login?callbackUrl=${encodeURIComponent(`/track/${order.tracking_id}`)}`}
-                            className="text-[#174B3D] font-bold underline"
-                          >
-                            Iniciar sesión
-                          </Link>
-                        </div>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-[11px] text-stone-500 font-medium">
-                          <Lock className="w-3 h-3 text-[#174B3D] shrink-0" />
-                          <span>
-                            Recuerdo Digital HD sin marca se desbloquea al
-                            entregar (solo para el dueño)
-                          </span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
-
+            {/* Payment & Delivery Details (Product cards live in OrderItemsProgressList above) */}
+            <div className="grid grid-cols-1 gap-6">
               <div className="bg-white border border-[#E8DEC8] rounded-3xl p-6 shadow-soft space-y-3 text-xs">
                 <div className="flex items-center gap-2 font-bold text-[#174B3D]">
                   <CreditCard className="w-4 h-4 text-[#c6a26c]" />
@@ -681,10 +554,10 @@ export default function TrackingDetailPage({
         )}
 
         {/* Modal de Vista Previa con Marca de Agua */}
-        {showPreviewModal && order && item && (
+        {previewModalItem && order && (
           <div
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 animate-in fade-in duration-200"
-            onClick={() => setShowPreviewModal(false)}
+            onClick={() => setPreviewModalItem(null)}
             role="dialog"
             aria-modal="true"
           >
@@ -698,13 +571,14 @@ export default function TrackingDetailPage({
                     Muestra protegida con marca de agua
                   </span>
                   <h4 className="font-serif text-base sm:text-lg font-bold text-[#174B3D] truncate">
-                    {item.customizations?.theme_name || "Retrato Personalizado"}{" "}
+                    {previewModalItem.customizations?.theme_name ||
+                      "Retrato Personalizado"}{" "}
                     · {order.order_code}
                   </h4>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setShowPreviewModal(false)}
+                  onClick={() => setPreviewModalItem(null)}
                   aria-label="Cerrar vista previa"
                   className="p-2 rounded-full bg-white border border-[#E8DEC8] text-stone-500 hover:text-stone-900 transition-colors shrink-0"
                 >
@@ -713,19 +587,36 @@ export default function TrackingDetailPage({
               </div>
 
               <div className="rounded-2xl overflow-hidden bg-stone-900 border border-[#E8DEC8] max-h-[65vh] flex items-center justify-center">
-                <img
-                  src={item.generated_art_url || "/samples/cat-suit.jpg"}
-                  alt="Muestra protegida"
-                  draggable={false}
-                  onContextMenu={(e) => e.preventDefault()}
-                  className="max-h-[65vh] w-auto object-contain select-none"
-                />
+                <div className="relative inline-block max-w-full">
+                  <img
+                    src={
+                      previewModalItem.generated_art_url || "/samples/cat-suit.jpg"
+                    }
+                    alt="Muestra protegida"
+                    draggable={false}
+                    onContextMenu={(e) => e.preventDefault()}
+                    className="max-h-[65vh] w-auto object-contain select-none block"
+                  />
+                  {previewModalItem.customizations?.pet_inscription?.enabled &&
+                    previewModalItem.customizations.pet_inscription.pet_name && (
+                      <span
+                        className="font-brush pointer-events-none select-none absolute bottom-7 right-7 -rotate-[6.5deg] text-2xl sm:text-4xl tracking-wide leading-none"
+                        style={getPetInscriptionCssStyle(
+                          previewModalItem.customizations.pet_inscription.color,
+                        )}
+                      >
+                        {previewModalItem.customizations.pet_inscription.pet_name}
+                      </span>
+                    )}
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => handleDownloadWatermarkedPreview(order)}
+                  onClick={() =>
+                    handleDownloadWatermarkedPreview(order, previewModalItem)
+                  }
                   disabled={downloadingPreview}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#174B3D] hover:bg-[#134034] disabled:opacity-60 text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
                 >
@@ -742,7 +633,7 @@ export default function TrackingDetailPage({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setShowPreviewModal(false)}
+                  onClick={() => setPreviewModalItem(null)}
                   className="px-4 py-2 rounded-full bg-white hover:bg-cream-100 border border-[#E8DEC8] text-stone-700 text-xs font-semibold transition-colors cursor-pointer"
                 >
                   Cerrar

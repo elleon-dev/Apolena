@@ -5,7 +5,7 @@ import { prisma, isDatabaseConfigured } from "@/lib/prisma";
 import type { GenerationJobSettings } from "@/lib/types";
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: { id: string } },
 ) {
   const jobId = params.id;
@@ -16,6 +16,31 @@ export async function GET(
       { success: false, error: "Trabajo no encontrado" },
       { status: 404 },
     );
+  }
+
+  // Aislamiento estricto por usuario: si el trabajo pertenece a una cuenta registrada,
+  // únicamente su dueño autenticado puede consultarlo.
+  if (job.userId) {
+    const sessionUser = await getSessionUser(req).catch(() => null);
+    if (!sessionUser) {
+      return NextResponse.json(
+        {
+          success: false,
+          requires_auth: true,
+          error: "Inicia sesión con tu cuenta para acceder a esta creación.",
+        },
+        { status: 401 },
+      );
+    }
+    if (sessionUser.id !== job.userId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Esta creación pertenece a otra cuenta.",
+        },
+        { status: 403 },
+      );
+    }
   }
 
   // Never expose the clean unwatermarked hdOutputImageUrl to the public studio endpoint
@@ -84,7 +109,14 @@ export async function PATCH(
       }
     }
 
-    const sessionUser = await getSessionUser().catch(() => null);
+    const sessionUser = await getSessionUser(req).catch(() => null);
+    const existingJob = await getJobById(jobId);
+    if (existingJob?.userId && sessionUser?.id !== existingJob.userId) {
+      return NextResponse.json(
+        { success: false, error: "No tienes permiso para modificar esta creación." },
+        { status: 403 },
+      );
+    }
     const updated = await updateJobSettings(
       jobId,
       allowedSettings,

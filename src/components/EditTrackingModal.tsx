@@ -18,6 +18,7 @@ import {
   BadgeInfo,
 } from "lucide-react";
 import type { OrderRecord } from "@/lib/db-service";
+import { getOrderConsolidationProgress } from "@/components/admin/orders/types";
 
 interface EditTrackingModalProps {
   order: OrderRecord | null;
@@ -224,6 +225,11 @@ export function EditTrackingModal({
   };
 
   const isStepAdvanceable = order.status === "manufacturing";
+  const consolidation = getOrderConsolidationProgress(order);
+  const hasPendingHubItems =
+    consolidation.isMultiItem &&
+    isStepAdvanceable &&
+    !consolidation.allReadyAtHub;
 
   return (
     <div
@@ -263,6 +269,23 @@ export function EditTrackingModal({
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        {/* Alerta de consolidación pendiente en oficina Apolena */}
+        {hasPendingHubItems && (
+          <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-900 leading-relaxed">
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <span>
+              <strong>Consolidación incompleta en oficina Apolena:</strong>{" "}
+              actualmente hay{" "}
+              <strong>
+                {consolidation.readyAtHubCount} de {consolidation.totalItems}
+              </strong>{" "}
+              productos marcados como recibidos en oficina. Verifica que todos
+              estén consolidados antes de pasar la orden a{" "}
+              <strong>En Camino</strong>.
+            </span>
+          </div>
+        )}
 
         {/* Formulario */}
         <form onSubmit={handleSubmit} className="space-y-6">

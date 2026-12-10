@@ -23,7 +23,10 @@ export interface OrderSpecCardProps {
   item: OrderPackageItem | undefined;
   downloadingMasterOrderId: string | null;
   copiedDedicationId: string | null;
-  onDownloadMasterWithBleed: (order: OrderRecord) => void;
+  onDownloadMasterWithBleed: (
+    order: OrderRecord,
+    item?: OrderPackageItem,
+  ) => void;
   onCopyDedication: (
     text: string,
     key: string,
@@ -68,18 +71,122 @@ export const ORIENTATION_LABELS: Record<string, string> = {
   square: "Cuadrada",
 };
 
-/**
- * Resuelve el product_type oficial de una orden a partir del primer item
- * (columna indexada order_items.product_type con fallback seguro a customizations).
- */
-export function getOrderProductType(order: OrderRecord): ProductType {
-  const item = order.packages?.[0]?.items?.[0];
+export function getAllOrderItems(order: OrderRecord): OrderPackageItem[] {
+  return (order.packages || []).flatMap((pkg) => pkg.items || []);
+}
+
+export function getItemProductType(
+  item: OrderPackageItem | undefined,
+): ProductType {
   const raw =
     item?.product_type ||
     (item?.customizations as unknown as Record<string, unknown> | undefined)
       ?.product_type;
   if (raw === "fotolienzo") return "fotolienzo";
   return "cuadros_personalizados";
+}
+
+export function getOrderProductTypes(order: OrderRecord): ProductType[] {
+  const items = getAllOrderItems(order);
+  if (items.length === 0) return ["cuadros_personalizados"];
+  return Array.from(new Set(items.map((it) => getItemProductType(it))));
+}
+
+export interface OrderConsolidationProgress {
+  totalItems: number;
+  totalUnits: number;
+  pendingCount: number;
+  manufacturingCount: number;
+  readyAtHubCount: number;
+  inTransitOrDeliveredCount: number;
+  allReadyAtHub: boolean;
+  isMultiItem: boolean;
+}
+
+export function getOrderConsolidationProgress(
+  order: OrderRecord,
+): OrderConsolidationProgress {
+  const items = getAllOrderItems(order);
+  const totalItems = items.length;
+  const totalUnits = items.reduce(
+    (sum, it) => sum + Math.max(1, Number(it.quantity) || 1),
+    0,
+  );
+  let pendingCount = 0;
+  let manufacturingCount = 0;
+  let readyAtHubCount = 0;
+  let inTransitOrDeliveredCount = 0;
+
+  for (const it of items) {
+    const st = it.status || order.status || "pending";
+    if (st === "ready_at_hub") readyAtHubCount++;
+    else if (st === "manufacturing") manufacturingCount++;
+    else if (st === "in_transit" || st === "delivered" || st === "completed")
+      inTransitOrDeliveredCount++;
+    else pendingCount++;
+  }
+
+  return {
+    totalItems,
+    totalUnits,
+    pendingCount,
+    manufacturingCount,
+    readyAtHubCount,
+    inTransitOrDeliveredCount,
+    allReadyAtHub: totalItems > 0 && readyAtHubCount === totalItems,
+    isMultiItem: totalItems > 1 || totalUnits > 1,
+  };
+}
+
+export const ORDER_ITEM_STATUS_META: Record<
+  string,
+  { label: string; shortLabel: string; badgeClass: string }
+> = {
+  pending: {
+    label: "Pendiente de taller",
+    shortLabel: "Pendiente",
+    badgeClass: "bg-amber-50 text-amber-900 border-amber-200",
+  },
+  manufacturing: {
+    label: "En fabricación (Taller)",
+    shortLabel: "En taller",
+    badgeClass: "bg-orange-50 text-orange-900 border-orange-200",
+  },
+  ready_at_hub: {
+    label: "Listo en oficina Apolena",
+    shortLabel: "En oficina Apolena",
+    badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  },
+  in_transit: {
+    label: "En camino (Envío consolidado)",
+    shortLabel: "En camino",
+    badgeClass: "bg-sky-50 text-sky-800 border-sky-200",
+  },
+  delivered: {
+    label: "Entregado",
+    shortLabel: "Entregado",
+    badgeClass: "bg-sage-100 text-sage-800 border-sage-200",
+  },
+  completed: {
+    label: "Entregado",
+    shortLabel: "Entregado",
+    badgeClass: "bg-sage-100 text-sage-800 border-sage-200",
+  },
+};
+
+export function getOrderItemStatusMeta(status?: string | null) {
+  return (
+    ORDER_ITEM_STATUS_META[status || "pending"] ||
+    ORDER_ITEM_STATUS_META.pending
+  );
+}
+
+/**
+ * Resuelve el product_type oficial de una orden a partir del primer item
+ * (columna indexada order_items.product_type con fallback seguro a customizations).
+ */
+export function getOrderProductType(order: OrderRecord): ProductType {
+  return getItemProductType(order.packages?.[0]?.items?.[0]);
 }
 
 export function getOrderItemOrientationLabel(

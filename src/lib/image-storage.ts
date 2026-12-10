@@ -184,7 +184,7 @@ export async function isolateOrderAsset(
   inputUrl: string | null | undefined,
   orderId: string,
   role: "pet" | "artwork" | "master" | "proof",
-  options?: { maxDimension?: number; quality?: number },
+  options?: { maxDimension?: number; quality?: number; filePrefix?: string },
 ): Promise<string | null> {
   if (!inputUrl || typeof inputUrl !== "string") return null;
   const trimmed = inputUrl.trim();
@@ -192,6 +192,11 @@ export async function isolateOrderAsset(
 
   const cleanOrderId = orderId.replace(/[^a-zA-Z0-9_-]/g, "");
   if (!cleanOrderId) return trimmed;
+
+  const cleanPrefix = options?.filePrefix
+    ? `${options.filePrefix.replace(/[^a-zA-Z0-9_-]/g, "")}-`
+    : "";
+  const fileStem = `${cleanPrefix}${role}`;
 
   // 1. Base64 upload -> optimize and write directly into orders/<orderId>/<role>.jpg
   if (trimmed.startsWith("data:image/")) {
@@ -213,7 +218,7 @@ export async function isolateOrderAsset(
       return await uploadBufferToStorage(
         optimizedBuffer,
         `orders/${cleanOrderId}`,
-        `${role}.jpg`,
+        `${fileStem}.jpg`,
         "image/jpeg",
       );
     } catch (err) {
@@ -230,7 +235,7 @@ export async function isolateOrderAsset(
     if (srcPath && !srcPath.startsWith(`orders/${cleanOrderId}/`)) {
       const extMatch = srcPath.match(/\.([a-zA-Z0-9]{2,5})$/);
       const ext = extMatch ? extMatch[1].toLowerCase() : "jpg";
-      const destPath = `orders/${cleanOrderId}/${role}.${ext}`;
+      const destPath = `orders/${cleanOrderId}/${fileStem}.${ext}`;
       try {
         const { error } = await supabase.storage
           .from(SUPABASE_MEDIA_BUCKET)

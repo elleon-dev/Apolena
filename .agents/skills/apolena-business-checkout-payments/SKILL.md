@@ -16,7 +16,10 @@ Este skill define la lógica financiera y de checkout inalterable de Apolena, ba
 
 Una vez que el usuario genera y selecciona el retrato de su mascota:
 
-1. **Llenado Libre y Autenticación con Redirección Fluida:**
+1. **Carrito Multi-Producto y Flujo Único de Compra (`apolena_cart_v1`):**
+   - Todos los productos (`Estilos Personalizados`, `Fotolienzo` y futuros productos) convergen en un solo flujo: botón `"Agregar al carrito"` → `CartProvider` + `CartDrawer` → botón `"Ir a pagar ahora"` hacia `/checkout`.
+   - `/checkout` y `POST /api/orders` (`createOrderWithSplitPayment`) aceptan `items[]` (manteniendo 100% retrocompatibilidad con borradores de 1 ítem), aíslan los archivos de cada ítem en `orders/<orderId>/` con prefijos únicos (`item-2-*`, etc.), aplican un solo delivery y validan en servidor cupones y reglas `allow_coupon_stacking` sobre el carrito completo.
+2. **Llenado Libre y Autenticación con Redirección Fluida:**
    - Para maximizar la conversión y comodidad del usuario, el comprador puede completar todos los datos de delivery y método de pago (100% del pedido) sin bloqueos iniciales.
    - Al hacer clic en **"Confirmar Orden"**:
      - Si el usuario **ya está autenticado**, la orden se procesa directamente en `/api/orders`.

@@ -1,5 +1,6 @@
 import {
   drawPetInscriptionOnCanvas,
+  ensurePetInscriptionFontLoaded,
   type PetInscriptionColorId,
 } from "@/lib/pet-inscription";
 
@@ -385,13 +386,7 @@ export async function exportPrintReadyImage(
     }
 
     img.onload = async () => {
-      if (typeof document !== "undefined" && document.fonts?.ready) {
-        try {
-          await document.fonts.ready;
-        } catch {
-          // ignore font loading error
-        }
-      }
+      await ensurePetInscriptionFontLoaded();
 
       const srcW = img.naturalWidth || img.width || 1024;
       const srcH = img.naturalHeight || img.height || 1024;
@@ -676,6 +671,7 @@ export async function exportWatermarkedPreviewImage(
   petName?: string | null,
   petNameColor?: PetInscriptionColorId | null,
 ): Promise<{ dataUrl: string; widthPx: number; heightPx: number }> {
+  await ensurePetInscriptionFontLoaded();
   const loadImg = (src: string): Promise<HTMLImageElement> =>
     new Promise((resolve, reject) => {
       const img = new Image();

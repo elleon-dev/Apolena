@@ -2,6 +2,7 @@ import type { GeneratedVariant, GenerationJob } from "./types";
 
 const SAVED_CREATIONS_KEY = "apolena_saved_creations_v1";
 const ACTIVE_CREATION_ID_KEY = "apolena_active_creation_id_v1";
+const SAVED_CREATIONS_OWNER_KEY = "apolena_saved_creations_owner_v1";
 const MAX_SAVED_CREATIONS = 8;
 
 export interface SavedStudioCreation {
@@ -60,6 +61,62 @@ function persistSavedCreations(list: SavedStudioCreation[]): void {
       // Ignore storage quota errors gracefully
     }
   }
+}
+
+export function clearSavedCreations(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(SAVED_CREATIONS_KEY);
+    window.localStorage.removeItem(ACTIVE_CREATION_ID_KEY);
+    window.sessionStorage.removeItem("apolena_studio_state");
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+/**
+ * Garantiza que las creaciones locales en localStorage pertenezcan exclusivamente
+ * al usuario autenticado actual. Si cambia de cuenta o cierra sesión, limpia el cache local.
+ * Retorna true si se limpió cache de otra cuenta.
+ */
+export function syncStudioStorageOwner(userId: string | null): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const prevOwner = window.localStorage.getItem(SAVED_CREATIONS_OWNER_KEY);
+    const nextOwner = userId || "guest";
+
+    // Si existía un dueño registrado distinto (cambio de cuenta o logout), limpiar inmediatamente
+    if (prevOwner && prevOwner !== "guest" && prevOwner !== nextOwner) {
+      clearSavedCreations();
+      window.localStorage.setItem(SAVED_CREATIONS_OWNER_KEY, nextOwner);
+      return true;
+    }
+
+    // Si no había dueño registrado (datos heredados sin owner) y ahora hay un usuario autenticado,
+    // limpiar el cache local heredado para cargar únicamente desde la BD de este usuario.
+    if (!prevOwner && userId) {
+      clearSavedCreations();
+      window.localStorage.setItem(SAVED_CREATIONS_OWNER_KEY, nextOwner);
+      return true;
+    }
+
+    window.localStorage.setItem(SAVED_CREATIONS_OWNER_KEY, nextOwner);
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function replaceSavedCreations(
+  list: SavedStudioCreation[],
+): SavedStudioCreation[] {
+  const next = list.slice(0, MAX_SAVED_CREATIONS);
+  persistSavedCreations(next);
+  const currentActive = getActiveCreationId();
+  if (currentActive && !next.some((c) => c.jobId === currentActive)) {
+    setActiveCreationId(next[0]?.jobId || null);
+  }
+  return next;
 }
 
 export function upsertSavedCreation(

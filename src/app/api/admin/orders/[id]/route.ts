@@ -36,7 +36,13 @@ export async function GET(
       );
     }
 
-    const item = order.packages?.[0]?.items?.[0];
+    const url = new URL(request.url);
+    const requestedItemId = url.searchParams.get("itemId")?.trim() || null;
+    const allItems = (order.packages || []).flatMap((p) => p.items || []);
+    const item =
+      (requestedItemId
+        ? allItems.find((it) => it.id === requestedItemId)
+        : null) || allItems[0];
     let masterArtUrl = item?.customizations?.master_art_url || null;
 
     if (!masterArtUrl || isWatermarkedPreviewUrl(masterArtUrl)) {
@@ -92,6 +98,101 @@ export async function PATCH(
     }
 
     const body = await request.json();
+
+    // Caso 0: Actualización de estado individual de un producto del carrito (Consolidación en oficina Apolena)
+    if (body.action === "update_item_status") {
+      const itemId = typeof body.itemId === "string" ? body.itemId.trim() : "";
+      const itemStatus = String(body.itemStatus || "").trim();
+      const allowedStatuses = new Set(["pending", "manufacturing", "ready_at_hub"]);
+
+      if (!itemId || !allowedStatuses.has(itemStatus)) {
+        return NextResponse.json(
+          { error: "Ítem o estado de producto inválido." },
+          { status: 400 },
+        );
+      }
+
+      const order = await findOrderById(params.id);
+      if (!order) {
+        return NextResponse.json(
+          { error: "Orden no encontrada." },
+          { status: 404 },
+        );
+      }
+
+      if (order.payment_status !== "paid_full") {
+        return NextResponse.json(
+          {
+            error:
+              "Confirma primero el pago del 100% antes de avanzar la fabricación o recepción en oficina.",
+          },
+          { status: 400 },
+        );
+      }
+
+      const allItems = (order.packages || []).flatMap((p) => p.items || []);
+      const targetItem = allItems.find((it) => it.id === itemId);
+      if (!targetItem) {
+        return NextResponse.json(
+          { error: "Producto no encontrado en esta orden." },
+          { status: 404 },
+        );
+      }
+
+      if (isDatabaseConfigured()) {
+        const nowIso = new Date().toISOString();
+        const prevCustomizations = (targetItem.customizations || {}) as Record<
+          string,
+          any
+        >;
+        const nextCustomizations = {
+          ...prevCustomizations,
+          ...(itemStatus === "ready_at_hub"
+            ? {
+                hub_consolidation: {
+                  received_at: nowIso,
+                  received_by: user.email,
+                },
+              }
+            : {}),
+        };
+
+        await prisma.orderItem.update({
+          where: { id: targetItem.id },
+          data: {
+            status: itemStatus,
+            customizations: nextCustomizations as any,
+          },
+        });
+
+        // Si la orden aún estaba en pending y un producto pasó a manufacturing o ready_at_hub, avanzar la orden a manufacturing
+        if (
+          order.status === "pending" &&
+          (itemStatus === "manufacturing" || itemStatus === "ready_at_hub")
+        ) {
+          await prisma.order.update({
+            where: { id: order.id },
+            data: {
+              status: "manufacturing",
+              manufacturing_started_at: new Date(),
+            },
+          });
+          await prisma.orderPackage.updateMany({
+            where: { order_id: order.id },
+            data: { status: "manufacturing" },
+          });
+        }
+      }
+
+      await broadcastAdminOrderEvent({
+        action: "updated",
+        orderId: order.id,
+        orderCode: order.order_code,
+      });
+
+      const refreshed = await findOrderById(params.id);
+      return NextResponse.json({ order: refreshed || order });
+    }
 
     // Caso 1: Edición de datos de contacto / envío / comprobante
     if (body.action === "edit_order_details") {

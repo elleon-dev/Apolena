@@ -122,56 +122,90 @@ export async function POST(request: Request) {
       );
     }
 
+    const rawRequestItems: Array<Record<string, any>> =
+      Array.isArray(body.items) && body.items.length > 0
+        ? body.items
+        : [
+            {
+              product_id: body.product_id,
+              generation_job_id: body.generation_job_id || null,
+              selected_variant_id: body.selected_variant_id,
+              pet_photo_url: body.pet_photo_url || null,
+              generated_art_url: body.generated_art_url || "/samples/cat-suit.jpg",
+              quantity: Number(body.quantity) || 1,
+              unit_price: Number(body.unit_price) || 160,
+              customizations: body.customizations || {},
+            },
+          ];
+
+    const enrichedItems = await Promise.all(
+      rawRequestItems.map(async (rawItem) => {
+        const itemIsFotolienzo =
+          rawItem.customizations?.product_type === "fotolienzo" ||
+          rawItem.customizations?.theme_id === "fotolienzo" ||
+          rawItem.product_id === "fotolienzo";
+
+        const selectedVariantId =
+          rawItem.selected_variant_id ||
+          rawItem.customizations?.selected_variant_id ||
+          "variant-1";
+
+        let resolvedMasterArtUrl: string | null = null;
+        if (itemIsFotolienzo) {
+          const candidateHd =
+            rawItem.customizations?.master_art_url ||
+            rawItem.pet_photo_url ||
+            rawItem.generated_art_url ||
+            null;
+          resolvedMasterArtUrl =
+            candidateHd && !isWatermarkedPreviewUrl(candidateHd)
+              ? candidateHd
+              : null;
+        } else {
+          const resolvedMasterCandidate = await resolveCleanMasterArtwork(
+            rawItem.generation_job_id,
+            selectedVariantId,
+            rawItem.generated_art_url || null,
+          );
+          resolvedMasterArtUrl =
+            resolvedMasterCandidate &&
+            !isWatermarkedPreviewUrl(resolvedMasterCandidate)
+              ? resolvedMasterCandidate
+              : null;
+        }
+
+        return {
+          product_id: rawItem.product_id,
+          generation_job_id: rawItem.generation_job_id || null,
+          pet_photo_url: rawItem.pet_photo_url || null,
+          generated_art_url: rawItem.generated_art_url || "/samples/cat-suit.jpg",
+          quantity: Math.max(1, Number(rawItem.quantity) || 1),
+          unit_price: Number(rawItem.unit_price) || 160,
+          customizations: {
+            ...(rawItem.customizations || {}),
+            selected_variant_id: selectedVariantId,
+            master_art_url: resolvedMasterArtUrl,
+          },
+        };
+      }),
+    );
+
+    const firstEnriched = enrichedItems[0];
     const isFotolienzo =
-      body.customizations?.product_type === "fotolienzo" ||
-      body.customizations?.theme_id === "fotolienzo" ||
-      body.product_id === "fotolienzo";
-
-    // Resolve the clean unwatermarked 300 DPI master file:
-    // - For Fotolienzo: the uploaded HD client photograph IS the print master (up to 4096 px)
-    // - For Estilos Personalizados: resolve clean master from the AI generation server vault
-    const selectedVariantId =
-      body.selected_variant_id ||
-      body.customizations?.selected_variant_id ||
-      "variant-1";
-    let resolvedMasterArtUrl: string | null = null;
-    if (isFotolienzo) {
-      const candidateHd =
-        body.customizations?.master_art_url ||
-        body.pet_photo_url ||
-        body.generated_art_url ||
-        null;
-      resolvedMasterArtUrl =
-        candidateHd && !isWatermarkedPreviewUrl(candidateHd)
-          ? candidateHd
-          : null;
-    } else {
-      const resolvedMasterCandidate = await resolveCleanMasterArtwork(
-        body.generation_job_id,
-        selectedVariantId,
-        body.generated_art_url || null,
-      );
-      resolvedMasterArtUrl =
-        resolvedMasterCandidate && !isWatermarkedPreviewUrl(resolvedMasterCandidate)
-          ? resolvedMasterCandidate
-          : null;
-    }
-
-    const enrichedCustomizations = {
-      ...(body.customizations || {}),
-      selected_variant_id: selectedVariantId,
-      master_art_url: resolvedMasterArtUrl,
-    };
+      firstEnriched.customizations?.product_type === "fotolienzo" ||
+      firstEnriched.customizations?.theme_id === "fotolienzo" ||
+      firstEnriched.product_id === "fotolienzo";
 
     const createdOrder = await createOrderWithSplitPayment({
       buyer_id: sessionUser.id,
-      product_id: body.product_id,
+      product_id: firstEnriched.product_id,
       app_url: getRequestOrigin(request),
-      generation_job_id: body.generation_job_id || null,
-      pet_photo_url: body.pet_photo_url || null,
-      generated_art_url: body.generated_art_url || "/samples/cat-suit.jpg",
-      quantity: Number(body.quantity) || 1,
-      unit_price: Number(body.unit_price) || 160,
+      generation_job_id: firstEnriched.generation_job_id,
+      pet_photo_url: firstEnriched.pet_photo_url,
+      generated_art_url: firstEnriched.generated_art_url,
+      quantity: firstEnriched.quantity,
+      unit_price: firstEnriched.unit_price,
+      items: enrichedItems,
       shipping_cost:
         body.shipping_cost !== undefined &&
         body.shipping_cost !== null &&
@@ -185,7 +219,7 @@ export async function POST(request: Request) {
       coupon_code:
         typeof body.coupon_code === "string" ? body.coupon_code.trim() : null,
       notes: body.notes || null,
-      customizations: enrichedCustomizations,
+      customizations: firstEnriched.customizations,
       shipping: {
         name: shipping.name,
         phone: shipping.phone,
@@ -219,18 +253,28 @@ export async function POST(request: Request) {
     // Meta Conversions API (Server-Side): Purchase autoritativo solo para órdenes con monto > 0
     if (Number.isFinite(orderTotal) && orderTotal > 0) {
       metaEventId = buildPurchaseMetaEventId(orderIdentifier);
-      const itemQty = Math.max(1, Number(body.quantity) || 1);
-      const contentId =
-        String(
-          body.product_id ||
-            body.customizations?.character_id ||
+      const totalQty = enrichedItems.reduce(
+        (sum, it) => sum + Math.max(1, Number(it.quantity) || 1),
+        0,
+      );
+      const contents = enrichedItems.map((it) => ({
+        id: String(
+          it.product_id ||
+            it.customizations?.theme_id ||
             orderIdentifier,
-        );
-      const contentName = isFotolienzo
-        ? "Fotolienzo Personalizado"
-        : body.customizations?.theme_name
-          ? `Cuadro Personalizado - ${body.customizations.theme_name}`
-          : "Cuadro Personalizado";
+        ),
+        quantity: Math.max(1, Number(it.quantity) || 1),
+        item_price: Number(Number(it.unit_price || 0).toFixed(2)),
+      }));
+      const contentIds = Array.from(new Set(contents.map((c) => c.id)));
+      const contentName =
+        enrichedItems.length > 1
+          ? `Pedido Apolena (${totalQty} productos)`
+          : isFotolienzo
+            ? "Fotolienzo Personalizado"
+            : firstEnriched.customizations?.theme_name
+              ? `Cuadro Personalizado - ${firstEnriched.customizations.theme_name}`
+              : "Cuadro Personalizado";
 
       await sendMetaEvent({
         eventName: "Purchase",
@@ -250,19 +294,16 @@ export async function POST(request: Request) {
           value: Number(orderTotal.toFixed(2)),
           order_id: orderIdentifier,
           content_name: contentName,
-          content_category: isFotolienzo
-            ? "fotolienzo"
-            : "cuadros-personalizados",
+          content_category:
+            enrichedItems.length > 1
+              ? "multi-product"
+              : isFotolienzo
+                ? "fotolienzo"
+                : "cuadros-personalizados",
           content_type: "product",
-          content_ids: [contentId],
-          contents: [
-            {
-              id: contentId,
-              quantity: itemQty,
-              item_price: Number((orderTotal / itemQty).toFixed(2)),
-            },
-          ],
-          num_items: itemQty,
+          content_ids: contentIds,
+          contents,
+          num_items: totalQty,
         },
       });
     }

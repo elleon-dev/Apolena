@@ -15,7 +15,9 @@ import {
   Truck,
   Sparkles,
   ArrowRight,
+  ShoppingBag,
 } from "lucide-react";
+import { useCart } from "@/components/CartProvider";
 import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
 import type { AIProviderId } from "@/lib/types";
 import { supabaseBrowser } from "@/lib/supabase-browser";
@@ -28,6 +30,7 @@ import {
   setCachedSessionUser,
   subscribeSessionUser,
 } from "@/lib/client-session";
+import { clearSavedCreations } from "@/lib/studio-drafts";
 
 export interface HeaderProps {
   currentStep?: 1 | 2 | 3;
@@ -100,6 +103,7 @@ const MOBILE_NAV_ITEMS = [
 export function Header(_props: HeaderProps = {}) {
   const router = useRouter();
   const pathname = usePathname();
+  const { itemCount: cartItemCount, openDrawer: openCartDrawer } = useCart();
   const isHomePage = pathname === "/";
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
@@ -181,6 +185,7 @@ export function Header(_props: HeaderProps = {}) {
   const handleLogout = async () => {
     try {
       setCachedSessionUser(null);
+      clearSavedCreations();
       await Promise.allSettled([
         fetch("/api/auth/logout", { method: "POST" }),
         supabaseBrowser?.auth.signOut(),
@@ -532,6 +537,21 @@ export function Header(_props: HeaderProps = {}) {
                 </Link>
               )}
 
+              {/* Botón Carrito (Desktop) */}
+              <button
+                type="button"
+                onClick={openCartDrawer}
+                aria-label={`Abrir carrito (${cartItemCount} productos)`}
+                className="relative w-10 h-10 rounded-full border border-[#D9C7AE] bg-white hover:bg-[#FAF0E4] text-[#174B3D] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              >
+                <ShoppingBag className="w-4 h-4" />
+                {cartItemCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-[#174B3D] text-[#f0d59c] border border-[#FFFBF2] text-[10px] font-extrabold flex items-center justify-center shadow-xs">
+                    {cartItemCount > 99 ? "99+" : cartItemCount}
+                  </span>
+                )}
+              </button>
+
               {/* Botón CTA Crear mi retrato */}
               <Link
                 href="/products/cuadros-personalizados"
@@ -549,7 +569,20 @@ export function Header(_props: HeaderProps = {}) {
             </div>
 
             {/* Acciones Mobile / Tablet */}
-            <div className="lg:hidden flex items-center gap-2.5 shrink-0">
+            <div className="lg:hidden flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={openCartDrawer}
+                aria-label={`Abrir carrito (${cartItemCount} productos)`}
+                className="relative w-9 h-9 rounded-full border border-[#D9C7AE] bg-white text-[#174B3D] flex items-center justify-center cursor-pointer"
+              >
+                <ShoppingBag className="w-4 h-4" />
+                {cartItemCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#174B3D] text-[#f0d59c] border border-[#FFFBF2] text-[9px] font-extrabold flex items-center justify-center">
+                    {cartItemCount > 99 ? "99+" : cartItemCount}
+                  </span>
+                )}
+              </button>
               {sessionUser ? (
                 <button
                   type="button"

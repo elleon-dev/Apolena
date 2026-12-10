@@ -7,6 +7,8 @@ import { FreeMode } from "swiper/modules";
 import "swiper/css";
 import "swiper/css/free-mode";
 import { Header } from "@/components/Header";
+import { useCart } from "@/components/CartProvider";
+import { loadStoredCart } from "@/lib/cart";
 import { ProtectedArtworkCanvas } from "@/components/ProtectedArtworkCanvas";
 import { type AppliedCouponClient } from "@/components/CouponInputBox";
 import { MobileStep3AppShell } from "@/components/MobileStep3AppShell";
@@ -56,6 +58,8 @@ import {
   loadSavedCreations,
   upsertSavedCreation,
   removeSavedCreation,
+  replaceSavedCreations,
+  syncStudioStorageOwner,
   getActiveCreationId,
   setActiveCreationId,
   mapJobToSavedCreation,
@@ -98,6 +102,10 @@ import {
 
 export default function personalizedWallArt() {
   const router = useRouter();
+  const { addItem: addItemToCart, updateItem: updateCartItem } = useCart();
+  const [editingCartItemId, setEditingCartItemId] = useState<string | null>(
+    null,
+  );
   // 3-step state: 1 = Choose Character/Theme, 2 = Upload Pet Photo, 3 = Result Portrait
   const [step, setStep] = useState<1 | 2 | 3>(1);
 
@@ -482,11 +490,16 @@ export default function personalizedWallArt() {
     const charParam = params.get("character");
     const stepParam = params.get("step");
 
-    // Verificar estado de sesión actual
+    // Verificar estado de sesión actual y aislar creaciones por usuario
     fetch("/api/auth/me", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        setIsAuthenticated(Boolean(data?.user));
+        const uid = data?.user?.id || null;
+        setIsAuthenticated(Boolean(uid));
+        const wipedForeignCache = syncStudioStorageOwner(uid);
+        if (wipedForeignCache) {
+          setSavedCreations([]);
+        }
       })
       .catch(() => {
         setIsAuthenticated(false);
@@ -501,6 +514,53 @@ export default function personalizedWallArt() {
         FAMOUS_CHARACTERS.find((c) => c.id === id);
       return match?.name || id;
     };
+
+    const hydrateFromCartItemId = (cartItemId: string) => {
+      const found = loadStoredCart().items.find(
+        (it) =>
+          it.id === cartItemId &&
+          (it.customizations?.product_type || "cuadros_personalizados") ===
+            "cuadros_personalizados",
+      );
+      if (!found) return false;
+      const c = found.customizations || {};
+      setEditingCartItemId(found.id);
+      setFusedResultUrl(found.generated_art_url);
+      if (found.pet_photo_url) setPetImage(found.pet_photo_url);
+      if (found.generation_job_id) setActiveGenerationJobId(found.generation_job_id);
+      if (found.selected_variant_id) setSelectedVariantId(found.selected_variant_id);
+      if (c.theme_id) {
+        const charMatch =
+          catalogCharactersRef.current.find((ch) => ch.id === c.theme_id) ||
+          FAMOUS_CHARACTERS.find((ch) => ch.id === c.theme_id);
+        if (charMatch) {
+          setSelectedCharacter(charMatch);
+          setHasSelectedCharacter(true);
+          setUseCustomTheme(false);
+        }
+      }
+      if (c.pet_inscription?.enabled && c.pet_inscription.pet_name) {
+        setIncludePetInscription(true);
+        setPetInscriptionName(c.pet_inscription.pet_name);
+        if (c.pet_inscription.color) {
+          setPetInscriptionColor(
+            resolvePetInscriptionColor(c.pet_inscription.color).id,
+          );
+        }
+      } else {
+        setIncludePetInscription(false);
+        setPetInscriptionName("");
+      }
+      setDedicationNote(typeof c.dedication_note === "string" ? c.dedication_note : "");
+      setStep(3);
+      return true;
+    };
+
+    const editCartItemParam = params.get("editCartItem");
+    if (editCartItemParam) {
+      hydrateFromCartItemId(editCartItemParam);
+      return;
+    }
 
     // Caso 0: Usuario acaba de iniciar sesión para continuar su 2da+ generación
     if (resumeGenerateParam === "1") {
@@ -560,37 +620,24 @@ export default function personalizedWallArt() {
       } catch {}
     }
 
-    // Sincronizar historial de creaciones desde PostgreSQL si el usuario tiene sesión iniciada
+    // Sincronizar historial de creaciones desde PostgreSQL (fuente de verdad exclusiva del usuario autenticado)
     fetch("/api/jobs", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!Array.isArray(data?.jobs) || data.jobs.length === 0) return;
+        if (!Array.isArray(data?.jobs)) return;
         const dbCreations = data.jobs
           .map((j: any) => mapJobToSavedCreation(j, resolveCharName))
           .filter((item: SavedStudioCreation | null): item is SavedStudioCreation =>
             Boolean(item),
           );
-        if (dbCreations.length === 0) return;
 
-        setSavedCreations((prev) => {
-          const map = new Map<string, SavedStudioCreation>();
-          for (const item of [...prev, ...dbCreations]) {
-            if (!map.has(item.jobId)) {
-              map.set(item.jobId, item);
-            }
-          }
-          const merged = Array.from(map.values())
-            .sort(
-              (a, b) =>
-                new Date(b.updatedAt).getTime() -
-                new Date(a.updatedAt).getTime(),
-            )
-            .slice(0, 8);
-          for (const c of [...merged].reverse()) {
-            upsertSavedCreation(c);
-          }
-          return merged;
-        });
+        if (data.authenticated === true) {
+          const authoritative = replaceSavedCreations(dbCreations);
+          setSavedCreations(authoritative);
+        } else if (dbCreations.length > 0) {
+          const authoritative = replaceSavedCreations(dbCreations);
+          setSavedCreations(authoritative);
+        }
 
         // Si no había nada en localStorage y el usuario entró sin parámetros, restaurar su última creación de BD
         if (
@@ -605,15 +652,22 @@ export default function personalizedWallArt() {
       })
       .catch(() => {});
 
-    // Caso 1: Deep-link o recarga directa con ?job=<id>
+    // Caso 1: Deep-link o recarga directa con ?job=<id> (validando propiedad en backend antes de mostrar)
     if (jobParam) {
-      const localMatch = localCreations.find((c) => c.jobId === jobParam);
-      if (localMatch) {
-        applySavedCreationToStudio(localMatch, true);
-      }
-      // Hidratar también desde la base de datos para garantizar datos completos y actualizados
       fetch(`/api/jobs/${encodeURIComponent(jobParam)}`, { cache: "no-store" })
-        .then((res) => (res.ok ? res.json() : null))
+        .then(async (res) => {
+          if (res.status === 401 || res.status === 403) {
+            removeSavedCreation(jobParam);
+            setSavedCreations((prev) => prev.filter((c) => c.jobId !== jobParam));
+            try {
+              const cleanUrl = new URL(window.location.href);
+              cleanUrl.searchParams.delete("job");
+              window.history.replaceState({}, "", cleanUrl.toString());
+            } catch {}
+            return null;
+          }
+          return res.ok ? res.json() : null;
+        })
         .then((data) => {
           if (!data?.job) return;
           const mapped = mapJobToSavedCreation(data.job, resolveCharName);
@@ -711,6 +765,70 @@ export default function personalizedWallArt() {
       }
     }
   }, [applySavedCreationToStudio]);
+
+  // Escuchar evento de edición de carrito si el usuario ya estaba en esta página
+  useEffect(() => {
+    const onEditCartEvent = (ev: Event) => {
+      const itemId = (ev as CustomEvent<{ itemId?: string }>).detail?.itemId;
+      if (!itemId) return;
+      const found = loadStoredCart().items.find(
+        (it) =>
+          it.id === itemId &&
+          (it.customizations?.product_type || "cuadros_personalizados") ===
+            "cuadros_personalizados",
+      );
+      if (!found) return;
+      const c = found.customizations || {};
+      setEditingCartItemId(found.id);
+      setFusedResultUrl(found.generated_art_url);
+      if (found.pet_photo_url) setPetImage(found.pet_photo_url);
+      if (found.generation_job_id) setActiveGenerationJobId(found.generation_job_id);
+      if (found.selected_variant_id) setSelectedVariantId(found.selected_variant_id);
+      if (c.theme_id) {
+        const charMatch =
+          catalogCharactersRef.current.find((ch) => ch.id === c.theme_id) ||
+          FAMOUS_CHARACTERS.find((ch) => ch.id === c.theme_id);
+        if (charMatch) {
+          setSelectedCharacter(charMatch);
+          setHasSelectedCharacter(true);
+          setUseCustomTheme(false);
+        }
+      }
+      if (c.pet_inscription?.enabled && c.pet_inscription.pet_name) {
+        setIncludePetInscription(true);
+        setPetInscriptionName(c.pet_inscription.pet_name);
+        if (c.pet_inscription.color) {
+          setPetInscriptionColor(
+            resolvePetInscriptionColor(c.pet_inscription.color).id,
+          );
+        }
+      } else {
+        setIncludePetInscription(false);
+        setPetInscriptionName("");
+      }
+      setDedicationNote(typeof c.dedication_note === "string" ? c.dedication_note : "");
+      setStep(3);
+    };
+    window.addEventListener("apolena:edit-cart-item", onEditCartEvent);
+    return () =>
+      window.removeEventListener("apolena:edit-cart-item", onEditCartEvent);
+  }, []);
+
+  // Sincronizar medida y marco exactos del ítem editado cuando cargue el catálogo
+  useEffect(() => {
+    if (!editingCartItemId) return;
+    const found = loadStoredCart().items.find((it) => it.id === editingCartItemId);
+    if (!found) return;
+    const c = found.customizations || {};
+    if (c.size_id) {
+      const sizeMatch = catalogSizes.find((s) => s.id === c.size_id);
+      if (sizeMatch) setSelectedPrintPreset(sizeMatch);
+    }
+    if (c.frame_id) {
+      const frameMatch = catalogFrames.find((f) => f.id === c.frame_id);
+      if (frameMatch) setSelectedFrame(frameMatch);
+    }
+  }, [editingCartItemId, catalogSizes, catalogFrames]);
 
   // Auto-guardado en tiempo real de selecciones del Paso 3 (localStorage + PostgreSQL)
   useEffect(() => {
@@ -1513,7 +1631,6 @@ export default function personalizedWallArt() {
           : null,
     };
     try {
-      localStorage.setItem("apolena_checkout_draft", JSON.stringify(draft));
       sessionStorage.setItem(
         "apolena_studio_state",
         JSON.stringify({
@@ -1548,14 +1665,33 @@ export default function personalizedWallArt() {
       frameName: selectedFrame.name,
     });
 
-    // Para ordenar se requiere obligatoriamente iniciar sesión
-    if (!isAuthenticated) {
-      setAuthGateReason("checkout");
-      setShowAuthGateModal(true);
-      return;
-    }
+    const cartPayload = {
+      product_id: draft.product_id,
+      generation_job_id: draft.generation_job_id,
+      selected_variant_id: draft.selected_variant_id,
+      pet_photo_url: draft.pet_photo_url,
+      generated_art_url: draft.generated_art_url,
+      unit_price: draft.unit_price,
+      customizations: draft.customizations,
+    };
 
-    router.push("/checkout");
+    if (editingCartItemId) {
+      updateCartItem(editingCartItemId, cartPayload, {
+        openDrawer: true,
+        coupon: draft.coupon,
+      });
+      setEditingCartItemId(null);
+      try {
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete("editCartItem");
+        window.history.replaceState({}, "", cleanUrl.toString());
+      } catch {}
+    } else {
+      addItemToCart(cartPayload, {
+        openDrawer: true,
+        coupon: draft.coupon,
+      });
+    }
   };
 
   const handleOrderButtonClick = () => {
@@ -2743,6 +2879,28 @@ export default function personalizedWallArt() {
         {/* ========================================================================= */}
         {!isGenerating && step === 3 && (
           <>
+            {editingCartItemId && (
+              <div className="max-w-5xl mx-auto mb-3 px-4 py-2.5 rounded-2xl bg-[#174B3D]/10 border border-[#174B3D]/25 flex items-center justify-between gap-3 text-xs text-[#174B3D]">
+                <span className="font-semibold">
+                  Editando un producto de tu carrito · Ajusta medida, marco o
+                  nombre y guarda los cambios.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingCartItemId(null);
+                    try {
+                      const cleanUrl = new URL(window.location.href);
+                      cleanUrl.searchParams.delete("editCartItem");
+                      window.history.replaceState({}, "", cleanUrl.toString());
+                    } catch {}
+                  }}
+                  className="font-bold underline shrink-0 cursor-pointer"
+                >
+                  Cancelar edición
+                </button>
+              </div>
+            )}
             {/* EXPERIENCIA MOBILE-FIRST TIPO APP NATIVA (SIN SCROLL LARGO) */}
             <MobileStep3AppShell
               activeThemeName={activeThemeName}
@@ -2783,6 +2941,11 @@ export default function personalizedWallArt() {
               onDownloadSample={() => handleDownload()}
               onOpenShareModal={() => setShowSocialShareModal(true)}
               onOrderClick={handleOrderButtonClick}
+              ctaLabel={
+                editingCartItemId
+                  ? "Guardar cambios en el carrito"
+                  : "Agregar al carrito"
+              }
               onUploadNewPhotos={handleReset}
               onTryAnotherStyle={() => {
                 setStep(1);
@@ -3697,7 +3860,11 @@ export default function personalizedWallArt() {
                   onApplyCoupon={(coupon) => setAppliedCoupon(coupon)}
                   onRemoveCoupon={() => setAppliedCoupon(null)}
                   onContinue={handleOrderButtonClick}
-                  continueLabel="Continuar"
+                  continueLabel={
+                    editingCartItemId
+                      ? "Guardar cambios en el carrito"
+                      : "Agregar al carrito"
+                  }
                   extraActions={
                     <>
                       <WhatsappAssistButton

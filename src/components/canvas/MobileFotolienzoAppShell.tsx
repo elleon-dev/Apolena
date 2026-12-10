@@ -72,6 +72,7 @@ interface MobileFotolienzoAppShellProps {
   onRemoveCoupon: () => void;
   onChangePhoto: () => void;
   onContinue: () => void;
+  ctaLabel?: string;
 }
 
 type ActiveSheet = "size" | "frame" | "name" | "details" | null;
@@ -118,6 +119,7 @@ export function MobileFotolienzoAppShell({
   onRemoveCoupon,
   onChangePhoto,
   onContinue,
+  ctaLabel = "Agregar al carrito",
 }: MobileFotolienzoAppShellProps) {
   const [viewMode, setViewMode] = useState<"canvas" | "room">("canvas");
   const [activeSheet, setActiveSheet] = useState<ActiveSheet>(null);
@@ -600,7 +602,7 @@ export function MobileFotolienzoAppShell({
             className="flex-1 max-w-[220px] py-3 px-5 rounded-full bg-[#174B3D] hover:bg-[#11392E] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-md active:scale-[0.98] transition-all cursor-pointer"
           >
             <ShoppingBag className="w-3.5 h-3.5 text-[#c6a26c]" />
-            <span>Continuar</span>
+            <span>{ctaLabel}</span>
             <ArrowRight className="w-3.5 h-3.5 text-[#c6a26c]" />
           </button>
         </div>
