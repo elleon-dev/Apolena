@@ -364,6 +364,11 @@ export async function exportPrintReadyImage(
   bleedCm: number = CANVAS_WRAP_BLEED_CM,
   petName?: string | null,
   petNameColor?: PetInscriptionColorId | null,
+  options?: {
+    format?: "png" | "jpeg";
+    quality?: number;
+    skipDataUrl?: boolean;
+  },
 ): Promise<{
   dataUrl: string;
   blob: Blob | null;
@@ -634,7 +639,21 @@ export async function exportPrintReadyImage(
       }
 
       const totalCmLabel = `${faceWidthCm + bleedCm * 2} × ${faceHeightCm + bleedCm * 2} cm`;
-      const dataUrl = canvas.toDataURL("image/png", 1.0);
+      const mimeType =
+        options?.format === "jpeg" ? "image/jpeg" : "image/png";
+      const quality =
+        typeof options?.quality === "number"
+          ? Math.max(0.85, Math.min(1.0, options.quality))
+          : mimeType === "image/jpeg"
+            ? 0.97
+            : 1.0;
+
+      // En modo skipDataUrl evitamos congelar el hilo principal con toDataURL() síncrono
+      // y generamos una sola pasada directa de máxima calidad (300 DPI +4 cm).
+      const dataUrl = options?.skipDataUrl
+        ? ""
+        : canvas.toDataURL(mimeType, quality);
+
       canvas.toBlob(
         (blob) => {
           resolve({
@@ -649,8 +668,8 @@ export async function exportPrintReadyImage(
             totalCmLabel,
           });
         },
-        "image/png",
-        1.0,
+        mimeType,
+        quality,
       );
     };
 

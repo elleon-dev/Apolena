@@ -41,6 +41,55 @@ async function resolveLiveSessionFromMe(request: NextRequest): Promise<{
   }
 }
 
+let edgeActiveCountriesCache: { countries: string[]; expiresAt: number } | null =
+  null;
+
+async function isCountryAllowedDynamic(country: string): Promise<boolean> {
+  if (isCountryAllowed(country)) return true;
+
+  // Caché Edge (60 s) contra `platform_settings` (lectura pública RLS) para habilitar
+  // países nuevos desde Configuración Apolena sin redeployar ni agregar latencia a Perú.
+  const now = Date.now();
+  if (edgeActiveCountriesCache && edgeActiveCountriesCache.expiresAt > now) {
+    return edgeActiveCountriesCache.countries.includes(country);
+  }
+
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const supabaseAnon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  if (!supabaseUrl || !supabaseAnon) return false;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1500);
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/platform_settings?key=eq.OPERATIONS_CONFIG&select=value&limit=1`,
+      {
+        headers: {
+          apikey: supabaseAnon,
+          Authorization: `Bearer ${supabaseAnon}`,
+        },
+        signal: controller.signal,
+        cache: "no-store",
+      },
+    );
+    clearTimeout(timer);
+    if (!res.ok) return false;
+    const rows = (await res.json()) as Array<{
+      value?: { active_countries?: unknown };
+    }>;
+    const rawList = rows?.[0]?.value?.active_countries;
+    const countries = Array.isArray(rawList)
+      ? rawList
+          .map((c) => normalizeCountryCode(typeof c === "string" ? c : null))
+          .filter((c): c is string => Boolean(c))
+      : [];
+    edgeActiveCountriesCache = { countries, expiresAt: now + 60_000 };
+    return countries.includes(country);
+  } catch {
+    return false;
+  }
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
@@ -70,7 +119,7 @@ export async function middleware(request: NextRequest) {
           : null;
       const country = devOverride || extractRequestCountry(request.headers);
 
-      if (country && !isCountryAllowed(country)) {
+      if (country && !(await isCountryAllowedDynamic(country))) {
         if (pathname.startsWith("/api/")) {
           return NextResponse.json(
             {

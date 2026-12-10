@@ -12,6 +12,7 @@ import { GoogleAnalytics } from "@/components/GoogleAnalytics";
 import { MetaPixel } from "@/components/MetaPixel";
 import { JsonLd } from "@/components/JsonLd";
 import { resolveAppUrl } from "@/lib/app-url";
+import { resolvePublicTrackingConfig } from "@/lib/integrations-service";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -127,11 +128,18 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const tracking = await resolvePublicTrackingConfig().catch(() => ({
+    gtmId: process.env.NEXT_PUBLIC_GTM_ID?.trim() || "GTM-54JPQQK2",
+    gaMeasurementId:
+      process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID?.trim() || "G-QK22TGKT0M",
+    metaPixelId: process.env.NEXT_PUBLIC_FACEBOOK_PIXEL_ID?.trim() || "",
+  }));
+
   return (
     <html
       lang="es"
@@ -143,8 +151,11 @@ export default function RootLayout({
         <JsonLd />
       </head>
       <body className="bg-[#FFFBF2] text-[#141414] min-h-screen selection:bg-[#c6a26c]/30 selection:text-[#174B3D]">
-        <MetaPixel />
-        <GoogleAnalytics />
+        <MetaPixel pixelId={tracking.metaPixelId} />
+        <GoogleAnalytics
+          gtmId={tracking.gtmId}
+          gaMeasurementId={tracking.gaMeasurementId}
+        />
         <AuthHashListener />
         <CouponUrlListener />
         <CartProvider>{children}</CartProvider>

@@ -37,7 +37,7 @@ Este skill documenta el proceso completo de inicio a fin del producto **Estilos 
 
 ### Paso 3 — Generación Dual de Atelier, Protección y Personalización
 1. **Generación Dual (`POST /api/generate` -> `src/lib/queue.ts` -> `src/lib/ai-providers.ts`):**
-   - Ejecuta en paralelo Propuesta 1 (OpenAI) y Propuesta 2 (Google Gemini) mediante **Auto-Descubrimiento Dinámico de Modelos** (`src/lib/ai-model-registry.ts`, caché 6 h + invalidación y failover automático si un modelo es retirado + override opcional `AI_MODEL_CONFIG` en `platform_settings` desde `/dashboard` + alerta automática al admin cada 6 h si un proveedor falla), evaluadas por `evaluatePortraitQuality` (`src/lib/ai-quality-judge.ts`) con 1 auto-reintento si puntúa `< 7/10`.
+   - Ejecuta en paralelo Propuesta 1 (OpenAI) y Propuesta 2 (Google Gemini) mediante **Auto-Descubrimiento Dinámico de Modelos** (`src/lib/ai-model-registry.ts`, caché 6 h + invalidación y failover automático si un modelo es retirado) y gestión centralizada de credenciales cifradas AES-256-GCM en `api_integrations` (`src/lib/integrations-service.ts`, módulo `/dashboard` → **Integraciones & APIs** exclusivo `super_admin`, con auto-resolución de alertas al recuperarse un motor), evaluadas por `evaluatePortraitQuality` (`src/lib/ai-quality-judge.ts`) con detección anti-rechazo y 1 auto-reintento si puntúa `< 7/10`.
    - Enmascaramiento de proveedor técnico en UI ("Atelier Apolena").
 2. **Protección Anti-Fuga en 3 Capas (`src/lib/server-watermark.ts` + `ProtectedArtworkCanvas.tsx`):**
    - Las variantes enviadas al navegador llevan marca de agua quemada con `sharp` (máx. `1080 px` JPEG 82%) y se pintan en `<canvas>` HTML5.

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
-import { dispatchEmailWithResend, isResendConfigured } from "@/lib/email-service";
+import { dispatchEmailWithResend } from "@/lib/email-service";
+import { resolveIntegrationCredential } from "@/lib/integrations-service";
 
 export interface ProcessQueueResult {
   is_configured: boolean;
@@ -18,7 +19,18 @@ export async function processEmailQueue(options?: {
   emailId?: string;
 }): Promise<ProcessQueueResult> {
   const limit = options?.limit || 20;
-  const configured = isResendConfigured();
+  const resendCred = await resolveIntegrationCredential("resend").catch(
+    () => null,
+  );
+  const resolvedResendKey = (
+    resendCred ? resendCred.apiKey : process.env.RESEND_API_KEY?.trim() || ""
+  ).trim();
+  const configured = Boolean(
+    resolvedResendKey &&
+      resolvedResendKey.startsWith("re_") &&
+      !resolvedResendKey.includes("YOUR_") &&
+      !resolvedResendKey.includes("..."),
+  );
 
   const whereClause: any = {
     attempts: { lt: 3 },

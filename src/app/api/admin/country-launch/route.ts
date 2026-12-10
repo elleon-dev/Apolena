@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminRole } from "@/lib/auth";
-import { getAuthoritativeSessionUser } from "@/lib/db-service";
+import {
+  getAuthoritativeSessionUser,
+  getPlatformSettings,
+} from "@/lib/db-service";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
 import {
   buildWaitlistSource,
@@ -93,10 +96,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!isCountryAllowed(countryCode)) {
+    const platformSettings = await getPlatformSettings().catch(() => null);
+    const dbActiveCountries =
+      platformSettings?.OPERATIONS_CONFIG?.active_countries || [];
+    const allowedNow =
+      isCountryAllowed(countryCode) || dbActiveCountries.includes(countryCode);
+
+    if (!allowedNow) {
       return NextResponse.json(
         {
-          error: `El país ${countryCode} aún no está habilitado en NEXT_PUBLIC_ACTIVE_COUNTRIES / DEFAULT_ACTIVE_COUNTRIES. Habilítalo primero antes de notificar a los usuarios.`,
+          error: `El país ${countryCode} aún no está habilitado en Configuración Apolena (Países activos). Habilítalo primero antes de notificar a los usuarios.`,
         },
         { status: 400 },
       );

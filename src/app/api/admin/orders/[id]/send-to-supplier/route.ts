@@ -243,6 +243,46 @@ export async function POST(
       batched_items_count: targetItems.length,
     };
 
+    // Mapear URL de archivo HD generado por itemId para reutilización instantánea en reenvíos
+    const attachmentByItemId = new Map<
+      string,
+      {
+        url?: string;
+        filename: string;
+        sizeKb?: number;
+        dimensionsLabel?: string;
+        fingerprint?: string;
+      }
+    >();
+    for (const att of rawAttachments as Array<
+      IncomingAttachment & {
+        dimensionsLabel?: string;
+        fingerprint?: string;
+      }
+    >) {
+      if (att?.itemId && att?.filename) {
+        attachmentByItemId.set(att.itemId, {
+          url:
+            typeof att.url === "string" && att.url.startsWith("http")
+              ? att.url.trim()
+              : undefined,
+          filename: att.filename.trim(),
+          sizeKb:
+            typeof att.sizeKb === "number" && att.sizeKb > 0
+              ? att.sizeKb
+              : undefined,
+          dimensionsLabel:
+            typeof att.dimensionsLabel === "string"
+              ? att.dimensionsLabel.trim()
+              : undefined,
+          fingerprint:
+            typeof att.fingerprint === "string"
+              ? att.fingerprint.trim()
+              : undefined,
+        });
+      }
+    }
+
     if (isDatabaseConfigured()) {
       await Promise.all(
         targetItems.map(async (item) => {
@@ -257,13 +297,26 @@ export async function POST(
             : prevCustomizations.production_dispatch
               ? [prevCustomizations.production_dispatch]
               : [];
+          const itemAtt = attachmentByItemId.get(item.id);
+          const itemDispatchRecord = {
+            ...dispatchRecord,
+            ...(itemAtt?.url
+              ? {
+                  print_ready_url: itemAtt.url,
+                  print_ready_filename: itemAtt.filename,
+                  print_ready_size_kb: itemAtt.sizeKb ?? null,
+                  print_ready_dimensions: itemAtt.dimensionsLabel ?? null,
+                  print_ready_fingerprint: itemAtt.fingerprint ?? null,
+                }
+              : {}),
+          };
           const updatedCustomizations = {
             ...prevCustomizations,
-            production_dispatch: dispatchRecord,
-            production_dispatch_history: [dispatchRecord, ...prevHistory].slice(
-              0,
-              20,
-            ),
+            production_dispatch: itemDispatchRecord,
+            production_dispatch_history: [
+              itemDispatchRecord,
+              ...prevHistory,
+            ].slice(0, 20),
           };
           const nextItemStatus =
             item.status === "pending" ? "manufacturing" : item.status;

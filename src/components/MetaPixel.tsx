@@ -5,20 +5,21 @@ import Script from "next/script";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
   ensureMetaFbqInitialized,
-  isMetaPixelEnabled,
+  FACEBOOK_PIXEL_ID,
+  isValidMetaPixelId,
   syncMetaFbcCookieFromUrl,
   trackMetaHybridEvent,
 } from "@/lib/meta-pixel-client";
 
-function MetaPixelRouteTracker() {
+function MetaPixelRouteTracker({ pixelId }: { pixelId: string }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const lastTrackedRouteRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!isMetaPixelEnabled || !pathname) return;
+    if (!isValidMetaPixelId(pixelId) || !pathname) return;
 
-    ensureMetaFbqInitialized();
+    ensureMetaFbqInitialized(pixelId);
     syncMetaFbcCookieFromUrl();
 
     const query = searchParams?.toString();
@@ -44,13 +45,17 @@ function MetaPixelRouteTracker() {
         value: 160,
       });
     }
-  }, [pathname, searchParams]);
+  }, [pathname, searchParams, pixelId]);
 
   return null;
 }
 
-export function MetaPixel() {
-  if (!isMetaPixelEnabled) {
+export function MetaPixel({ pixelId }: { pixelId?: string }) {
+  const activePixelId = (
+    pixelId !== undefined ? pixelId : FACEBOOK_PIXEL_ID
+  ).trim();
+
+  if (!isValidMetaPixelId(activePixelId)) {
     return null;
   }
 
@@ -64,7 +69,7 @@ export function MetaPixel() {
       />
 
       <Suspense fallback={null}>
-        <MetaPixelRouteTracker />
+        <MetaPixelRouteTracker pixelId={activePixelId} />
       </Suspense>
     </>
   );

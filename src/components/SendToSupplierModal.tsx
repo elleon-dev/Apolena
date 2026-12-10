@@ -13,6 +13,7 @@ import {
   Upload,
   Check,
   Package,
+  RefreshCw,
 } from "lucide-react";
 import type { OrderRecord } from "@/lib/db-service";
 import {
@@ -50,8 +51,32 @@ interface PreparedItemAttachment {
   previewUrl: string;
   sizeKb: number;
   dimensionsLabel: string;
+  fingerprint?: string;
+  reusedFromStorage?: boolean;
   status: "preparing" | "ready" | "error";
   error?: string;
+}
+
+// Caché en memoria de sesión para reutilizar instantáneamente archivos HD ya subidos al cerrar/reabrir el modal
+const sessionPrintCache = new Map<string, PreparedItemAttachment>();
+
+function buildItemPrintFingerprint(item: OrderPackageItem): string {
+  const cust = (item.customizations || {}) as Record<string, any>;
+  const inscriptionName =
+    cust.pet_inscription?.enabled && cust.pet_inscription?.pet_name?.trim()
+      ? cust.pet_inscription.pet_name.trim()
+      : "";
+  const inscriptionColor = inscriptionName
+    ? String(cust.pet_inscription?.color || "white")
+    : "";
+  return [
+    cust.size_id || "",
+    cust.cm_dimensions || cust.size_label || "",
+    cust.finish_mode || "full-bleed",
+    inscriptionName,
+    inscriptionColor,
+    cust.master_art_url || item.generated_art_url || "",
+  ].join("|");
 }
 
 function buildSupplierContentForItems(
@@ -195,50 +220,6 @@ function buildSupplierContentForItems(
 async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
   const res = await fetch(dataUrl);
   return await res.blob();
-}
-
-/**
- * Conserva exactamente los píxeles 300 DPI (+4 cm), convirtiendo PNG pesados (> 2.5 MB)
- * a JPEG de máxima calidad de imprenta (0.94) para subidas rápidas y entrega garantizada.
- */
-async function optimizePrintBlobKeep300Dpi(
-  dataUrl: string,
-  rawBlob: Blob,
-): Promise<{ blob: Blob; ext: "png" | "jpg" }> {
-  const isPng = rawBlob.type.includes("png");
-  if (!isPng || rawBlob.size <= 2_500_000) {
-    return { blob: rawBlob, ext: isPng ? "png" : "jpg" };
-  }
-
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement("canvas");
-      canvas.width = img.width;
-      canvas.height = img.height;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        resolve({ blob: rawBlob, ext: "png" });
-        return;
-      }
-      ctx.fillStyle = "#FFFFFF";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, 0, 0);
-      canvas.toBlob(
-        (jpgBlob) => {
-          if (jpgBlob && jpgBlob.size < rawBlob.size) {
-            resolve({ blob: jpgBlob, ext: "jpg" });
-          } else {
-            resolve({ blob: rawBlob, ext: "png" });
-          }
-        },
-        "image/jpeg",
-        0.94,
-      );
-    };
-    img.onerror = () => resolve({ blob: rawBlob, ext: "png" });
-    img.src = dataUrl;
-  });
 }
 
 async function blobToBase64(blob: Blob): Promise<string> {
@@ -394,14 +375,80 @@ export function SendToSupplierModal({
     setMessage(defaults.message);
   }, [order, selectedItems, allItems]);
 
+  const prepareItemRef = useRef<
+    ((item: OrderPackageItem, idx: number, forceRegenerate?: boolean) => Promise<void>) | null
+  >(null);
+
   // Preparar y subir automáticamente los archivos HD (+4 cm) para cada ítem seleccionado
   useEffect(() => {
     if (!order || selectedItems.length === 0) return;
     const currentOrderId = order.id;
 
-    const prepareItem = async (item: OrderPackageItem, idx: number) => {
+    const prepareItem = async (
+      item: OrderPackageItem,
+      idx: number,
+      forceRegenerate = false,
+    ) => {
+      const cust = (item.customizations || {}) as Record<string, any>;
+      const bleedSpec = resolvePrintBleedSpec(
+        {
+          sizeId: cust.size_id,
+          cmDimensions: cust.cm_dimensions || cust.size_label,
+        },
+        CANVAS_WRAP_BLEED_CM,
+      );
+      const fingerprint = buildItemPrintFingerprint(item);
+      const cacheKey = `${order.id}:${item.id}:${fingerprint}`;
+      const previewThumb =
+        item.generated_art_url || cust.master_art_url || "/samples/cat-suit.jpg";
+
+      // 1. Reutilización instantánea (0 s) si ya existe el archivo HD 300 DPI (+4 cm)
+      //    en caché de sesión o guardado en production_dispatch con la misma configuración
+      if (!forceRegenerate) {
+        const memCached = sessionPrintCache.get(cacheKey);
+        if (memCached && memCached.url) {
+          setAttachmentsByItemId((prev) => ({
+            ...prev,
+            [item.id]: { ...memCached, reusedFromStorage: true },
+          }));
+          return;
+        }
+
+        const prevDispatch = cust.production_dispatch;
+        if (
+          prevDispatch?.print_ready_url &&
+          prevDispatch?.print_ready_filename &&
+          (!prevDispatch.print_ready_fingerprint ||
+            prevDispatch.print_ready_fingerprint === fingerprint)
+        ) {
+          const restored: PreparedItemAttachment = {
+            itemId: item.id,
+            filename: String(prevDispatch.print_ready_filename),
+            url: String(prevDispatch.print_ready_url),
+            previewUrl: previewThumb,
+            sizeKb: Number(prevDispatch.print_ready_size_kb || 0),
+            dimensionsLabel:
+              prevDispatch.print_ready_dimensions ||
+              `${bleedSpec.totalCmLabel} (+${CANVAS_WRAP_BLEED_CM} cm por lado)`,
+            fingerprint,
+            reusedFromStorage: true,
+            status: "ready",
+          };
+          sessionPrintCache.set(cacheKey, restored);
+          setAttachmentsByItemId((prev) => ({
+            ...prev,
+            [item.id]: restored,
+          }));
+          return;
+        }
+      }
+
       setAttachmentsByItemId((prev) => {
-        if (prev[item.id]?.status === "ready" || prev[item.id]?.status === "preparing") {
+        if (
+          !forceRegenerate &&
+          (prev[item.id]?.status === "ready" ||
+            prev[item.id]?.status === "preparing")
+        ) {
           return prev;
         }
         return {
@@ -409,7 +456,7 @@ export function SendToSupplierModal({
           [item.id]: {
             itemId: item.id,
             filename: "",
-            previewUrl: item.generated_art_url || "/samples/cat-suit.jpg",
+            previewUrl: previewThumb,
             sizeKb: 0,
             dimensionsLabel: "",
             status: "preparing",
@@ -418,14 +465,6 @@ export function SendToSupplierModal({
       });
 
       try {
-        const cust = item.customizations || {};
-        const bleedSpec = resolvePrintBleedSpec(
-          {
-            sizeId: cust.size_id,
-            cmDimensions: cust.cm_dimensions || cust.size_label,
-          },
-          CANVAS_WRAP_BLEED_CM,
-        );
         const inscriptionName =
           cust.pet_inscription?.enabled && cust.pet_inscription?.pet_name?.trim()
             ? cust.pet_inscription.pet_name.trim()
@@ -447,6 +486,8 @@ export function SendToSupplierModal({
           imageSrc = item.generated_art_url || "/samples/cat-suit.jpg";
         }
 
+        // Exportación directa de una sola pasada a JPEG 97% (calidad máxima 300 DPI +4 cm,
+        // sin paso intermedio PNG gigante -> segundo canvas que duplicaba el tiempo).
         const exported = await exportPrintReadyImage(
           imageSrc,
           bleedSpec.preset,
@@ -454,14 +495,20 @@ export function SendToSupplierModal({
           CANVAS_WRAP_BLEED_CM,
           inscriptionName,
           cust.pet_inscription?.color || "white",
+          {
+            format: "jpeg",
+            quality: 0.97,
+            skipDataUrl: true,
+          },
         );
 
-        const rawBlob =
-          exported.blob || (await dataUrlToBlob(exported.dataUrl));
-        const { blob: finalBlob, ext } = await optimizePrintBlobKeep300Dpi(
-          exported.dataUrl,
-          rawBlob,
-        );
+        const finalBlob =
+          exported.blob ||
+          (exported.dataUrl ? await dataUrlToBlob(exported.dataUrl) : null);
+        if (!finalBlob) {
+          throw new Error("No se pudo generar el archivo de impresión.");
+        }
+        const ext = finalBlob.type === "image/png" ? "png" : "jpg";
         const itemTypeSlug =
           getItemProductType(item) === "fotolienzo" ? "fotolienzo" : "cuadro";
         const itemTag = allItems.length > 1 ? `-item${idx + 1}` : "";
@@ -475,18 +522,25 @@ export function SendToSupplierModal({
 
         if (activeOrderIdRef.current !== currentOrderId) return;
 
+        const prepared: PreparedItemAttachment = {
+          itemId: item.id,
+          filename,
+          url: uploaded.url,
+          base64: uploaded.base64,
+          previewUrl: previewThumb,
+          sizeKb: Math.round(finalBlob.size / 1024),
+          dimensionsLabel: `${bleedSpec.totalCmLabel} (+${CANVAS_WRAP_BLEED_CM} cm por lado)`,
+          fingerprint,
+          reusedFromStorage: false,
+          status: "ready",
+        };
+        if (prepared.url) {
+          sessionPrintCache.set(cacheKey, prepared);
+        }
+
         setAttachmentsByItemId((prev) => ({
           ...prev,
-          [item.id]: {
-            itemId: item.id,
-            filename,
-            url: uploaded.url,
-            base64: uploaded.base64,
-            previewUrl: exported.dataUrl,
-            sizeKb: Math.round(finalBlob.size / 1024),
-            dimensionsLabel: `${bleedSpec.totalCmLabel} (+${CANVAS_WRAP_BLEED_CM} cm por lado)`,
-            status: "ready",
-          },
+          [item.id]: prepared,
         }));
       } catch {
         if (activeOrderIdRef.current !== currentOrderId) return;
@@ -495,7 +549,7 @@ export function SendToSupplierModal({
           [item.id]: {
             itemId: item.id,
             filename: "",
-            previewUrl: item.generated_art_url || "/samples/cat-suit.jpg",
+            previewUrl: previewThumb,
             sizeKb: 0,
             dimensionsLabel: "",
             status: "error",
@@ -506,6 +560,8 @@ export function SendToSupplierModal({
       }
     };
 
+    prepareItemRef.current = prepareItem;
+
     selectedItems.forEach((item) => {
       const existing = attachmentsByItemId[item.id];
       if (!existing) {
@@ -513,7 +569,7 @@ export function SendToSupplierModal({
           0,
           allItems.findIndex((it) => it.id === item.id),
         );
-        void prepareItem(item, globalIdx);
+        void prepareItem(item, globalIdx, false);
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -553,18 +609,28 @@ export function SendToSupplierModal({
 
     try {
       const uploaded = await uploadPrintFileToStorage(order.id, file.name, file);
+      const fingerprint = buildItemPrintFingerprint(item);
+      const customPrepared: PreparedItemAttachment = {
+        itemId: item.id,
+        filename: file.name,
+        url: uploaded.url,
+        base64: uploaded.base64,
+        previewUrl,
+        sizeKb: Math.round(file.size / 1024),
+        dimensionsLabel: "Archivo personalizado",
+        fingerprint,
+        reusedFromStorage: false,
+        status: "ready",
+      };
+      if (customPrepared.url) {
+        sessionPrintCache.set(
+          `${order.id}:${item.id}:${fingerprint}`,
+          customPrepared,
+        );
+      }
       setAttachmentsByItemId((prev) => ({
         ...prev,
-        [item.id]: {
-          itemId: item.id,
-          filename: file.name,
-          url: uploaded.url,
-          base64: uploaded.base64,
-          previewUrl,
-          sizeKb: Math.round(file.size / 1024),
-          dimensionsLabel: "Archivo personalizado",
-          status: "ready",
-        },
+        [item.id]: customPrepared,
       }));
     } catch {
       setAttachmentsByItemId((prev) => ({
@@ -618,6 +684,8 @@ export function SendToSupplierModal({
           url: att.url,
           base64: att.url ? undefined : att.base64,
           sizeKb: att.sizeKb,
+          dimensionsLabel: att.dimensionsLabel,
+          fingerprint: att.fingerprint,
         };
       })
       .filter((x): x is NonNullable<typeof x> => Boolean(x));
@@ -918,23 +986,44 @@ export function SendToSupplierModal({
                             <span className="truncate">{att.filename}</span>
                           </p>
                           <p className="text-[11px] text-stone-500">
-                            {att.dimensionsLabel} ·{" "}
-                            {att.sizeKb >= 1024
-                              ? `${(att.sizeKb / 1024).toFixed(2)} MB`
-                              : `${att.sizeKb} KB`}
-                            {att.url ? " · Alojado en Storage HD" : ""}
+                            {att.dimensionsLabel}
+                            {att.sizeKb > 0
+                              ? ` · ${
+                                  att.sizeKb >= 1024
+                                    ? `${(att.sizeKb / 1024).toFixed(2)} MB`
+                                    : `${att.sizeKb} KB`
+                                }`
+                              : ""}
+                            {att.url
+                              ? att.reusedFromStorage
+                                ? " · Listo en Storage HD (instantáneo)"
+                                : " · Alojado en Storage HD (300 DPI · 97%)"
+                              : ""}
                           </p>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            fileInputRefs.current[item.id]?.click()
-                          }
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-[#174B3D] hover:underline shrink-0 cursor-pointer"
-                        >
-                          <FileImage className="w-3.5 h-3.5" />
-                          <span>Cambiar</span>
-                        </button>
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void prepareItemRef.current?.(item, globalIdx, true)
+                            }
+                            title="Volver a renderizar el archivo maestro 300 DPI (+4 cm)"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-stone-500 hover:text-[#174B3D] cursor-pointer"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            <span>Regenerar</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              fileInputRefs.current[item.id]?.click()
+                            }
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-[#174B3D] hover:underline cursor-pointer"
+                          >
+                            <FileImage className="w-3.5 h-3.5" />
+                            <span>Cambiar</span>
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>

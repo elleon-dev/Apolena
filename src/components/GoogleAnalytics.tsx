@@ -12,22 +12,51 @@ import {
   trackPageView,
 } from "@/lib/analytics";
 
-function AnalyticsPageTracker() {
+function AnalyticsPageTracker({
+  enabled,
+  gaId,
+}: {
+  enabled: boolean;
+  gaId: string;
+}) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
   useEffect(() => {
-    if (!isAnalyticsEnabled || !pathname) return;
+    if (!enabled || !pathname) return;
     const query = searchParams?.toString();
     const url = query ? `${pathname}?${query}` : pathname;
-    trackPageView(url);
-  }, [pathname, searchParams]);
+    trackPageView(url, gaId);
+  }, [enabled, gaId, pathname, searchParams]);
 
   return null;
 }
 
-export function GoogleAnalytics() {
-  if (!isAnalyticsEnabled) {
+export function GoogleAnalytics({
+  gtmId,
+  gaMeasurementId,
+}: {
+  gtmId?: string;
+  gaMeasurementId?: string;
+}) {
+  const activeGtmId = (gtmId !== undefined ? gtmId : GTM_CONTAINER_ID).trim();
+  const activeGaId = (
+    gaMeasurementId !== undefined ? gaMeasurementId : GA_MEASUREMENT_ID
+  ).trim();
+  const gtmReady =
+    gtmId !== undefined
+      ? Boolean(activeGtmId && activeGtmId.startsWith("GTM-"))
+      : isGtmEnabled;
+  const gaReady =
+    gaMeasurementId !== undefined
+      ? Boolean(activeGaId && activeGaId.startsWith("G-"))
+      : isGaEnabled;
+  const analyticsReady =
+    gtmId !== undefined || gaMeasurementId !== undefined
+      ? gtmReady || gaReady
+      : isAnalyticsEnabled;
+
+  if (!analyticsReady) {
     return null;
   }
 
@@ -40,36 +69,36 @@ export function GoogleAnalytics() {
           window.gtag = window.gtag || gtag;
           gtag('js', new Date());
           ${
-            isGaEnabled
-              ? `gtag('config', '${GA_MEASUREMENT_ID}', { send_page_view: false });`
+            gaReady
+              ? `gtag('config', '${activeGaId}', { send_page_view: false });`
               : ""
           }
           ${
-            isGtmEnabled
+            gtmReady
               ? `window.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });`
               : ""
           }
         `}
       </Script>
 
-      {isGaEnabled && (
+      {gaReady && (
         <Script
           id="google-analytics-script"
-          src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`}
+          src={`https://www.googletagmanager.com/gtag/js?id=${activeGaId}`}
           strategy="lazyOnload"
         />
       )}
 
-      {isGtmEnabled && (
+      {gtmReady && (
         <>
           <Script
             id="google-tag-manager-script"
-            src={`https://www.googletagmanager.com/gtm.js?id=${GTM_CONTAINER_ID}`}
+            src={`https://www.googletagmanager.com/gtm.js?id=${activeGtmId}`}
             strategy="lazyOnload"
           />
           <noscript>
             <iframe
-              src={`https://www.googletagmanager.com/ns.html?id=${GTM_CONTAINER_ID}`}
+              src={`https://www.googletagmanager.com/ns.html?id=${activeGtmId}`}
               height="0"
               width="0"
               style={{ display: "none", visibility: "hidden" }}
@@ -80,7 +109,7 @@ export function GoogleAnalytics() {
       )}
 
       <Suspense fallback={null}>
-        <AnalyticsPageTracker />
+        <AnalyticsPageTracker enabled={analyticsReady} gaId={activeGaId} />
       </Suspense>
     </>
   );

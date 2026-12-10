@@ -13,6 +13,7 @@ import {
   MailOpen,
   ExternalLink,
   Sparkles,
+  Plug,
   PanelLeftClose,
   PanelLeftOpen,
   Menu,
@@ -27,6 +28,7 @@ export type AdminDashboardTab =
   | "fotolienzo"
   | "users"
   | "settings"
+  | "integrations"
   | "coupons"
   | "subscribers"
   | "emails";
@@ -96,7 +98,12 @@ export const ADMIN_TAB_META: Record<
   settings: {
     title: "Configuración Apolena",
     subtitle:
-      "Ajusta datos bancarios, WhatsApp, parámetros operativos y estado de IA.",
+      "Ajusta datos bancarios, WhatsApp, correos de notificación y tarifas operativas.",
+  },
+  integrations: {
+    title: "Integraciones y APIs",
+    subtitle:
+      "Gestiona claves cifradas de OpenAI, Gemini, Resend, Meta CAPI y futuras conexiones.",
   },
   coupons: {
     title: "Cupones de Descuento",
@@ -196,8 +203,18 @@ export function AdminDashboardSidebar({
     {
       title: "Sistema",
       items: [
+        ...(isSuperAdmin
+          ? [
+              {
+                id: "integrations" as AdminDashboardTab,
+                label: "Integraciones & APIs",
+                shortLabel: "APIs",
+                icon: Plug,
+              },
+            ]
+          : []),
         {
-          id: "settings",
+          id: "settings" as AdminDashboardTab,
           label: "Configuración Apolena",
           shortLabel: "Config",
           icon: Settings,

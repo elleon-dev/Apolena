@@ -10,6 +10,8 @@ import { AdminCouponsTab } from "@/components/AdminCouponsTab";
 import { AdminSubscribersTab } from "@/components/AdminSubscribersTab";
 import { AdminProductDiscountPanel } from "@/components/AdminProductDiscountPanel";
 import { AdminAbandonedRecoveryPanel } from "@/components/AdminAbandonedRecoveryPanel";
+import { AdminIntegrationsPanel } from "@/components/AdminIntegrationsPanel";
+import { WorldCountryMultiSelect } from "@/components/ui/WorldCountryMultiSelect";
 import {
   resolveSizePricing,
   type ProductPricingDiscount,
@@ -392,12 +394,6 @@ export default function AdminDashboardPage() {
     };
   } | null>(null);
   const [isResolvingAiAlert, setIsResolvingAiAlert] = useState(false);
-  const [isRefreshingAiHealth, setIsRefreshingAiHealth] = useState(false);
-  const [isSavingAiModels, setIsSavingAiModels] = useState(false);
-  const [aiModelDraft, setAiModelDraft] = useState<{
-    openaiImageModel: string;
-    geminiImageModel: string;
-  }>({ openaiImageModel: "auto", geminiImageModel: "auto" });
   const [voucherPreviewModal, setVoucherPreviewModal] = useState<{
     url: string;
     title: string;
@@ -771,63 +767,14 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const loadAiHealth = async (forceRefreshModels = false) => {
-    if (forceRefreshModels) setIsRefreshingAiHealth(true);
+  const loadAiHealth = async () => {
     try {
-      const url = forceRefreshModels
-        ? "/api/admin/ai-health?refreshModels=1"
-        : "/api/admin/ai-health";
-      const res = await fetch(url, { cache: "no-store" });
+      const res = await fetch("/api/admin/ai-health", { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         setAiHealthData(data);
-        if (data?.modelRegistry?.config) {
-          setAiModelDraft({
-            openaiImageModel:
-              data.modelRegistry.config.openaiImageModel || "auto",
-            geminiImageModel:
-              data.modelRegistry.config.geminiImageModel || "auto",
-          });
-        }
       }
-    } catch {} finally {
-      if (forceRefreshModels) setIsRefreshingAiHealth(false);
-    }
-  };
-
-  const handleSaveAiModelConfig = async () => {
-    setIsSavingAiModels(true);
-    try {
-      const res = await fetch("/api/admin/ai-health", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "update_model_config",
-          openaiImageModel: aiModelDraft.openaiImageModel,
-          geminiImageModel: aiModelDraft.geminiImageModel,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        showToast(
-          "error",
-          data.error || "No se pudo guardar la configuración de modelos IA.",
-        );
-        return;
-      }
-      showToast(
-        "success",
-        "Configuración de modelos IA guardada y sincronizada en vivo.",
-      );
-      await loadAiHealth(true);
-    } catch {
-      showToast(
-        "error",
-        "No se pudo guardar la configuración de modelos IA.",
-      );
-    } finally {
-      setIsSavingAiModels(false);
-    }
+    } catch {}
   };
 
   const handleResolveAiAlert = async () => {
@@ -2050,10 +1997,27 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!settings) return;
-    const parsedEmails = adminEmailsInput
-      .split(",")
-      .map((item) => item.trim())
-      .filter((item) => item.includes("@"));
+    const rawEmailTokens = adminEmailsInput
+      .split(/[,;\n]+/)
+      .map((item) => item.trim().toLowerCase())
+      .filter(Boolean);
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const invalidEmails = rawEmailTokens.filter((em) => !emailPattern.test(em));
+    if (invalidEmails.length > 0) {
+      showToast(
+        "error",
+        `Revisa el formato de los siguientes correos: ${invalidEmails.join(", ")}`,
+      );
+      return;
+    }
+    const parsedEmails = Array.from(new Set(rawEmailTokens));
+    if (parsedEmails.length === 0) {
+      showToast(
+        "error",
+        "Debes registrar al menos un correo receptor válido para notificaciones.",
+      );
+      return;
+    }
     const cleanSupplierEmail = supplierEmailInput.trim().includes("@")
       ? supplierEmailInput.trim().toLowerCase()
       : "mariano260996@gmail.com";
@@ -2061,8 +2025,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
       ...settings,
       ADMIN_NOTIFICATION_EMAILS: {
         ...settings.ADMIN_NOTIFICATION_EMAILS,
-        emails:
-          parsedEmails.length > 0 ? parsedEmails : ["apolenaperu@gmail.com"],
+        emails: parsedEmails,
         supplier_email: cleanSupplierEmail,
       },
     };
@@ -2419,15 +2382,33 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <a
-                href="https://platform.openai.com/settings/organization/billing/overview"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-3.5 py-2 rounded-full bg-white hover:bg-red-100 border border-red-300 text-red-900 text-xs font-bold inline-flex items-center gap-1 transition-colors"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                <span>Recargar</span>
-              </a>
+              {/429|quota|billing|credit|saldo/i.test(
+                aiHealthData.health.lastReason || "",
+              ) ? (
+                <a
+                  href={
+                    aiHealthData.health.lastProvider
+                      .toLowerCase()
+                      .includes("gemini")
+                      ? "https://aistudio.google.com/apikey"
+                      : "https://platform.openai.com/settings/organization/billing/overview"
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3.5 py-2 rounded-full bg-white hover:bg-red-100 border border-red-300 text-red-900 text-xs font-bold inline-flex items-center gap-1 transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Recargar</span>
+                </a>
+              ) : isSuperAdmin ? (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("integrations")}
+                  className="px-3.5 py-2 rounded-full bg-white hover:bg-red-100 border border-red-300 text-red-900 text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                >
+                  <span>Ver Integraciones</span>
+                </button>
+              ) : null}
               <button
                 type="button"
                 disabled={isResolvingAiAlert}
@@ -2435,7 +2416,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                 className="px-4 py-2 rounded-full bg-[#174B3D] hover:bg-[#123B30] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors disabled:opacity-60 cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" />
-                <span>Marcar recargado</span>
+                <span>Marcar resuelto</span>
               </button>
             </div>
           </div>
@@ -5893,376 +5874,18 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
             isRefreshing={isLoading}
             showToast={showToast}
           />
+        ) : activeTab === "integrations" && isSuperAdmin ? (
+          <AdminIntegrationsPanel
+            providerStats={aiHealthData?.providerStats}
+            qualityAnalytics={aiHealthData?.qualityAnalytics}
+            onRefreshHealth={loadAiHealth}
+            showToast={showToast}
+          />
         ) : activeTab === "settings" ? (
           /* ================================================================= */
-          /* TAB 3: CONFIGURACIÓN DE APOLENA, MOTORES IA Y CATÁLOGO            */
+          /* TAB 3: CONFIGURACIÓN OPERATIVA DE APOLENA                         */
           /* ================================================================= */
           <div className="space-y-6">
-            {/* Monitor de Consumo y Estado por Modelo IA */}
-            <div className="bg-white border border-cream-200 rounded-3xl p-6 sm:p-8 shadow-soft space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-2 text-terracotta-600 text-xs font-semibold uppercase tracking-wider">
-                    <Sparkles className="w-4 h-4" />
-                    <span>Monitoreo de Motores IA</span>
-                  </div>
-                  <h2 className="font-serif text-2xl font-semibold text-stone-900 mt-0.5">
-                    Consumo y Estado por Modelo
-                  </h2>
-                  <p className="text-xs text-stone-500 mt-1">
-                    Contabiliza imágenes generadas registradas en base de datos (<code>generation_jobs</code>, 1 propuesta por modelo). El saldo real en USD/PEN se consulta en el panel de facturación de cada proveedor.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={isRefreshingAiHealth}
-                  onClick={() => void loadAiHealth(true)}
-                  className="self-start sm:self-auto px-3.5 py-1.5 rounded-full bg-cream-100 hover:bg-cream-200 border border-cream-300 text-stone-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                >
-                  <RefreshCw
-                    className={`w-3.5 h-3.5 ${isRefreshingAiHealth ? "animate-spin" : ""}`}
-                  />
-                  <span>
-                    {isRefreshingAiHealth
-                      ? "Descubriendo modelos..."
-                      : "Actualizar y descubrir modelos"}
-                  </span>
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {[
-                  {
-                    key: "openai",
-                    label: "OpenAI (Auto-descubrimiento / gpt-4o-mini)",
-                    billingUrl:
-                      "https://platform.openai.com/settings/organization/billing/overview",
-                  },
-                  {
-                    key: "gemini",
-                    label: "Google Gemini (Flash Vision / Imagen)",
-                    billingUrl: "https://aistudio.google.com/apikey",
-                  },
-                ].map((item) => {
-                  const stats = aiHealthData?.providerStats?.[item.key] || {
-                    total: 0,
-                    thisMonth: 0,
-                    lastUsedAt: null,
-                  };
-                  const hasKey = Boolean(
-                    aiHealthData?.envStatus?.[
-                      item.key as "openai" | "gemini"
-                    ],
-                  );
-                  const hasActiveAlert = Boolean(
-                    aiHealthData?.health?.activeAlert &&
-                      aiHealthData.health.lastProvider
-                        .toLowerCase()
-                        .includes(item.key),
-                  );
-                  const providerRegistry =
-                    aiHealthData?.modelRegistry?.[
-                      item.key as "openai" | "gemini"
-                    ];
-                  const configuredMode =
-                    item.key === "openai"
-                      ? aiModelDraft.openaiImageModel
-                      : aiModelDraft.geminiImageModel;
-                  const savedMode =
-                    item.key === "openai"
-                      ? aiHealthData?.modelRegistry?.config?.openaiImageModel ||
-                        "auto"
-                      : aiHealthData?.modelRegistry?.config?.geminiImageModel ||
-                        "auto";
-                  const activeModelInfo = providerRegistry?.discovered?.find(
-                    (m) => m.id === providerRegistry.activeModel,
-                  );
-
-                  return (
-                    <div
-                      key={item.key}
-                      className={`p-4 rounded-2xl border space-y-3 ${
-                        hasActiveAlert
-                          ? "bg-red-50/70 border-red-300"
-                          : "bg-cream-50 border-cream-200"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <strong className="text-sm text-stone-900">
-                          {item.key === "openai"
-                            ? "Propuesta 1 · OpenAI"
-                            : "Propuesta 2 · Google Gemini"}
-                        </strong>
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                            hasActiveAlert
-                              ? "bg-red-600 text-white"
-                              : hasKey
-                                ? "bg-emerald-100 text-emerald-800"
-                                : "bg-stone-200 text-stone-600"
-                          }`}
-                        >
-                          {hasActiveAlert
-                            ? "Alerta de motor IA"
-                            : hasKey
-                              ? "Clave activa"
-                              : "Sin configurar"}
-                        </span>
-                      </div>
-
-                      {/* Modelo vigente auto-descubierto + selector opcional (Super Admin) */}
-                      <div className="p-2.5 rounded-xl bg-white border border-cream-200 space-y-2 text-xs">
-                        <div className="flex items-center justify-between gap-2 flex-wrap">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500">
-                            Modelo activo
-                          </span>
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-[#174B3D] border border-emerald-200">
-                            {savedMode === "auto"
-                              ? "Auto-descubrimiento"
-                              : "Fijado manualmente"}
-                          </span>
-                        </div>
-                        <p className="font-mono text-xs font-bold text-stone-900 truncate">
-                          {providerRegistry?.activeModel || "Detectando..."}
-                        </p>
-                        {activeModelInfo?.shutdownDate && (
-                          <p className="text-[10px] text-amber-700">
-                            Retiro programado por proveedor:{" "}
-                            {activeModelInfo.shutdownDate} (failover automático listo)
-                          </p>
-                        )}
-                        {isSuperAdmin && providerRegistry && (
-                          <div className="pt-1 border-t border-cream-100">
-                            <label className="text-[10px] text-stone-500 block mb-1">
-                              Selección de modelo (failover automático siempre activo):
-                            </label>
-                            <select
-                              value={configuredMode}
-                              onChange={(e) =>
-                                setAiModelDraft((prev) =>
-                                  item.key === "openai"
-                                    ? {
-                                        ...prev,
-                                        openaiImageModel: e.target.value,
-                                      }
-                                    : {
-                                        ...prev,
-                                        geminiImageModel: e.target.value,
-                                      },
-                                )
-                              }
-                              className="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF8F5] border border-cream-300 text-xs text-stone-800 font-mono focus:outline-none focus:ring-2 focus:ring-[#174B3D]/20"
-                            >
-                              <option value="auto">
-                                Automático (último vigente:{" "}
-                                {providerRegistry.discovered[0]?.id || "auto"})
-                              </option>
-                              {providerRegistry.discovered.map((m) => (
-                                <option key={m.id} value={m.id}>
-                                  {m.id}
-                                  {m.shutdownDate
-                                    ? ` (retiro: ${m.shutdownDate})`
-                                    : ""}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        )}
-                      </div>
-                      <div className="grid grid-cols-2 gap-2 text-xs">
-                        <div className="p-2.5 rounded-xl bg-white border border-cream-200">
-                          <span className="text-[10px] text-stone-500 block">
-                            Imágenes este mes (BD)
-                          </span>
-                          <span className="font-mono text-lg font-bold text-[#174B3D]">
-                            {stats.thisMonth}
-                          </span>
-                        </div>
-                        <div className="p-2.5 rounded-xl bg-white border border-cream-200">
-                          <span className="text-[10px] text-stone-500 block">
-                            Total histórico (BD)
-                          </span>
-                          <span className="font-mono text-lg font-bold text-stone-900">
-                            {stats.total}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="flex items-center justify-between text-[11px] text-stone-500 pt-1">
-                        <span>
-                          {stats.lastUsedAt
-                            ? `Último uso: ${new Date(stats.lastUsedAt).toLocaleDateString("es-PE")}`
-                            : "Sin registros aún"}
-                        </span>
-                        <a
-                          href={item.billingUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-bold text-[#174B3D] hover:underline inline-flex items-center gap-1"
-                        >
-                          <span>Ver saldo</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {isSuperAdmin &&
-                aiHealthData?.modelRegistry &&
-                (aiModelDraft.openaiImageModel !==
-                  (aiHealthData.modelRegistry.config.openaiImageModel ||
-                    "auto") ||
-                  aiModelDraft.geminiImageModel !==
-                    (aiHealthData.modelRegistry.config.geminiImageModel ||
-                      "auto")) && (
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200">
-                    <p className="text-xs text-[#174B3D]">
-                      Tienes cambios pendientes en la selección de modelos IA.
-                      El sistema mantiene failover automático ante cualquier retiro de modelo.
-                    </p>
-                    <button
-                      type="button"
-                      disabled={isSavingAiModels}
-                      onClick={handleSaveAiModelConfig}
-                      className="px-4 py-2 rounded-full bg-[#174B3D] hover:bg-[#123d31] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shrink-0 self-start sm:self-auto"
-                    >
-                      {isSavingAiModels ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                      )}
-                      <span>
-                        {isSavingAiModels
-                          ? "Guardando..."
-                          : "Guardar modelos IA"}
-                      </span>
-                    </button>
-                  </div>
-                )}
-
-              {/* Analítica de Calidad IA (Juez Automático + Win-Rate de Clientes + Feedback) */}
-              {aiHealthData?.qualityAnalytics && (() => {
-                const qa = aiHealthData.qualityAnalytics;
-                const totalSelected =
-                  qa.winRate.openai.selectedCount +
-                  qa.winRate.gemini.selectedCount;
-                const openaiPct =
-                  totalSelected > 0
-                    ? Math.round(
-                        (qa.winRate.openai.selectedCount / totalSelected) * 100,
-                      )
-                    : 0;
-                const geminiPct =
-                  totalSelected > 0 ? 100 - openaiPct : 0;
-                const feedbackLabels: Record<string, string> = {
-                  no_match_pet: "No se parece a mascota",
-                  bad_proportions: "Proporciones cabeza/cuerpo",
-                  too_dark: "Muy oscuro / fondo",
-                  cropped_ears: "Orejas/cabeza recortadas",
-                };
-                const totalFeedback = Object.values(qa.feedbackSummary).reduce(
-                  (a, b) => a + b,
-                  0,
-                );
-
-                return (
-                  <div className="pt-4 border-t border-cream-200 space-y-4">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div>
-                        <p className="text-xs font-bold uppercase tracking-wider text-[#174B3D]">
-                          Calidad IA y Aprendizaje Continuo (Juez Automático + Elección de Clientes)
-                        </p>
-                        <p className="text-[11px] text-stone-500">
-                          Cada retrato se evalúa automáticamente antes de mostrarse (auto-reintento si baja de 7/10) y el feedback real alimenta las reglas de cada personaje.
-                        </p>
-                      </div>
-                      <span className="text-[11px] font-semibold px-3 py-1 rounded-full bg-cream-100 text-stone-700 border border-cream-200 shrink-0 self-start">
-                        {totalSelected} elecciones registradas
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                      {[
-                        {
-                          key: "openai" as const,
-                          title: "Propuesta 1 · OpenAI",
-                          pct: openaiPct,
-                          data: qa.winRate.openai,
-                        },
-                        {
-                          key: "gemini" as const,
-                          title: "Propuesta 2 · Google Gemini",
-                          pct: geminiPct,
-                          data: qa.winRate.gemini,
-                        },
-                      ].map((row) => (
-                        <div
-                          key={row.key}
-                          className="p-3.5 rounded-2xl bg-cream-50 border border-cream-200 space-y-2.5"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-bold text-stone-900">
-                              {row.title}
-                            </span>
-                            <span className="px-2 py-0.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] text-[11px] font-bold">
-                              Win-Rate: {row.pct}%
-                            </span>
-                          </div>
-                          <div className="grid grid-cols-3 gap-2">
-                            <div className="p-2 rounded-xl bg-white border border-cream-200">
-                              <span className="text-[10px] text-stone-500 block">
-                                Elegida / Comprada
-                              </span>
-                              <span className="font-mono font-bold text-stone-900">
-                                {row.data.selectedCount} / {row.data.purchasedCount}
-                              </span>
-                            </div>
-                            <div className="p-2 rounded-xl bg-white border border-cream-200">
-                              <span className="text-[10px] text-stone-500 block">
-                                Nota Juez IA
-                              </span>
-                              <span className="font-mono font-bold text-[#174B3D]">
-                                {row.data.avgQualityScore !== null
-                                  ? `${row.data.avgQualityScore}/10`
-                                  : "—"}
-                              </span>
-                            </div>
-                            <div className="p-2 rounded-xl bg-white border border-cream-200">
-                              <span className="text-[10px] text-stone-500 block">
-                                Autocorregidas
-                              </span>
-                              <span className="font-mono font-bold text-amber-700">
-                                {row.data.autoRetriedCount}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    {totalFeedback > 0 && (
-                      <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200 flex flex-wrap items-center gap-2 text-[11px]">
-                        <span className="font-bold text-amber-950">
-                          Feedback de clientes ({totalFeedback}):
-                        </span>
-                        {Object.entries(qa.feedbackSummary)
-                          .filter(([, count]) => count > 0)
-                          .map(([reason, count]) => (
-                            <span
-                              key={reason}
-                              className="px-2.5 py-0.5 rounded-full bg-white border border-amber-200 text-amber-900 font-semibold"
-                            >
-                              {feedbackLabels[reason] || reason}: {count}
-                            </span>
-                          ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-            </div>
-
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="bg-white border border-cream-200 rounded-3xl p-6 sm:p-8 shadow-soft space-y-4">
               <div className="flex items-center gap-2 text-terracotta-600 text-xs font-semibold uppercase tracking-wider">
@@ -6544,22 +6167,51 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                     />
                   </div>
 
-                  <div className="space-y-1 sm:col-span-2 pt-1">
+                  <div className="space-y-1.5 sm:col-span-2 pt-1">
                     <label className="font-semibold text-stone-800 block">
-                      Correo receptor de notificaciones y órdenes
+                      Correos receptores de notificaciones y órdenes (separados por coma)
                     </label>
                     <input
                       type="text"
                       disabled={!isSuperAdmin}
-                      placeholder="Ej. apolenaperu@gmail.com"
+                      placeholder="Ej. apolenaperu@gmail.com, ventas@apolena.shop, soporte@apolena.shop"
                       value={adminEmailsInput}
                       onChange={(e) => setAdminEmailsInput(e.target.value)}
                       className="w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border border-cream-200 font-medium disabled:opacity-60"
                     />
+                    {(() => {
+                      const tokens = adminEmailsInput
+                        .split(/[,;\n]+/)
+                        .map((t) => t.trim().toLowerCase())
+                        .filter(Boolean);
+                      const validRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+                      const uniqueTokens = Array.from(new Set(tokens));
+                      if (uniqueTokens.length === 0) return null;
+                      return (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                          {uniqueTokens.map((em, idx) => {
+                            const ok = validRe.test(em);
+                            return (
+                              <span
+                                key={em}
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                                  ok
+                                    ? idx === 0
+                                      ? "bg-emerald-50 text-[#174B3D] border-emerald-200"
+                                      : "bg-cream-100 text-stone-700 border-cream-300"
+                                    : "bg-red-50 text-red-700 border-red-200"
+                                }`}
+                              >
+                                {em}
+                                {ok && idx === 0 ? " (Principal)" : ok ? " (CC)" : " (Inválido)"}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
                     <p className="text-[11px] text-stone-500">
-                      Recibe alertas de nuevas órdenes, consultas de contacto y
-                      libro de reclamaciones. Puedes separar varios correos con
-                      coma.
+                      Todos los correos reciben alertas de nuevas órdenes, consultas de contacto, libro de reclamaciones y alertas IA (el primero como destinatario principal y los demás en copia CC).
                     </p>
                   </div>
 
@@ -6579,6 +6231,76 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                       Se pre-llenará automáticamente al enviar una orden de
                       fabricación al taller una vez confirmado el pago 100%.
                     </p>
+                  </div>
+
+                  {/* Operación y Expansión: Países activos + Retención de retratos no comprados */}
+                  <div className="sm:col-span-2 pt-4 mt-2 border-t border-cream-200 space-y-3">
+                    <div>
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#174B3D] block">
+                        Operación y Expansión Internacional
+                      </span>
+                      <p className="text-[11px] text-stone-500 mt-0.5">
+                        Controla en vivo qué países tienen acceso libre a la tienda (el resto ve la lista de espera) y cuántos días conservar retratos no comprados.
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="font-semibold text-stone-800 block">
+                        Países activos para venta y envío (195 países del mundo disponibles)
+                      </label>
+                      <WorldCountryMultiSelect
+                        disabled={!isSuperAdmin}
+                        value={
+                          settings.OPERATIONS_CONFIG?.active_countries || ["PE"]
+                        }
+                        onChange={(nextCountries) =>
+                          setSettings({
+                            ...settings,
+                            OPERATIONS_CONFIG: {
+                              active_countries: nextCountries,
+                              unpurchased_job_retention_days:
+                                settings.OPERATIONS_CONFIG
+                                  ?.unpurchased_job_retention_days ?? 7,
+                            },
+                          })
+                        }
+                      />
+                    </div>
+
+                    <div className="max-w-xs space-y-1">
+                      <label className="font-semibold text-stone-800 block">
+                        Retención de retratos sin compra (días)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={90}
+                        disabled={!isSuperAdmin}
+                        value={
+                          settings.OPERATIONS_CONFIG
+                            ?.unpurchased_job_retention_days ?? 7
+                        }
+                        onChange={(e) => {
+                          const parsed = Math.max(
+                            1,
+                            Math.min(90, Number(e.target.value) || 7),
+                          );
+                          setSettings({
+                            ...settings,
+                            OPERATIONS_CONFIG: {
+                              active_countries:
+                                settings.OPERATIONS_CONFIG?.active_countries ||
+                                ["PE"],
+                              unpurchased_job_retention_days: parsed,
+                            },
+                          });
+                        }}
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border border-cream-200 font-mono disabled:opacity-60"
+                      />
+                      <p className="text-[11px] text-stone-500">
+                        El cron de limpieza purga retratos abandonados sin orden después de este plazo.
+                      </p>
+                    </div>
                   </div>
                 </div>
 

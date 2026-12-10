@@ -14,7 +14,7 @@ import {
   getPlatformSettings,
   getNewsletterSubscribers,
 } from "@/lib/db-service";
-import { isResendConfigured } from "@/lib/email-service";
+import { isResendConfiguredAsync } from "@/lib/email-service";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +43,7 @@ export async function GET(request: Request) {
     });
   }
 
-  const [orders, profiles, emailQueue, products, settings, subscribers] =
+  const [orders, profiles, emailQueue, products, settings, subscribers, resendReady] =
     await Promise.all([
       getAllOrdersForAdmin(),
       getAllProfiles(),
@@ -51,6 +51,7 @@ export async function GET(request: Request) {
       getProducts(false),
       getPlatformSettings(),
       getNewsletterSubscribers(),
+      isResendConfiguredAsync(),
     ]);
 
   const sanitizedUsers = profiles.map(({ password_hash, ...rest }) => rest);
@@ -60,7 +61,7 @@ export async function GET(request: Request) {
     orders,
     users: sanitizedUsers,
     emailQueue,
-    is_resend_configured: isResendConfigured(),
+    is_resend_configured: resendReady,
     products,
     settings,
     subscribers,

@@ -7,7 +7,7 @@ import {
 } from "@/lib/pricing-discounts";
 import {
   dispatchEmailWithResend,
-  isResendConfigured,
+  isResendConfiguredAsync,
 } from "@/lib/email-service";
 
 export const ABANDONED_RECOVERY_TEMPLATE = "abandoned_portrait_recovery";
@@ -186,7 +186,7 @@ export async function runAbandonedPortraitRecovery(
   );
   const dryRun = Boolean(options.dryRun);
   const appUrl = resolveAppUrl(options.appUrl);
-  const resendConfigured = isResendConfigured();
+  const resendConfigured = await isResendConfiguredAsync();
 
   const emptyResult: AbandonedRecoveryResult = {
     configured: false,

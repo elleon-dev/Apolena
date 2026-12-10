@@ -104,9 +104,12 @@ export async function POST(request: NextRequest) {
     let emailDispatched = false;
     if (shouldSendEmail) {
       const settings = await getPlatformSettings();
-      const adminEmail =
-        settings.ADMIN_NOTIFICATION_EMAILS.emails?.[0] ||
-        "apolenaperu@gmail.com";
+      const adminEmails =
+        settings.ADMIN_NOTIFICATION_EMAILS.emails?.filter((e) =>
+          e.includes("@"),
+        ) || [];
+      const adminEmail = adminEmails[0] || "apolenaperu@gmail.com";
+      const ccEmails = adminEmails.slice(1);
       const appUrl = resolveAppUrl();
       const subject = `[ALERTA CRÉDITOS IA] Límite alcanzado en ${provider.toUpperCase()} — Apolena`;
       const emailData = {
@@ -122,6 +125,7 @@ export async function POST(request: NextRequest) {
         const queueRow = await prisma.emailQueue.create({
           data: {
             to_email: adminEmail,
+            cc: ccEmails,
             subject,
             template: "ai_quota_alert",
             data: emailData,
@@ -131,6 +135,7 @@ export async function POST(request: NextRequest) {
 
         const dispatch = await dispatchEmailWithResend({
           to: adminEmail,
+          cc: ccEmails,
           subject,
           template: "ai_quota_alert",
           data: emailData,

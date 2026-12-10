@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestOrigin } from "@/lib/app-url";
+import { resolveIntegrationCredential } from "@/lib/integrations-service";
 
 export const dynamic = "force-dynamic";
 
@@ -24,13 +25,23 @@ function sanitizeCallbackUrl(raw?: string | null): string {
  */
 export async function GET(request: NextRequest) {
   const origin = getRequestOrigin(request);
-  const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+  const oauthCred = await resolveIntegrationCredential("google_oauth").catch(
+    () => null,
+  );
+  const clientId = (
+    (typeof oauthCred?.config?.clientId === "string" &&
+      oauthCred.config.clientId.trim()) ||
+    process.env.GOOGLE_CLIENT_ID?.trim() ||
+    ""
+  ).trim();
+  const clientSecret = (
+    oauthCred ? oauthCred.apiKey : process.env.GOOGLE_CLIENT_SECRET?.trim() || ""
+  ).trim();
   const callbackUrl = sanitizeCallbackUrl(
     request.nextUrl.searchParams.get("callbackUrl"),
   );
 
-  if (!clientId || !clientSecret) {
+  if (!clientId || !clientSecret || (oauthCred && !oauthCred.isEnabled)) {
     const loginUrl = new URL("/auth/login", origin);
     loginUrl.searchParams.set(
       "error",

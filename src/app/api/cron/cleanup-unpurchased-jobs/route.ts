@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { isAdminRole } from "@/lib/auth";
-import { getAuthoritativeSessionUser } from "@/lib/db-service";
+import {
+  getAuthoritativeSessionUser,
+  getPlatformSettings,
+} from "@/lib/db-service";
 
 export const dynamic = "force-dynamic";
 
@@ -132,13 +135,20 @@ async function handleCleanup(req: Request) {
       );
     }
 
+    const platformSettings = await getPlatformSettings().catch(() => null);
+    const dbDays = Number(
+      platformSettings?.OPERATIONS_CONFIG?.unpurchased_job_retention_days,
+    );
     const envDays = Number(process.env.UNPURCHASED_JOB_RETENTION_DAYS);
     const queryDays = Number(url.searchParams.get("days"));
-    const requestedDays = Number.isFinite(queryDays) && queryDays > 0
-      ? queryDays
-      : Number.isFinite(envDays) && envDays > 0
-        ? envDays
-        : DEFAULT_RETENTION_DAYS;
+    const requestedDays =
+      Number.isFinite(queryDays) && queryDays > 0
+        ? queryDays
+        : Number.isFinite(dbDays) && dbDays > 0
+          ? dbDays
+          : Number.isFinite(envDays) && envDays > 0
+            ? envDays
+            : DEFAULT_RETENTION_DAYS;
     const retentionDays = Math.max(MIN_RETENTION_DAYS, Math.floor(requestedDays));
 
     const limitParam = Number(url.searchParams.get("limit"));

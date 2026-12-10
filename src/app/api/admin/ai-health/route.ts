@@ -11,6 +11,7 @@ import {
   resolveOrderedImageModels,
   saveAiModelConfig,
 } from "@/lib/ai-model-registry";
+import { resolveIntegrationCredential } from "@/lib/integrations-service";
 
 export const dynamic = "force-dynamic";
 
@@ -33,15 +34,14 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "No autorizado." }, { status: 403 });
     }
 
+    const [openaiCred, geminiCred] = await Promise.all([
+      resolveIntegrationCredential("openai").catch(() => null),
+      resolveIntegrationCredential("gemini").catch(() => null),
+    ]);
+
     const envStatus = {
-      openai: Boolean(
-        process.env.OPENAI_API_KEY?.trim() &&
-          !process.env.OPENAI_API_KEY.includes("your_"),
-      ),
-      gemini: Boolean(
-        process.env.GEMINI_API_KEY?.trim() &&
-          !process.env.GEMINI_API_KEY.includes("your_"),
-      ),
+      openai: Boolean(openaiCred?.apiKey),
+      gemini: Boolean(geminiCred?.apiKey),
       fal: Boolean(process.env.FAL_KEY?.trim()),
     };
 
@@ -278,8 +278,8 @@ export async function GET(request: NextRequest) {
 
     const forceRefreshModels =
       request.nextUrl.searchParams.get("refreshModels") === "1";
-    const openaiKey = process.env.OPENAI_API_KEY?.trim() || "";
-    const geminiKey = process.env.GEMINI_API_KEY?.trim() || "";
+    const openaiKey = openaiCred?.apiKey || "";
+    const geminiKey = geminiCred?.apiKey || "";
 
     const [modelConfig, openaiDiscovered, geminiDiscovered] = await Promise.all(
       [

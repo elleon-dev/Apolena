@@ -405,3 +405,41 @@ model NewsletterSubscriber {
   @@index([is_active])
   @@map("newsletter_subscribers")
 }
+
+// ═══════════════════════════════════════════════════════════════════════
+// API INTEGRATION — Conexiones externas y motores IA (claves cifradas AES-256-GCM)
+// ═══════════════════════════════════════════════════════════════════════
+
+model ApiIntegration {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug              String    @unique // "openai" | "gemini" | "resend" | "meta_capi" | futuras
+  name              String
+  category          String    @default("other") // "ai_image" | "email" | "marketing" | "payments" | "logistics" | "messaging" | "other"
+  description       String?
+  is_enabled        Boolean   @default(true)
+  is_system         Boolean   @default(false)
+  priority          Int       @default(0)
+  api_key_encrypted String?   // Cifrado en reposo AES-256-GCM (v1:<iv>:<tag>:<ciphertext>)
+  api_key_hint      String?   // Máscara segura para UI (ej. "sk-proj-•••9x2a")
+  env_var_name      String?   // Variable de entorno de respaldo (ej. "OPENAI_API_KEY")
+  model_mode        String    @default("auto") // "auto" | "pinned"
+  pinned_model      String?
+  active_model      String?
+  billing_url       String?
+  docs_url          String?
+  config            Json      @default("{}")
+  health_status     String    @default("unconfigured") // "healthy" | "degraded" | "error" | "unconfigured"
+  last_checked_at   DateTime? @db.Timestamptz
+  last_used_at      DateTime? @db.Timestamptz
+  last_error        String?
+  last_error_at     DateTime? @db.Timestamptz
+  error_count       Int       @default(0)
+  updated_by        String?
+  created_at        DateTime  @default(now()) @db.Timestamptz
+  updated_at        DateTime  @default(now()) @updatedAt @db.Timestamptz
+
+  @@index([category])
+  @@index([is_enabled])
+  @@index([priority])
+  @@map("api_integrations")
+}

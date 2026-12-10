@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { resolveIntegrationCredential } from "@/lib/integrations-service";
 
 interface PetValidationResult {
   isPet: boolean;
@@ -185,8 +186,16 @@ export async function POST(req: Request) {
       ? image
       : `data:image/jpeg;base64,${image}`;
 
-    const openaiKey = process.env.OPENAI_API_KEY?.trim();
-    const geminiKey = process.env.GEMINI_API_KEY?.trim();
+    const [openaiCred, geminiCred] = await Promise.all([
+      resolveIntegrationCredential("openai").catch(() => null),
+      resolveIntegrationCredential("gemini").catch(() => null),
+    ]);
+    const openaiKey = (
+      openaiCred ? openaiCred.apiKey : process.env.OPENAI_API_KEY?.trim() || ""
+    ).trim();
+    const geminiKey = (
+      geminiCred ? geminiCred.apiKey : process.env.GEMINI_API_KEY?.trim() || ""
+    ).trim();
 
     // 1. Intento principal con OpenAI Vision
     if (openaiKey && !openaiKey.includes("your_")) {

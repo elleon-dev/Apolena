@@ -18,6 +18,10 @@ import {
   reportAiProviderDegradation,
   resolveOrderedImageModels,
 } from "./ai-model-registry";
+import {
+  recordIntegrationSuccess,
+  resolveIntegrationCredential,
+} from "./integrations-service";
 
 export interface PipelineProgressCallback {
   (progress: number, stepLabel: string, stage: string): void;
@@ -916,7 +920,7 @@ async function runGeminiFusion(
   precomputedPetFingerprint?: string | null,
   precomputedWardrobeDesc?: string | null,
   precomputedAssets?: PrecomputedFusionAssets,
-): Promise<{ imageUrl: string; modelUsed: string }> {
+): Promise<{ imageUrl: string; modelUsed: string; providerModelId?: string }> {
   const {
     petImageUrl,
     secondPetImageUrl,
@@ -1119,6 +1123,7 @@ async function runGeminiFusion(
         return {
           imageUrl: `data:${mime};base64,${imgPart.inlineData.data}`,
           modelUsed: "Técnica Claroscuro de Estudio",
+          providerModelId: modelId,
         };
       }
     } else {
@@ -1402,16 +1407,35 @@ export async function runMultiModelFusionPipeline(
       ? getCharacterById(characterInput) || FAMOUS_CHARACTERS[0]
       : characterInput;
 
+  const [openaiCred, geminiCred] = await Promise.all([
+    apiKeys?.openaiKey
+      ? Promise.resolve(null)
+      : resolveIntegrationCredential("openai"),
+    apiKeys?.geminiKey
+      ? Promise.resolve(null)
+      : resolveIntegrationCredential("gemini"),
+  ]);
+
   const openaiKey = (
-    apiKeys?.openaiKey || getLiveEnvVar("OPENAI_API_KEY")
+    apiKeys?.openaiKey ||
+    (openaiCred ? openaiCred.apiKey : getLiveEnvVar("OPENAI_API_KEY"))
   ).trim();
   const geminiKey = (
-    apiKeys?.geminiKey || getLiveEnvVar("GEMINI_API_KEY")
+    apiKeys?.geminiKey ||
+    (geminiCred ? geminiCred.apiKey : getLiveEnvVar("GEMINI_API_KEY"))
   ).trim();
   const falKey = (apiKeys?.falKey || getLiveEnvVar("FAL_KEY")).trim();
 
-  const hasValidOpenAI = Boolean(openaiKey && !openaiKey.includes("your_"));
-  const hasValidGemini = Boolean(geminiKey && !geminiKey.includes("your_"));
+  const hasValidOpenAI = Boolean(
+    openaiKey &&
+      !openaiKey.includes("your_") &&
+      (openaiCred ? openaiCred.isEnabled : true),
+  );
+  const hasValidGemini = Boolean(
+    geminiKey &&
+      !geminiKey.includes("your_") &&
+      (geminiCred ? geminiCred.isEnabled : true),
+  );
   const hasValidFal = Boolean(falKey && !falKey.includes("your_"));
 
   const species = input.species || "dog";
@@ -1565,6 +1589,7 @@ export async function runMultiModelFusionPipeline(
     ): Promise<{
       imageUrl: string;
       modelUsed: string;
+      providerModelId?: string;
       qualityScore?: number;
       qualityBreakdown?: QualityBreakdown;
       wasAutoRetried?: boolean;
@@ -1744,6 +1769,9 @@ export async function runMultiModelFusionPipeline(
         qualityBreakdown: openaiResult.value.qualityBreakdown,
         wasAutoRetried: openaiResult.value.wasAutoRetried,
       });
+      void recordIntegrationSuccess("openai", {
+        activeModel: openaiResult.value.providerModelId,
+      });
     } else {
       const errObj = (openaiResult as PromiseRejectedResult).reason;
       const reason =
@@ -1767,6 +1795,9 @@ export async function runMultiModelFusionPipeline(
         qualityScore: geminiResult.value.qualityScore,
         qualityBreakdown: geminiResult.value.qualityBreakdown,
         wasAutoRetried: geminiResult.value.wasAutoRetried,
+      });
+      void recordIntegrationSuccess("gemini", {
+        activeModel: geminiResult.value.providerModelId,
       });
     } else {
       const errObj = (geminiResult as PromiseRejectedResult).reason;

@@ -17,10 +17,16 @@ export async function POST(request: Request) {
 
     try {
       const settings = await getPlatformSettings();
-      const adminEmail = settings.ADMIN_NOTIFICATION_EMAILS?.emails?.[0] || "apolenaperu@gmail.com";
+      const adminEmails =
+        settings.ADMIN_NOTIFICATION_EMAILS?.emails?.filter((e) =>
+          e.includes("@"),
+        ) || [];
+      const primaryAdminEmail = adminEmails[0] || "apolenaperu@gmail.com";
+      const ccAdminEmails = adminEmails.slice(1);
 
       await enqueueEmail({
-        to_email: adminEmail,
+        to_email: primaryAdminEmail,
+        cc: ccAdminEmails,
         subject: `[Contacto Apolena] ${subject || "Nueva Consulta"} de ${name}`,
         template: "contact_inquiry",
         data: {

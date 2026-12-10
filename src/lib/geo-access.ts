@@ -41,6 +41,48 @@ export const COUNTRY_NAMES_ES: Record<string, string> = {
   VE: "Venezuela",
 };
 
+/**
+ * Catálogo ISO-3166-1 alpha-2 completo de países del mundo (Edge-safe, sin dependencias externas).
+ */
+export const WORLD_COUNTRY_CODES: readonly string[] = [
+  "AF", "AL", "DE", "AD", "AO", "AG", "SA", "DZ", "AR", "AM", "AU", "AT", "AZ",
+  "BS", "BD", "BB", "BH", "BE", "BZ", "BJ", "BY", "BO", "BA", "BW", "BR", "BN",
+  "BG", "BF", "BI", "BT", "CV", "KH", "CM", "CA", "QA", "TD", "CL", "CN", "CY",
+  "CO", "KM", "CG", "CD", "KP", "KR", "CR", "CI", "HR", "CU", "DK", "DM", "EC",
+  "EG", "SV", "AE", "ER", "SK", "SI", "ES", "US", "EE", "SZ", "ET", "PH", "FI",
+  "FJ", "FR", "GA", "GM", "GE", "GH", "GD", "GR", "GT", "GN", "GQ", "GW", "GY",
+  "HT", "HN", "HU", "IN", "ID", "IQ", "IR", "IE", "IS", "IL", "IT", "JM", "JP",
+  "JO", "KZ", "KE", "KG", "KI", "KW", "LA", "LS", "LV", "LB", "LR", "LY", "LI",
+  "LT", "LU", "MK", "MG", "MY", "MW", "MV", "ML", "MT", "MA", "MH", "MU", "MR",
+  "MX", "FM", "MD", "MC", "MN", "ME", "MZ", "MM", "NA", "NR", "NP", "NI", "NE",
+  "NG", "NO", "NZ", "OM", "NL", "PK", "PW", "PS", "PA", "PG", "PY", "PE", "PL",
+  "PT", "PR", "GB", "CF", "CZ", "DO", "RW", "RO", "RU", "WS", "KN", "SM", "VC",
+  "LC", "ST", "SN", "RS", "SC", "SL", "SG", "SY", "SO", "LK", "ZA", "SD", "SS",
+  "SE", "CH", "SR", "TH", "TW", "TZ", "TJ", "TL", "TG", "TO", "TT", "TN", "TM",
+  "TR", "TV", "UA", "UG", "UY", "UZ", "VU", "VA", "VE", "VN", "YE", "DJ", "ZM",
+  "ZW",
+];
+
+let spanishRegionNames: Intl.DisplayNames | null = null;
+function resolveSpanishRegionName(code: string): string {
+  if (COUNTRY_NAMES_ES[code]) return COUNTRY_NAMES_ES[code];
+  try {
+    if (!spanishRegionNames && typeof Intl !== "undefined" && Intl.DisplayNames) {
+      spanishRegionNames = new Intl.DisplayNames(["es"], { type: "region" });
+    }
+    const label = spanishRegionNames?.of(code);
+    if (label && label !== code) return label;
+  } catch {}
+  return code;
+}
+
+export function getWorldCountriesCatalog(): Array<{ code: string; name: string }> {
+  return WORLD_COUNTRY_CODES.map((code) => ({
+    code,
+    name: resolveSpanishRegionName(code),
+  })).sort((a, b) => a.name.localeCompare(b.name, "es"));
+}
+
 const TRUSTED_CRAWLER_PATTERN =
   /googlebot|apis-google|google-safety|adsbot-google|googleother|google-inspectiontool|mediapartners-google|chrome-lighthouse|bingbot|slurp|duckduckbot|baiduspider|yandexbot|facebookexternalhit|facebot|whatsapp|twitterbot|linkedinbot|telegrambot|slackbot|discordbot|applebot|pinterest/i;
 
@@ -73,7 +115,7 @@ export function isCountryAllowed(countryCode?: string | null): boolean {
 export function getCountryNameEs(countryCode?: string | null): string {
   const normalized = normalizeCountryCode(countryCode);
   if (!normalized) return "tu país";
-  return COUNTRY_NAMES_ES[normalized] || normalized;
+  return resolveSpanishRegionName(normalized);
 }
 
 export function extractRequestCountry(headers: Headers): string | null {

@@ -45,10 +45,18 @@ function pushDataLayer(payload: Record<string, unknown>): void {
   window.dataLayer.push(payload);
 }
 
-export function trackPageView(url: string): void {
-  if (!isAnalyticsEnabled || typeof window === "undefined") return;
+export function trackPageView(
+  url: string,
+  overrideGaId?: string,
+): void {
+  if (typeof window === "undefined") return;
+  const activeGaId = (overrideGaId ?? GA_MEASUREMENT_ID).trim();
+  const hasGa = Boolean(
+    activeGaId && /^G-[A-Z0-9]+$/i.test(activeGaId) && !activeGaId.includes("XXXX"),
+  );
+  if (!isAnalyticsEnabled && !hasGa) return;
 
-  if (isGtmEnabled) {
+  if (isGtmEnabled || window.dataLayer) {
     pushDataLayer({
       event: "page_view",
       page_path: url,
@@ -57,8 +65,8 @@ export function trackPageView(url: string): void {
     });
   }
 
-  if (isGaEnabled && window.gtag) {
-    window.gtag("config", GA_MEASUREMENT_ID, {
+  if (hasGa && window.gtag) {
+    window.gtag("config", activeGaId, {
       page_path: url,
     });
   }

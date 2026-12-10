@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestOrigin } from "@/lib/app-url";
+import { resolveIntegrationCredential } from "@/lib/integrations-service";
 import { sendMetaEvent } from "@/lib/meta-capi";
 import { upsertOAuthProfile } from "@/lib/db-service";
 import {
@@ -70,9 +71,19 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
-  if (!clientId || !clientSecret) {
+  const oauthCred = await resolveIntegrationCredential("google_oauth").catch(
+    () => null,
+  );
+  const clientId = (
+    (typeof oauthCred?.config?.clientId === "string" &&
+      oauthCred.config.clientId.trim()) ||
+    process.env.GOOGLE_CLIENT_ID?.trim() ||
+    ""
+  ).trim();
+  const clientSecret = (
+    oauthCred ? oauthCred.apiKey : process.env.GOOGLE_CLIENT_SECRET?.trim() || ""
+  ).trim();
+  if (!clientId || !clientSecret || (oauthCred && !oauthCred.isEnabled)) {
     return redirectWithError(
       origin,
       "Google OAuth no está configurado en el servidor.",

@@ -1,6 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
+import { resolveIntegrationCredential } from "@/lib/integrations-service";
 
 export const dynamic = "force-dynamic";
 
@@ -27,8 +28,20 @@ function getEnvKeyLive(key: string): string {
 }
 
 export async function GET() {
-  const hasOpenAI = getEnvKeyLive("OPENAI_API_KEY").length > 5;
-  const hasGemini = getEnvKeyLive("GEMINI_API_KEY").length > 5;
+  const [openaiCred, geminiCred] = await Promise.all([
+    resolveIntegrationCredential("openai").catch(() => null),
+    resolveIntegrationCredential("gemini").catch(() => null),
+  ]);
+  const hasOpenAI = Boolean(
+    openaiCred
+      ? openaiCred.isEnabled && openaiCred.apiKey.length > 5
+      : getEnvKeyLive("OPENAI_API_KEY").length > 5,
+  );
+  const hasGemini = Boolean(
+    geminiCred
+      ? geminiCred.isEnabled && geminiCred.apiKey.length > 5
+      : getEnvKeyLive("GEMINI_API_KEY").length > 5,
+  );
   const hasFal = getEnvKeyLive("FAL_KEY").length > 5;
 
   return NextResponse.json({

@@ -21,6 +21,7 @@ declare global {
     };
     _fbq?: unknown;
     __apolenaMetaPixelInit?: boolean;
+    __apolenaMetaPixelId?: string;
   }
 }
 
@@ -29,8 +30,20 @@ declare global {
  * Permite encolar el primer `PageView`/`ViewContent` inmediatamente en el mount sin carrera
  * contra la descarga asíncrona de `fbevents.js`, manteniendo 100% deduplicación con CAPI.
  */
-export function ensureMetaFbqInitialized(): void {
-  if (!isMetaPixelEnabled || typeof window === "undefined") return;
+export function isValidMetaPixelId(id?: string | null): boolean {
+  const clean = (id || "").trim();
+  return Boolean(clean && /^\d{8,20}$/.test(clean));
+}
+
+export function ensureMetaFbqInitialized(overridePixelId?: string): void {
+  if (typeof window === "undefined") return;
+  const activePixelId = (
+    overridePixelId ??
+    window.__apolenaMetaPixelId ??
+    FACEBOOK_PIXEL_ID
+  ).trim();
+  if (!isValidMetaPixelId(activePixelId)) return;
+  window.__apolenaMetaPixelId = activePixelId;
 
   if (!window.fbq) {
     const fbqStub = function (...args: unknown[]) {
@@ -51,7 +64,7 @@ export function ensureMetaFbqInitialized(): void {
 
   if (!window.__apolenaMetaPixelInit) {
     window.__apolenaMetaPixelInit = true;
-    window.fbq("init", FACEBOOK_PIXEL_ID);
+    window.fbq("init", activePixelId);
   }
 }
 
@@ -123,9 +136,11 @@ export function trackMetaHybridEvent(
   customData?: Record<string, unknown>,
   explicitEventId?: string,
 ): string | null {
-  if (!isMetaPixelEnabled || typeof window === "undefined") return null;
+  if (typeof window === "undefined") return null;
+  const activePixelId = (window.__apolenaMetaPixelId || FACEBOOK_PIXEL_ID).trim();
+  if (!isValidMetaPixelId(activePixelId)) return null;
 
-  ensureMetaFbqInitialized();
+  ensureMetaFbqInitialized(activePixelId);
   const eventId = explicitEventId || generateMetaEventId(eventName.toLowerCase());
 
   // 1. Navegador (Meta Pixel) con eventID explícito (encolado si fbevents.js aún carga)
@@ -160,10 +175,12 @@ export function trackMetaBrowserPurchase(params: {
   itemName: string;
   contentId?: string;
 }): void {
-  if (!isMetaPixelEnabled || typeof window === "undefined") return;
+  if (typeof window === "undefined") return;
+  const activePixelId = (window.__apolenaMetaPixelId || FACEBOOK_PIXEL_ID).trim();
+  if (!isValidMetaPixelId(activePixelId)) return;
   if (!Number.isFinite(params.value) || params.value <= 0) return;
 
-  ensureMetaFbqInitialized();
+  ensureMetaFbqInitialized(activePixelId);
   if (typeof window.fbq !== "function") return;
 
   const roundedValue = Number(params.value.toFixed(2));

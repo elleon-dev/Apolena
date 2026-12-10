@@ -327,6 +327,10 @@ export interface PlatformSettingsMap {
     whatsapp_support: string;
     supplier_email?: string;
   };
+  OPERATIONS_CONFIG?: {
+    active_countries: string[];
+    unpurchased_job_retention_days: number;
+  };
 }
 
 interface LocalDbState {
@@ -374,6 +378,16 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettingsMap = {
     emails: ["apolenaperu@gmail.com", "nmoriano26@gmail.com"],
     whatsapp_support: "+51 993 920 853",
     supplier_email: "mariano260996@gmail.com",
+  },
+  OPERATIONS_CONFIG: {
+    active_countries: (process.env.NEXT_PUBLIC_ACTIVE_COUNTRIES || "PE")
+      .split(",")
+      .map((c) => c.trim().toUpperCase())
+      .filter((c) => /^[A-Z]{2}$/.test(c)),
+    unpurchased_job_retention_days: Math.max(
+      1,
+      Number(process.env.UNPURCHASED_JOB_RETENTION_DAYS) || 7,
+    ),
   },
 };
 
@@ -1953,6 +1967,20 @@ export async function getPlatformSettings(): Promise<PlatformSettingsMap> {
     const rawPay = raw.PAYMENT_METHODS_CONFIG || {};
     const rawShip = raw.SHIPPING_RATES_CONFIG || {};
     const rawAdmin = raw.ADMIN_NOTIFICATION_EMAILS || {};
+    const rawOps = raw.OPERATIONS_CONFIG || {};
+    const defaultOps = DEFAULT_PLATFORM_SETTINGS.OPERATIONS_CONFIG!;
+    const parsedCountries: string[] = Array.isArray(rawOps.active_countries)
+      ? Array.from(
+          new Set<string>(
+            rawOps.active_countries
+              .map((c: unknown) =>
+                typeof c === "string" ? c.trim().toUpperCase() : "",
+              )
+              .filter((c: string) => /^[A-Z]{2}$/.test(c)),
+          ),
+        )
+      : [];
+    const parsedRetention = Number(rawOps.unpurchased_job_retention_days);
 
     return {
       PAYMENT_METHODS_CONFIG: {
@@ -2045,6 +2073,18 @@ export async function getPlatformSettings(): Promise<PlatformSettingsMap> {
         whatsapp_support:
           rawAdmin.whatsapp_support ||
           DEFAULT_PLATFORM_SETTINGS.ADMIN_NOTIFICATION_EMAILS.whatsapp_support,
+      },
+      OPERATIONS_CONFIG: {
+        active_countries:
+          parsedCountries.length > 0
+            ? parsedCountries
+            : defaultOps.active_countries.length > 0
+              ? defaultOps.active_countries
+              : ["PE"],
+        unpurchased_job_retention_days:
+          Number.isFinite(parsedRetention) && parsedRetention >= 1
+            ? Math.min(365, Math.floor(parsedRetention))
+            : defaultOps.unpurchased_job_retention_days,
       },
     };
   };

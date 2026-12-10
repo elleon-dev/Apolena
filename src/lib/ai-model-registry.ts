@@ -16,6 +16,10 @@ import { getPlatformSettings } from "@/lib/db-service";
 import { dispatchEmailWithResend } from "@/lib/email-service";
 import { resolveAppUrl } from "@/lib/app-url";
 import type { AiProviderHealthState } from "@/app/api/ai-quota-alert/route";
+import {
+  recordIntegrationFailure,
+  resolveIntegrationCredential,
+} from "@/lib/integrations-service";
 
 export type AiImageProvider = "openai" | "gemini";
 
@@ -391,15 +395,23 @@ export async function resolveOrderedImageModels(
   apiKey: string,
   options?: { forceRefresh?: boolean; maxCandidates?: number },
 ): Promise<string[]> {
-  const [config, discovered] = await Promise.all([
+  const [integrationCred, config, discovered] = await Promise.all([
+    resolveIntegrationCredential(provider, {
+      forceRefresh: options?.forceRefresh,
+    }),
     getAiModelConfig({ forceRefresh: options?.forceRefresh }),
     provider === "openai"
       ? discoverOpenAIImageModels(apiKey, { forceRefresh: options?.forceRefresh })
       : discoverGeminiImageModels(apiKey, { forceRefresh: options?.forceRefresh }),
   ]);
 
-  const pinned =
+  const pinnedFromIntegration =
+    integrationCred.modelMode === "pinned" && integrationCred.pinnedModel
+      ? integrationCred.pinnedModel
+      : null;
+  const pinnedFromLegacy =
     provider === "openai" ? config.openaiImageModel : config.geminiImageModel;
+  const pinned = pinnedFromIntegration || pinnedFromLegacy;
   const fallbacks =
     provider === "openai"
       ? FALLBACK_OPENAI_IMAGE_MODELS
@@ -445,6 +457,16 @@ export async function reportAiProviderDegradation(params: {
       .replace(/\s+/g, " ")
       .trim()
       .slice(0, 320);
+
+    const isHardAuthOrQuota =
+      cleanReason.includes("401") ||
+      cleanReason.toLowerCase().includes("insufficient_quota") ||
+      cleanReason.toLowerCase().includes("api_key_invalid");
+    await recordIntegrationFailure(
+      params.provider,
+      cleanReason,
+      isHardAuthOrQuota ? "error" : "degraded",
+    );
 
     const existing = await prisma.platformSetting
       .findUnique({ where: { key: "AI_PROVIDER_HEALTH" } })
@@ -502,8 +524,12 @@ export async function reportAiProviderDegradation(params: {
     if (!shouldSendEmail) return;
 
     const settings = await getPlatformSettings();
-    const adminEmail =
-      settings.ADMIN_NOTIFICATION_EMAILS.emails?.[0] || "apolenaperu@gmail.com";
+    const adminEmails =
+      settings.ADMIN_NOTIFICATION_EMAILS.emails?.filter((e) =>
+        e.includes("@"),
+      ) || [];
+    const adminEmail = adminEmails[0] || "apolenaperu@gmail.com";
+    const ccEmails = adminEmails.slice(1);
     const appUrl = resolveAppUrl();
     const subject = `[ALERTA MOTOR IA] Fallo en ${params.provider.toUpperCase()} — Apolena`;
     const emailData = {
@@ -518,6 +544,7 @@ export async function reportAiProviderDegradation(params: {
     const queueRow = await prisma.emailQueue.create({
       data: {
         to_email: adminEmail,
+        cc: ccEmails,
         subject,
         template: "ai_quota_alert",
         data: emailData,
@@ -527,6 +554,7 @@ export async function reportAiProviderDegradation(params: {
 
     const dispatch = await dispatchEmailWithResend({
       to: adminEmail,
+      cc: ccEmails,
       subject,
       template: "ai_quota_alert",
       data: emailData,

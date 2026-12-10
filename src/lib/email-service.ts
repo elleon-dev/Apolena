@@ -6,6 +6,10 @@
 import * as React from "react";
 import { render } from "@react-email/render";
 import { resolveAppUrl } from "@/lib/app-url";
+import {
+  recordIntegrationSuccess,
+  resolveIntegrationCredential,
+} from "@/lib/integrations-service";
 import OrderCreatedBuyerEmail from "@/emails/OrderCreatedBuyerEmail";
 import OrderCreatedAdminEmail from "@/emails/OrderCreatedAdminEmail";
 import OrderStatusUpdatedEmail from "@/emails/OrderStatusUpdatedEmail";
@@ -32,6 +36,16 @@ export interface SendEmailPayload {
 
 export function isResendConfigured(): boolean {
   const key = process.env.RESEND_API_KEY?.trim();
+  return Boolean(
+    key && key.startsWith("re_") && !key.includes("YOUR_") && !key.includes("..."),
+  );
+}
+
+export async function isResendConfiguredAsync(): Promise<boolean> {
+  const cred = await resolveIntegrationCredential("resend").catch(() => null);
+  const key = (
+    cred ? cred.apiKey : process.env.RESEND_API_KEY?.trim() || ""
+  ).trim();
   return Boolean(
     key && key.startsWith("re_") && !key.includes("YOUR_") && !key.includes("..."),
   );
@@ -352,16 +366,30 @@ export async function renderEmailHtml(
 export async function dispatchEmailWithResend(
   payload: SendEmailPayload,
 ): Promise<{ sent: boolean; error?: string; simulated?: boolean }> {
-  if (!isResendConfigured()) {
+  const resendCred = await resolveIntegrationCredential("resend").catch(
+    () => null,
+  );
+  const apiKey = (
+    resendCred ? resendCred.apiKey : process.env.RESEND_API_KEY?.trim() || ""
+  ).trim();
+
+  if (
+    !apiKey ||
+    !apiKey.startsWith("re_") ||
+    apiKey.includes("YOUR_") ||
+    apiKey.includes("...")
+  ) {
     return {
       sent: false,
       simulated: true,
-      error: "RESEND_API_KEY no configurada (modo simulación)",
+      error: resendCred && !resendCred.isEnabled
+        ? "Integración Resend pausada desde Integraciones & APIs"
+        : "RESEND_API_KEY no configurada (modo simulación)",
     };
   }
-
-  const apiKey = process.env.RESEND_API_KEY!.trim();
   let fromEmail =
+    (typeof resendCred?.config?.fromEmail === "string" &&
+      resendCred.config.fromEmail.trim()) ||
     process.env.RESEND_FROM_EMAIL?.trim() ||
     "Apolena <onboarding@resend.dev>";
 
@@ -415,6 +443,7 @@ export async function dispatchEmailWithResend(
         });
 
         if (fallbackRes.ok) {
+          void recordIntegrationSuccess("resend");
           return { sent: true };
         }
       }
@@ -436,6 +465,7 @@ export async function dispatchEmailWithResend(
       };
     }
 
+    void recordIntegrationSuccess("resend");
     return { sent: true };
   } catch (err: any) {
     return { sent: false, error: err?.message || "Error de red con Resend" };

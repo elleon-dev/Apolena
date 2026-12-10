@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { resolveIntegrationCredential } from "@/lib/integrations-service";
 import { isAdminRole } from "@/lib/auth";
 import { getAuthoritativeSessionUser } from "@/lib/db-service";
 import { sanitizeCharacterPromptToSpeciesNeutral } from "@/lib/ai-providers";
@@ -190,8 +191,16 @@ export async function POST(request: Request) {
       );
     }
 
-    const geminiKey = process.env.GEMINI_API_KEY?.trim();
-    const openAiKey = process.env.OPENAI_API_KEY?.trim();
+    const [geminiCred, openaiCred] = await Promise.all([
+      resolveIntegrationCredential("gemini").catch(() => null),
+      resolveIntegrationCredential("openai").catch(() => null),
+    ]);
+    const geminiKey = (
+      geminiCred ? geminiCred.apiKey : process.env.GEMINI_API_KEY?.trim() || ""
+    ).trim();
+    const openAiKey = (
+      openaiCred ? openaiCred.apiKey : process.env.OPENAI_API_KEY?.trim() || ""
+    ).trim();
 
     let mimeType = "image/jpeg";
     let base64Data = "";

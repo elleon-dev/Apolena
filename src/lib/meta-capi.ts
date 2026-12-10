@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { resolveIntegrationCredential } from "@/lib/integrations-service";
 
 const META_GRAPH_API_VERSION = "v21.0";
 const META_CAPI_TIMEOUT_MS = 4000;
@@ -242,8 +243,17 @@ function buildHashedUserData(
 export async function sendMetaEvent(
   input: SendMetaEventInput,
 ): Promise<SendMetaEventResult> {
-  const pixelId = getPixelId();
-  const accessToken = getAccessToken();
+  const metaCred = await resolveIntegrationCredential("meta_capi").catch(
+    () => null,
+  );
+  const pixelId = (
+    (typeof metaCred?.config?.pixelId === "string" &&
+      metaCred.config.pixelId.trim()) ||
+    getPixelId()
+  ).trim();
+  const accessToken = (
+    metaCred ? metaCred.apiKey : getAccessToken()
+  ).trim();
 
   if (!pixelId || !accessToken) {
     return { sent: false, skippedReason: "missing_credentials" };
@@ -295,7 +305,11 @@ export async function sendMetaEvent(
     data: [eventPayload],
   };
 
-  const testEventCode = getTestEventCode();
+  const testEventCode = (
+    (typeof metaCred?.config?.testEventCode === "string" &&
+      metaCred.config.testEventCode.trim()) ||
+    getTestEventCode()
+  ).trim();
   if (testEventCode) {
     bodyPayload.test_event_code = testEventCode;
   }

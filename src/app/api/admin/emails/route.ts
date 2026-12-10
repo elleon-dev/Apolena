@@ -3,7 +3,7 @@ import { isAdminRole } from "@/lib/auth";
 import { getAuthoritativeSessionUser } from "@/lib/db-service";
 import { prisma } from "@/lib/prisma";
 import { processEmailQueue } from "@/lib/email-worker";
-import { isResendConfigured } from "@/lib/email-service";
+import { isResendConfiguredAsync } from "@/lib/email-service";
 
 export async function GET(req: Request) {
   try {
@@ -27,8 +27,9 @@ export async function GET(req: Request) {
       take: 20,
     });
 
+    const resendReady = await isResendConfiguredAsync();
     return NextResponse.json({
-      is_resend_configured: isResendConfigured(),
+      is_resend_configured: resendReady,
       counts: { total, pending, sent, failed },
       recent,
     });
