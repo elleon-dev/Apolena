@@ -6,6 +6,11 @@ import {
   clearPendingCoupon,
   getPendingCoupon,
 } from "@/lib/pending-coupon";
+import {
+  resolveBestDiscountOrder,
+  type CouponApplyScope,
+  type DiscountResolutionItemInput,
+} from "@/lib/pricing-discounts";
 
 export interface AppliedCouponClient {
   code: string;
@@ -14,6 +19,7 @@ export interface AppliedCouponClient {
   description?: string | null;
   discountAmount: number;
   minOrderAmount?: number;
+  applyScope?: CouponApplyScope;
 }
 
 interface CouponInputBoxProps {
@@ -23,6 +29,10 @@ interface CouponInputBoxProps {
   onRemove: () => void;
   compact?: boolean;
   disabledReason?: string | null;
+  /** Ítems del pedido para evaluar alcance (1 unidad vs. todo el carrito) y mejor beneficio */
+  discountItems?: DiscountResolutionItemInput[];
+  /** Cantidad total de unidades en el pedido/carrito (para mostrar aviso "aplica a 1 unidad") */
+  totalUnits?: number;
   /** Ahorro actual por promoción NO acumulable: permite usar un cupón solo si ahorra estrictamente más */
   nonStackablePromoSavings?: number;
   nonStackablePromoLabel?: string | null;
@@ -37,6 +47,8 @@ export function CouponInputBox({
   onRemove,
   compact = false,
   disabledReason = null,
+  discountItems,
+  totalUnits = 1,
   nonStackablePromoSavings = 0,
   nonStackablePromoLabel = null,
   replacedPromoExtraSavings = 0,
@@ -64,10 +76,26 @@ export function CouponInputBox({
         });
         const data = await res.json();
         if (!cancelled && res.ok && data.valid && data.coupon) {
-          const candidateDiscount = Number(data.discountAmount || 0);
-          if (
+          const applyScope: CouponApplyScope =
+            data.coupon.applyScope === "entire_order"
+              ? "entire_order"
+              : "single_unit";
+          let resolvedDiscount = Number(data.discountAmount || 0);
+          if (discountItems && discountItems.length > 0) {
+            const evalRes = resolveBestDiscountOrder(discountItems, {
+              code: data.coupon.code,
+              type: data.coupon.type,
+              value: data.coupon.value,
+              minOrderAmount: Number(data.coupon.minOrderAmount || 0),
+              applyScope,
+            });
+            if (evalRes.couponBeatenByPromo || evalRes.couponBelowMinOrder) {
+              return;
+            }
+            resolvedDiscount = evalRes.effectiveCouponDiscount;
+          } else if (
             nonStackablePromoSavings > 0 &&
-            candidateDiscount <= nonStackablePromoSavings
+            resolvedDiscount <= nonStackablePromoSavings
           ) {
             return;
           }
@@ -76,8 +104,9 @@ export function CouponInputBox({
             type: data.coupon.type,
             value: data.coupon.value,
             description: data.coupon.description || null,
-            discountAmount: candidateDiscount,
+            discountAmount: resolvedDiscount,
             minOrderAmount: Number(data.coupon.minOrderAmount || 0),
+            applyScope,
           });
         } else if (!cancelled && res.status === 400) {
           const errText = String(data?.error || "").toLowerCase();
@@ -96,6 +125,7 @@ export function CouponInputBox({
     disabledReason,
     appliedCoupon,
     subtotal,
+    discountItems,
     nonStackablePromoSavings,
     onApply,
   ]);
@@ -122,15 +152,36 @@ export function CouponInputBox({
         return;
       }
 
-      const candidateDiscount = Number(data.discountAmount || 0);
-      if (
+      const applyScope: CouponApplyScope =
+        data.coupon.applyScope === "entire_order"
+          ? "entire_order"
+          : "single_unit";
+      let resolvedDiscount = Number(data.discountAmount || 0);
+      if (discountItems && discountItems.length > 0) {
+        const evalRes = resolveBestDiscountOrder(discountItems, {
+          code: data.coupon.code,
+          type: data.coupon.type,
+          value: data.coupon.value,
+          minOrderAmount: Number(data.coupon.minOrderAmount || 0),
+          applyScope,
+        });
+        if (evalRes.couponBeatenByPromo) {
+          setErrorMsg(
+            `Tu descuento promocional actual${
+              nonStackablePromoLabel ? ` (${nonStackablePromoLabel})` : ""
+            } ya te ahorra S/ ${evalRes.beatenByPromoSavings.toFixed(2)}, que es mayor o igual al cupón ${data.coupon.code} (-S/ ${evalRes.couponCandidateDiscountOnBase.toFixed(2)} sobre precio lista).`,
+          );
+          return;
+        }
+        resolvedDiscount = evalRes.effectiveCouponDiscount;
+      } else if (
         nonStackablePromoSavings > 0 &&
-        candidateDiscount <= nonStackablePromoSavings
+        resolvedDiscount <= nonStackablePromoSavings
       ) {
         setErrorMsg(
           `Tu descuento promocional actual${
             nonStackablePromoLabel ? ` (${nonStackablePromoLabel})` : ""
-          } ya te ahorra S/ ${nonStackablePromoSavings.toFixed(2)}, que es mayor o igual al cupón ${data.coupon.code} (-S/ ${candidateDiscount.toFixed(2)} sobre precio lista).`,
+          } ya te ahorra S/ ${nonStackablePromoSavings.toFixed(2)}, que es mayor o igual al cupón ${data.coupon.code} (-S/ ${resolvedDiscount.toFixed(2)} sobre precio lista).`,
         );
         return;
       }
@@ -140,8 +191,9 @@ export function CouponInputBox({
         type: data.coupon.type,
         value: data.coupon.value,
         description: data.coupon.description || null,
-        discountAmount: candidateDiscount,
+        discountAmount: resolvedDiscount,
         minOrderAmount: Number(data.coupon.minOrderAmount || 0),
+        applyScope,
       });
       setCodeInput("");
       setErrorMsg(null);
@@ -166,6 +218,10 @@ export function CouponInputBox({
       appliedCoupon.type === "percentage"
         ? `-${appliedCoupon.value}%`
         : `-S/ ${appliedCoupon.value.toFixed(2)}`;
+    const isSingleUnitLimited =
+      totalUnits > 1 && (appliedCoupon.applyScope || "single_unit") === "single_unit";
+    const isEntireOrderMulti =
+      totalUnits > 1 && appliedCoupon.applyScope === "entire_order";
     return (
       <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs">
         <div className="flex items-center gap-2 min-w-0">
@@ -174,11 +230,21 @@ export function CouponInputBox({
             <p className="font-bold text-emerald-950 truncate">
               Cupón <span className="font-mono">{appliedCoupon.code}</span>{" "}
               <span className="text-emerald-700">({label})</span>
+              {isSingleUnitLimited && (
+                <span className="ml-1 text-[10px] font-semibold text-emerald-800">
+                  · 1 unidad
+                </span>
+              )}
+              {isEntireOrderMulti && (
+                <span className="ml-1 text-[10px] font-semibold text-emerald-800">
+                  · todo el carrito
+                </span>
+              )}
             </p>
             <p className="text-[11px] text-emerald-800">
               {replacedPromoExtraSavings > 0
-                ? `Reemplaza la promo actual (no acumulable) · Ahorras S/ ${appliedCoupon.discountAmount.toFixed(2)} sobre precio lista (+S/ ${replacedPromoExtraSavings.toFixed(2)} extra)`
-                : `Ahorras S/ ${appliedCoupon.discountAmount.toFixed(2)} en este pedido`}
+                ? `${isSingleUnitLimited ? "Aplica a 1 unidad (reemplaza promo en esa unidad)" : isEntireOrderMulti ? "Aplica a todo el carrito (reemplaza promo)" : "Reemplaza la promo actual (no acumulable)"} · Ahorras S/ ${appliedCoupon.discountAmount.toFixed(2)} sobre precio lista (+S/ ${replacedPromoExtraSavings.toFixed(2)} extra)`
+                : `${isSingleUnitLimited ? "Aplica a 1 unidad · " : isEntireOrderMulti ? "Aplica a todo el carrito · " : ""}Ahorras S/ ${appliedCoupon.discountAmount.toFixed(2)} en este pedido`}
             </p>
           </div>
         </div>

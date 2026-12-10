@@ -2800,8 +2800,8 @@ export async function createOrderWithSplitPayment(input: {
       ),
     ]);
 
-  const primaryItem = resolvedItems[0];
-  const finalCustomizations = primaryItem.customizations;
+  let primaryItem = resolvedItems[0];
+  let finalCustomizations = primaryItem.customizations;
   const resolvedItemProductType = primaryItem.product_type;
   const finalProofImageUrl =
     cleanProofImageUrl || input.proof_image_url || null;
@@ -2811,7 +2811,7 @@ export async function createOrderWithSplitPayment(input: {
   );
   const shippingCost = Number(input.shipping_cost.toFixed(2));
 
-  // Validación autoritativa de cupón de descuento en servidor (Regla Mejor Beneficio sin acumulación)
+  // Validación autoritativa de cupón en servidor (Alcance 1 unidad por defecto + Mejor Beneficio sin acumulación)
   let appliedDiscountAmount = 0;
   let appliedCouponCode: string | null = null;
   if (input.coupon_code && input.coupon_code.trim()) {
@@ -2840,35 +2840,96 @@ export async function createOrderWithSplitPayment(input: {
     );
     if (finalResolution.couponBeatenByPromo) {
       throw new Error(
-        `Tu descuento promocional actual (-S/ ${finalResolution.nonStackablePromoSavings.toFixed(2)}) ya te ofrece un ahorro mayor o igual al del cupón ${couponCheck.coupon.code} (-S/ ${finalResolution.couponCandidateDiscountOnBase.toFixed(2)} sobre precio lista).`,
+        `Tu descuento promocional actual (-S/ ${finalResolution.beatenByPromoSavings.toFixed(2)}) ya te ofrece un ahorro mayor o igual al del cupón ${couponCheck.coupon.code} (-S/ ${finalResolution.couponCandidateDiscountOnBase.toFixed(2)} sobre precio lista).`,
       );
     }
 
     if (finalResolution.mode === "coupon_replaced_promo") {
-      // Restaurar precio lista en los ítems cuya promo no acumulable fue reemplazada
-      // para mantener invariante contable exacta: sum(item.subtotal) - discount + shipping === total_amount
-      for (const item of resolvedItems) {
+      if (
+        finalResolution.appliedScope === "single_unit" &&
+        finalResolution.appliedItemIndex !== null &&
+        resolvedItems[finalResolution.appliedItemIndex]
+      ) {
+        // Reemplazar promo SOLO en 1 unidad del ítem ganador; si qty > 1, separar 1 und. a precio lista
+        // y (qty - 1) und. conservando su promo para preservar unit_price * qty === subtotal exacto.
+        const targetIdx = finalResolution.appliedItemIndex;
+        const target = resolvedItems[targetIdx];
         const unitPromoDisc = Number(
-          item.customizations?.catalog_discount_pen || 0,
+          target.customizations?.catalog_discount_pen || 0,
         );
         if (
           unitPromoDisc > 0 &&
-          item.customizations?.allow_coupon_stacking === false
+          target.customizations?.allow_coupon_stacking === false
         ) {
           const restoredUnitPrice = Number(
-            (item.unit_price + unitPromoDisc).toFixed(2),
+            (target.unit_price + unitPromoDisc).toFixed(2),
           );
-          item.unit_price = restoredUnitPrice;
-          item.subtotal = Number((restoredUnitPrice * item.quantity).toFixed(2));
-          (item.customizations as Record<string, any>).replaced_catalog_discount_pen =
-            unitPromoDisc;
-          (item.customizations as Record<string, any>).replaced_catalog_discount_label =
-            item.customizations?.catalog_discount_label || null;
-          (item.customizations as Record<string, any>).catalog_discount_pen = 0;
-          (item.customizations as Record<string, any>).catalog_discount_label =
-            null;
+          if (target.quantity <= 1) {
+            target.unit_price = restoredUnitPrice;
+            target.subtotal = restoredUnitPrice;
+            (target.customizations as Record<string, any>).replaced_catalog_discount_pen =
+              unitPromoDisc;
+            (target.customizations as Record<string, any>).replaced_catalog_discount_label =
+              target.customizations?.catalog_discount_label || null;
+            (target.customizations as Record<string, any>).catalog_discount_pen = 0;
+            (target.customizations as Record<string, any>).catalog_discount_label =
+              null;
+          } else {
+            const remainingQty = target.quantity - 1;
+            const couponUnitItem = {
+              ...target,
+              quantity: 1,
+              unit_price: restoredUnitPrice,
+              subtotal: restoredUnitPrice,
+              customizations: {
+                ...target.customizations,
+                replaced_catalog_discount_pen: unitPromoDisc,
+                replaced_catalog_discount_label:
+                  target.customizations?.catalog_discount_label || null,
+                catalog_discount_pen: 0,
+                catalog_discount_label: null,
+              },
+            };
+            const remainingPromoItem = {
+              ...target,
+              id: crypto.randomUUID(),
+              quantity: remainingQty,
+              unit_price: target.unit_price,
+              subtotal: Number((target.unit_price * remainingQty).toFixed(2)),
+              customizations: {
+                ...target.customizations,
+              },
+            };
+            resolvedItems.splice(targetIdx, 1, couponUnitItem, remainingPromoItem);
+          }
+        }
+      } else {
+        // Alcance "entire_order": restaurar precio lista en todos los ítems con promo no acumulable
+        for (const item of resolvedItems) {
+          const unitPromoDisc = Number(
+            item.customizations?.catalog_discount_pen || 0,
+          );
+          if (
+            unitPromoDisc > 0 &&
+            item.customizations?.allow_coupon_stacking === false
+          ) {
+            const restoredUnitPrice = Number(
+              (item.unit_price + unitPromoDisc).toFixed(2),
+            );
+            item.unit_price = restoredUnitPrice;
+            item.subtotal = Number((restoredUnitPrice * item.quantity).toFixed(2));
+            (item.customizations as Record<string, any>).replaced_catalog_discount_pen =
+              unitPromoDisc;
+            (item.customizations as Record<string, any>).replaced_catalog_discount_label =
+              item.customizations?.catalog_discount_label || null;
+            (item.customizations as Record<string, any>).catalog_discount_pen = 0;
+            (item.customizations as Record<string, any>).catalog_discount_label =
+              null;
+          }
         }
       }
+      primaryItem = resolvedItems[0];
+      finalCustomizations = primaryItem.customizations;
       subtotal = Number(
         resolvedItems.reduce((sum, it) => sum + it.subtotal, 0).toFixed(2),
       );
@@ -2881,6 +2942,8 @@ export async function createOrderWithSplitPayment(input: {
       type: couponCheck.coupon.type,
       value: couponCheck.coupon.value,
       discount_amount: appliedDiscountAmount,
+      apply_scope: finalResolution.appliedScope,
+      applied_units: finalResolution.appliedUnits,
       replaced_catalog_promo: finalResolution.mode === "coupon_replaced_promo",
     };
   }

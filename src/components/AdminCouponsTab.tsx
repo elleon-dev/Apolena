@@ -36,6 +36,7 @@ import {
   FormCheckbox,
   FormFieldError,
   FormInput,
+  FormSelect,
 } from "@/components/ui/FormFields";
 
 const couponFormSchema = z
@@ -50,6 +51,7 @@ const couponFormSchema = z
         "Usa solo letras mayúsculas, números, guiones o guion bajo.",
       ),
     type: z.enum(["percentage", "fixed"]),
+    applyScope: z.enum(["single_unit", "entire_order"]),
     value: z
       .string()
       .trim()
@@ -205,6 +207,7 @@ export function AdminCouponsTab({
     defaultValues: {
       code: "",
       type: "percentage",
+      applyScope: "single_unit",
       value: "15",
       description: "",
       imageUrl: null,
@@ -220,6 +223,7 @@ export function AdminCouponsTab({
   });
 
   const watchedType = watch("type");
+  const watchedApplyScope = watch("applyScope");
   const watchedValue = watch("value");
   const watchedImageUrl = watch("imageUrl");
   const watchedCommissionType = watch("commissionType");
@@ -273,6 +277,7 @@ export function AdminCouponsTab({
     reset({
       code: "",
       type: "percentage",
+      applyScope: "single_unit",
       value: "15",
       description: "",
       imageUrl: null,
@@ -294,6 +299,8 @@ export function AdminCouponsTab({
     reset({
       code: coupon.code,
       type: coupon.type,
+      applyScope:
+        coupon.applyScope === "entire_order" ? "entire_order" : "single_unit",
       value: String(coupon.value),
       description: coupon.description || "",
       imageUrl: coupon.imageUrl || null,
@@ -319,6 +326,7 @@ export function AdminCouponsTab({
         ...(editingCoupon ? { id: editingCoupon.id } : {}),
         code: values.code.trim().toUpperCase(),
         type: values.type,
+        applyScope: values.applyScope,
         value: Number(values.value),
         description: values.description?.trim() || null,
         imageUrl: values.imageUrl || null,
@@ -566,6 +574,11 @@ export function AdminCouponsTab({
                         {coupon.type === "percentage"
                           ? `-${coupon.value}%`
                           : `-S/ ${coupon.value.toFixed(2)}`}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-cream-100 border border-cream-200 text-stone-700 text-[10px] font-semibold">
+                        {coupon.applyScope === "entire_order"
+                          ? "Todo el carrito"
+                          : "1 unidad"}
                       </span>
                     </div>
 
@@ -881,12 +894,39 @@ export function AdminCouponsTab({
                 />
               </div>
 
+              <FormSelect
+                label="Alcance del cupón"
+                helperText="Por defecto aplica a 1 sola unidad de 1 producto (protege contra compras múltiples con 1 cupón). Usa 'Todo el pedido' solo para campañas corporativas o especiales."
+                error={errors.applyScope?.message}
+                {...register("applyScope")}
+              >
+                <option value="single_unit">
+                  1 unidad de 1 producto (Recomendado)
+                </option>
+                <option value="entire_order">
+                  Todo el pedido / carrito completo
+                </option>
+              </FormSelect>
+
               {isFullCourtesyPercent && (
                 <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900 leading-relaxed">
-                  <strong>Cupón de cortesía (100%):</strong> Si el envío es
-                  gratis (Lima), el pedido quedará en <strong>S/ 0.00</strong> y
-                  se aprobará automáticamente sin exigir voucher. Recomendamos
-                  definir un <strong>Límite de usos</strong> (por ejemplo, 1).
+                  <strong>Cupón de cortesía (100%):</strong>{" "}
+                  {watchedApplyScope === "entire_order" ? (
+                    <>
+                      Con alcance <strong>Todo el pedido</strong>, cubrirá el
+                      100% de todas las unidades del carrito (ideal solo para
+                      pedidos corporativos o canjes múltiples controlados).
+                    </>
+                  ) : (
+                    <>
+                      Cubrirá el 100% de <strong>1 sola unidad</strong> (si el
+                      cliente agrega más unidades, pagará las adicionales). Con
+                      1 unidad y envío gratis en Lima quedará en{" "}
+                      <strong>S/ 0.00</strong> sin exigir voucher.
+                    </>
+                  )}{" "}
+                  Recomendamos definir un <strong>Límite de usos</strong> (por
+                  ejemplo, 1).
                 </div>
               )}
 

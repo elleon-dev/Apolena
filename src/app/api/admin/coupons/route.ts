@@ -6,6 +6,7 @@ import {
   CouponCommissionType,
   CouponType,
   getAllCoupons,
+  normalizeCouponApplyScope,
   normalizeCouponCode,
   saveAllCoupons,
 } from "@/lib/coupons";
@@ -102,6 +103,7 @@ export async function POST(request: NextRequest) {
       code: cleanCode,
       type,
       value,
+      applyScope: normalizeCouponApplyScope(body.applyScope),
       description: body.description,
       imageUrl: resolvedImageUrl,
       partnerName: body.partnerName,
@@ -239,6 +241,10 @@ export async function PATCH(request: NextRequest) {
       code: nextCode,
       type: nextType,
       value: nextValue,
+      applyScope:
+        body.applyScope !== undefined
+          ? normalizeCouponApplyScope(body.applyScope)
+          : normalizeCouponApplyScope(target.applyScope),
       description:
         body.description !== undefined
           ? String(body.description || "").trim().slice(0, 140) || null

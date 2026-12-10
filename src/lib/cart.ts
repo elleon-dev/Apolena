@@ -9,6 +9,7 @@ export interface CartCouponSnapshot {
   value: number;
   discountAmount: number;
   minOrderAmount?: number;
+  applyScope?: "single_unit" | "entire_order";
 }
 
 export interface CartItemCustomizations {

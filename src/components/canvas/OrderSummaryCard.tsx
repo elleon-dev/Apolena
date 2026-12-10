@@ -131,9 +131,13 @@ export function OrderSummaryCard({
           </div>
         )}
 
-        <div className="flex items-center justify-between text-[#174B3D] font-semibold pt-1.5 border-t border-cream-200/80">
-          <span>Total a abonar al ordenar (100%):</span>
-          <span className="font-bold text-sm">S/ {finalTotal.toFixed(2)}</span>
+        <div className="flex items-baseline justify-between gap-2 text-[#174B3D] pt-2.5 mt-1 border-t border-cream-200/90">
+          <span className="font-bold text-sm">
+            Total a abonar al ordenar (100%):
+          </span>
+          <span className="font-extrabold text-lg sm:text-xl tracking-tight whitespace-nowrap">
+            S/ {finalTotal.toFixed(2)}
+          </span>
         </div>
       </div>
 

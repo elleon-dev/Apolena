@@ -1505,8 +1505,9 @@ export default function personalizedWallArt() {
     }
   };
 
-  const handleReset = () => {
+  const handleReset = useCallback(() => {
     setStep(1);
+    setEditingCartItemId(null);
     setHasSelectedCharacter(false);
     setPetImage(null);
     setExtraPetImages([]);
@@ -1529,12 +1530,25 @@ export default function personalizedWallArt() {
       if (
         typeof window !== "undefined" &&
         (window.location.search.includes("step=") ||
-          window.location.search.includes("job="))
+          window.location.search.includes("job=") ||
+          window.location.search.includes("editCartItem="))
       ) {
         window.history.replaceState({}, "", window.location.pathname);
       }
     } catch {}
-  };
+  }, []);
+
+  useEffect(() => {
+    const onNewProductEvent = (ev: Event) => {
+      const product = (ev as CustomEvent<{ product?: string }>).detail?.product;
+      if (product === "cuadros-personalizados") {
+        handleReset();
+      }
+    };
+    window.addEventListener("apolena:new-product", onNewProductEvent);
+    return () =>
+      window.removeEventListener("apolena:new-product", onNewProductEvent);
+  }, [handleReset]);
 
   const activeThemeImageUrl =
     useCustomTheme && customThemeImage

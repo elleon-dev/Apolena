@@ -8,12 +8,18 @@ import type {
 export type { CouponCommissionType, CouponPayoutRecord };
 
 export type CouponType = "percentage" | "fixed";
+export type CouponApplyScope = "single_unit" | "entire_order";
+
+export function normalizeCouponApplyScope(raw?: unknown): CouponApplyScope {
+  return raw === "entire_order" ? "entire_order" : "single_unit";
+}
 
 export interface DiscountCoupon {
   id: string;
   code: string;
   type: CouponType;
   value: number;
+  applyScope?: CouponApplyScope;
   description?: string | null;
   imageUrl?: string | null;
   partnerName?: string | null;
@@ -41,6 +47,7 @@ export interface CouponValidationResult {
     description?: string | null;
     imageUrl?: string | null;
     minOrderAmount?: number;
+    applyScope?: CouponApplyScope;
   };
   discountAmount: number;
   finalSubtotal: number;
@@ -158,6 +165,7 @@ export function evaluateCouponForSubtotal(
       description: coupon.description || null,
       imageUrl: coupon.imageUrl || null,
       minOrderAmount: coupon.minOrderAmount || 0,
+      applyScope: normalizeCouponApplyScope(coupon.applyScope),
     },
     discountAmount,
     finalSubtotal,
@@ -186,6 +194,7 @@ export async function getAllCoupons(): Promise<DiscountCoupon[]> {
   if (!isDatabaseConfigured()) {
     return memoryCouponsFallback.map((c) => ({
       ...c,
+      applyScope: normalizeCouponApplyScope(c.applyScope),
       partnerToken: resolveCouponPartnerToken(c),
     }));
   }
@@ -198,6 +207,7 @@ export async function getAllCoupons(): Promise<DiscountCoupon[]> {
     if (!Array.isArray(rawList)) return [];
     return (rawList as DiscountCoupon[]).map((c) => ({
       ...c,
+      applyScope: normalizeCouponApplyScope(c.applyScope),
       partnerToken: resolveCouponPartnerToken(c),
     }));
   } catch (err) {
@@ -305,6 +315,7 @@ export function buildNewCouponRecord(input: {
   code: string;
   type: CouponType;
   value: number;
+  applyScope?: CouponApplyScope;
   description?: string | null;
   imageUrl?: string | null;
   partnerName?: string | null;
@@ -337,6 +348,7 @@ export function buildNewCouponRecord(input: {
       input.type === "percentage"
         ? Math.min(100, Math.max(1, Number(input.value) || 10))
         : Math.max(1, Number(input.value) || 10),
+    applyScope: normalizeCouponApplyScope(input.applyScope),
     description: input.description?.trim().slice(0, 140) || null,
     imageUrl: input.imageUrl?.trim() || null,
     partnerName: input.partnerName?.trim().slice(0, 100) || null,

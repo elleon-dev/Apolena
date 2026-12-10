@@ -279,19 +279,50 @@ function FotolienzoStudioContent() {
     setStep(2);
   }, []);
 
+  const handleStartFresh = React.useCallback(() => {
+    setStep(1);
+    setEditingCartItemId(null);
+    setUploadedPhoto(null);
+    setUploadError(null);
+    setIncludePetInscription(false);
+    setPetInscriptionName("");
+    setPetInscriptionColor(DEFAULT_PET_INSCRIPTION_COLOR);
+    try {
+      sessionStorage.removeItem(FOTOLIENZO_STATE_STORAGE_KEY);
+      if (
+        typeof window !== "undefined" &&
+        (window.location.search.includes("step=") ||
+          window.location.search.includes("editCartItem="))
+      ) {
+        window.history.replaceState({}, "", window.location.pathname);
+      }
+    } catch {}
+  }, []);
+
   useEffect(() => {
     const editId = searchParams.get("editCartItem");
     if (editId) {
       hydrateFromCartItem(editId);
+    } else if (searchParams.get("step") === "1") {
+      handleStartFresh();
     }
     const onEditEvent = (ev: Event) => {
       const itemId = (ev as CustomEvent<{ itemId?: string }>).detail?.itemId;
       if (itemId) hydrateFromCartItem(itemId);
     };
+    const onNewProductEvent = (ev: Event) => {
+      const product = (ev as CustomEvent<{ product?: string }>).detail?.product;
+      if (product === "fotolienzo") {
+        handleStartFresh();
+      }
+    };
     window.addEventListener("apolena:edit-cart-item", onEditEvent);
-    return () =>
+    window.addEventListener("apolena:new-product", onNewProductEvent);
+    return () => {
       window.removeEventListener("apolena:edit-cart-item", onEditEvent);
-  }, [searchParams, hydrateFromCartItem]);
+      window.removeEventListener("apolena:new-product", onNewProductEvent);
+    };
+  }, [searchParams, hydrateFromCartItem, handleStartFresh]);
 
   useEffect(() => {
     if (!editingCartItemId) return;
@@ -365,6 +396,9 @@ function FotolienzoStudioContent() {
 
   // Restaurar estado si el usuario vuelve desde /checkout o recarga en Paso 2
   useEffect(() => {
+    if (searchParams.get("step") === "1" || searchParams.get("editCartItem")) {
+      return;
+    }
     try {
       const raw = sessionStorage.getItem(FOTOLIENZO_STATE_STORAGE_KEY);
       if (!raw) return;

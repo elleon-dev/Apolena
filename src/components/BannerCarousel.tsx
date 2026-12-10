@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
   Palette,
   ArrowRight,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Truck,
   MessageCircle,
   Frame,
@@ -18,6 +20,36 @@ import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
 import { HeroHolidayDecor } from "@/components/HeroHolidayDecor";
 
 import { parseDiscountEndTimestamp } from "@/lib/pricing-discounts";
+
+interface HeroSlide {
+  src: string;
+  alt: string;
+  desktopPosition: string;
+  mobilePosition: string;
+}
+
+const HERO_SLIDES: HeroSlide[] = [
+  {
+    src: "/banners/hero-slide-1.webp",
+    alt: "Retrato personalizado de gato estilo Papá Noel en cuadro canvas Apolena montado en sala",
+    desktopPosition: "object-right",
+    mobilePosition: "object-[86%_center]",
+  },
+  {
+    src: "/banners/hero-slide-2.webp",
+    alt: "Retrato personalizado de gato estilo Navidad Andina en cuadro canvas Apolena junto a su dueña",
+    desktopPosition: "object-right",
+    mobilePosition: "object-[88%_center]",
+  },
+  {
+    src: "/banners/hero-slide-3.webp",
+    alt: "Retrato personalizado de perro estilo Duende Navideño en cuadro canvas Apolena junto a su dueña",
+    desktopPosition: "object-right",
+    mobilePosition: "object-[88%_center]",
+  },
+];
+
+const HERO_AUTOPLAY_MS = 5000;
 
 export interface HeroPromoPricing {
   fromPricePen: number;
@@ -47,49 +79,48 @@ export default function BannerCarousel({ heroPromo = null }: BannerCarouselProps
   const cleanBadgeText = heroPromo?.badgeLabel
     ? heroPromo.badgeLabel.replace(/^-/, "")
     : null;
-  const desktopVideoRef = useRef<HTMLVideoElement>(null);
-  const mobileVideoRef = useRef<HTMLVideoElement>(null);
-  // Monta SOLO el video del viewport activo tras el primer pintado para que LCP y Meta Pixel carguen primero
-  const [activeVideoMode, setActiveVideoMode] = useState<
-    "none" | "desktop" | "mobile"
-  >("none");
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const prefersReducedMotion = window.matchMedia?.(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    const saveData = Boolean(
-      (navigator as Navigator & { connection?: { saveData?: boolean } })
-        .connection?.saveData,
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
+  const touchStartXRef = useRef<number | null>(null);
+
+  const goToNext = useCallback(() => {
+    setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length);
+  }, []);
+
+  const goToPrev = useCallback(() => {
+    setActiveSlide(
+      (prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length,
     );
-    if (prefersReducedMotion || saveData) return;
-
-    const mq = window.matchMedia("(min-width: 1024px)");
-    const syncMode = () => {
-      setActiveVideoMode(mq.matches ? "desktop" : "mobile");
-    };
-    const timer = window.setTimeout(syncMode, 350);
-    mq.addEventListener?.("change", syncMode);
-    return () => {
-      window.clearTimeout(timer);
-      mq.removeEventListener?.("change", syncMode);
-    };
   }, []);
 
   useEffect(() => {
-    const video =
-      activeVideoMode === "desktop"
-        ? desktopVideoRef.current
-        : activeVideoMode === "mobile"
-          ? mobileVideoRef.current
-          : null;
-    if (!video) return;
-    video.muted = true;
-    video.defaultMuted = true;
-    video.volume = 0;
-    video.play().catch(() => {});
-  }, [activeVideoMode]);
+    if (typeof window === "undefined" || isPaused) return;
+    const prefersReducedMotion = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    if (prefersReducedMotion) return;
+
+    const timer = window.setInterval(goToNext, HERO_AUTOPLAY_MS);
+    return () => window.clearInterval(timer);
+  }, [isPaused, goToNext]);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartXRef.current = e.touches[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartXRef.current === null) return;
+    const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
+    const delta = endX - touchStartXRef.current;
+    touchStartXRef.current = null;
+    if (Math.abs(delta) < 35) return;
+    if (delta < 0) {
+      goToNext();
+    } else {
+      goToPrev();
+    }
+  };
 
   return (
     <section
@@ -97,36 +128,40 @@ export default function BannerCarousel({ heroPromo = null }: BannerCarouselProps
       className="relative w-full overflow-hidden bg-[#FAF7F2] text-[#141414]"
     >
       {/* ========================================================= */}
-      {/* 1. VERSIÓN DESKTOP: Video en bucle infinito como protagonista */}
+      {/* 1. VERSIÓN DESKTOP: Carrusel Hero de alta nitidez         */}
       {/* ========================================================= */}
-      <div className="hidden lg:flex relative w-full overflow-hidden min-h-[580px] xl:min-h-[640px] 2xl:min-h-[700px] items-center">
-        {/* Póster de alta fidelidad + Video Hero en bucle sin velos pesados */}
+      <div
+        className="hidden lg:flex relative w-full overflow-hidden min-h-[580px] xl:min-h-[640px] 2xl:min-h-[680px] items-center"
+        onMouseEnter={() => setIsPaused(true)}
+        onMouseLeave={() => setIsPaused(false)}
+      >
+        {/* Carrusel de imágenes con transición suave */}
         <div className="absolute inset-0 z-0">
-          <Image
-            src="/banners/hero-pc.webp"
-            alt="Retrato personalizado de mascota en cuadro canvas de tela Apolena montado en sala"
-            fill
-            priority
-            fetchPriority="high"
-            className="object-cover object-[right_top] xl:object-[82%_0%]"
-            sizes="100vw"
-          />
-          {activeVideoMode === "desktop" && (
-            <video
-              ref={desktopVideoRef}
-              src="/banners/hero-bg-desktop.mp4"
-              poster="/banners/hero-pc.webp"
-              autoPlay
-              loop
-              muted
-              playsInline
-              preload="metadata"
-              aria-hidden="true"
-              className="absolute inset-0 w-full h-full object-cover object-[right_top] xl:object-[82%_0%] pointer-events-none"
-            />
-          )}
+          {HERO_SLIDES.map((slide, idx) => {
+            const isActive = idx === activeSlide;
+            return (
+              <div
+                key={slide.src}
+                aria-hidden={!isActive}
+                className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${
+                  isActive ? "opacity-100" : "opacity-0 pointer-events-none"
+                }`}
+              >
+                <Image
+                  src={slide.src}
+                  alt={slide.alt}
+                  fill
+                  quality={92}
+                  priority={idx === 0}
+                  fetchPriority={idx === 0 ? "high" : "auto"}
+                  className={`object-cover ${slide.desktopPosition}`}
+                  sizes="100vw"
+                />
+              </div>
+            );
+          })}
           {/* Velo sutil adaptado a la paleta oficial Apolena (#FFFBF2) para legibilidad perfecta */}
-          <div className="absolute inset-y-0 left-0 w-[48%] bg-gradient-to-r from-[#FFFBF2]/95 via-[#FFFBF2]/60 to-transparent pointer-events-none" />
+          <div className="absolute inset-y-0 left-0 w-[42%] bg-gradient-to-r from-[#FFFBF2]/92 via-[#FFFBF2]/55 to-transparent pointer-events-none" />
         </div>
 
         {/* Decoración festiva de Navidad y Año Nuevo (adornos finos + nieve dorada suave) */}
@@ -134,7 +169,7 @@ export default function BannerCarousel({ heroPromo = null }: BannerCarouselProps
 
         {/* Contenido Editorial alineado a la izquierda sobre la pared iluminada */}
         <div className="relative z-10 w-full max-w-7xl mx-auto px-6 lg:px-8 py-12 lg:py-16">
-          <div className="max-w-lg xl:max-w-xl text-left space-y-4 xl:space-y-5">
+          <div className="max-w-[395px] xl:max-w-[450px] text-left space-y-4 xl:space-y-5">
             {/* Tag / Kicker Superior orientado a conversión */}
             {heroPromo ? (
               <div className="inline-flex flex-wrap items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#DC2626] text-white border border-white/25 shadow-sm text-[11px] sm:text-xs font-extrabold tracking-[0.08em] uppercase">
@@ -159,7 +194,7 @@ export default function BannerCarousel({ heroPromo = null }: BannerCarouselProps
             )}
 
             {/* Titular Serif Principal */}
-            <h1 className="font-serif text-4xl lg:text-5xl xl:text-[54px] font-bold text-[#174B3D] leading-[1.12] tracking-tight">
+            <h1 className="font-serif text-4xl lg:text-[40px] xl:text-[46px] font-bold text-[#174B3D] leading-[1.12] tracking-tight">
               {ENABLE_HOLIDAY_THEME ? (
                 <>
                   Tu mascota, el{" "}
@@ -255,6 +290,42 @@ export default function BannerCarousel({ heroPromo = null }: BannerCarouselProps
             </div>
           </div>
         </div>
+
+        {/* Controles discretos del carrusel Desktop */}
+        <div className="absolute bottom-5 right-6 xl:right-10 z-20 flex items-center gap-2 bg-[#FFFBF2]/90 backdrop-blur-sm border border-[#E8DEC8] rounded-full px-2.5 py-1.5 shadow-sm">
+          <button
+            type="button"
+            onClick={goToPrev}
+            aria-label="Imagen anterior"
+            className="w-7 h-7 rounded-full flex items-center justify-center text-[#174B3D] hover:bg-[#174B3D]/10 transition-colors cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <div className="flex items-center gap-1.5 px-1">
+            {HERO_SLIDES.map((slide, idx) => (
+              <button
+                key={slide.src}
+                type="button"
+                onClick={() => setActiveSlide(idx)}
+                aria-label={`Ver imagen ${idx + 1} de ${HERO_SLIDES.length}`}
+                aria-current={idx === activeSlide ? "true" : undefined}
+                className={`h-2 rounded-full transition-all cursor-pointer ${
+                  idx === activeSlide
+                    ? "w-6 bg-[#174B3D]"
+                    : "w-2 bg-[#174B3D]/30 hover:bg-[#174B3D]/55"
+                }`}
+              />
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={goToNext}
+            aria-label="Siguiente imagen"
+            className="w-7 h-7 rounded-full flex items-center justify-center text-[#174B3D] hover:bg-[#174B3D]/10 transition-colors cursor-pointer"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {/* ========================================================= */}
@@ -301,31 +372,70 @@ export default function BannerCarousel({ heroPromo = null }: BannerCarouselProps
             Transformamos su foto en un cuadro único en canvas, listo para colgar.
           </p>
 
-          {/* Video e Imagen Póster de la composición en sala */}
-          <div className="relative w-full aspect-[4/5] sm:aspect-[3/4] rounded-2xl overflow-hidden shadow-xl border border-[#E8DEC8] mb-6 bg-[#FAF7F2]">
-            <Image
-              src="/banners/hero-movil.webp"
-              alt="Retrato personalizado de mascota en cuadro canvas de tela Apolena montado en sala"
-              fill
-              priority
-              fetchPriority="high"
-              className="object-cover object-top"
-              sizes="(max-width: 768px) 100vw, 600px"
-            />
-            {activeVideoMode === "mobile" && (
-              <video
-                ref={mobileVideoRef}
-                src="/banners/hero-bg-mobile.mp4"
-                poster="/banners/hero-movil.webp"
-                autoPlay
-                loop
-                muted
-                playsInline
-                preload="metadata"
-                aria-hidden="true"
-                className="absolute inset-0 w-full h-full object-cover object-[right_center] pointer-events-none"
-              />
-            )}
+          {/* Carrusel de imágenes en sala (móvil / tablet) */}
+          <div
+            className="relative w-full aspect-[16/10] sm:aspect-[16/9] rounded-2xl overflow-hidden shadow-xl border border-[#E8DEC8] mb-6 bg-[#FAF7F2] touch-pan-y"
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
+          >
+            {HERO_SLIDES.map((slide, idx) => {
+              const isActive = idx === activeSlide;
+              return (
+                <div
+                  key={slide.src}
+                  aria-hidden={!isActive}
+                  className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${
+                    isActive ? "opacity-100" : "opacity-0 pointer-events-none"
+                  }`}
+                >
+                  <Image
+                    src={slide.src}
+                    alt={slide.alt}
+                    fill
+                    quality={92}
+                    priority={idx === 0}
+                    fetchPriority={idx === 0 ? "high" : "auto"}
+                    className={`object-cover ${slide.mobilePosition}`}
+                    sizes="(max-width: 768px) 100vw, 640px"
+                  />
+                </div>
+              );
+            })}
+
+            {/* Controles del carrusel Mobile */}
+            <button
+              type="button"
+              onClick={goToPrev}
+              aria-label="Imagen anterior"
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-[#FFFBF2]/90 backdrop-blur-xs border border-[#E8DEC8] text-[#174B3D] flex items-center justify-center shadow-sm active:scale-95 transition-transform cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={goToNext}
+              aria-label="Siguiente imagen"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-[#FFFBF2]/90 backdrop-blur-xs border border-[#E8DEC8] text-[#174B3D] flex items-center justify-center shadow-sm active:scale-95 transition-transform cursor-pointer"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+
+            <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 bg-[#FFFBF2]/90 backdrop-blur-xs border border-[#E8DEC8] rounded-full px-2.5 py-1 shadow-xs">
+              {HERO_SLIDES.map((slide, idx) => (
+                <button
+                  key={slide.src}
+                  type="button"
+                  onClick={() => setActiveSlide(idx)}
+                  aria-label={`Ver imagen ${idx + 1} de ${HERO_SLIDES.length}`}
+                  aria-current={idx === activeSlide ? "true" : undefined}
+                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                    idx === activeSlide
+                      ? "w-5 bg-[#174B3D]"
+                      : "w-1.5 bg-[#174B3D]/30"
+                  }`}
+                />
+              ))}
+            </div>
           </div>
 
           {/* Píldora de Precio y Delivery */}
