@@ -35,6 +35,36 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "No autorizado." }, { status: 403 });
     }
 
+    const scope = request.nextUrl.searchParams.get("scope");
+
+    // Modo ligero para el arranque del Dashboard (?scope=summary):
+    // solo lee alertas reactivas + presupuestos IA (~15 ms, sin escanear 5000 jobs ni consultar APIs externas)
+    if (scope === "summary") {
+      let healthSummary: AiProviderHealthState = { ...DEFAULT_HEALTH };
+      const [setting, budgetSnapshots] = await Promise.all([
+        isDatabaseConfigured()
+          ? prisma.platformSetting
+              .findUnique({ where: { key: "AI_PROVIDER_HEALTH" } })
+              .catch(() => null)
+          : Promise.resolve(null),
+        listAiBudgetSnapshots(),
+      ]);
+      if (setting?.value && typeof setting.value === "object") {
+        healthSummary = {
+          ...DEFAULT_HEALTH,
+          ...(setting.value as Partial<AiProviderHealthState>),
+        };
+      }
+      const lowBalanceAlerts = budgetSnapshots.filter(
+        (b) => b.status === "low" || b.status === "critical",
+      );
+      return NextResponse.json({
+        health: healthSummary,
+        budgetSnapshots,
+        lowBalanceAlerts,
+      });
+    }
+
     const [openaiCred, geminiCred] = await Promise.all([
       resolveIntegrationCredential("openai").catch(() => null),
       resolveIntegrationCredential("gemini").catch(() => null),
@@ -279,6 +309,24 @@ export async function GET(request: NextRequest) {
 
     const forceRefreshModels =
       request.nextUrl.searchParams.get("refreshModels") === "1";
+
+    // Modo ligero de analíticas (?scope=stats): omite las llamadas HTTP externas duplicadas
+    // de descubrimiento de modelos (ya gestionadas por /api/admin/integrations).
+    if (scope === "stats") {
+      const budgetSnapshots = await listAiBudgetSnapshots();
+      const lowBalanceAlerts = budgetSnapshots.filter(
+        (b) => b.status === "low" || b.status === "critical",
+      );
+      return NextResponse.json({
+        health,
+        envStatus,
+        providerStats,
+        qualityAnalytics,
+        budgetSnapshots,
+        lowBalanceAlerts,
+      });
+    }
+
     const openaiKey = openaiCred?.apiKey || "";
     const geminiKey = geminiCred?.apiKey || "";
 

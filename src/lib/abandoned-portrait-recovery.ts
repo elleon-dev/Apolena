@@ -1,4 +1,5 @@
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
+import { isAdminRole, SUPER_ADMIN_EMAIL } from "@/lib/auth";
 import { resolveAppUrl } from "@/lib/app-url";
 import { getPlatformSettings, getProducts } from "@/lib/db-service";
 import {
@@ -269,7 +270,21 @@ export async function runAbandonedPortraitRecovery(
   const oldestAllowed = new Date(nowMs - maxAgeHours * 60 * 60 * 1000);
   const cooldownSince = new Date(nowMs - cooldownHours * 60 * 60 * 1000);
 
-  // 1. Buscar retratos completados de usuarios registrados dentro de la ventana y sin OrderItem directo
+  // Correos administrativos a excluir siempre (además del filtro por rol en BD)
+  const excludedAdminEmails = new Set<string>([
+    SUPER_ADMIN_EMAIL.trim().toLowerCase(),
+  ]);
+  const configuredAdminEmails =
+    platformSettings?.ADMIN_NOTIFICATION_EMAILS?.emails;
+  if (Array.isArray(configuredAdminEmails)) {
+    for (const rawEmail of configuredAdminEmails) {
+      if (typeof rawEmail === "string" && rawEmail.trim()) {
+        excludedAdminEmails.add(rawEmail.trim().toLowerCase());
+      }
+    }
+  }
+
+  // 1. Buscar retratos completados de clientes registrados (excluyendo admin y super_admin) dentro de la ventana y sin OrderItem directo
   const jobs = await prisma.generationJob.findMany({
     where: {
       status: "completed",
@@ -280,6 +295,10 @@ export async function runAbandonedPortraitRecovery(
         lte: newestAllowed,
       },
       orderItems: { none: {} },
+      user: {
+        is_active: true,
+        role: { notIn: ["admin", "super_admin"] },
+      },
     },
     select: {
       id: true,
@@ -294,6 +313,7 @@ export async function runAbandonedPortraitRecovery(
           id: true,
           email: true,
           name: true,
+          role: true,
           is_active: true,
         },
       },
@@ -311,8 +331,10 @@ export async function runAbandonedPortraitRecovery(
     (j) =>
       j.user &&
       j.user.is_active &&
+      !isAdminRole(j.user.role) &&
       typeof j.user.email === "string" &&
-      j.user.email.includes("@"),
+      j.user.email.includes("@") &&
+      !excludedAdminEmails.has(j.user.email.trim().toLowerCase()),
   );
 
   if (validJobs.length === 0) {

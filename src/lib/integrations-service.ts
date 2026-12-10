@@ -174,6 +174,7 @@ const credentialCache = new Map<
   { value: ResolvedIntegrationCredential; fetchedAt: number }
 >();
 let seededOnce = false;
+let seedPromise: Promise<void> | null = null;
 
 export function invalidateIntegrationCache(slug?: string): void {
   if (slug) {
@@ -194,37 +195,53 @@ function readValidEnvVar(envVarName?: string | null): string {
 
 /**
  * Garantiza de forma idempotente que existan las integraciones base de Apolena en `api_integrations`.
+ * Usa una sola lectura de slugs + createMany para evitar 13 round-trips secuenciales en arranque frío.
  */
 export async function ensureDefaultIntegrationsSeeded(): Promise<void> {
   if (seededOnce || !isDatabaseConfigured()) return;
+  if (seedPromise) return seedPromise;
 
-  try {
-    for (const spec of SYSTEM_INTEGRATIONS_SEED) {
-      const hasEnv = Boolean(readValidEnvVar(spec.envVarName));
-      await prisma.apiIntegration.upsert({
-        where: { slug: spec.slug },
-        update: {},
-        create: {
-          slug: spec.slug,
-          name: spec.name,
-          category: spec.category,
-          description: spec.description,
-          is_enabled: true,
-          is_system: true,
-          priority: spec.priority,
-          env_var_name: spec.envVarName,
-          model_mode: "auto",
-          billing_url: spec.billingUrl,
-          docs_url: spec.docsUrl,
-          health_status: hasEnv ? "healthy" : "unconfigured",
-          config: {},
-        },
+  seedPromise = (async () => {
+    try {
+      const existing = await prisma.apiIntegration.findMany({
+        select: { slug: true },
       });
+      const existingSlugs = new Set(existing.map((r) => r.slug));
+      const missing = SYSTEM_INTEGRATIONS_SEED.filter(
+        (spec) => !existingSlugs.has(spec.slug),
+      );
+      if (missing.length > 0) {
+        await prisma.apiIntegration.createMany({
+          data: missing.map((spec) => {
+            const hasEnv = Boolean(readValidEnvVar(spec.envVarName));
+            return {
+              slug: spec.slug,
+              name: spec.name,
+              category: spec.category,
+              description: spec.description,
+              is_enabled: true,
+              is_system: true,
+              priority: spec.priority,
+              env_var_name: spec.envVarName,
+              model_mode: "auto",
+              billing_url: spec.billingUrl,
+              docs_url: spec.docsUrl,
+              health_status: hasEnv ? "healthy" : "unconfigured",
+              config: {},
+            };
+          }),
+          skipDuplicates: true,
+        });
+      }
+      seededOnce = true;
+    } catch (err) {
+      console.warn("[integrations-service] Seed warning:", err);
+    } finally {
+      seedPromise = null;
     }
-    seededOnce = true;
-  } catch (err) {
-    console.warn("[integrations-service] Seed warning:", err);
-  }
+  })();
+
+  return seedPromise;
 }
 
 function toSafeDto(row: any): SafeApiIntegrationDto {

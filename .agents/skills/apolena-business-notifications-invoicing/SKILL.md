@@ -38,7 +38,7 @@ Toda notificación por correo electrónico se registra primero en la tabla `emai
 
 5. **Recuperación Automática de Retratos Abandonados (`template = "abandoned_portrait_recovery"`):**
    - Servicio: `src/lib/abandoned-portrait-recovery.ts` · Plantilla: `src/emails/AbandonedPortraitRecoveryEmail.tsx` · Endpoint: `GET/POST /api/cron/abandoned-portraits` (`vercel.json` cron diario `0 23 * * *` + disparo manual y vista previa en `/dashboard` → Notificaciones mediante `AdminAbandonedRecoveryPanel`).
-   - Elegibilidad: retratos `generation_jobs` con `status = "completed"`, `user_id` válido y activo, sin `order_items` ni órdenes no canceladas creadas posteriormente al trabajo, dentro de la ventana configurable (por defecto `2 h` a `7 días`).
+   - Elegibilidad: retratos `generation_jobs` con `status = "completed"`, `user_id` válido y activo perteneciente a un cliente regular (**excluye automáticamente cuentas con rol `admin` / `super_admin` y correos listados en `ADMIN_NOTIFICATION_EMAILS` / `SUPER_ADMIN_EMAIL`**), sin `order_items` ni órdenes no canceladas creadas posteriormente al trabajo, dentro de la ventana configurable (por defecto `2 h` a `7 días`).
    - Idempotencia y Anti-Spam: registra `job_id` dentro de `email_queue.data`; nunca reenvía el mismo `job_id`, limita a 1 correo por usuario por lote y aplica enfriamiento (`cooldownHours = 72 h`) por correo destino.
    - **Invariante de Marca de Agua:** solo incluye `output_image_url` (vista previa con marca de agua) y jamás `hd_output_image_url` ni `settings.master_variants`; enlaza al estudio en `/products/cuadros-personalizados?job=<id>&step=3` con la promoción activa del catálogo si existe.
 

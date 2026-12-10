@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Header } from "@/components/Header";
 import { EditOrderModal } from "@/components/EditOrderModal";
@@ -16,6 +16,7 @@ import {
   type AiProviderBudgetSnapshot,
 } from "@/lib/ai-balance-shared";
 import { WorldCountryMultiSelect } from "@/components/ui/WorldCountryMultiSelect";
+import { PaginationBar } from "@/components/ui/PaginationBar";
 import {
   resolveSizePricing,
   type ProductPricingDiscount,
@@ -212,6 +213,69 @@ export default function AdminDashboardPage() {
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [users, setUsers] = useState<SanitizedUser[]>([]);
   const [emailQueue, setEmailQueue] = useState<EmailQueueRecord[]>([]);
+  const [emailCounts, setEmailCounts] = useState<{
+    total: number;
+    pending: number;
+    sent: number;
+    failed: number;
+  }>({ total: 0, pending: 0, sent: 0, failed: 0 });
+  const [emailTemplates, setEmailTemplates] = useState<string[]>([]);
+  const [emailSearch, setEmailSearch] = useState("");
+  const [emailStatusFilter, setEmailStatusFilter] = useState<
+    "all" | "sent" | "pending" | "failed"
+  >("all");
+  const [emailTemplateFilter, setEmailTemplateFilter] = useState("all");
+  const [emailPage, setEmailPage] = useState(1);
+  const [emailPagination, setEmailPagination] = useState({
+    page: 1,
+    limit: 15,
+    total: 0,
+    totalPages: 1,
+  });
+  const [isLoadingEmails, setIsLoadingEmails] = useState(false);
+  const emailAbortRef = useRef<AbortController | null>(null);
+  const emailReqSeqRef = useRef(0);
+
+  // Paginación ligera de Órdenes, Usuarios y Personajes IA
+  const [ordersPage, setOrdersPage] = useState(1);
+  const [usersPage, setUsersPage] = useState(1);
+  const [charsPage, setCharsPage] = useState(1);
+  const ORDERS_PAGE_SIZE = 12;
+  const USERS_PAGE_SIZE = 12;
+  const CHARS_GRID_PAGE_SIZE = 12;
+
+  // Contadores rápidos de sidebar y estado de carga lazy por módulo
+  const [sidebarCounts, setSidebarCounts] = useState<{
+    emails: number;
+    users: number;
+    subscribers: number;
+    coupons: number;
+    cuadros: number;
+    fotolienzo: number;
+  }>({
+    emails: 0,
+    users: 0,
+    subscribers: 0,
+    coupons: 0,
+    cuadros: 0,
+    fotolienzo: 0,
+  });
+  const [loadedModules, setLoadedModules] = useState<{
+    emails: boolean;
+    users: boolean;
+    products: boolean;
+    coupons: boolean;
+    subscribers: boolean;
+    aiHealthFull: boolean;
+  }>({
+    emails: false,
+    users: false,
+    products: false,
+    coupons: false,
+    subscribers: false,
+    aiHealthFull: false,
+  });
+  const [loadingModule, setLoadingModule] = useState<string | null>(null);
   const [isResendConfigured, setIsResendConfigured] = useState<boolean>(false);
   const [isRetryingEmails, setIsRetryingEmails] = useState(false);
   const [retryingEmailId, setRetryingEmailId] = useState<string | null>(null);
@@ -648,10 +712,13 @@ export default function AdminDashboardPage() {
     seedKnownOrders,
   } = useRealtimeAdminOrders({
     enabled: Boolean(currentUser && isAdminRole(currentUser.role)),
-    onOrdersSync: (freshOrders, freshEmailQueue) => {
+    onOrdersSync: (freshOrders, _freshEmailQueue, freshCounts) => {
       setOrders(freshOrders);
-      if (freshEmailQueue) {
-        setEmailQueue(freshEmailQueue);
+      if (typeof freshCounts?.emails === "number") {
+        setSidebarCounts((prev) => ({
+          ...prev,
+          emails: freshCounts.emails as number,
+        }));
       }
     },
     onNewOrders: (added) => {
@@ -671,10 +738,153 @@ export default function AdminDashboardPage() {
     },
   });
 
+  const loadEmailsPage = useCallback(
+    async (opts?: {
+      page?: number;
+      status?: "all" | "sent" | "pending" | "failed";
+      template?: string;
+      q?: string;
+    }) => {
+      const targetPage = opts?.page ?? emailPage;
+      const targetStatus = opts?.status ?? emailStatusFilter;
+      const targetTemplate = opts?.template ?? emailTemplateFilter;
+      const targetQ = opts?.q ?? emailSearch;
+
+      emailAbortRef.current?.abort();
+      const controller = new AbortController();
+      emailAbortRef.current = controller;
+      const reqSeq = ++emailReqSeqRef.current;
+
+      setIsLoadingEmails(true);
+      try {
+        const params = new URLSearchParams({
+          page: String(targetPage),
+          limit: "15",
+        });
+        if (targetStatus !== "all") params.set("status", targetStatus);
+        if (targetTemplate !== "all") params.set("template", targetTemplate);
+        if (targetQ.trim()) params.set("q", targetQ.trim());
+
+        const res = await fetch(`/api/admin/emails?${params.toString()}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!res.ok || reqSeq !== emailReqSeqRef.current) return;
+        const data = await res.json();
+        if (reqSeq !== emailReqSeqRef.current) return;
+        setEmailQueue(Array.isArray(data.emails) ? data.emails : []);
+        if (data.counts) {
+          setEmailCounts(data.counts);
+          setSidebarCounts((prev) => ({
+            ...prev,
+            emails: Number(data.counts.total || 0),
+          }));
+        }
+        if (Array.isArray(data.templates)) {
+          setEmailTemplates(data.templates);
+        }
+        if (data.pagination) {
+          setEmailPagination(data.pagination);
+        }
+        if (typeof data.is_resend_configured === "boolean") {
+          setIsResendConfigured(data.is_resend_configured);
+        }
+        setLoadedModules((prev) =>
+          prev.emails ? prev : { ...prev, emails: true },
+        );
+      } catch (err: any) {
+        if (err?.name === "AbortError") return;
+      } finally {
+        if (reqSeq === emailReqSeqRef.current) {
+          setIsLoadingEmails(false);
+        }
+      }
+    },
+    [emailPage, emailStatusFilter, emailTemplateFilter, emailSearch],
+  );
+
+  const loadOrdersOnly = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/orders?scope=orders", {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.orders)) {
+        setOrders(data.orders);
+        seedKnownOrders(data.orders);
+      }
+      if (typeof data.counts?.emails === "number") {
+        setSidebarCounts((prev) => ({ ...prev, emails: data.counts.emails }));
+      }
+    } catch {
+      // ignore
+    }
+  }, [seedKnownOrders]);
+
+  const loadUsersModule = useCallback(async (force = false) => {
+    if (!force && loadedModules.users) return;
+    setLoadingModule("users");
+    try {
+      const res = await fetch("/api/admin/users", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      const nextUsers = Array.isArray(data.users) ? data.users : [];
+      setUsers(nextUsers);
+      setSidebarCounts((prev) => ({ ...prev, users: nextUsers.length }));
+      setLoadedModules((prev) => ({ ...prev, users: true }));
+    } catch {
+      // ignore
+    } finally {
+      setLoadingModule((prev) => (prev === "users" ? null : prev));
+    }
+  }, [loadedModules.users]);
+
+  const loadProductsModule = useCallback(async (force = false) => {
+    if (!force && loadedModules.products) return;
+    setLoadingModule("products");
+    try {
+      const res = await fetch("/api/admin/orders?scope=products", {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const nextProducts = Array.isArray(data.products) ? data.products : [];
+      setProducts(nextProducts);
+      setLoadedModules((prev) => ({ ...prev, products: true }));
+    } catch {
+      // ignore
+    } finally {
+      setLoadingModule((prev) => (prev === "products" ? null : prev));
+    }
+  }, [loadedModules.products]);
+
+  const loadSubscribersModule = useCallback(async (force = false) => {
+    if (!force && loadedModules.subscribers) return;
+    setLoadingModule("subscribers");
+    try {
+      const res = await fetch("/api/admin/orders?scope=subscribers", {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const nextSubs = Array.isArray(data.subscribers) ? data.subscribers : [];
+      setSubscribers(nextSubs);
+      setSidebarCounts((prev) => ({ ...prev, subscribers: nextSubs.length }));
+      setLoadedModules((prev) => ({ ...prev, subscribers: true }));
+    } catch {
+      // ignore
+    } finally {
+      setLoadingModule((prev) => (prev === "subscribers" ? null : prev));
+    }
+  }, [loadedModules.subscribers]);
+
   const loadAdminData = async () => {
     setIsLoading(true);
     try {
-      const res = await fetch("/api/admin/orders", { cache: "no-store" });
+      const res = await fetch("/api/admin/orders?scope=bootstrap", {
+        cache: "no-store",
+      });
       if (res.status === 401) {
         window.location.replace("/auth/login?callbackUrl=/dashboard");
         return;
@@ -693,12 +903,11 @@ export default function AdminDashboardPage() {
       const initialOrders = data.orders || [];
       setOrders(initialOrders);
       seedKnownOrders(initialOrders);
-      setUsers(data.users || []);
-      setEmailQueue(data.emailQueue || []);
       setIsResendConfigured(Boolean(data.is_resend_configured));
-      setProducts(data.products || []);
       setSettings(data.settings || null);
-      setSubscribers(data.subscribers || []);
+      if (data.counts) {
+        setSidebarCounts((prev) => ({ ...prev, ...data.counts }));
+      }
       if (data.settings?.ADMIN_NOTIFICATION_EMAILS?.emails) {
         setAdminEmailsInput(
           data.settings.ADMIN_NOTIFICATION_EMAILS.emails.join(", "),
@@ -746,10 +955,10 @@ export default function AdminDashboardPage() {
           "success",
           `Se enviaron ${data.result.sent} correos correctamente.`,
         );
-        loadAdminData();
+        void loadEmailsPage();
       } else if (data.result?.errors?.length > 0) {
         showToast("error", data.result.errors[0]);
-        loadAdminData();
+        void loadEmailsPage();
       } else {
         showToast("success", "No hay correos pendientes con intentos restantes.");
       }
@@ -761,27 +970,64 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const loadCoupons = async () => {
+  const loadCoupons = useCallback(async (force = false) => {
+    if (!force && loadedModules.coupons) return;
+    setLoadingModule("coupons");
     try {
       const res = await fetch("/api/admin/coupons", { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
-        if (Array.isArray(data.coupons)) setCoupons(data.coupons);
+        if (Array.isArray(data.coupons)) {
+          setCoupons(data.coupons);
+          setSidebarCounts((prev) => ({
+            ...prev,
+            coupons: data.coupons.filter((c: DiscountCoupon) => c.isActive).length,
+          }));
+        }
+        setLoadedModules((prev) => ({ ...prev, coupons: true }));
       }
     } catch {
       // ignore
+    } finally {
+      setLoadingModule((prev) => (prev === "coupons" ? null : prev));
     }
-  };
+  }, [loadedModules.coupons]);
 
-  const loadAiHealth = async () => {
+  const loadAiHealthSummary = useCallback(async () => {
     try {
-      const res = await fetch("/api/admin/ai-health", { cache: "no-store" });
+      const res = await fetch("/api/admin/ai-health?scope=summary", {
+        cache: "no-store",
+      });
       if (res.ok) {
         const data = await res.json();
-        setAiHealthData(data);
+        setAiHealthData((prev) => ({
+          ...(prev || {
+            envStatus: { openai: false, gemini: false, fal: false },
+            providerStats: {},
+          }),
+          health: data.health,
+          budgetSnapshots: data.budgetSnapshots,
+          lowBalanceAlerts: data.lowBalanceAlerts,
+        }));
       }
     } catch {}
-  };
+  }, []);
+
+  const loadAiHealth = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/ai-health?scope=stats", {
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAiHealthData((prev) => ({
+          ...(prev || {}),
+          ...data,
+        }));
+        setLoadedModules((prev) => ({ ...prev, aiHealthFull: true }));
+      }
+    } catch {}
+  }, []);
 
   const handleResolveAiAlert = async () => {
     setIsResolvingAiAlert(true);
@@ -793,7 +1039,7 @@ export default function AdminDashboardPage() {
       });
       if (res.ok) {
         showToast("success", "Alerta de créditos IA marcada como resuelta.");
-        await loadAiHealth();
+        await loadAiHealthSummary();
       }
     } catch {
       showToast("error", "No se pudo actualizar la alerta.");
@@ -803,10 +1049,66 @@ export default function AdminDashboardPage() {
   };
 
   useEffect(() => {
-    loadAdminData();
-    loadAiHealth();
-    loadCoupons();
-  }, []);
+    void loadAdminData();
+    void loadAiHealthSummary();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Carga perezosa (bajo demanda) al abrir cada módulo por primera vez
+  useEffect(() => {
+    if (!currentUser) return;
+    if (activeTab === "users") {
+      void loadUsersModule();
+    } else if (
+      activeTab === "cuadros" ||
+      activeTab === "fotolienzo" ||
+      activeTab === "settings"
+    ) {
+      void loadProductsModule();
+    } else if (activeTab === "coupons") {
+      void loadCoupons();
+    } else if (activeTab === "subscribers") {
+      void loadSubscribersModule();
+    } else if (activeTab === "integrations" && !loadedModules.aiHealthFull) {
+      void loadAiHealth();
+    }
+  }, [
+    activeTab,
+    currentUser,
+    loadedModules.aiHealthFull,
+    loadUsersModule,
+    loadProductsModule,
+    loadCoupons,
+    loadSubscribersModule,
+    loadAiHealth,
+  ]);
+
+  // Reset de página en grilla de personajes al cambiar filtros o vista
+  useEffect(() => {
+    setCharsPage(1);
+  }, [
+    adminCharCategoryFilter,
+    adminCharStatusFilter,
+    adminCharSearch,
+    adminCharViewMode,
+  ]);
+
+  // Carga paginada en servidor para Notificaciones (con debounce de búsqueda)
+  useEffect(() => {
+    if (!currentUser || activeTab !== "emails") return;
+    const delay = emailSearch.trim() ? 250 : 0;
+    const t = setTimeout(() => {
+      void loadEmailsPage();
+    }, delay);
+    return () => clearTimeout(t);
+  }, [
+    currentUser,
+    activeTab,
+    emailPage,
+    emailStatusFilter,
+    emailTemplateFilter,
+    emailSearch,
+    loadEmailsPage,
+  ]);
 
   const isSuperAdmin = currentUser?.role === "super_admin";
 
@@ -1078,6 +1380,35 @@ export default function AdminDashboardPage() {
       );
     });
   }, [users, userSearch, userRoleFilter]);
+
+  // Reset de paginación al cambiar filtros o búsquedas
+  useEffect(() => {
+    setOrdersPage(1);
+  }, [orderSearch, orderStatusFilter, orderProductTypeFilter]);
+
+  useEffect(() => {
+    setUsersPage(1);
+  }, [userSearch, userRoleFilter]);
+
+  const ordersTotalPages = Math.max(
+    1,
+    Math.ceil(filteredOrders.length / ORDERS_PAGE_SIZE),
+  );
+  const paginatedOrders = useMemo(() => {
+    const safePage = Math.min(ordersPage, ordersTotalPages);
+    const start = (safePage - 1) * ORDERS_PAGE_SIZE;
+    return filteredOrders.slice(start, start + ORDERS_PAGE_SIZE);
+  }, [filteredOrders, ordersPage, ordersTotalPages]);
+
+  const usersTotalPages = Math.max(
+    1,
+    Math.ceil(filteredUsers.length / USERS_PAGE_SIZE),
+  );
+  const paginatedUsers = useMemo(() => {
+    const safePage = Math.min(usersPage, usersTotalPages);
+    const start = (safePage - 1) * USERS_PAGE_SIZE;
+    return filteredUsers.slice(start, start + USERS_PAGE_SIZE);
+  }, [filteredUsers, usersPage, usersTotalPages]);
 
   // ============================================================================
   // 3. CONFIGURACIÓN DINÁMICA DEL SERVICIO "CUADROS PERSONALIZADOS"
@@ -1416,6 +1747,7 @@ export default function AdminDashboardPage() {
   const { getCounts: getCharEngagementCounts } = useCharacterEngagement();
 
   useEffect(() => {
+    if (activeTab !== "cuadros") return;
     fetch("/api/admin/characters/reorder", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -1424,7 +1756,7 @@ export default function AdminDashboardPage() {
         }
       })
       .catch(() => {});
-  }, []);
+  }, [activeTab]);
 
   const applyServerOrderedIds = (orderedIds: string[]) => {
     if (!wallArtProduct || orderedIds.length === 0) return;
@@ -2152,12 +2484,22 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
           badges={{
             orders: orders.length,
             pendingOrders: totalPending,
-            cuadros: cuadrosBadgeCount,
-            fotolienzo: fotolienzoBadgeCount,
-            users: users.length,
-            activeCoupons: coupons.filter((c) => c.isActive).length,
-            subscribers: subscribers.length,
-            emails: emailQueue.length,
+            cuadros: loadedModules.products
+              ? cuadrosBadgeCount
+              : sidebarCounts.cuadros,
+            fotolienzo: loadedModules.products
+              ? fotolienzoBadgeCount
+              : sidebarCounts.fotolienzo,
+            users: loadedModules.users ? users.length : sidebarCounts.users,
+            activeCoupons: loadedModules.coupons
+              ? coupons.filter((c) => c.isActive).length
+              : sidebarCounts.coupons,
+            subscribers: loadedModules.subscribers
+              ? subscribers.length
+              : sidebarCounts.subscribers,
+            emails: loadedModules.emails
+              ? emailCounts.total
+              : sidebarCounts.emails,
           }}
           collapsed={sidebarCollapsed}
           onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
@@ -2711,8 +3053,9 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                 )}
               </div>
             ) : (
+              <div className="space-y-4">
               <div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-4">
-                {filteredOrders.map((order, orderIdx) => {
+                {paginatedOrders.map((order, orderIdx) => {
                   const allItems = getAllOrderItems(order);
                   const item = allItems[0];
                   const consolidation = getOrderConsolidationProgress(order);
@@ -3130,6 +3473,15 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                   );
                 })}
               </div>
+              <PaginationBar
+                page={Math.min(ordersPage, ordersTotalPages)}
+                totalPages={ordersTotalPages}
+                totalItems={filteredOrders.length}
+                pageSize={ORDERS_PAGE_SIZE}
+                onPageChange={setOrdersPage}
+                itemLabel="órdenes"
+              />
+              </div>
             )}
           </div>
         ) : activeTab === "users" ? (
@@ -3237,9 +3589,15 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
             </div>
 
             {/* Users List */}
+            {loadingModule === "users" && !loadedModules.users ? (
+              <div className="bg-white border border-cream-200 rounded-3xl p-10 text-center space-y-2 shadow-soft">
+                <Loader2 className="w-5 h-5 animate-spin text-[#174B3D] mx-auto" />
+                <p className="text-xs text-stone-500">Cargando directorio de usuarios...</p>
+              </div>
+            ) : (
             <div className="bg-white border border-cream-200 rounded-3xl overflow-hidden shadow-soft">
               <div className="divide-y divide-cream-200">
-                {filteredUsers.map((u, uIdx) => {
+                {paginatedUsers.map((u, uIdx) => {
                   const uEmail = (u.email || "").toLowerCase();
                   const isImmutableMaster =
                     uEmail === SUPER_ADMIN_EMAIL.toLowerCase();
@@ -3415,8 +3773,8 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                                             `Usuario ${u.email} eliminado (${data.deletedJobs || 0} retratos y ${data.deletedOrders || 0} órdenes limpiadas).`,
                                           );
                                           await Promise.all([
-                                            loadAdminData(),
-                                            loadAiHealth(),
+                                            loadUsersModule(true),
+                                            loadOrdersOnly(),
                                           ]);
                                         } catch {
                                           showToast(
@@ -3452,7 +3810,20 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                   );
                 })}
               </div>
+              {usersTotalPages > 1 && (
+                <div className="px-5 pb-4">
+                  <PaginationBar
+                    page={Math.min(usersPage, usersTotalPages)}
+                    totalPages={usersTotalPages}
+                    totalItems={filteredUsers.length}
+                    pageSize={USERS_PAGE_SIZE}
+                    onPageChange={setUsersPage}
+                    itemLabel="usuarios"
+                  />
+                </div>
+              )}
             </div>
+            )}
 
             {/* Modal para Crear Nuevo Usuario / Admin */}
             {showCreateUserModal && (
@@ -3584,6 +3955,18 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
             )}
           </div>
         ) : activeTab === "cuadros" || activeTab === "fotolienzo" ? (
+          loadingModule === "products" && !loadedModules.products ? (
+            <div className="bg-white border border-cream-200 rounded-3xl p-12 text-center space-y-2 shadow-soft">
+              <Loader2 className="w-6 h-6 animate-spin text-[#174B3D] mx-auto" />
+              <p className="text-xs text-stone-500">
+                Cargando catálogo de{" "}
+                {activeTab === "fotolienzo"
+                  ? "Fotolienzo"
+                  : "Cuadros Personalizados"}
+                ...
+              </p>
+            </div>
+          ) : (
           /* ================================================================= */
           /* TAB: CONFIGURACIÓN DINÁMICA DE CUADROS PERSONALIZADOS / FOTOLIENZO*/
           /* ================================================================= */
@@ -4012,6 +4395,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                                     <img
                                       src={char.characterImageUrl}
                                       alt={char.name}
+                                      loading="lazy"
                                       className="w-full h-full object-cover object-top"
                                     />
                                   </button>
@@ -4134,10 +4518,21 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                             );
                           })}
                         </div>
-                      ) : (
-                        /* VISTA TARJETAS (GRILLA RESPONSIVE FULL-WIDTH) */
-                        <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-4">
-                          {filteredChars.map(({ char, globalIdx: charIdx }) => {
+                      ) : (() => {
+                        /* VISTA TARJETAS (GRILLA RESPONSIVE FULL-WIDTH CON PAGINACIÓN) */
+                        const totalCharPages = Math.max(
+                          1,
+                          Math.ceil(filteredChars.length / CHARS_GRID_PAGE_SIZE),
+                        );
+                        const safeCharsPage = Math.min(charsPage, totalCharPages);
+                        const paginatedGridChars = filteredChars.slice(
+                          (safeCharsPage - 1) * CHARS_GRID_PAGE_SIZE,
+                          safeCharsPage * CHARS_GRID_PAGE_SIZE,
+                        );
+                        return (
+                          <div className="space-y-4">
+                            <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-4">
+                              {paginatedGridChars.map(({ char, globalIdx: charIdx }) => {
                             const isActive = char.isAvailable !== false;
                             const isPinned = pinnedCharIds.includes(char.id);
                             const charLikes =
@@ -4214,6 +4609,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                             <img
                               src={char.characterImageUrl}
                               alt={char.name}
+                              loading="lazy"
                               className="w-full h-full object-cover object-top group-hover/thumb:scale-105 transition-transform duration-300"
                             />
                             <div className="absolute inset-0 bg-black/0 group-hover/thumb:bg-black/40 transition-colors flex items-center justify-center">
@@ -4321,8 +4717,18 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                       </div>
                     );
                   })}
-                        </div>
-                      )}
+                            </div>
+                            <PaginationBar
+                              page={safeCharsPage}
+                              totalPages={totalCharPages}
+                              totalItems={filteredChars.length}
+                              pageSize={CHARS_GRID_PAGE_SIZE}
+                              onPageChange={setCharsPage}
+                              itemLabel="estilos"
+                            />
+                          </div>
+                        );
+                      })()}
                     </>
                   );
                 })()}
@@ -5957,20 +6363,41 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
               </div>
             )}
           </div>
+          )
         ) : activeTab === "coupons" ? (
+          loadingModule === "coupons" && !loadedModules.coupons ? (
+            <div className="bg-white border border-cream-200 rounded-3xl p-12 text-center space-y-2 shadow-soft">
+              <Loader2 className="w-6 h-6 animate-spin text-[#174B3D] mx-auto" />
+              <p className="text-xs text-stone-500">Cargando cupones y reportes...</p>
+            </div>
+          ) : (
           <AdminCouponsTab
             coupons={coupons}
             orders={orders}
-            onCouponsChange={setCoupons}
+            onCouponsChange={(next) => {
+              setCoupons(next);
+              setSidebarCounts((prev) => ({
+                ...prev,
+                coupons: next.filter((c) => c.isActive).length,
+              }));
+            }}
             showToast={showToast}
           />
+          )
         ) : activeTab === "subscribers" ? (
+          loadingModule === "subscribers" && !loadedModules.subscribers ? (
+            <div className="bg-white border border-cream-200 rounded-3xl p-12 text-center space-y-2 shadow-soft">
+              <Loader2 className="w-6 h-6 animate-spin text-[#174B3D] mx-auto" />
+              <p className="text-xs text-stone-500">Cargando suscriptores...</p>
+            </div>
+          ) : (
           <AdminSubscribersTab
             subscribers={subscribers}
-            onRefresh={() => void loadAdminData()}
-            isRefreshing={isLoading}
+            onRefresh={() => void loadSubscribersModule(true)}
+            isRefreshing={loadingModule === "subscribers"}
             showToast={showToast}
           />
+          )
         ) : activeTab === "integrations" && isSuperAdmin ? (
           <AdminIntegrationsPanel
             providerStats={aiHealthData?.providerStats}
@@ -5992,7 +6419,13 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
               <h2 className="font-serif text-2xl font-semibold text-stone-900">
                 Catálogo y Personalizaciones
               </h2>
-              {products.map((prod) => (
+              {loadingModule === "products" && !loadedModules.products ? (
+                <div className="py-6 text-center space-y-2">
+                  <Loader2 className="w-5 h-5 animate-spin text-[#174B3D] mx-auto" />
+                  <p className="text-xs text-stone-500">Cargando resumen de catálogo...</p>
+                </div>
+              ) : (
+              products.map((prod) => (
                 <div
                   key={prod.id}
                   className="p-4 rounded-2xl bg-cream-50 border border-cream-200 space-y-3 text-xs"
@@ -6026,7 +6459,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                     </button>
                   </div>
                 </div>
-              ))}
+              )))}
             </div>
 
             {settings && (
@@ -6424,8 +6857,16 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
           /* TAB 4: COLA DE CORREOS TRANSACCIONALES (email_queue)              */
           /* ================================================================= */
           <div className="space-y-6">
-            <AdminAbandonedRecoveryPanel onDispatched={loadAdminData} />
-          <div className="bg-white border border-cream-200 rounded-3xl p-6 sm:p-8 shadow-soft space-y-6">
+            <AdminAbandonedRecoveryPanel
+              onDispatched={() => {
+                if (emailPage !== 1) {
+                  setEmailPage(1);
+                } else {
+                  void loadEmailsPage({ page: 1 });
+                }
+              }}
+            />
+          <div className="bg-white border border-cream-200 rounded-3xl p-6 sm:p-8 shadow-soft space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-cream-200">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2.5">
@@ -6450,11 +6891,22 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                   </span>
                 </div>
                 <p className="text-xs text-stone-500">
-                  Registro auditable de todos los correos transaccionales generados para el comprador y administración.
+                  Registro auditable paginado en servidor ({emailCounts.total} correos totales).
                 </p>
               </div>
 
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isLoadingEmails}
+                  onClick={() => void loadEmailsPage()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-cream-50 hover:bg-cream-100 border border-cream-200 text-stone-700 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${isLoadingEmails ? "animate-spin" : ""}`}
+                  />
+                  <span>Actualizar</span>
+                </button>
                 <button
                   type="button"
                   disabled={isRetryingEmails}
@@ -6472,6 +6924,79 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                       : "Procesar / Despachar Pendientes"}
                   </span>
                 </button>
+              </div>
+            </div>
+
+            {/* Barra rápida de búsqueda y filtros en servidor para Notificaciones */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={emailSearch}
+                  onChange={(e) => {
+                    setEmailSearch(e.target.value);
+                    setEmailPage(1);
+                  }}
+                  placeholder="Buscar por destinatario, asunto o plantilla..."
+                  className="w-full pl-10 pr-9 py-2 rounded-2xl bg-cream-50 border border-cream-200 text-xs text-stone-900 focus:outline-none focus:border-[#174B3D]"
+                />
+                {emailSearch && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEmailSearch("");
+                      setEmailPage(1);
+                    }}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                {[
+                  { id: "all", label: `Todos (${emailCounts.total})` },
+                  { id: "sent", label: `Enviados (${emailCounts.sent})` },
+                  { id: "pending", label: `Pendientes (${emailCounts.pending})` },
+                  { id: "failed", label: `Fallidos (${emailCounts.failed})` },
+                ].map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => {
+                      setEmailStatusFilter(st.id as typeof emailStatusFilter);
+                      setEmailPage(1);
+                    }}
+                    className={`px-3 py-1.5 rounded-full font-semibold transition-colors cursor-pointer ${
+                      emailStatusFilter === st.id
+                        ? "bg-[#174B3D] text-white"
+                        : "bg-cream-50 hover:bg-cream-100 text-stone-700 border border-cream-200"
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+
+                {emailTemplates.length > 0 && (
+                  <select
+                    aria-label="Filtrar por plantilla"
+                    value={emailTemplateFilter}
+                    onChange={(e) => {
+                      setEmailTemplateFilter(e.target.value);
+                      setEmailPage(1);
+                    }}
+                    className="px-3 py-1.5 rounded-full bg-white border border-cream-200 text-xs font-medium text-stone-700 focus:outline-none focus:border-[#174B3D]"
+                  >
+                    <option value="all">Todas las plantillas</option>
+                    {emailTemplates.map((tpl) => (
+                      <option key={tpl} value={tpl}>
+                        {tpl}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
             </div>
 
@@ -6503,13 +7028,21 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
               </div>
             )}
 
-            {emailQueue.length === 0 ? (
+            {isLoadingEmails && emailQueue.length === 0 ? (
+              <div className="py-10 text-center space-y-2">
+                <Loader2 className="w-5 h-5 animate-spin text-[#174B3D] mx-auto" />
+                <p className="text-xs text-stone-500">Cargando notificaciones...</p>
+              </div>
+            ) : emailQueue.length === 0 ? (
               <p className="text-xs text-stone-500 py-10 text-center">
-                Aún no hay correos encolados. Crea una orden para ver las
-                notificaciones automáticas.
+                {emailSearch ||
+                emailStatusFilter !== "all" ||
+                emailTemplateFilter !== "all"
+                  ? "No hay notificaciones que coincidan con estos filtros."
+                  : "Aún no hay correos encolados. Crea una orden para ver las notificaciones automáticas."}
               </p>
             ) : (
-              <div className="space-y-3">
+              <div className={`space-y-3 transition-opacity ${isLoadingEmails ? "opacity-60" : ""}`}>
                 {emailQueue.map((mail) => (
                   <div
                     key={mail.id}
@@ -6580,6 +7113,15 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                     </div>
                   </div>
                 ))}
+                <PaginationBar
+                  page={emailPagination.page}
+                  totalPages={emailPagination.totalPages}
+                  totalItems={emailPagination.total}
+                  pageSize={emailPagination.limit}
+                  onPageChange={(nextPage) => setEmailPage(nextPage)}
+                  itemLabel="notificaciones"
+                  isLoading={isLoadingEmails}
+                />
               </div>
             )}
           </div>
@@ -6917,7 +7459,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
           }}
           onSentSuccess={(msg) => {
             showToast("success", msg);
-            void loadAdminData();
+            void loadOrdersOnly();
           }}
         />
 

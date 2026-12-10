@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -24,6 +24,7 @@ import {
   UserCheck,
   Link2,
   ExternalLink,
+  Search,
 } from "lucide-react";
 import type { DiscountCoupon } from "@/lib/coupons";
 import type { OrderRecord } from "@/lib/db-service";
@@ -32,6 +33,7 @@ import {
   type CouponPayoutRecord,
 } from "@/lib/coupon-commissions";
 import { CouponConversionsModal } from "@/components/CouponConversionsModal";
+import { PaginationBar } from "@/components/ui/PaginationBar";
 import {
   FormCheckbox,
   FormFieldError,
@@ -180,7 +182,70 @@ export function AdminCouponsTab({
     url: string;
     code: string;
   } | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "active" | "paused" | "expired"
+  >("all");
+  const [page, setPage] = useState(1);
+  const COUPONS_PAGE_SIZE = 10;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setPage(1);
+  }, [searchQuery, statusFilter]);
+
+  const couponStatusCounts = useMemo(() => {
+    const now = Date.now();
+    let active = 0;
+    let paused = 0;
+    let expired = 0;
+    for (const c of coupons) {
+      const isExp = Boolean(c.expiresAt && new Date(c.expiresAt).getTime() < now);
+      const isExh = Boolean(c.maxUses && c.usedCount >= c.maxUses);
+      if (isExp || isExh) expired += 1;
+      else if (c.isActive) active += 1;
+      else paused += 1;
+    }
+    return { all: coupons.length, active, paused, expired };
+  }, [coupons]);
+
+  const filteredCoupons = useMemo(() => {
+    const now = Date.now();
+    const q = searchQuery.trim().toLowerCase();
+    return coupons.filter((c) => {
+      const isExp = Boolean(c.expiresAt && new Date(c.expiresAt).getTime() < now);
+      const isExh = Boolean(c.maxUses && c.usedCount >= c.maxUses);
+      if (statusFilter === "active" && (!c.isActive || isExp || isExh)) {
+        return false;
+      }
+      if (statusFilter === "paused" && (c.isActive || isExp || isExh)) {
+        return false;
+      }
+      if (statusFilter === "expired" && !isExp && !isExh) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        c.code.toLowerCase().includes(q) ||
+        (c.description || "").toLowerCase().includes(q) ||
+        (c.partnerName || "").toLowerCase().includes(q)
+      );
+    });
+  }, [coupons, searchQuery, statusFilter]);
+
+  const totalCouponPages = Math.max(
+    1,
+    Math.ceil(filteredCoupons.length / COUPONS_PAGE_SIZE),
+  );
+  const safeCouponPage = Math.min(page, totalCouponPages);
+  const paginatedCoupons = useMemo(
+    () =>
+      filteredCoupons.slice(
+        (safeCouponPage - 1) * COUPONS_PAGE_SIZE,
+        safeCouponPage * COUPONS_PAGE_SIZE,
+      ),
+    [filteredCoupons, safeCouponPage],
+  );
 
   useEffect(() => {
     fetch("/api/admin/coupons/payouts", { cache: "no-store" })
@@ -503,8 +568,58 @@ export function AdminCouponsTab({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {coupons.map((coupon) => {
+        <div className="space-y-4">
+          {/* Barra de búsqueda y filtro rápido por estado */}
+          <div className="bg-white border border-cream-200 rounded-2xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="relative flex-1 max-w-md">
+              <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Buscar por código, descripción o socio..."
+                className="w-full pl-9 pr-3 py-2 rounded-xl border border-cream-200 bg-cream-50/60 text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-[#174B3D] focus:bg-white transition-colors"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: "all", label: "Todos", count: couponStatusCounts.all },
+                  { id: "active", label: "Activos", count: couponStatusCounts.active },
+                  { id: "paused", label: "Pausados", count: couponStatusCounts.paused },
+                  { id: "expired", label: "Vencidos", count: couponStatusCounts.expired },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.id)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                    statusFilter === tab.id
+                      ? "bg-[#174B3D] text-white"
+                      : "bg-cream-50 text-stone-600 hover:bg-cream-100 border border-cream-200"
+                  }`}
+                >
+                  {tab.label}{" "}
+                  <span className="opacity-75">({tab.count})</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filteredCoupons.length === 0 ? (
+            <div className="bg-white border border-cream-200 rounded-3xl p-8 text-center space-y-1.5 shadow-soft">
+              <p className="text-sm font-semibold text-stone-800">
+                No se encontraron cupones con ese filtro
+              </p>
+              <p className="text-xs text-stone-500">
+                Prueba con otro término de búsqueda o selecciona &quot;Todos&quot;.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {paginatedCoupons.map((coupon) => {
             const isExpired = Boolean(
               coupon.expiresAt &&
                 new Date(coupon.expiresAt).getTime() < Date.now(),
@@ -550,6 +665,7 @@ export function AdminCouponsTab({
                           <img
                             src={coupon.imageUrl}
                             alt={`Imagen de ${coupon.code}`}
+                            loading="lazy"
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                           />
                           <span className="absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-colors flex items-center justify-center">
@@ -785,6 +901,17 @@ export function AdminCouponsTab({
               </div>
             );
           })}
+              </div>
+              <PaginationBar
+                page={safeCouponPage}
+                totalPages={totalCouponPages}
+                totalItems={filteredCoupons.length}
+                pageSize={COUPONS_PAGE_SIZE}
+                onPageChange={setPage}
+                itemLabel="cupones"
+              />
+            </>
+          )}
         </div>
       )}
 

@@ -76,6 +76,34 @@ function isFresh<T>(entry: CacheEntry<T> | null | undefined, ttlMs: number): boo
 }
 
 /**
+ * Devuelve instantáneamente los modelos descubiertos desde caché en memoria (0 ms, sin HTTP externo),
+ * o la lista de respaldo vigente si el caché aún está frío.
+ */
+export function getCachedImageModelsSnapshot(provider: AiImageProvider): {
+  discovered: DiscoveredAiModel[];
+  orderedModels: string[];
+  fromLiveCache: boolean;
+} {
+  const entry = discoveredCache[provider];
+  if (isFresh(entry, MODEL_CACHE_TTL_MS) && entry!.value.length > 0) {
+    return {
+      discovered: entry!.value,
+      orderedModels: entry!.value.map((m) => m.id),
+      fromLiveCache: true,
+    };
+  }
+  const fallbacks =
+    provider === "openai"
+      ? FALLBACK_OPENAI_IMAGE_MODELS
+      : FALLBACK_GEMINI_IMAGE_MODELS;
+  return {
+    discovered: fallbacks.map((id) => ({ id, provider })),
+    orderedModels: [...fallbacks],
+    fromLiveCache: false,
+  };
+}
+
+/**
  * Invalida el caché de modelos descubiertos (ej. tras error 404/410 o al pulsar Actualizar en Dashboard).
  */
 export function invalidateAiModelCache(provider?: AiImageProvider): void {

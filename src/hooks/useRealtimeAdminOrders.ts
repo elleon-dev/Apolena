@@ -12,7 +12,11 @@ export type RealtimeConnectionState = "live" | "connecting" | "polling";
 
 interface UseRealtimeAdminOrdersOptions {
   enabled: boolean;
-  onOrdersSync: (orders: OrderRecord[], emailQueue?: EmailQueueRecord[]) => void;
+  onOrdersSync: (
+    orders: OrderRecord[],
+    emailQueue?: EmailQueueRecord[],
+    counts?: { emails?: number },
+  ) => void;
   onNewOrders?: (newOrders: OrderRecord[]) => void;
   pollIntervalMs?: number;
 }
@@ -72,6 +76,9 @@ export function useRealtimeAdminOrders({
         onOrdersSyncRef.current(
           incoming,
           Array.isArray(data.emailQueue) ? data.emailQueue : undefined,
+          data.counts && typeof data.counts === "object"
+            ? data.counts
+            : undefined,
         );
         setLastSyncedAt(new Date());
       }

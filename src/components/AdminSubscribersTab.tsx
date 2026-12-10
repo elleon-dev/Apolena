@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Mail,
   Globe,
@@ -22,6 +22,7 @@ import {
   isCountryAllowed,
   parseCountryFromWaitlistSource,
 } from "@/lib/geo-access";
+import { PaginationBar } from "@/components/ui/PaginationBar";
 
 interface AdminSubscribersTabProps {
   subscribers: NewsletterSubscriberRecord[];
@@ -81,6 +82,8 @@ export function AdminSubscribersTab({
   const [segment, setSegment] = useState<SegmentFilter>("all");
   const [selectedCountry, setSelectedCountry] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 15;
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copiedAll, setCopiedAll] = useState(false);
   const [notifyingCountry, setNotifyingCountry] = useState<string | null>(null);
@@ -155,6 +158,20 @@ export function AdminSubscribersTab({
       return true;
     });
   }, [subscribers, segment, selectedCountry, searchQuery]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [segment, selectedCountry, searchQuery]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredSubscribers.length / PAGE_SIZE),
+  );
+  const paginatedSubscribers = useMemo(() => {
+    const safePage = Math.min(page, totalPages);
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredSubscribers.slice(start, start + PAGE_SIZE);
+  }, [filteredSubscribers, page, totalPages]);
 
   const handleCopySingle = (id: string, email: string) => {
     navigator.clipboard?.writeText(email);
@@ -532,7 +549,7 @@ export function AdminSubscribersTab({
                 </tr>
               </thead>
               <tbody className="divide-y divide-cream-100">
-                {filteredSubscribers.map((sub) => {
+                {paginatedSubscribers.map((sub) => {
                   const waitlist = isWaitlistSubscriber(sub);
                   return (
                     <tr
@@ -593,6 +610,18 @@ export function AdminSubscribersTab({
                 })}
               </tbody>
             </table>
+            {totalPages > 1 && (
+              <div className="px-4 pb-4">
+                <PaginationBar
+                  page={Math.min(page, totalPages)}
+                  totalPages={totalPages}
+                  totalItems={filteredSubscribers.length}
+                  pageSize={PAGE_SIZE}
+                  onPageChange={setPage}
+                  itemLabel="suscriptores"
+                />
+              </div>
+            )}
           </div>
         )}
       </div>

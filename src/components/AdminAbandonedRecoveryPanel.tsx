@@ -173,8 +173,9 @@ export function AdminAbandonedRecoveryPanel({
           </div>
           <p className="text-xs text-stone-500 leading-relaxed">
             Envía automáticamente un correo con su vista previa protegida y
-            enlace directo al paso final a usuarios registrados que generaron un
-            retrato (entre {statusData?.minAgeHours ?? 2} h y{" "}
+            enlace directo al paso final a clientes registrados (excluye cuentas
+            admin y super_admin) que generaron un retrato (entre{" "}
+            {statusData?.minAgeHours ?? 2} h y{" "}
             {Math.round((statusData?.maxAgeHours ?? 168) / 24)} días) y aún no
             compran. Anti-spam: máximo 1 envío cada{" "}
             {statusData?.cooldownHours ?? 72} h por correo.

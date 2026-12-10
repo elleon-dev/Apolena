@@ -219,20 +219,34 @@ const integrationFormSchema = z.object({
 
 type IntegrationFormValues = z.infer<typeof integrationFormSchema>;
 
+// Caché en memoria en cliente para que reabrir la pestaña Integraciones & APIs sea instantáneo (0 ms)
+let cachedIntegrationsSnapshot: {
+  integrations: SafeApiIntegrationDto[];
+  aiModels: AiModelsMap | null;
+  aiModelsLive: boolean;
+} | null = null;
+
 export function AdminIntegrationsPanel({
   providerStats,
   qualityAnalytics,
   onRefreshHealth,
   showToast,
 }: AdminIntegrationsPanelProps) {
-  const [integrations, setIntegrations] = useState<SafeApiIntegrationDto[]>([]);
-  const [aiModels, setAiModels] = useState<AiModelsMap | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [integrations, setIntegrations] = useState<SafeApiIntegrationDto[]>(
+    () => cachedIntegrationsSnapshot?.integrations || [],
+  );
+  const [aiModels, setAiModels] = useState<AiModelsMap | null>(
+    () => cachedIntegrationsSnapshot?.aiModels || null,
+  );
+  const [isLoading, setIsLoading] = useState(
+    () => !cachedIntegrationsSnapshot,
+  );
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const showToastRef = useRef(showToast);
   showToastRef.current = showToast;
+  const modelsHydratingRef = useRef(false);
   const [categoryFilter, setCategoryFilter] = useState<
     "all" | IntegrationCategory
   >("all");
@@ -263,38 +277,111 @@ export function AdminIntegrationsPanel({
     mode: "sync_exact" | "recharge_add";
   } | null>(null);
 
-  const loadIntegrations = useCallback(async (forceRefreshModels = false) => {
-    if (forceRefreshModels) setIsRefreshing(true);
-    else setIsLoading(true);
-    setLoadError(null);
+  const hydrateLiveModelsInBackground = useCallback(async () => {
+    if (modelsHydratingRef.current) return;
+    modelsHydratingRef.current = true;
     try {
-      const url = forceRefreshModels
-        ? "/api/admin/integrations?refreshModels=1"
-        : "/api/admin/integrations";
-      const res = await fetch(url, { cache: "no-store" });
+      const res = await fetch("/api/admin/integrations?modelsOnly=1", {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        const msg = data.error || "No se pudieron cargar las integraciones.";
-        setLoadError(msg);
-        showToastRef.current("error", msg);
-        return;
+      if (data?.aiModels) {
+        setAiModels(data.aiModels);
+        setIntegrations((prev) => {
+          const next = prev.map((item) => {
+            if (item.slug === "openai" && data.aiModels.openai?.activeModel) {
+              return { ...item, activeModel: data.aiModels.openai.activeModel };
+            }
+            if (item.slug === "gemini" && data.aiModels.gemini?.activeModel) {
+              return { ...item, activeModel: data.aiModels.gemini.activeModel };
+            }
+            return item;
+          });
+          cachedIntegrationsSnapshot = {
+            integrations: next,
+            aiModels: data.aiModels,
+            aiModelsLive: true,
+          };
+          return next;
+        });
       }
-      setIntegrations(
-        Array.isArray(data.integrations) ? data.integrations : [],
-      );
-      setAiModels(data.aiModels || null);
     } catch {
-      const msg = "Error de red al consultar integraciones.";
-      setLoadError(msg);
-      showToastRef.current("error", msg);
+      // Silencioso: mantiene los modelos de respaldo/caché sin interrumpir la UI
     } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
+      modelsHydratingRef.current = false;
     }
   }, []);
 
+  const loadIntegrations = useCallback(
+    async (forceRefreshModels = false, silent = false) => {
+      if (forceRefreshModels) setIsRefreshing(true);
+      else if (!silent && !cachedIntegrationsSnapshot) setIsLoading(true);
+      setLoadError(null);
+      try {
+        const url = forceRefreshModels
+          ? "/api/admin/integrations?refreshModels=1"
+          : "/api/admin/integrations";
+        const res = await fetch(url, { cache: "no-store" });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          if (res.status === 401 || res.status === 403) {
+            cachedIntegrationsSnapshot = null;
+          }
+          const msg = data.error || "No se pudieron cargar las integraciones.";
+          if (!cachedIntegrationsSnapshot) {
+            setLoadError(msg);
+          }
+          showToastRef.current("error", msg);
+          return;
+        }
+        const nextIntegrations = Array.isArray(data.integrations)
+          ? data.integrations
+          : [];
+        const incomingModels: AiModelsMap | null = data.aiModels || null;
+        const isLive = Boolean(data.aiModelsLive);
+
+        // Si ya teníamos modelos live en cliente y una instancia serverless fría devolvió fallbacks,
+        // conservar los modelos live ya descubiertos mientras se rehidrata en segundo plano.
+        const preserveExistingLiveModels =
+          !forceRefreshModels &&
+          !isLive &&
+          Boolean(cachedIntegrationsSnapshot?.aiModelsLive) &&
+          Boolean(cachedIntegrationsSnapshot?.aiModels);
+
+        const effectiveModels = preserveExistingLiveModels
+          ? cachedIntegrationsSnapshot!.aiModels
+          : incomingModels;
+        const effectiveLive = preserveExistingLiveModels ? true : isLive;
+
+        setIntegrations(nextIntegrations);
+        setAiModels(effectiveModels);
+        cachedIntegrationsSnapshot = {
+          integrations: nextIntegrations,
+          aiModels: effectiveModels,
+          aiModelsLive: effectiveLive,
+        };
+
+        // Si el servidor devolvió modelos de respaldo (caché frío), hidratarlos en segundo plano sin bloquear la vista
+        if (!forceRefreshModels && !isLive) {
+          void hydrateLiveModelsInBackground();
+        }
+      } catch {
+        const msg = "Error de red al consultar integraciones.";
+        if (!cachedIntegrationsSnapshot) {
+          setLoadError(msg);
+        }
+        showToastRef.current("error", msg);
+      } finally {
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
+    },
+    [hydrateLiveModelsInBackground],
+  );
+
   useEffect(() => {
-    void loadIntegrations(false);
+    void loadIntegrations(false, Boolean(cachedIntegrationsSnapshot));
   }, [loadIntegrations]);
 
   const {
@@ -451,7 +538,10 @@ export function AdminIntegrationsPanel({
           : `Integración "${values.name}" registrada correctamente.`,
       );
       setModalOpen(false);
-      await loadIntegrations(true);
+      const isAiSlug =
+        values.slug.trim().toLowerCase() === "openai" ||
+        values.slug.trim().toLowerCase() === "gemini";
+      await loadIntegrations(isAiSlug);
       await onRefreshHealth?.();
     } catch {
       showToast("error", "Error de red al guardar la integración.");

@@ -13,6 +13,7 @@ import {
 import {
   discoverGeminiImageModels,
   discoverOpenAIImageModels,
+  getCachedImageModelsSnapshot,
   invalidateAiModelCache,
   resolveOrderedImageModels,
 } from "@/lib/ai-model-registry";
@@ -91,25 +92,131 @@ export async function GET(request: NextRequest) {
 
     const forceRefreshModels =
       request.nextUrl.searchParams.get("refreshModels") === "1";
+    const modelsOnly =
+      request.nextUrl.searchParams.get("modelsOnly") === "1";
+
+    // Modo asíncrono solo-modelos (?modelsOnly=1): hidrata el catálogo live de OpenAI y Gemini
+    // en segundo plano sin bloquear el primer render del módulo.
+    if (modelsOnly) {
+      const [openaiCred, geminiCred] = await Promise.all([
+        resolveIntegrationCredential("openai", {
+          forceRefresh: forceRefreshModels,
+        }),
+        resolveIntegrationCredential("gemini", {
+          forceRefresh: forceRefreshModels,
+        }),
+      ]);
+
+      const [openaiDiscovered, geminiDiscovered] = await Promise.all([
+        discoverOpenAIImageModels(openaiCred.apiKey, {
+          forceRefresh: forceRefreshModels,
+        }),
+        discoverGeminiImageModels(geminiCred.apiKey, {
+          forceRefresh: forceRefreshModels,
+        }),
+      ]);
+
+      const [openaiOrdered, geminiOrdered] = await Promise.all([
+        resolveOrderedImageModels("openai", openaiCred.apiKey, {
+          forceRefresh: false,
+        }),
+        resolveOrderedImageModels("gemini", geminiCred.apiKey, {
+          forceRefresh: false,
+        }),
+      ]);
+
+      return NextResponse.json({
+        aiModelsLive: true,
+        aiModels: {
+          openai: {
+            activeModel: openaiOrdered[0] || null,
+            orderedModels: openaiOrdered,
+            discovered: openaiDiscovered,
+          },
+          gemini: {
+            activeModel: geminiOrdered[0] || null,
+            orderedModels: geminiOrdered,
+            discovered: geminiDiscovered,
+          },
+        },
+      });
+    }
 
     const integrations = await listApiIntegrations();
 
+    // Ruta ultrarrápida por defecto (sin ?refreshModels=1):
+    // responde al instante desde PostgreSQL + caché en memoria sin esperar APIs externas de OpenAI/Gemini.
+    if (!forceRefreshModels) {
+      const openaiSnap = getCachedImageModelsSnapshot("openai");
+      const geminiSnap = getCachedImageModelsSnapshot("gemini");
+
+      const resolveFastOrdered = (
+        slug: "openai" | "gemini",
+        baseOrdered: string[],
+      ) => {
+        const row = integrations.find((i) => i.slug === slug);
+        const pinned =
+          row?.modelMode === "pinned" && row.pinnedModel?.trim()
+            ? row.pinnedModel.trim()
+            : null;
+        if (pinned) {
+          return [pinned, ...baseOrdered.filter((m) => m !== pinned)];
+        }
+        return baseOrdered;
+      };
+
+      const openaiOrdered = resolveFastOrdered(
+        "openai",
+        openaiSnap.orderedModels,
+      );
+      const geminiOrdered = resolveFastOrdered(
+        "gemini",
+        geminiSnap.orderedModels,
+      );
+
+      const enriched = integrations.map((item) => {
+        if (item.slug === "openai") {
+          return {
+            ...item,
+            activeModel: openaiOrdered[0] || item.activeModel,
+          };
+        }
+        if (item.slug === "gemini") {
+          return {
+            ...item,
+            activeModel: geminiOrdered[0] || item.activeModel,
+          };
+        }
+        return item;
+      });
+
+      return NextResponse.json({
+        integrations: enriched,
+        aiModelsLive: openaiSnap.fromLiveCache && geminiSnap.fromLiveCache,
+        aiModels: {
+          openai: {
+            activeModel: openaiOrdered[0] || null,
+            orderedModels: openaiOrdered,
+            discovered: openaiSnap.discovered,
+          },
+          gemini: {
+            activeModel: geminiOrdered[0] || null,
+            orderedModels: geminiOrdered,
+            discovered: geminiSnap.discovered,
+          },
+        },
+      });
+    }
+
+    // Ruta explícita de refresco live (?refreshModels=1): consulta OpenAI y Gemini en paralelo
     const [openaiCred, geminiCred] = await Promise.all([
-      resolveIntegrationCredential("openai", {
-        forceRefresh: forceRefreshModels,
-      }),
-      resolveIntegrationCredential("gemini", {
-        forceRefresh: forceRefreshModels,
-      }),
+      resolveIntegrationCredential("openai", { forceRefresh: true }),
+      resolveIntegrationCredential("gemini", { forceRefresh: true }),
     ]);
 
     const [openaiDiscovered, geminiDiscovered] = await Promise.all([
-      discoverOpenAIImageModels(openaiCred.apiKey, {
-        forceRefresh: forceRefreshModels,
-      }),
-      discoverGeminiImageModels(geminiCred.apiKey, {
-        forceRefresh: forceRefreshModels,
-      }),
+      discoverOpenAIImageModels(openaiCred.apiKey, { forceRefresh: true }),
+      discoverGeminiImageModels(geminiCred.apiKey, { forceRefresh: true }),
     ]);
 
     const [openaiOrdered, geminiOrdered] = await Promise.all([
@@ -121,7 +228,6 @@ export async function GET(request: NextRequest) {
       }),
     ]);
 
-    // Sincronizar modelo activo descubierto en la vista sin bloquear si no está en BD
     const enriched = integrations.map((item) => {
       if (item.slug === "openai") {
         return {
@@ -140,6 +246,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       integrations: enriched,
+      aiModelsLive: true,
       aiModels: {
         openai: {
           activeModel: openaiOrdered[0] || null,
