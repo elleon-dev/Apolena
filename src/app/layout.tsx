@@ -11,6 +11,7 @@ import { CartProvider } from "@/components/CartProvider";
 import { GoogleAnalytics } from "@/components/GoogleAnalytics";
 import { MetaPixel } from "@/components/MetaPixel";
 import { JsonLd } from "@/components/JsonLd";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import { resolveAppUrl } from "@/lib/app-url";
 import { resolvePublicTrackingConfig } from "@/lib/integrations-service";
 
@@ -159,6 +160,7 @@ export default async function RootLayout({
         <AuthHashListener />
         <CouponUrlListener />
         <CartProvider>{children}</CartProvider>
+        <SpeedInsights />
       </body>
     </html>
   );
