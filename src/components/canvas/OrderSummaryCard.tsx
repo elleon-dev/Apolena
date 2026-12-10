@@ -16,6 +16,10 @@ interface OrderSummaryCardProps {
   promoBadgeLabel?: string | null;
   promoCampaignLabel?: string | null;
   couponDisabledReason?: string | null;
+  nonStackablePromoSavings?: number;
+  couponValidationSubtotal?: number;
+  couponReplacedPromo?: boolean;
+  extraSavingsOverPromo?: number;
   appliedCoupon: AppliedCouponClient | null;
   couponDiscountPen: number;
   onApplyCoupon: (coupon: AppliedCouponClient) => void;
@@ -34,6 +38,10 @@ export function OrderSummaryCard({
   promoBadgeLabel = null,
   promoCampaignLabel = null,
   couponDisabledReason = null,
+  nonStackablePromoSavings = 0,
+  couponValidationSubtotal,
+  couponReplacedPromo = false,
+  extraSavingsOverPromo = 0,
   appliedCoupon,
   couponDiscountPen,
   onApplyCoupon,
@@ -44,12 +52,18 @@ export function OrderSummaryCard({
 }: OrderSummaryCardProps) {
   const effectiveBase = basePricePen ?? Math.max(0, unitPrice - frameModifierPen);
   const hasCompareAt = Boolean(
-    compareAtPricePen && compareAtPricePen > effectiveBase,
+    !couponReplacedPromo &&
+      compareAtPricePen &&
+      compareAtPricePen > effectiveBase,
   );
   const savingsPen = hasCompareAt ? compareAtPricePen! - effectiveBase : 0;
   const finalTotal = Number(
     Math.max(0, unitPrice - couponDiscountPen).toFixed(2),
   );
+  const nonStackableLabel =
+    promoCampaignLabel && promoBadgeLabel
+      ? `${promoCampaignLabel} (${promoBadgeLabel})`
+      : promoCampaignLabel || promoBadgeLabel || null;
 
   return (
     <div className="bg-white border border-cream-200 rounded-3xl p-5 sm:p-6 shadow-soft space-y-4">
@@ -110,7 +124,8 @@ export function OrderSummaryCard({
         {appliedCoupon && couponDiscountPen > 0 && (
           <div className="flex items-center justify-between text-emerald-700 font-semibold">
             <span>
-              Cupón <span className="font-mono">{appliedCoupon.code}</span>:
+              Cupón <span className="font-mono">{appliedCoupon.code}</span>
+              {couponReplacedPromo ? " (sobre precio base)" : ""}:
             </span>
             <span>- S/ {couponDiscountPen.toFixed(2)}</span>
           </div>
@@ -124,7 +139,7 @@ export function OrderSummaryCard({
 
       {/* Cupón de Descuento (opcional) */}
       <CouponInputBox
-        subtotal={unitPrice}
+        subtotal={couponValidationSubtotal ?? unitPrice}
         appliedCoupon={
           appliedCoupon
             ? { ...appliedCoupon, discountAmount: couponDiscountPen }
@@ -134,6 +149,11 @@ export function OrderSummaryCard({
         onRemove={onRemoveCoupon}
         compact
         disabledReason={couponDisabledReason}
+        nonStackablePromoSavings={nonStackablePromoSavings}
+        nonStackablePromoLabel={nonStackableLabel}
+        replacedPromoExtraSavings={
+          couponReplacedPromo ? extraSavingsOverPromo : 0
+        }
       />
 
       {/* Primary Order & Checkout CTA */}

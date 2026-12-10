@@ -21,19 +21,47 @@ import {
   getCartItemDisplayTitle,
   getCartItemEditHref,
 } from "@/lib/cart";
+import { resolveBestDiscountOrder } from "@/lib/pricing-discounts";
 
 export function CartDrawer() {
   const router = useRouter();
   const {
     items,
+    coupon,
     itemCount,
-    subtotal,
     catalogSavings,
     isDrawerOpen,
     closeDrawer,
     updateQuantity,
     removeItem,
   } = useCart();
+
+  const discountResolution = resolveBestDiscountOrder(
+    items.map((it) => ({
+      unitPriceWithPromo: Number(it.unit_price || 0),
+      quantity: Math.max(1, it.quantity || 1),
+      catalogDiscountUnitPen: Number(
+        it.customizations?.catalog_discount_pen || 0,
+      ),
+      allowCouponStacking: it.customizations?.allow_coupon_stacking !== false,
+    })),
+    coupon,
+  );
+  const couponReplacedPromo =
+    discountResolution.mode === "coupon_replaced_promo";
+  const activeCoupon =
+    discountResolution.effectiveCouponDiscount > 0 ? coupon : null;
+  const activeCatalogSavings = couponReplacedPromo
+    ? Math.max(
+        0,
+        Number(
+          (
+            catalogSavings - discountResolution.nonStackablePromoSavings
+          ).toFixed(2),
+        ),
+      )
+    : catalogSavings;
+  const finalCartTotal = discountResolution.finalProductsTotal;
 
   useEffect(() => {
     if (!isDrawerOpen) return;
@@ -149,11 +177,25 @@ export function CartDrawer() {
               {items.map((item) => {
                 const isFotolienzo =
                   item.customizations?.product_type === "fotolienzo";
-                const lineTotal = item.unit_price * item.quantity;
+                const itemNonStackableDisc =
+                  couponReplacedPromo &&
+                  Number(item.customizations?.catalog_discount_pen || 0) > 0 &&
+                  item.customizations?.allow_coupon_stacking === false
+                    ? Number(item.customizations?.catalog_discount_pen || 0)
+                    : 0;
+                const lineTotal = Number(
+                  (
+                    (Number(item.unit_price || 0) + itemNonStackableDisc) *
+                    item.quantity
+                  ).toFixed(2),
+                );
                 const petName = item.customizations?.pet_inscription?.enabled
                   ? item.customizations.pet_inscription.pet_name
                   : null;
-                const promoLabel = item.customizations?.catalog_discount_label;
+                const promoLabel =
+                  itemNonStackableDisc > 0
+                    ? null
+                    : item.customizations?.catalog_discount_label;
 
                 return (
                   <div
@@ -304,10 +346,23 @@ export function CartDrawer() {
             {/* Footer */}
             <div className="px-5 sm:px-6 py-4 border-t border-[#E8DEC8] bg-white space-y-3 shrink-0">
               <div className="space-y-1 text-xs">
-                {catalogSavings > 0 && (
+                {activeCatalogSavings > 0 && (
                   <div className="flex items-center justify-between text-emerald-700 font-semibold">
                     <span>Ahorro promocional incluido:</span>
-                    <span>- S/ {catalogSavings.toFixed(2)}</span>
+                    <span>- S/ {activeCatalogSavings.toFixed(2)}</span>
+                  </div>
+                )}
+                {activeCoupon && discountResolution.effectiveCouponDiscount > 0 && (
+                  <div className="flex items-center justify-between text-emerald-700 font-semibold">
+                    <span>
+                      Cupón{" "}
+                      <span className="font-mono">{activeCoupon.code}</span>
+                      {couponReplacedPromo ? " (reemplaza promo)" : ""}:
+                    </span>
+                    <span>
+                      - S/{" "}
+                      {discountResolution.effectiveCouponDiscount.toFixed(2)}
+                    </span>
                   </div>
                 )}
                 <div className="flex items-center justify-between text-stone-600">
@@ -317,8 +372,10 @@ export function CartDrawer() {
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-base font-bold text-[#174B3D] pt-1.5 border-t border-[#F2E9D8]">
-                  <span>Subtotal ({itemCount})</span>
-                  <span>S/ {subtotal.toFixed(2)}</span>
+                  <span>
+                    {activeCoupon ? `Total (${itemCount})` : `Subtotal (${itemCount})`}
+                  </span>
+                  <span>S/ {finalCartTotal.toFixed(2)}</span>
                 </div>
               </div>
 
@@ -327,7 +384,7 @@ export function CartDrawer() {
                 onClick={handleGoToCheckout}
                 className="w-full py-3.5 px-6 rounded-full bg-[#174B3D] hover:bg-[#123b30] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all cursor-pointer"
               >
-                <span>Ir a pagar ahora · S/ {subtotal.toFixed(2)}</span>
+                <span>Ir a pagar ahora · S/ {finalCartTotal.toFixed(2)}</span>
                 <ArrowRight className="w-4 h-4 text-[#c6a26c]" />
               </button>
             </div>

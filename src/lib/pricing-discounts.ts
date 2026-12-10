@@ -290,3 +290,204 @@ export function applyPricingDiscountToSizes(
     };
   });
 }
+
+// ============================================================================
+// MOTOR COMPARTIDO DE MEJOR BENEFICIO (PROMO CATÁLOGO vs. CUPÓN)
+// ============================================================================
+
+export interface DiscountResolutionItemInput {
+  /** Precio unitario actual del ítem (ya con descuento promocional aplicado si existe + marco) */
+  unitPriceWithPromo: number;
+  quantity: number;
+  /** Descuento promocional del catálogo aplicado por unidad (0 si no tiene promo) */
+  catalogDiscountUnitPen: number;
+  /** true si permite acumular con cupones (o si no tiene promo) */
+  allowCouponStacking: boolean;
+}
+
+export interface CouponCandidateInput {
+  code: string;
+  type: "percentage" | "fixed";
+  value: number;
+  minOrderAmount?: number;
+}
+
+export interface ResolvedOrderDiscountResult {
+  promoSubtotal: number;
+  nonStackablePromoSavings: number;
+  baseSubtotalWithoutNonStackablePromo: number;
+  hasNonStackablePromo: boolean;
+  /** Subtotal sobre el cual se debe validar `min_order_amount` y calcular el cupón */
+  validationSubtotalForCoupon: number;
+  effectiveSubtotal: number;
+  effectiveCouponDiscount: number;
+  finalProductsTotal: number;
+  mode:
+    | "none"
+    | "promo_only"
+    | "stacked"
+    | "coupon_only"
+    | "coupon_replaced_promo";
+  couponBeatenByPromo: boolean;
+  couponBelowMinOrder: boolean;
+  couponCandidateDiscountOnBase: number;
+  extraSavingsOverPromo: number;
+}
+
+function roundPen(value: number): number {
+  return Math.round(Math.max(0, value) * 100) / 100;
+}
+
+export function computeCouponDiscountAmount(
+  subtotal: number,
+  coupon?: Pick<CouponCandidateInput, "type" | "value"> | null,
+): number {
+  if (!coupon || subtotal <= 0 || !Number.isFinite(coupon.value) || coupon.value <= 0) {
+    return 0;
+  }
+  if (coupon.type === "percentage") {
+    const pct = Math.min(100, Math.max(0, coupon.value));
+    return roundPen(Math.min((subtotal * pct) / 100, subtotal));
+  }
+  return roundPen(Math.min(coupon.value, subtotal));
+}
+
+/**
+ * Motor único (Frontend + Backend) de resolución de descuentos:
+ * - Si los productos NO tienen promociones no-acumulables (o la promo permite acumular),
+ *   el cupón se suma directamente sobre `promoSubtotal`.
+ * - Si uno o más productos tienen una promoción NO acumulable (`allowCouponStacking === false`),
+ *   evalúa el cupón sobre el precio base (sin la promo no-acumulable):
+ *     * Si el cupón ahorra ESTRICTAMENTE MÁS que la promo -> reemplaza la promo (sin acumular).
+ *     * Si el cupón ahorra MENOS O IGUAL que la promo -> conserva la promo (`couponBeatenByPromo: true`).
+ */
+export function resolveBestDiscountOrder(
+  items: DiscountResolutionItemInput[],
+  coupon?: CouponCandidateInput | null,
+): ResolvedOrderDiscountResult {
+  let promoSubtotalRaw = 0;
+  let totalCatalogSavingsRaw = 0;
+  let nonStackableSavingsRaw = 0;
+
+  for (const item of items) {
+    const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
+    const unitPromo = Math.max(0, Number(item.unitPriceWithPromo) || 0);
+    const unitCatalogDisc = Math.max(0, Number(item.catalogDiscountUnitPen) || 0);
+    promoSubtotalRaw += unitPromo * qty;
+    totalCatalogSavingsRaw += unitCatalogDisc * qty;
+    if (unitCatalogDisc > 0 && item.allowCouponStacking === false) {
+      nonStackableSavingsRaw += unitCatalogDisc * qty;
+    }
+  }
+
+  const promoSubtotal = roundPen(promoSubtotalRaw);
+  const nonStackablePromoSavings = roundPen(nonStackableSavingsRaw);
+  const hasNonStackablePromo = nonStackablePromoSavings > 0;
+  const baseSubtotalWithoutNonStackablePromo = roundPen(
+    promoSubtotal + nonStackablePromoSavings,
+  );
+  const validationSubtotalForCoupon = hasNonStackablePromo
+    ? baseSubtotalWithoutNonStackablePromo
+    : promoSubtotal;
+
+  if (!coupon) {
+    return {
+      promoSubtotal,
+      nonStackablePromoSavings,
+      baseSubtotalWithoutNonStackablePromo,
+      hasNonStackablePromo,
+      validationSubtotalForCoupon,
+      effectiveSubtotal: promoSubtotal,
+      effectiveCouponDiscount: 0,
+      finalProductsTotal: promoSubtotal,
+      mode: totalCatalogSavingsRaw > 0 ? "promo_only" : "none",
+      couponBeatenByPromo: false,
+      couponBelowMinOrder: false,
+      couponCandidateDiscountOnBase: 0,
+      extraSavingsOverPromo: 0,
+    };
+  }
+
+  const minOrder = Math.max(0, Number(coupon.minOrderAmount || 0));
+  if (minOrder > 0 && validationSubtotalForCoupon < minOrder) {
+    return {
+      promoSubtotal,
+      nonStackablePromoSavings,
+      baseSubtotalWithoutNonStackablePromo,
+      hasNonStackablePromo,
+      validationSubtotalForCoupon,
+      effectiveSubtotal: promoSubtotal,
+      effectiveCouponDiscount: 0,
+      finalProductsTotal: promoSubtotal,
+      mode: totalCatalogSavingsRaw > 0 ? "promo_only" : "none",
+      couponBeatenByPromo: false,
+      couponBelowMinOrder: true,
+      couponCandidateDiscountOnBase: 0,
+      extraSavingsOverPromo: 0,
+    };
+  }
+
+  // Caso 1: Acumulable o sin promoción no-acumulable
+  if (!hasNonStackablePromo) {
+    const couponDisc = computeCouponDiscountAmount(promoSubtotal, coupon);
+    return {
+      promoSubtotal,
+      nonStackablePromoSavings: 0,
+      baseSubtotalWithoutNonStackablePromo: promoSubtotal,
+      hasNonStackablePromo: false,
+      validationSubtotalForCoupon: promoSubtotal,
+      effectiveSubtotal: promoSubtotal,
+      effectiveCouponDiscount: couponDisc,
+      finalProductsTotal: roundPen(promoSubtotal - couponDisc),
+      mode: totalCatalogSavingsRaw > 0 ? "stacked" : "coupon_only",
+      couponBeatenByPromo: false,
+      couponBelowMinOrder: false,
+      couponCandidateDiscountOnBase: couponDisc,
+      extraSavingsOverPromo: couponDisc,
+    };
+  }
+
+  // Caso 2: Existe promoción NO acumulable -> Regla de Mejor Beneficio (sin sumar ambos)
+  const couponOnBase = computeCouponDiscountAmount(
+    baseSubtotalWithoutNonStackablePromo,
+    coupon,
+  );
+
+  if (couponOnBase > nonStackablePromoSavings) {
+    const finalTotal = roundPen(
+      baseSubtotalWithoutNonStackablePromo - couponOnBase,
+    );
+    return {
+      promoSubtotal,
+      nonStackablePromoSavings,
+      baseSubtotalWithoutNonStackablePromo,
+      hasNonStackablePromo: true,
+      validationSubtotalForCoupon: baseSubtotalWithoutNonStackablePromo,
+      effectiveSubtotal: baseSubtotalWithoutNonStackablePromo,
+      effectiveCouponDiscount: couponOnBase,
+      finalProductsTotal: finalTotal,
+      mode: "coupon_replaced_promo",
+      couponBeatenByPromo: false,
+      couponBelowMinOrder: false,
+      couponCandidateDiscountOnBase: couponOnBase,
+      extraSavingsOverPromo: roundPen(couponOnBase - nonStackablePromoSavings),
+    };
+  }
+
+  // La promoción actual ahorra igual o más que el cupón -> conservar promoción
+  return {
+    promoSubtotal,
+    nonStackablePromoSavings,
+    baseSubtotalWithoutNonStackablePromo,
+    hasNonStackablePromo: true,
+    validationSubtotalForCoupon: baseSubtotalWithoutNonStackablePromo,
+    effectiveSubtotal: promoSubtotal,
+    effectiveCouponDiscount: 0,
+    finalProductsTotal: promoSubtotal,
+    mode: "promo_only",
+    couponBeatenByPromo: true,
+    couponBelowMinOrder: false,
+    couponCandidateDiscountOnBase: couponOnBase,
+    extraSavingsOverPromo: 0,
+  };
+}

@@ -46,6 +46,7 @@ import {
 } from "@/lib/print-export";
 import {
   applyPricingDiscountToSizes,
+  resolveBestDiscountOrder,
   type ResolvedPrintPreset,
 } from "@/lib/pricing-discounts";
 import type { ProductRecord } from "@/lib/db-service";
@@ -510,22 +511,42 @@ function FotolienzoStudioContent() {
 
   const currentUnitPrice =
     (selectedSize?.pricePen || 160) + (selectedFrame?.priceModifierPen || 0);
-  const couponDisabledReason =
-    selectedSize?.isPromoApplied && !selectedSize?.allowCouponStacking
-      ? `Esta medida ya cuenta con descuento promocional (${selectedSize.promoBadgeLabel || "activo"}) y no es acumulable con cupones.`
-      : null;
+  const discountResolution = resolveBestDiscountOrder(
+    [
+      {
+        unitPriceWithPromo: currentUnitPrice,
+        quantity: 1,
+        catalogDiscountUnitPen: selectedSize?.isPromoApplied
+          ? selectedSize.promoDiscountPen || 0
+          : 0,
+        allowCouponStacking: selectedSize?.isPromoApplied
+          ? Boolean(selectedSize.allowCouponStacking)
+          : true,
+      },
+    ],
+    appliedCoupon,
+  );
 
   useEffect(() => {
-    if (couponDisabledReason && appliedCoupon) {
+    if (
+      (discountResolution.couponBeatenByPromo ||
+        discountResolution.couponBelowMinOrder) &&
+      appliedCoupon
+    ) {
       setAppliedCoupon(null);
     }
-  }, [couponDisabledReason, appliedCoupon]);
+  }, [
+    discountResolution.couponBeatenByPromo,
+    discountResolution.couponBelowMinOrder,
+    appliedCoupon,
+  ]);
 
-  const couponDiscountPen = appliedCoupon
-    ? appliedCoupon.type === "percentage"
-      ? Number(((currentUnitPrice * appliedCoupon.value) / 100).toFixed(2))
-      : Number(Math.min(currentUnitPrice, appliedCoupon.value).toFixed(2))
-    : 0;
+  const effectiveAppliedCoupon =
+    discountResolution.effectiveCouponDiscount > 0 ? appliedCoupon : null;
+  const couponDiscountPen = discountResolution.effectiveCouponDiscount;
+  const finalPriceWithCoupon = discountResolution.finalProductsTotal;
+  const couponReplacedPromo =
+    discountResolution.mode === "coupon_replaced_promo";
 
   const handleProceedToCheckout = () => {
     if (!uploadedPhoto) return;
@@ -584,13 +605,12 @@ function FotolienzoStudioContent() {
             }
           : null,
       },
-      coupon:
-        !couponDisabledReason && appliedCoupon
-          ? {
-              ...appliedCoupon,
-              discountAmount: couponDiscountPen,
-            }
-          : null,
+      coupon: effectiveAppliedCoupon
+        ? {
+            ...effectiveAppliedCoupon,
+            discountAmount: couponDiscountPen,
+          }
+        : null,
     };
 
     trackBeginCheckout({
@@ -970,12 +990,19 @@ function FotolienzoStudioContent() {
               onChangePetInscriptionName={(val) => setPetInscriptionName(val)}
               petInscriptionColor={petInscriptionColor}
               onChangePetInscriptionColor={(c) => setPetInscriptionColor(c)}
-              unitPrice={currentUnitPrice}
+              unitPrice={discountResolution.effectiveSubtotal}
               basePricePen={selectedSize.pricePen}
               compareAtPricePen={selectedSize.compareAtPricePen}
-              appliedCoupon={appliedCoupon}
+              appliedCoupon={effectiveAppliedCoupon}
               couponDiscountPen={couponDiscountPen}
-              couponDisabledReason={couponDisabledReason}
+              nonStackablePromoSavings={
+                discountResolution.nonStackablePromoSavings
+              }
+              couponValidationSubtotal={
+                discountResolution.validationSubtotalForCoupon
+              }
+              couponReplacedPromo={couponReplacedPromo}
+              extraSavingsOverPromo={discountResolution.extraSavingsOverPromo}
               onApplyCoupon={(coupon) => setAppliedCoupon(coupon)}
               onRemoveCoupon={() => setAppliedCoupon(null)}
               onChangePhoto={() => {
@@ -1113,16 +1140,28 @@ function FotolienzoStudioContent() {
 
                 <OrderSummaryCard
                   productPriceLabel="Precio del fotolienzo:"
-                  unitPrice={currentUnitPrice}
+                  unitPrice={discountResolution.effectiveSubtotal}
                   compareAtPricePen={selectedSize.compareAtPricePen}
                   frameModifierPen={selectedFrame?.priceModifierPen || 0}
                   basePricePen={selectedSize.pricePen}
                   promoBadgeLabel={selectedSize.promoBadgeLabel}
                   promoCampaignLabel={selectedSize.promoCampaignLabel}
-                  couponDisabledReason={couponDisabledReason}
+                  nonStackablePromoSavings={
+                    discountResolution.nonStackablePromoSavings
+                  }
+                  couponValidationSubtotal={
+                    discountResolution.validationSubtotalForCoupon
+                  }
+                  couponReplacedPromo={couponReplacedPromo}
+                  extraSavingsOverPromo={
+                    discountResolution.extraSavingsOverPromo
+                  }
                   appliedCoupon={
-                    appliedCoupon
-                      ? { ...appliedCoupon, discountAmount: couponDiscountPen }
+                    effectiveAppliedCoupon
+                      ? {
+                          ...effectiveAppliedCoupon,
+                          discountAmount: couponDiscountPen,
+                        }
                       : null
                   }
                   couponDiscountPen={couponDiscountPen}
@@ -1150,18 +1189,16 @@ function FotolienzoStudioContent() {
                           includePetInscription && petInscriptionName.trim()
                             ? petInscriptionName.trim()
                             : null,
-                        promoBadge: selectedSize.promoBadgeLabel
-                          ? `${selectedSize.promoBadgeLabel}${
-                              selectedSize.promoCampaignLabel
-                                ? ` · ${selectedSize.promoCampaignLabel}`
-                                : ""
-                            }`
-                          : null,
-                        couponCode: appliedCoupon?.code || null,
-                        pricePen: Math.max(
-                          0,
-                          currentUnitPrice - couponDiscountPen,
-                        ),
+                        promoBadge:
+                          !couponReplacedPromo && selectedSize.promoBadgeLabel
+                            ? `${selectedSize.promoBadgeLabel}${
+                                selectedSize.promoCampaignLabel
+                                  ? ` · ${selectedSize.promoCampaignLabel}`
+                                  : ""
+                              }`
+                            : null,
+                        couponCode: effectiveAppliedCoupon?.code || null,
+                        pricePen: finalPriceWithCoupon,
                       }}
                     />
                   }

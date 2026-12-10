@@ -481,7 +481,7 @@ export function AdminProductDiscountPanel({
                 {...register("enabled")}
               />
               <FormCheckbox
-                label="Permitir acumular con cupones"
+                label="Permitir acumular con cupones (si está desmarcado, un cupón mayor reemplaza esta promo sin acumularse)"
                 {...register("allowCouponStacking")}
               />
             </div>

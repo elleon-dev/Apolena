@@ -8,6 +8,7 @@ export interface CartCouponSnapshot {
   type: "percentage" | "fixed";
   value: number;
   discountAmount: number;
+  minOrderAmount?: number;
 }
 
 export interface CartItemCustomizations {

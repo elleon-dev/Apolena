@@ -68,6 +68,10 @@ interface MobileFotolienzoAppShellProps {
   appliedCoupon: AppliedCouponClient | null;
   couponDiscountPen: number;
   couponDisabledReason?: string | null;
+  nonStackablePromoSavings?: number;
+  couponValidationSubtotal?: number;
+  couponReplacedPromo?: boolean;
+  extraSavingsOverPromo?: number;
   onApplyCoupon: (coupon: AppliedCouponClient) => void;
   onRemoveCoupon: () => void;
   onChangePhoto: () => void;
@@ -115,6 +119,10 @@ export function MobileFotolienzoAppShell({
   appliedCoupon,
   couponDiscountPen,
   couponDisabledReason = null,
+  nonStackablePromoSavings = 0,
+  couponValidationSubtotal,
+  couponReplacedPromo = false,
+  extraSavingsOverPromo = 0,
   onApplyCoupon,
   onRemoveCoupon,
   onChangePhoto,
@@ -133,14 +141,19 @@ export function MobileFotolienzoAppShell({
 
   const finalPrice = Math.max(0, Number((unitPrice - couponDiscountPen).toFixed(2)));
   const savingsPen =
-    compareAtPricePen && compareAtPricePen > basePricePen
+    !couponReplacedPromo && compareAtPricePen && compareAtPricePen > basePricePen
       ? Number((compareAtPricePen - basePricePen).toFixed(2))
       : 0;
   const originalDisplayPrice =
     savingsPen > 0 ? Number((unitPrice + savingsPen).toFixed(2)) : null;
-  const promoBadgeLabel = selectedSize.isPromoApplied
-    ? selectedSize.promoBadgeLabel
-    : null;
+  const promoBadgeLabel =
+    !couponReplacedPromo && selectedSize.isPromoApplied
+      ? selectedSize.promoBadgeLabel
+      : null;
+  const nonStackablePromoLabel =
+    selectedSize.promoCampaignLabel && selectedSize.promoBadgeLabel
+      ? `${selectedSize.promoCampaignLabel} (${selectedSize.promoBadgeLabel})`
+      : selectedSize.promoCampaignLabel || selectedSize.promoBadgeLabel || null;
 
   useEffect(() => {
     if (!activeSheet && !isZoomOpen) return;
@@ -339,7 +352,7 @@ export function MobileFotolienzoAppShell({
               <p className="font-mono text-lg font-extrabold text-[#174B3D] leading-none">
                 S/ {finalPrice.toFixed(2)}
               </p>
-              {originalDisplayPrice && savingsPen > 0 && (
+              {originalDisplayPrice && savingsPen > 0 ? (
                 <div className="flex items-center justify-end gap-1 mt-1">
                   <span className="font-mono text-[10px] text-stone-400 line-through">
                     S/ {originalDisplayPrice.toFixed(2)}
@@ -354,7 +367,18 @@ export function MobileFotolienzoAppShell({
                     {promoBadgeLabel || `-S/ ${savingsPen.toFixed(0)}`}
                   </span>
                 </div>
-              )}
+              ) : couponDiscountPen > 0 && appliedCoupon ? (
+                <div className="flex items-center justify-end gap-1 mt-1">
+                  <span className="font-mono text-[10px] text-stone-400 line-through">
+                    S/ {unitPrice.toFixed(2)}
+                  </span>
+                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200">
+                    {appliedCoupon.type === "percentage"
+                      ? `-${appliedCoupon.value}%`
+                      : `-S/ ${couponDiscountPen.toFixed(0)}`}
+                  </span>
+                </div>
+              ) : null}
             </div>
           </div>
 
@@ -563,13 +587,14 @@ export function MobileFotolienzoAppShell({
               ).cmDimensions,
               frameName: selectedFrame?.name || "Canvas - Estilo 3D",
               petName: hasName ? petInscriptionName.trim() : null,
-              promoBadge: selectedSize.promoBadgeLabel
-                ? `${selectedSize.promoBadgeLabel}${
-                    selectedSize.promoCampaignLabel
-                      ? ` · ${selectedSize.promoCampaignLabel}`
-                      : ""
-                  }`
-                : null,
+              promoBadge:
+                !couponReplacedPromo && selectedSize.promoBadgeLabel
+                  ? `${selectedSize.promoBadgeLabel}${
+                      selectedSize.promoCampaignLabel
+                        ? ` · ${selectedSize.promoCampaignLabel}`
+                        : ""
+                    }`
+                  : null,
               couponCode: appliedCoupon?.code || null,
               pricePen: finalPrice,
             }}
@@ -599,11 +624,11 @@ export function MobileFotolienzoAppShell({
           <button
             type="button"
             onClick={onContinue}
-            className="flex-1 max-w-[220px] py-3 px-5 rounded-full bg-[#174B3D] hover:bg-[#11392E] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-md active:scale-[0.98] transition-all cursor-pointer"
+            className="flex-1 max-w-[220px] py-3 px-4 sm:px-5 rounded-full bg-[#174B3D] hover:bg-[#11392E] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-md active:scale-[0.98] transition-all cursor-pointer min-w-0"
           >
-            <ShoppingBag className="w-3.5 h-3.5 text-[#c6a26c]" />
-            <span>{ctaLabel}</span>
-            <ArrowRight className="w-3.5 h-3.5 text-[#c6a26c]" />
+            <ShoppingBag className="w-3.5 h-3.5 text-[#c6a26c] shrink-0" />
+            <span className="truncate">{ctaLabel}</span>
+            <ArrowRight className="w-3.5 h-3.5 text-[#c6a26c] shrink-0" />
           </button>
         </div>
       </div>
@@ -745,11 +770,20 @@ export function MobileFotolienzoAppShell({
                 </div>
 
                 <CouponInputBox
-                  subtotal={unitPrice}
-                  appliedCoupon={appliedCoupon}
+                  subtotal={couponValidationSubtotal ?? unitPrice}
+                  appliedCoupon={
+                    appliedCoupon
+                      ? { ...appliedCoupon, discountAmount: couponDiscountPen }
+                      : null
+                  }
                   onApply={onApplyCoupon}
                   onRemove={onRemoveCoupon}
                   disabledReason={couponDisabledReason}
+                  nonStackablePromoSavings={nonStackablePromoSavings}
+                  nonStackablePromoLabel={nonStackablePromoLabel}
+                  replacedPromoExtraSavings={
+                    couponReplacedPromo ? extraSavingsOverPromo : 0
+                  }
                 />
 
                 <button

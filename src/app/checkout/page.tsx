@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, Suspense } from "react";
+import React, { useEffect, useRef, useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Header } from "@/components/Header";
@@ -8,6 +8,7 @@ import {
   AppliedCouponClient,
   CouponInputBox,
 } from "@/components/CouponInputBox";
+import { resolveBestDiscountOrder } from "@/lib/pricing-discounts";
 import { removeSavedCreation } from "@/lib/studio-drafts";
 import {
   ArrowLeft,
@@ -94,8 +95,10 @@ function CheckoutContent() {
     isHydrated: isCartHydrated,
     updateQuantity: updateCartQuantity,
     removeItem: removeCartItem,
+    setCoupon: setCartCoupon,
     clearCart,
   } = useCart();
+  const hasHydratedCartCouponRef = useRef(false);
 
   const [draft, setDraft] = useState<CheckoutDraft>(DEFAULT_DRAFT);
   const [paymentSettings, setPaymentSettings] = useState<any>(null);
@@ -168,10 +171,7 @@ function CheckoutContent() {
         if (parsed?.generated_art_url && parsed?.customizations) {
           setDraft(parsed);
           hasValidDraft = true;
-          const isNonStackablePromo =
-            Number(parsed?.customizations?.catalog_discount_pen || 0) > 0 &&
-            parsed?.customizations?.allow_coupon_stacking === false;
-          if (parsed?.coupon?.code && !isNonStackablePromo) {
+          if (parsed?.coupon?.code) {
             setAppliedCoupon(parsed.coupon);
           }
         }
@@ -297,7 +297,9 @@ function CheckoutContent() {
   const isMultiItemCart = totalItemCount > 1 || effectiveItems.length > 1;
 
   useEffect(() => {
-    if (isCartHydrated && cartCoupon && !appliedCoupon) {
+    if (!isCartHydrated || hasHydratedCartCouponRef.current) return;
+    hasHydratedCartCouponRef.current = true;
+    if (cartCoupon && !appliedCoupon) {
       setAppliedCoupon(cartCoupon);
     }
   }, [isCartHydrated, cartCoupon, appliedCoupon]);
@@ -318,14 +320,6 @@ function CheckoutContent() {
       ? shippingRates.lima_metropolitana_pen
       : shippingRates.provincias_pen;
 
-  const subtotal = Number(
-    effectiveItems
-      .reduce(
-        (sum, it) => sum + Number(it.unit_price || 0) * Math.max(1, it.quantity || 1),
-        0,
-      )
-      .toFixed(2),
-  );
   const catalogDiscountPen = Number(
     effectiveItems
       .reduce(
@@ -347,27 +341,56 @@ function CheckoutContent() {
     effectiveItems.find((it) => it.customizations?.catalog_discount_label)
       ?.customizations?.catalog_discount_label ||
     null;
-  const couponDisabledReason = nonStackableItem
-    ? `Uno o más productos ya incluyen descuento promocional (${catalogDiscountLabel || `-S/ ${catalogDiscountPen.toFixed(2)}`}) y no es acumulable con cupones.`
-    : null;
+
+  const discountResolution = resolveBestDiscountOrder(
+    effectiveItems.map((it) => ({
+      unitPriceWithPromo: Number(it.unit_price || 0),
+      quantity: Math.max(1, it.quantity || 1),
+      catalogDiscountUnitPen: Number(
+        it.customizations?.catalog_discount_pen || 0,
+      ),
+      allowCouponStacking: it.customizations?.allow_coupon_stacking !== false,
+    })),
+    appliedCoupon,
+  );
 
   useEffect(() => {
-    if (couponDisabledReason && appliedCoupon) {
+    if (
+      (discountResolution.couponBeatenByPromo ||
+        discountResolution.couponBelowMinOrder) &&
+      appliedCoupon
+    ) {
       setAppliedCoupon(null);
+      setCartCoupon(null);
     }
-  }, [couponDisabledReason, appliedCoupon]);
+  }, [
+    discountResolution.couponBeatenByPromo,
+    discountResolution.couponBelowMinOrder,
+    appliedCoupon,
+    setCartCoupon,
+  ]);
 
-  const effectiveAppliedCoupon = couponDisabledReason ? null : appliedCoupon;
-  const discountAmount = effectiveAppliedCoupon
-    ? effectiveAppliedCoupon.type === "percentage"
-      ? Math.round(
-          Math.min((subtotal * effectiveAppliedCoupon.value) / 100, subtotal) *
-            100,
-        ) / 100
-      : Math.round(Math.min(effectiveAppliedCoupon.value, subtotal) * 100) / 100
-    : 0;
+  const couponReplacedPromo =
+    discountResolution.mode === "coupon_replaced_promo";
+  const effectiveAppliedCoupon =
+    discountResolution.effectiveCouponDiscount > 0 ? appliedCoupon : null;
+  const subtotal = discountResolution.effectiveSubtotal;
+  const activeCatalogPromoSavings = couponReplacedPromo
+    ? Math.max(
+        0,
+        Number(
+          (
+            catalogDiscountPen - discountResolution.nonStackablePromoSavings
+          ).toFixed(2),
+        ),
+      )
+    : catalogDiscountPen;
+  const discountAmount = discountResolution.effectiveCouponDiscount;
   const totalAmount = Number(
-    Math.max(0, subtotal - discountAmount + shippingCost).toFixed(2),
+    Math.max(
+      0,
+      discountResolution.finalProductsTotal + shippingCost,
+    ).toFixed(2),
   );
   const isCourtesyOrder = totalAmount <= 0 && discountAmount > 0;
 
@@ -994,16 +1017,30 @@ function CheckoutContent() {
                 {/* Cupón visible antes de los métodos de pago en Mobile para ocultar el voucher al instante al aplicar 100% */}
                 <div className="lg:hidden">
                   <CouponInputBox
-                    subtotal={subtotal}
+                    subtotal={discountResolution.validationSubtotalForCoupon}
                     appliedCoupon={
                       effectiveAppliedCoupon
                         ? { ...effectiveAppliedCoupon, discountAmount }
                         : null
                     }
-                    onApply={(coupon) => setAppliedCoupon(coupon)}
-                    onRemove={() => setAppliedCoupon(null)}
+                    onApply={(coupon) => {
+                      setAppliedCoupon(coupon);
+                      setCartCoupon(coupon);
+                    }}
+                    onRemove={() => {
+                      setAppliedCoupon(null);
+                      setCartCoupon(null);
+                    }}
                     compact
-                    disabledReason={couponDisabledReason}
+                    nonStackablePromoSavings={
+                      discountResolution.nonStackablePromoSavings
+                    }
+                    nonStackablePromoLabel={catalogDiscountLabel}
+                    replacedPromoExtraSavings={
+                      couponReplacedPromo
+                        ? discountResolution.extraSavingsOverPromo
+                        : 0
+                    }
                   />
                 </div>
 
@@ -1012,7 +1049,7 @@ function CheckoutContent() {
                     <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
                     <div className="space-y-1">
                       <p className="font-bold text-emerald-950 text-sm">
-                        Tu cupón {appliedCoupon?.code} cubre el 100% de esta
+                        Tu cupón {effectiveAppliedCoupon?.code} cubre el 100% de esta
                         orden
                       </p>
                       <p className="text-emerald-900/90 leading-relaxed">
@@ -1388,7 +1425,19 @@ function CheckoutContent() {
                   {effectiveItems.map((item) => {
                     const isItemFotolienzo =
                       item.customizations?.product_type === "fotolienzo";
-                    const itemLineTotal = item.unit_price * item.quantity;
+                    const itemNonStackableDisc =
+                      couponReplacedPromo &&
+                      Number(item.customizations?.catalog_discount_pen || 0) >
+                        0 &&
+                      item.customizations?.allow_coupon_stacking === false
+                        ? Number(item.customizations?.catalog_discount_pen || 0)
+                        : 0;
+                    const itemLineTotal = Number(
+                      (
+                        (Number(item.unit_price || 0) + itemNonStackableDisc) *
+                        item.quantity
+                      ).toFixed(2),
+                    );
                     const canManageCartItem = cartItems.length > 0;
                     return (
                       <div
@@ -1560,27 +1609,41 @@ function CheckoutContent() {
                       <CheckCircle2 className="w-3.5 h-3.5 text-sage-600 shrink-0" />
                     </div>
                   )}
-                  <div className="pt-2">
+                  <div className="hidden lg:block pt-2">
                     <CouponInputBox
-                      subtotal={subtotal}
+                      subtotal={discountResolution.validationSubtotalForCoupon}
                       appliedCoupon={
                         effectiveAppliedCoupon
                           ? { ...effectiveAppliedCoupon, discountAmount }
                           : null
                       }
-                      onApply={(coupon) => setAppliedCoupon(coupon)}
-                      onRemove={() => setAppliedCoupon(null)}
+                      onApply={(coupon) => {
+                        setAppliedCoupon(coupon);
+                        setCartCoupon(coupon);
+                      }}
+                      onRemove={() => {
+                        setAppliedCoupon(null);
+                        setCartCoupon(null);
+                      }}
                       compact
-                      disabledReason={couponDisabledReason}
+                      nonStackablePromoSavings={
+                        discountResolution.nonStackablePromoSavings
+                      }
+                      nonStackablePromoLabel={catalogDiscountLabel}
+                      replacedPromoExtraSavings={
+                        couponReplacedPromo
+                          ? discountResolution.extraSavingsOverPromo
+                          : 0
+                      }
                     />
                   </div>
-                  {catalogDiscountPen > 0 && (
+                  {activeCatalogPromoSavings > 0 && (
                     <div className="flex justify-between text-xs font-semibold text-emerald-700 pt-1">
                       <span>
                         Descuento promocional incluido
                         {catalogDiscountLabel ? ` (${catalogDiscountLabel})` : ""}
                       </span>
-                      <span>- S/ {catalogDiscountPen.toFixed(2)}</span>
+                      <span>- S/ {activeCatalogPromoSavings.toFixed(2)}</span>
                     </div>
                   )}
                   {effectiveAppliedCoupon && discountAmount > 0 && (
@@ -1590,6 +1653,7 @@ function CheckoutContent() {
                         <span className="font-mono">
                           {effectiveAppliedCoupon.code}
                         </span>
+                        {couponReplacedPromo ? " (reemplaza promo)" : ""}
                       </span>
                       <span>- S/ {discountAmount.toFixed(2)}</span>
                     </div>

@@ -13,6 +13,7 @@ export interface AppliedCouponClient {
   value: number;
   description?: string | null;
   discountAmount: number;
+  minOrderAmount?: number;
 }
 
 interface CouponInputBoxProps {
@@ -22,6 +23,11 @@ interface CouponInputBoxProps {
   onRemove: () => void;
   compact?: boolean;
   disabledReason?: string | null;
+  /** Ahorro actual por promoción NO acumulable: permite usar un cupón solo si ahorra estrictamente más */
+  nonStackablePromoSavings?: number;
+  nonStackablePromoLabel?: string | null;
+  /** Ahorro extra neto sobre la promoción cuando el cupón aplicado reemplazó la promo */
+  replacedPromoExtraSavings?: number;
 }
 
 export function CouponInputBox({
@@ -31,6 +37,9 @@ export function CouponInputBox({
   onRemove,
   compact = false,
   disabledReason = null,
+  nonStackablePromoSavings = 0,
+  nonStackablePromoLabel = null,
+  replacedPromoExtraSavings = 0,
 }: CouponInputBoxProps) {
   const [isOpen, setIsOpen] = useState(Boolean(appliedCoupon));
   const [codeInput, setCodeInput] = useState("");
@@ -55,12 +64,20 @@ export function CouponInputBox({
         });
         const data = await res.json();
         if (!cancelled && res.ok && data.valid && data.coupon) {
+          const candidateDiscount = Number(data.discountAmount || 0);
+          if (
+            nonStackablePromoSavings > 0 &&
+            candidateDiscount <= nonStackablePromoSavings
+          ) {
+            return;
+          }
           onApply({
             code: data.coupon.code,
             type: data.coupon.type,
             value: data.coupon.value,
             description: data.coupon.description || null,
-            discountAmount: Number(data.discountAmount || 0),
+            discountAmount: candidateDiscount,
+            minOrderAmount: Number(data.coupon.minOrderAmount || 0),
           });
         } else if (!cancelled && res.status === 400) {
           const errText = String(data?.error || "").toLowerCase();
@@ -75,7 +92,13 @@ export function CouponInputBox({
     return () => {
       cancelled = true;
     };
-  }, [disabledReason, appliedCoupon, subtotal, onApply]);
+  }, [
+    disabledReason,
+    appliedCoupon,
+    subtotal,
+    nonStackablePromoSavings,
+    onApply,
+  ]);
 
   const handleValidate = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -99,12 +122,26 @@ export function CouponInputBox({
         return;
       }
 
+      const candidateDiscount = Number(data.discountAmount || 0);
+      if (
+        nonStackablePromoSavings > 0 &&
+        candidateDiscount <= nonStackablePromoSavings
+      ) {
+        setErrorMsg(
+          `Tu descuento promocional actual${
+            nonStackablePromoLabel ? ` (${nonStackablePromoLabel})` : ""
+          } ya te ahorra S/ ${nonStackablePromoSavings.toFixed(2)}, que es mayor o igual al cupón ${data.coupon.code} (-S/ ${candidateDiscount.toFixed(2)} sobre precio lista).`,
+        );
+        return;
+      }
+
       onApply({
         code: data.coupon.code,
         type: data.coupon.type,
         value: data.coupon.value,
         description: data.coupon.description || null,
-        discountAmount: Number(data.discountAmount || 0),
+        discountAmount: candidateDiscount,
+        minOrderAmount: Number(data.coupon.minOrderAmount || 0),
       });
       setCodeInput("");
       setErrorMsg(null);
@@ -139,7 +176,9 @@ export function CouponInputBox({
               <span className="text-emerald-700">({label})</span>
             </p>
             <p className="text-[11px] text-emerald-800">
-              Ahorras S/ {appliedCoupon.discountAmount.toFixed(2)} en este pedido
+              {replacedPromoExtraSavings > 0
+                ? `Reemplaza la promo actual (no acumulable) · Ahorras S/ ${appliedCoupon.discountAmount.toFixed(2)} sobre precio lista (+S/ ${replacedPromoExtraSavings.toFixed(2)} extra)`
+                : `Ahorras S/ ${appliedCoupon.discountAmount.toFixed(2)} en este pedido`}
             </p>
           </div>
         </div>
@@ -169,7 +208,11 @@ export function CouponInputBox({
       >
         <span className="inline-flex items-center gap-2 font-semibold text-[#174B3D]">
           <Ticket className="w-3.5 h-3.5 text-[#94713F]" />
-          <span>¿Tienes un cupón de descuento?</span>
+          <span>
+            {nonStackablePromoSavings > 0
+              ? "¿Tienes un cupón con mayor descuento?"
+              : "¿Tienes un cupón de descuento?"}
+          </span>
         </span>
         <span className="text-[11px] font-bold text-[#94713F]">Aplicar</span>
       </button>
@@ -181,7 +224,11 @@ export function CouponInputBox({
       <div className="flex items-center justify-between text-[11px]">
         <span className="font-semibold text-stone-700 inline-flex items-center gap-1.5">
           <Ticket className="w-3.5 h-3.5 text-[#94713F]" />
-          <span>¿Tienes un cupón de descuento?</span>
+          <span>
+            {nonStackablePromoSavings > 0
+              ? "¿Tienes un cupón con mayor descuento?"
+              : "¿Tienes un cupón de descuento?"}
+          </span>
         </span>
         {compact && (
           <button
@@ -196,6 +243,12 @@ export function CouponInputBox({
           </button>
         )}
       </div>
+
+      {nonStackablePromoSavings > 0 && (
+        <p className="text-[10px] text-stone-500">
+          No acumulable con {nonStackablePromoLabel || "la promoción actual"}. Si tu cupón ahorra más sobre el precio base, se aplicará automáticamente el mejor beneficio.
+        </p>
+      )}
 
       <div className="flex items-center gap-2">
         <input
@@ -213,7 +266,7 @@ export function CouponInputBox({
           }}
           placeholder="Ej. APOLENA15"
           maxLength={32}
-          className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white border border-cream-300 text-xs font-mono uppercase tracking-wider text-stone-900 placeholder:normal-case placeholder:font-sans focus:border-[#174B3D] focus:outline-none"
+          className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white border border-cream-300 text-base sm:text-xs font-mono uppercase tracking-wider text-stone-900 placeholder:normal-case placeholder:font-sans focus:border-[#174B3D] focus:outline-none"
         />
         <button
           type="button"

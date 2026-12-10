@@ -40,6 +40,7 @@ export interface CouponValidationResult {
     value: number;
     description?: string | null;
     imageUrl?: string | null;
+    minOrderAmount?: number;
   };
   discountAmount: number;
   finalSubtotal: number;
@@ -156,6 +157,7 @@ export function evaluateCouponForSubtotal(
       value: coupon.value,
       description: coupon.description || null,
       imageUrl: coupon.imageUrl || null,
+      minOrderAmount: coupon.minOrderAmount || 0,
     },
     discountAmount,
     finalSubtotal,

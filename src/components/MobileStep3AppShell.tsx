@@ -23,12 +23,17 @@ import {
   Share2,
   ShoppingBag,
   Sparkles,
+  Tag,
   Truck,
   Upload,
   X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
+import {
+  CouponInputBox,
+  type AppliedCouponClient,
+} from "@/components/CouponInputBox";
 import { ProtectedArtworkCanvas } from "@/components/ProtectedArtworkCanvas";
 import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import { PetInscriptionColorPicker } from "@/components/canvas/PetInscriptionColorPicker";
@@ -64,6 +69,14 @@ interface MobileStep3AppShellProps {
   onSelectFrame: (frame: FrameOption) => void;
   visualFrame: VisualFramePresentation;
   currentUnitPrice: number;
+  appliedCoupon?: AppliedCouponClient | null;
+  couponDiscountPen?: number;
+  nonStackablePromoSavings?: number;
+  couponValidationSubtotal?: number;
+  couponReplacedPromo?: boolean;
+  extraSavingsOverPromo?: number;
+  onApplyCoupon?: (coupon: AppliedCouponClient) => void;
+  onRemoveCoupon?: () => void;
   includePetInscription: boolean;
   onTogglePetInscription: (enabled: boolean) => void;
   petInscriptionName: string;
@@ -131,6 +144,14 @@ export function MobileStep3AppShell({
   onSelectFrame,
   visualFrame,
   currentUnitPrice,
+  appliedCoupon = null,
+  couponDiscountPen = 0,
+  nonStackablePromoSavings = 0,
+  couponValidationSubtotal,
+  couponReplacedPromo = false,
+  extraSavingsOverPromo = 0,
+  onApplyCoupon,
+  onRemoveCoupon,
   includePetInscription,
   onTogglePetInscription,
   petInscriptionName,
@@ -161,7 +182,12 @@ export function MobileStep3AppShell({
   const [showMobileZoomModal, setShowMobileZoomModal] = useState(false);
   const [mobileZoomScale, setMobileZoomScale] = useState<number>(1.75);
 
+  const finalPrice = Math.max(
+    0,
+    Number((currentUnitPrice - couponDiscountPen).toFixed(2)),
+  );
   const savingsPen =
+    !couponReplacedPromo &&
     selectedPrintPreset.compareAtPricePen &&
     selectedPrintPreset.compareAtPricePen > selectedPrintPreset.pricePen
       ? Number(
@@ -172,9 +198,16 @@ export function MobileStep3AppShell({
       : 0;
   const originalPrice =
     savingsPen > 0 ? Number((currentUnitPrice + savingsPen).toFixed(2)) : null;
-  const promoBadgeLabel = selectedPrintPreset.isPromoApplied
-    ? selectedPrintPreset.promoBadgeLabel
-    : null;
+  const promoBadgeLabel =
+    !couponReplacedPromo && selectedPrintPreset.isPromoApplied
+      ? selectedPrintPreset.promoBadgeLabel
+      : null;
+  const nonStackablePromoLabel =
+    selectedPrintPreset.promoCampaignLabel && selectedPrintPreset.promoBadgeLabel
+      ? `${selectedPrintPreset.promoCampaignLabel} (${selectedPrintPreset.promoBadgeLabel})`
+      : selectedPrintPreset.promoCampaignLabel ||
+        selectedPrintPreset.promoBadgeLabel ||
+        null;
   const shortSize = getShortSizeLabel(selectedPrintPreset);
   const hasName = includePetInscription && Boolean(petInscriptionName.trim());
   const hasDedication = Boolean(dedicationNote.trim());
@@ -548,9 +581,9 @@ export function MobileStep3AppShell({
             </div>
             <div className="text-right shrink-0">
               <p className="font-mono text-lg font-extrabold text-[#174B3D] leading-none">
-                S/ {currentUnitPrice.toFixed(2)}
+                S/ {finalPrice.toFixed(2)}
               </p>
-              {originalPrice && savingsPen > 0 && (
+              {originalPrice && savingsPen > 0 ? (
                 <div className="flex items-center justify-end gap-1 mt-1">
                   <span className="font-mono text-[10px] text-stone-400 line-through">
                     S/ {originalPrice.toFixed(2)}
@@ -565,7 +598,18 @@ export function MobileStep3AppShell({
                     {promoBadgeLabel || `-S/ ${savingsPen.toFixed(0)}`}
                   </span>
                 </div>
-              )}
+              ) : couponDiscountPen > 0 && appliedCoupon ? (
+                <div className="flex items-center justify-end gap-1 mt-1">
+                  <span className="font-mono text-[10px] text-stone-400 line-through">
+                    S/ {currentUnitPrice.toFixed(2)}
+                  </span>
+                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200">
+                    {appliedCoupon.type === "percentage"
+                      ? `-${appliedCoupon.value}%`
+                      : `-S/ ${couponDiscountPen.toFixed(0)}`}
+                  </span>
+                </div>
+              ) : null}
             </div>
           </div>
 
@@ -745,16 +789,24 @@ export function MobileStep3AppShell({
             <button
               type="button"
               onClick={() => setActiveSheet("details")}
-              className="flex items-center justify-between gap-1.5 px-3 py-2.5 rounded-2xl bg-cream-50 border border-cream-200 text-stone-700 text-left"
+              className={`flex items-center justify-between gap-1.5 px-3 py-2.5 rounded-2xl border text-left transition-colors ${
+                appliedCoupon && couponDiscountPen > 0
+                  ? "bg-emerald-50/70 border-emerald-200 text-[#174B3D]"
+                  : "bg-cream-50 border-cream-200 text-stone-700"
+              }`}
             >
               <div className="min-w-0 flex items-center gap-2">
-                <Truck className="w-3.5 h-3.5 text-[#174B3D] shrink-0" />
+                <Tag className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
                 <div className="min-w-0">
                   <p className="text-[11px] font-bold truncate">
-                    Envío y Detalles
+                    {appliedCoupon && couponDiscountPen > 0
+                      ? appliedCoupon.code
+                      : "Cupón y envío"}
                   </p>
                   <p className="text-[9px] text-stone-500 truncate">
-                    Lima 3-5 días · 300 DPI
+                    {appliedCoupon && couponDiscountPen > 0
+                      ? `- S/ ${couponDiscountPen.toFixed(2)}`
+                      : "Lima 3-5 días · Cupón"}
                   </p>
                 </div>
               </div>
@@ -771,14 +823,16 @@ export function MobileStep3AppShell({
               sizeLabel: selectedPrintPreset.cmDimensions,
               frameName: selectedFrame?.name || "Canvas - Estilo 3D",
               petName: hasName ? petInscriptionName.trim() : null,
-              promoBadge: selectedPrintPreset.promoBadgeLabel
-                ? `${selectedPrintPreset.promoBadgeLabel}${
-                    selectedPrintPreset.promoCampaignLabel
-                      ? ` · ${selectedPrintPreset.promoCampaignLabel}`
-                      : ""
-                  }`
-                : null,
-              pricePen: currentUnitPrice,
+              promoBadge:
+                !couponReplacedPromo && selectedPrintPreset.promoBadgeLabel
+                  ? `${selectedPrintPreset.promoBadgeLabel}${
+                      selectedPrintPreset.promoCampaignLabel
+                        ? ` · ${selectedPrintPreset.promoCampaignLabel}`
+                        : ""
+                    }`
+                  : null,
+              couponCode: appliedCoupon?.code || null,
+              pricePen: finalPrice,
             }}
           />
         </div>
@@ -833,7 +887,7 @@ export function MobileStep3AppShell({
                   {activeSheet === "size" && "Selecciona el tamaño"}
                   {activeSheet === "frame" && "Presentación y Marco"}
                   {activeSheet === "customize" && "Personaliza tu cuadro"}
-                  {activeSheet === "details" && "Entrega y opciones"}
+                  {activeSheet === "details" && "Cupón, entrega y opciones"}
                 </h3>
                 <button
                   type="button"
@@ -1060,9 +1114,27 @@ export function MobileStep3AppShell({
                 </div>
               )}
 
-              {/* SHEET: DETALLES DE ENTREGA Y ACCIONES SECUNDARIAS */}
+              {/* SHEET: DETALLES DE ENTREGA, CUPÓN Y ACCIONES SECUNDARIAS */}
               {activeSheet === "details" && (
                 <div className="space-y-3">
+                  {onApplyCoupon && onRemoveCoupon && (
+                    <CouponInputBox
+                      subtotal={couponValidationSubtotal ?? currentUnitPrice}
+                      appliedCoupon={
+                        appliedCoupon
+                          ? { ...appliedCoupon, discountAmount: couponDiscountPen }
+                          : null
+                      }
+                      onApply={onApplyCoupon}
+                      onRemove={onRemoveCoupon}
+                      nonStackablePromoSavings={nonStackablePromoSavings}
+                      nonStackablePromoLabel={nonStackablePromoLabel}
+                      replacedPromoExtraSavings={
+                        couponReplacedPromo ? extraSavingsOverPromo : 0
+                      }
+                    />
+                  )}
+
                   <div className="p-3.5 rounded-2xl bg-cream-50 border border-cream-200 space-y-1.5 text-xs text-stone-700">
                     <p className="font-bold text-stone-900 flex items-center gap-1.5">
                       <Truck className="w-4 h-4 text-[#174B3D]" />

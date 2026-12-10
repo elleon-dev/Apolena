@@ -51,6 +51,7 @@ import {
 } from "@/lib/print-export";
 import {
   applyPricingDiscountToSizes,
+  resolveBestDiscountOrder,
   type ResolvedPrintPreset,
 } from "@/lib/pricing-discounts";
 import {
@@ -1546,30 +1547,42 @@ export default function personalizedWallArt() {
 
   const currentUnitPrice =
     selectedPrintPreset.pricePen + (selectedFrame?.priceModifierPen || 0);
-  const couponDisabledReason =
-    selectedPrintPreset?.isPromoApplied && !selectedPrintPreset?.allowCouponStacking
-      ? `Esta medida ya cuenta con descuento promocional (${selectedPrintPreset.promoBadgeLabel || "activo"}) y no es acumulable con cupones.`
-      : null;
+  const discountResolution = resolveBestDiscountOrder(
+    [
+      {
+        unitPriceWithPromo: currentUnitPrice,
+        quantity: 1,
+        catalogDiscountUnitPen: selectedPrintPreset?.isPromoApplied
+          ? selectedPrintPreset.promoDiscountPen || 0
+          : 0,
+        allowCouponStacking: selectedPrintPreset?.isPromoApplied
+          ? Boolean(selectedPrintPreset.allowCouponStacking)
+          : true,
+      },
+    ],
+    appliedCoupon,
+  );
 
   useEffect(() => {
-    if (couponDisabledReason && appliedCoupon) {
+    if (
+      (discountResolution.couponBeatenByPromo ||
+        discountResolution.couponBelowMinOrder) &&
+      appliedCoupon
+    ) {
       setAppliedCoupon(null);
     }
-  }, [couponDisabledReason, appliedCoupon]);
+  }, [
+    discountResolution.couponBeatenByPromo,
+    discountResolution.couponBelowMinOrder,
+    appliedCoupon,
+  ]);
 
-  const couponDiscountPen = appliedCoupon
-    ? appliedCoupon.type === "percentage"
-      ? Math.round(
-          Math.min(
-            (currentUnitPrice * appliedCoupon.value) / 100,
-            currentUnitPrice,
-          ) * 100,
-        ) / 100
-      : Math.round(Math.min(appliedCoupon.value, currentUnitPrice) * 100) / 100
-    : 0;
-  const finalPriceWithCoupon = Number(
-    Math.max(0, currentUnitPrice - couponDiscountPen).toFixed(2),
-  );
+  const effectiveAppliedCoupon =
+    discountResolution.effectiveCouponDiscount > 0 ? appliedCoupon : null;
+  const couponDiscountPen = discountResolution.effectiveCouponDiscount;
+  const finalPriceWithCoupon = discountResolution.finalProductsTotal;
+  const couponReplacedPromo =
+    discountResolution.mode === "coupon_replaced_promo";
 
   const handleProceedToCheckout = () => {
     const finalArtUrl = fusedResultUrl || selectedCharacter.fusionSampleUrl;
@@ -1622,13 +1635,12 @@ export default function personalizedWallArt() {
             }
           : null,
       },
-      coupon:
-        !couponDisabledReason && appliedCoupon
-          ? {
-              ...appliedCoupon,
-              discountAmount: couponDiscountPen,
-            }
-          : null,
+      coupon: effectiveAppliedCoupon
+        ? {
+            ...effectiveAppliedCoupon,
+            discountAmount: couponDiscountPen,
+          }
+        : null,
     };
     try {
       sessionStorage.setItem(
@@ -2928,7 +2940,19 @@ export default function personalizedWallArt() {
               selectedFrame={selectedFrame}
               onSelectFrame={setSelectedFrame}
               visualFrame={getVisualFramePresentation(selectedFrame)}
-              currentUnitPrice={currentUnitPrice}
+              currentUnitPrice={discountResolution.effectiveSubtotal}
+              appliedCoupon={effectiveAppliedCoupon}
+              couponDiscountPen={couponDiscountPen}
+              nonStackablePromoSavings={
+                discountResolution.nonStackablePromoSavings
+              }
+              couponValidationSubtotal={
+                discountResolution.validationSubtotalForCoupon
+              }
+              couponReplacedPromo={couponReplacedPromo}
+              extraSavingsOverPromo={discountResolution.extraSavingsOverPromo}
+              onApplyCoupon={(coupon) => setAppliedCoupon(coupon)}
+              onRemoveCoupon={() => setAppliedCoupon(null)}
               includePetInscription={includePetInscription}
               onTogglePetInscription={setIncludePetInscription}
               petInscriptionName={petInscriptionName}
@@ -3844,16 +3868,28 @@ export default function personalizedWallArt() {
                 {/* Card 2: Detalles de la orden Genérico */}
                 <OrderSummaryCard
                   productPriceLabel="Precio del cuadro personalizado:"
-                  unitPrice={currentUnitPrice}
+                  unitPrice={discountResolution.effectiveSubtotal}
                   compareAtPricePen={selectedPrintPreset.compareAtPricePen}
                   frameModifierPen={selectedFrame?.priceModifierPen || 0}
                   basePricePen={selectedPrintPreset.pricePen}
                   promoBadgeLabel={selectedPrintPreset.promoBadgeLabel}
                   promoCampaignLabel={selectedPrintPreset.promoCampaignLabel}
-                  couponDisabledReason={couponDisabledReason}
+                  nonStackablePromoSavings={
+                    discountResolution.nonStackablePromoSavings
+                  }
+                  couponValidationSubtotal={
+                    discountResolution.validationSubtotalForCoupon
+                  }
+                  couponReplacedPromo={couponReplacedPromo}
+                  extraSavingsOverPromo={
+                    discountResolution.extraSavingsOverPromo
+                  }
                   appliedCoupon={
-                    appliedCoupon
-                      ? { ...appliedCoupon, discountAmount: couponDiscountPen }
+                    effectiveAppliedCoupon
+                      ? {
+                          ...effectiveAppliedCoupon,
+                          discountAmount: couponDiscountPen,
+                        }
                       : null
                   }
                   couponDiscountPen={couponDiscountPen}
@@ -3880,30 +3916,19 @@ export default function personalizedWallArt() {
                             includePetInscription && petInscriptionName.trim()
                               ? petInscriptionName.trim()
                               : null,
-                          promoBadge: selectedPrintPreset.promoBadgeLabel
-                            ? `${selectedPrintPreset.promoBadgeLabel}${
-                                selectedPrintPreset.promoCampaignLabel
-                                  ? ` · ${selectedPrintPreset.promoCampaignLabel}`
-                                  : ""
-                              }`
-                            : null,
-                          couponCode: appliedCoupon?.code || null,
-                          pricePen: Math.max(
-                            0,
-                            currentUnitPrice - couponDiscountPen,
-                          ),
+                          promoBadge:
+                            !couponReplacedPromo &&
+                            selectedPrintPreset.promoBadgeLabel
+                              ? `${selectedPrintPreset.promoBadgeLabel}${
+                                  selectedPrintPreset.promoCampaignLabel
+                                    ? ` · ${selectedPrintPreset.promoCampaignLabel}`
+                                    : ""
+                                }`
+                              : null,
+                          couponCode: effectiveAppliedCoupon?.code || null,
+                          pricePen: finalPriceWithCoupon,
                         }}
                       />
-
-                      {/* Viral Share Card CTA */}
-                      <button
-                        type="button"
-                        onClick={() => setShowSocialShareModal(true)}
-                        className="w-full py-3 px-5 rounded-full bg-[#FFFBF2] hover:bg-[#F5EBD7] border border-[#c6a26c] text-[#174B3D] text-xs font-bold flex items-center justify-center gap-2 transition-all"
-                      >
-                        <Share2 className="w-4 h-4 text-[#94713F]" />
-                        <span>Compartir mi creación en redes sociales</span>
-                      </button>
 
                       {/* Secondary Export Watermarked Preview File CTA */}
                       <button

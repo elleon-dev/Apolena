@@ -12,6 +12,7 @@ import {
 import { PRINT_PRESETS, FRAME_OPTIONS } from "@/lib/print-export";
 import {
   normalizeProductPricingDiscount,
+  resolveBestDiscountOrder,
   type ProductPricingDiscount,
 } from "@/lib/pricing-discounts";
 import { FAMOUS_CHARACTERS, FamousCharacter } from "@/data/characters";
@@ -148,6 +149,8 @@ export interface OrderItemCustomizations {
   frame_price_pen: number;
   catalog_discount_label?: string | null;
   catalog_discount_pen?: number;
+  replaced_catalog_discount_label?: string | null;
+  replaced_catalog_discount_pen?: number;
   original_size_price_pen?: number;
   allow_coupon_stacking?: boolean;
   pet_count: number;
@@ -2775,7 +2778,7 @@ export async function createOrderWithSplitPayment(input: {
           };
 
           const qty = Math.min(20, Math.max(1, Math.floor(Number(rawItem.quantity) || 1)));
-          const unitPrice = Number(Number(rawItem.unit_price || 0).toFixed(2));
+          const unitPrice = Number(Math.max(0, Number(rawItem.unit_price || 0)).toFixed(2));
           const itemSubtotal = Number((unitPrice * qty).toFixed(2));
 
           return {
@@ -2803,38 +2806,82 @@ export async function createOrderWithSplitPayment(input: {
   const finalProofImageUrl =
     cleanProofImageUrl || input.proof_image_url || null;
 
-  const subtotal = Number(
+  let subtotal = Number(
     resolvedItems.reduce((sum, it) => sum + it.subtotal, 0).toFixed(2),
   );
   const shippingCost = Number(input.shipping_cost.toFixed(2));
 
-  // Validación autoritativa de cupón de descuento en servidor
+  // Validación autoritativa de cupón de descuento en servidor (Regla Mejor Beneficio sin acumulación)
   let appliedDiscountAmount = 0;
   let appliedCouponCode: string | null = null;
   if (input.coupon_code && input.coupon_code.trim()) {
-    const hasNonStackableCatalogDiscount = resolvedItems.some(
-      (it) =>
-        Number(it.customizations?.catalog_discount_pen || 0) > 0 &&
-        it.customizations?.allow_coupon_stacking === false,
+    const discountItemsInput = resolvedItems.map((it) => ({
+      unitPriceWithPromo: Number(it.unit_price || 0),
+      quantity: it.quantity,
+      catalogDiscountUnitPen: Number(
+        it.customizations?.catalog_discount_pen || 0,
+      ),
+      allowCouponStacking: it.customizations?.allow_coupon_stacking !== false,
+    }));
+    const preCheck = resolveBestDiscountOrder(discountItemsInput, null);
+    const couponCheck = await validateCouponCode(
+      input.coupon_code,
+      preCheck.validationSubtotalForCoupon,
     );
-    if (hasNonStackableCatalogDiscount) {
-      throw new Error(
-        "Uno o más productos de este pedido ya cuentan con un descuento promocional activo y no es acumulable con cupones.",
-      );
-    }
-    const couponCheck = await validateCouponCode(input.coupon_code, subtotal);
     if (!couponCheck.valid || !couponCheck.coupon) {
       throw new Error(
         couponCheck.error || "El cupón de descuento ingresado no es válido.",
       );
     }
-    appliedDiscountAmount = couponCheck.discountAmount;
+
+    const finalResolution = resolveBestDiscountOrder(
+      discountItemsInput,
+      couponCheck.coupon,
+    );
+    if (finalResolution.couponBeatenByPromo) {
+      throw new Error(
+        `Tu descuento promocional actual (-S/ ${finalResolution.nonStackablePromoSavings.toFixed(2)}) ya te ofrece un ahorro mayor o igual al del cupón ${couponCheck.coupon.code} (-S/ ${finalResolution.couponCandidateDiscountOnBase.toFixed(2)} sobre precio lista).`,
+      );
+    }
+
+    if (finalResolution.mode === "coupon_replaced_promo") {
+      // Restaurar precio lista en los ítems cuya promo no acumulable fue reemplazada
+      // para mantener invariante contable exacta: sum(item.subtotal) - discount + shipping === total_amount
+      for (const item of resolvedItems) {
+        const unitPromoDisc = Number(
+          item.customizations?.catalog_discount_pen || 0,
+        );
+        if (
+          unitPromoDisc > 0 &&
+          item.customizations?.allow_coupon_stacking === false
+        ) {
+          const restoredUnitPrice = Number(
+            (item.unit_price + unitPromoDisc).toFixed(2),
+          );
+          item.unit_price = restoredUnitPrice;
+          item.subtotal = Number((restoredUnitPrice * item.quantity).toFixed(2));
+          (item.customizations as Record<string, any>).replaced_catalog_discount_pen =
+            unitPromoDisc;
+          (item.customizations as Record<string, any>).replaced_catalog_discount_label =
+            item.customizations?.catalog_discount_label || null;
+          (item.customizations as Record<string, any>).catalog_discount_pen = 0;
+          (item.customizations as Record<string, any>).catalog_discount_label =
+            null;
+        }
+      }
+      subtotal = Number(
+        resolvedItems.reduce((sum, it) => sum + it.subtotal, 0).toFixed(2),
+      );
+    }
+
+    appliedDiscountAmount = finalResolution.effectiveCouponDiscount;
     appliedCouponCode = couponCheck.coupon.code;
     (finalCustomizations as Record<string, any>).coupon = {
       code: couponCheck.coupon.code,
       type: couponCheck.coupon.type,
       value: couponCheck.coupon.value,
-      discount_amount: couponCheck.discountAmount,
+      discount_amount: appliedDiscountAmount,
+      replaced_catalog_promo: finalResolution.mode === "coupon_replaced_promo",
     };
   }
 
