@@ -13,6 +13,7 @@ import { MetaPixel } from "@/components/MetaPixel";
 import { JsonLd } from "@/components/JsonLd";
 import { resolveAppUrl } from "@/lib/app-url";
 import { resolvePublicTrackingConfig } from "@/lib/integrations-service";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -159,6 +160,7 @@ export default async function RootLayout({
         <AuthHashListener />
         <CouponUrlListener />
         <CartProvider>{children}</CartProvider>
+        <SpeedInsights />
       </body>
     </html>
   );
