@@ -59,8 +59,19 @@ export interface HeroPromoPricing {
   endsAt?: string | null;
 }
 
+export interface HeroProductOffer {
+  slug: string;
+  label: string;
+  hint?: string;
+  href: string;
+  fromPricePen: number;
+  originalFromPricePen: number;
+  badgeLabel?: string | null;
+}
+
 interface BannerCarouselProps {
   heroPromo?: HeroPromoPricing | null;
+  productOffers?: HeroProductOffer[];
 }
 
 function formatShortEndDate(endsAt?: string | null): string | null {
@@ -74,11 +85,91 @@ function formatShortEndDate(endsAt?: string | null): string | null {
   });
 }
 
-export default function BannerCarousel({ heroPromo = null }: BannerCarouselProps) {
+export default function BannerCarousel({
+  heroPromo = null,
+  productOffers = [],
+}: BannerCarouselProps) {
   const promoEndLabel = formatShortEndDate(heroPromo?.endsAt);
   const cleanBadgeText = heroPromo?.badgeLabel
     ? heroPromo.badgeLabel.replace(/^-/, "")
     : null;
+
+  const resolvedOffers: HeroProductOffer[] =
+    productOffers.length > 0
+      ? productOffers
+      : [
+          {
+            slug: "cuadros-personalizados",
+            label: "Estilos Personalizados",
+            hint: "Con IA · 20+ estilos",
+            href: "/products/cuadros-personalizados?step=1",
+            fromPricePen: heroPromo ? heroPromo.fromPricePen : 160,
+            originalFromPricePen: heroPromo
+              ? heroPromo.originalFromPricePen
+              : 160,
+            badgeLabel: heroPromo?.badgeLabel || null,
+          },
+        ];
+
+  const renderOfferCards = (isMobile: boolean) => (
+    <div
+      className={`grid gap-2 ${
+        resolvedOffers.length >= 2 ? "grid-cols-2" : "grid-cols-1"
+      }`}
+    >
+      {resolvedOffers.map((offer) => {
+        const hasDiscount = offer.originalFromPricePen > offer.fromPricePen;
+        return (
+          <Link
+            key={offer.slug}
+            href={offer.href}
+            className={`group flex flex-col justify-between rounded-xl border border-[#DECFBE] bg-[#FAF0E4]/95 hover:bg-[#F5E6D3] hover:border-[#174B3D]/45 transition-all shadow-xs active:scale-[0.99] ${
+              isMobile ? "px-3 py-2.5" : "px-3.5 py-2.5 backdrop-blur-xs"
+            }`}
+          >
+            <div className="flex items-start justify-between gap-1">
+              <span className="text-[11px] font-bold text-[#174B3D] leading-tight">
+                {offer.label}
+              </span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#174B3D]/70 group-hover:text-[#174B3D] group-hover:translate-x-0.5 transition-all shrink-0 mt-0.5" />
+            </div>
+
+            {offer.hint && (
+              <span className="text-[10px] text-stone-500 font-medium mt-0.5 leading-tight">
+                {offer.hint}
+              </span>
+            )}
+
+            <div className="mt-1.5 flex items-baseline gap-1 flex-wrap">
+              <span className="text-[10px] font-semibold text-stone-600">
+                Desde
+              </span>
+              <span
+                className={`font-extrabold text-[#174B3D] tracking-tight whitespace-nowrap ${
+                  isMobile ? "text-[15px]" : "text-base"
+                }`}
+              >
+                S/ {offer.fromPricePen.toFixed(2)}
+              </span>
+            </div>
+
+            {hasDiscount && (
+              <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                <span className="text-[11px] text-stone-400 line-through font-semibold whitespace-nowrap">
+                  S/ {offer.originalFromPricePen.toFixed(2)}
+                </span>
+                {offer.badgeLabel && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-[#DC2626] text-white text-[10px] font-extrabold leading-none tracking-wide whitespace-nowrap">
+                    {offer.badgeLabel}
+                  </span>
+                )}
+              </div>
+            )}
+          </Link>
+        );
+      })}
+    </div>
+  );
 
   const [activeSlide, setActiveSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
@@ -211,38 +302,21 @@ export default function BannerCarousel({ heroPromo = null }: BannerCarouselProps
               Transformamos su foto en un cuadro único en canvas, listo para colgar.
             </p>
 
-            {/* Contenedor de Precio y Delivery */}
-            <div className="pt-1">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <div className="inline-flex items-center gap-2 bg-[#FAF0E4]/95 backdrop-blur-xs border border-[#DECFBE] px-4 py-2 rounded-xl text-[#174B3D] shadow-xs">
-                  <span className="font-extrabold text-base lg:text-lg tracking-tight whitespace-nowrap">
-                    Desde S/{" "}
-                    {(heroPromo ? heroPromo.fromPricePen : 160).toFixed(2)}
-                  </span>
-                  {heroPromo &&
-                    heroPromo.originalFromPricePen > heroPromo.fromPricePen && (
-                      <>
-                        <span className="text-xs text-stone-400 line-through font-semibold whitespace-nowrap">
-                          S/ {heroPromo.originalFromPricePen.toFixed(2)}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full bg-[#DC2626] text-white text-[11px] font-extrabold tracking-wide whitespace-nowrap">
-                          {heroPromo.badgeLabel}
-                        </span>
-                      </>
-                    )}
-                </div>
+            {/* Contenedor de Precios por Producto y Delivery */}
+            <div className="pt-1 space-y-2.5">
+              {renderOfferCards(false)}
 
-                <div className="inline-flex items-center gap-1.5 bg-white/95 backdrop-blur-xs border border-[#DECFBE] px-3.5 py-1.5 rounded-full text-xs font-bold text-[#174B3D] shadow-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-1.5 bg-white/95 backdrop-blur-xs border border-[#DECFBE] px-3 py-1 rounded-full text-xs font-bold text-[#174B3D] shadow-xs">
                   <Truck className="w-3.5 h-3.5 text-[#174B3D]" />
                   <span>Delivery incluido</span>
                 </div>
+                <p className="text-xs text-stone-700 font-medium">
+                  {heroPromo
+                    ? "Descuento automático · Vista previa gratis antes de pagar."
+                    : "Elige producto, tamaño y acabado."}
+                </p>
               </div>
-
-              <p className="text-xs text-stone-700 mt-2 font-medium">
-                {heroPromo
-                  ? "Descuento aplicado automáticamente · Ves la vista previa gratis antes de pagar."
-                  : "Elige tamaño y acabado para ver tu precio final."}
-              </p>
             </div>
 
             {/* CTAs y Enlaces de Confianza */}
@@ -438,36 +512,22 @@ export default function BannerCarousel({ heroPromo = null }: BannerCarouselProps
             </div>
           </div>
 
-          {/* Píldora de Precio y Delivery */}
-          <div className="flex flex-wrap items-center gap-2 mb-2">
-            <div className="inline-flex items-center gap-2 bg-[#FAF0E4] border border-[#DECFBE] px-3.5 py-2 rounded-xl text-[#174B3D]">
-              <span className="font-extrabold text-base tracking-tight whitespace-nowrap">
-                Desde S/ {(heroPromo ? heroPromo.fromPricePen : 160).toFixed(2)}
-              </span>
-              {heroPromo &&
-                heroPromo.originalFromPricePen > heroPromo.fromPricePen && (
-                  <>
-                    <span className="text-xs text-stone-400 line-through font-semibold whitespace-nowrap">
-                      S/ {heroPromo.originalFromPricePen.toFixed(2)}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-[#DC2626] text-white text-[10px] font-extrabold tracking-wide whitespace-nowrap">
-                      {heroPromo.badgeLabel}
-                    </span>
-                  </>
-                )}
-            </div>
+          {/* Tarjetas de Precio por Producto y Delivery */}
+          <div className="space-y-2.5 mb-5">
+            {renderOfferCards(true)}
 
-            <div className="inline-flex items-center gap-1.5 bg-white border border-[#DECFBE] px-3.5 py-1.5 rounded-full text-xs font-bold text-[#174B3D] shadow-xs">
-              <Truck className="w-3.5 h-3.5 text-[#174B3D]" />
-              <span>Delivery incluido</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1.5 bg-white border border-[#DECFBE] px-3 py-1 rounded-full text-xs font-bold text-[#174B3D] shadow-xs">
+                <Truck className="w-3.5 h-3.5 text-[#174B3D]" />
+                <span>Delivery incluido</span>
+              </div>
+              <p className="text-xs text-stone-600 font-medium">
+                {heroPromo
+                  ? "Descuento automático · Vista previa gratis antes de pagar."
+                  : "Elige producto, tamaño y acabado."}
+              </p>
             </div>
           </div>
-
-          <p className="text-xs text-stone-600 font-medium mb-5">
-            {heroPromo
-              ? "Descuento aplicado automáticamente · Ves la vista previa gratis antes de pagar."
-              : "Elige tamaño y acabado para ver tu precio final."}
-          </p>
 
           {/* Botón CTA Principal */}
           <Link

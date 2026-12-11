@@ -1,6 +1,8 @@
 import dynamic from "next/dynamic";
 import Header from "@/components/Header";
-import BannerCarousel from "@/components/BannerCarousel";
+import BannerCarousel, {
+  type HeroProductOffer,
+} from "@/components/BannerCarousel";
 import HomePromoBannerSection, {
   type HomeActivePromoProduct,
 } from "@/components/HomePromoBannerSection";
@@ -140,24 +142,86 @@ function extractHomeActivePromos(
   return results;
 }
 
+function extractHeroProductOffers(
+  products: ProductRecord[],
+): HeroProductOffer[] {
+  const specs: Array<{
+    slug: "cuadros-personalizados" | "fotolienzo";
+    label: string;
+    hint: string;
+    href: string;
+  }> = [
+    {
+      slug: "cuadros-personalizados",
+      label: "Estilos Personalizados",
+      hint: "Retrato con IA · 20+ estilos",
+      href: "/products/cuadros-personalizados?step=1",
+    },
+    {
+      slug: "fotolienzo",
+      label: "Fotolienzo",
+      hint: "Tu foto real en canvas",
+      href: "/products/fotolienzo",
+    },
+  ];
+
+  const offers: HeroProductOffer[] = [];
+
+  for (const spec of specs) {
+    const product = products.find(
+      (p) =>
+        p.slug === spec.slug ||
+        (spec.slug === "cuadros-personalizados" &&
+          p.slug === "personalized-wall-art"),
+    );
+    const cfg = product?.customization_config;
+    if (!cfg || !Array.isArray(cfg.sizes) || cfg.sizes.length === 0) continue;
+
+    const activeSizes = cfg.sizes.filter((s) => s.isAvailable !== false);
+    if (activeSizes.length === 0) continue;
+
+    const resolved = applyPricingDiscountToSizes(
+      activeSizes,
+      cfg.pricingDiscount,
+    );
+    const cheapest = resolved.reduce((min, s) =>
+      s.pricePen < min.pricePen ? s : min,
+    );
+
+    offers.push({
+      slug: spec.slug,
+      label: spec.label,
+      hint: spec.hint,
+      href: spec.href,
+      fromPricePen: cheapest.pricePen,
+      originalFromPricePen: cheapest.originalPricePen ?? cheapest.pricePen,
+      badgeLabel: cheapest.isPromoApplied
+        ? cheapest.promoBadgeLabel || "Oferta"
+        : null,
+    });
+  }
+
+  return offers;
+}
+
 export default async function Home() {
   const [characters, products] = await Promise.all([
     getWallArtCharacters(true),
     getProducts(true),
   ]);
   const activePromos = extractHomeActivePromos(products);
+  const heroProductOffers = extractHeroProductOffers(products);
   const heroPromo =
-    activePromos.length > 0
-      ? activePromos.reduce((best, p) =>
-          p.fromPricePen < best.fromPricePen ? p : best,
-        )
-      : null;
+    activePromos.find((p) => p.slug === "cuadros-personalizados") ||
+    activePromos[0] ||
+    null;
 
   return (
     <main className="min-h-screen bg-[#FFFBF2] text-[#141414]">
       <Header />
       {/* 1. Carrusel de Banners / Hero con Franja de Propuesta de Valor */}
       <BannerCarousel
+        productOffers={heroProductOffers}
         heroPromo={
           heroPromo
             ? {
