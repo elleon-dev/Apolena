@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import {
   Plus_Jakarta_Sans,
   Playfair_Display,
@@ -141,6 +142,10 @@ export default async function RootLayout({
     metaPixelId: process.env.NEXT_PUBLIC_FACEBOOK_PIXEL_ID?.trim() || "",
   }));
 
+  const cfBeaconToken =
+    process.env.NEXT_PUBLIC_CLOUDFLARE_BEACON_TOKEN?.trim() ||
+    "3ac21459c51d417cb4680cedf9f6c206";
+
   return (
     <html
       lang="es"
@@ -161,6 +166,15 @@ export default async function RootLayout({
         <CouponUrlListener />
         <CartProvider>{children}</CartProvider>
         <SpeedInsights />
+        {cfBeaconToken && (
+          <Script
+            id="cloudflare-web-analytics"
+            src="https://static.cloudflareinsights.com/beacon.min.js"
+            type="module"
+            strategy="afterInteractive"
+            data-cf-beacon={JSON.stringify({ token: cfBeaconToken })}
+          />
+        )}
       </body>
     </html>
   );
