@@ -7,7 +7,8 @@ export const CHARACTER_CATEGORIES = [
   "Tendencias",
 ] as const;
 
-export type CharacterCategory = (typeof CHARACTER_CATEGORIES)[number];
+export type DefaultCharacterCategory = (typeof CHARACTER_CATEGORIES)[number];
+export type CharacterCategory = string;
 
 export const CHARACTER_FILTER_TABS = [
   "Todos",
@@ -19,13 +20,85 @@ export const CHARACTER_FILTER_TABS = [
   "Profesiones",
 ] as const;
 
-export type CharacterFilterTab = (typeof CHARACTER_FILTER_TABS)[number];
+export type CharacterFilterTab = string;
 
-const OFFICIAL_SET = new Set<string>(CHARACTER_CATEGORIES);
+const OFFICIAL_LOWER_MAP = new Map<string, string>(
+  CHARACTER_CATEGORIES.map((c) => [c.toLowerCase(), c]),
+);
 
 /**
- * Normaliza o infiere una categoría oficial limpia para cualquier personaje
- * a partir de su categoría guardada, slug, nombre o universo editorial.
+ * Limpia y normaliza el nombre de una categoría (sin espacios extra, máx 40 chars).
+ */
+export function normalizeCategoryName(raw?: string | null): string {
+  if (!raw || typeof raw !== "string") return "";
+  return raw.trim().replace(/\s+/g, " ").slice(0, 40);
+}
+
+/**
+ * Construye la lista ordenada y deduplicada de categorías activas del catálogo
+ * a partir de `customization_config.categories` (dinámicas en BD) y los personajes actuales.
+ */
+export function resolveCatalogCategories(
+  configuredCategories?: string[] | null,
+  characters?: Array<{ category?: string | null }> | null,
+): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  const pushUnique = (raw?: string | null) => {
+    const clean = normalizeCategoryName(raw);
+    if (!clean || clean.toLowerCase() === "todos") return;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    result.push(clean);
+  };
+
+  if (Array.isArray(configuredCategories) && configuredCategories.length > 0) {
+    for (const c of configuredCategories) {
+      pushUnique(c);
+    }
+  } else {
+    for (const c of CHARACTER_CATEGORIES) {
+      pushUnique(c);
+    }
+  }
+
+  // Asegurar que ninguna categoría ya asignada a un personaje quede huérfana
+  if (Array.isArray(characters)) {
+    for (const ch of characters) {
+      if (ch?.category) {
+        pushUnique(ch.category);
+      }
+    }
+  }
+
+  return result.length > 0 ? result : [...CHARACTER_CATEGORIES];
+}
+
+/**
+ * Construye las pestañas de filtro para el Estudio IA ("Todos" + "Tendencias" + categorías dinámicas en orden).
+ */
+export function buildCharacterFilterTabs(categories: string[]): string[] {
+  const seen = new Set<string>(["todos", "tendencias"]);
+  const tabs: string[] = ["Todos", "Tendencias"];
+
+  for (const raw of categories) {
+    const clean = normalizeCategoryName(raw);
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    tabs.push(clean);
+  }
+
+  return tabs;
+}
+
+/**
+ * Normaliza o infiere una categoría limpia para cualquier personaje
+ * a partir de su categoría guardada (incluyendo categorías dinámicas creadas en /dashboard),
+ * slug, nombre o universo editorial.
  */
 export function inferCharacterCategory(input: {
   category?: string | null;
@@ -33,8 +106,10 @@ export function inferCharacterCategory(input: {
   name?: string | null;
   universe?: string | null;
 }): CharacterCategory {
-  if (input.category && OFFICIAL_SET.has(input.category.trim())) {
-    return input.category.trim() as CharacterCategory;
+  const cleanSaved = normalizeCategoryName(input.category);
+  if (cleanSaved && cleanSaved.toLowerCase() !== "todos") {
+    const officialMatch = OFFICIAL_LOWER_MAP.get(cleanSaved.toLowerCase());
+    return officialMatch || cleanSaved;
   }
 
   const text = `${input.slug || ""} ${input.name || ""} ${input.universe || ""}`

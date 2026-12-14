@@ -107,6 +107,7 @@ import {
   List,
   ArrowUp,
   ArrowDown,
+  Tag,
 } from "lucide-react";
 import type {
   OrderRecord,
@@ -121,9 +122,10 @@ import type {
 } from "@/lib/db-service";
 import type { FamousCharacter } from "@/data/characters";
 import {
-  CHARACTER_CATEGORIES,
   inferCharacterCategory,
+  resolveCatalogCategories,
 } from "@/lib/character-categories";
+import { AdminCategoriesSection } from "@/components/AdminCategoriesSection";
 import {
   exportPrintReadyImage,
   resolvePrintBleedSpec,
@@ -284,7 +286,7 @@ export default function AdminDashboardPage() {
 
   // Dynamic Cuadros Personalizados Configurator State
   const [cuadrosSection, setCuadrosSection] = useState<
-    "characters" | "frames" | "sizes" | "finishes"
+    "characters" | "categories" | "frames" | "sizes" | "finishes"
   >("characters");
   const [adminCharCategoryFilter, setAdminCharCategoryFilter] =
     useState<string>("Todos");
@@ -1481,12 +1483,24 @@ export default function AdminDashboardPage() {
 
     return {
       characters: uniqueChars,
+      categories: isFotolienzoTab
+        ? []
+        : resolveCatalogCategories(raw.categories, uniqueChars),
       sizes: uniqueSizes,
       frames: uniqueFrames,
       finishes: raw.finishes || [],
       pricingDiscount: raw.pricingDiscount || null,
     };
   }, [activeCatalogProduct, isFotolienzoTab]);
+
+  const dynamicCategories = useMemo(
+    () =>
+      resolveCatalogCategories(
+        wallArtConfig.categories,
+        wallArtConfig.characters,
+      ),
+    [wallArtConfig.categories, wallArtConfig.characters],
+  );
 
   const persistWallArtConfig = async (
     nextConfig: ProductCustomizationConfig,
@@ -1647,6 +1661,7 @@ export default function AdminDashboardPage() {
       id: `char-${Date.now().toString().slice(-5)}`,
       name: "",
       characterTitle: "",
+      category: dynamicCategories[0] || "Personajes",
       universe: "Colección Apolena",
       description: "",
       accentColor: "bg-terracotta-500",
@@ -2477,7 +2492,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
             setActiveTab(tab);
             if (tab === "fotolienzo") {
               setCuadrosSection((prev) =>
-                prev === "characters" ? "sizes" : prev,
+                prev === "characters" || prev === "categories" ? "sizes" : prev,
               );
             }
           }}
@@ -4000,20 +4015,35 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
 
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
                 {!isFotolienzoTab && (
-                  <button
-                    type="button"
-                    onClick={() => setCuadrosSection("characters")}
-                    className={`px-4 py-2.5 rounded-full font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
-                      cuadrosSection === "characters"
-                        ? "bg-stone-900 text-white shadow-soft"
-                        : "bg-cream-50 text-stone-700 hover:bg-cream-100 border border-cream-200"
-                    }`}
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-terracotta-400" />
-                    <span>
-                      Personajes IA ({wallArtConfig.characters?.length || 0})
-                    </span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setCuadrosSection("characters")}
+                      className={`px-4 py-2.5 rounded-full font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                        cuadrosSection === "characters"
+                          ? "bg-stone-900 text-white shadow-soft"
+                          : "bg-cream-50 text-stone-700 hover:bg-cream-100 border border-cream-200"
+                      }`}
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-terracotta-400" />
+                      <span>
+                        Personajes IA ({wallArtConfig.characters?.length || 0})
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setCuadrosSection("categories")}
+                      className={`px-4 py-2.5 rounded-full font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                        cuadrosSection === "categories"
+                          ? "bg-stone-900 text-white shadow-soft"
+                          : "bg-cream-50 text-stone-700 hover:bg-cream-100 border border-cream-200"
+                      }`}
+                    >
+                      <Tag className="w-3.5 h-3.5 text-terracotta-400" />
+                      <span>Categorías ({dynamicCategories.length})</span>
+                    </button>
+                  </>
                 )}
 
                 <button
@@ -4058,6 +4088,40 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                 </button>
               </div>
             </div>
+
+            {/* SUB-SECTION 1B: GESTOR DINÁMICO DE CATEGORÍAS (solo en Cuadros Personalizados) */}
+            {!isFotolienzoTab && cuadrosSection === "categories" && (
+              <AdminCategoriesSection
+                categories={dynamicCategories}
+                characters={wallArtConfig.characters || []}
+                isSaving={isSavingCuadros}
+                showToast={showToast}
+                onSaveCategories={async (
+                  nextCategories,
+                  nextCharacters,
+                  successMessage,
+                ) => {
+                  await persistWallArtConfig(
+                    {
+                      ...wallArtConfig,
+                      categories: nextCategories,
+                      ...(nextCharacters ? { characters: nextCharacters } : {}),
+                    },
+                    successMessage,
+                  );
+                  if (
+                    adminCharCategoryFilter !== "Todos" &&
+                    !nextCategories.some(
+                      (c) =>
+                        c.toLowerCase() ===
+                        adminCharCategoryFilter.toLowerCase(),
+                    )
+                  ) {
+                    setAdminCharCategoryFilter("Todos");
+                  }
+                }}
+              />
+            )}
 
             {/* SUB-SECTION 1: PERSONAJES Y ESCENAS IA (solo en Cuadros Personalizados) */}
             {!isFotolienzoTab && cuadrosSection === "characters" && (
@@ -4164,7 +4228,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                           {/* Píldoras de Categoría */}
                           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
-                            {["Todos", ...CHARACTER_CATEGORIES].map((cat) => {
+                            {["Todos", ...dynamicCategories].map((cat) => {
                               const count = catCounts[cat] || 0;
                               if (cat !== "Todos" && count === 0) return null;
                               const isSelected =
@@ -5582,12 +5646,19 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                             Categoría
                           </label>
                           <select
-                            value={inferCharacterCategory({
-                              category: charForm.category,
-                              slug: charForm.id,
-                              name: charForm.name,
-                              universe: charForm.universe,
-                            })}
+                            value={(() => {
+                              const resolved = inferCharacterCategory({
+                                category: charForm.category,
+                                slug: charForm.id,
+                                name: charForm.name,
+                                universe: charForm.universe,
+                              });
+                              const matched = dynamicCategories.find(
+                                (c) =>
+                                  c.toLowerCase() === resolved.toLowerCase(),
+                              );
+                              return matched || dynamicCategories[0] || resolved;
+                            })()}
                             onChange={(e) =>
                               setCharForm({
                                 ...charForm,
@@ -5596,7 +5667,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                             }
                             className="w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border border-cream-200 focus:outline-none focus:border-terracotta-500 text-xs font-semibold text-stone-800"
                           >
-                            {CHARACTER_CATEGORIES.map((cat) => (
+                            {dynamicCategories.map((cat) => (
                               <option key={cat} value={cat}>
                                 {cat}
                               </option>

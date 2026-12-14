@@ -16,7 +16,10 @@ import {
   type ProductPricingDiscount,
 } from "@/lib/pricing-discounts";
 import { FAMOUS_CHARACTERS, FamousCharacter } from "@/data/characters";
-import { inferCharacterCategory } from "@/lib/character-categories";
+import {
+  inferCharacterCategory,
+  resolveCatalogCategories,
+} from "@/lib/character-categories";
 import { dispatchEmailWithResend } from "@/lib/email-service";
 import { resolveAppUrl } from "@/lib/app-url";
 import { broadcastAdminOrderEvent } from "@/lib/realtime-broadcast";
@@ -78,6 +81,7 @@ export interface ProductFinishOption {
 
 export interface ProductCustomizationConfig {
   characters?: FamousCharacter[];
+  categories?: string[];
   sizes: typeof PRINT_PRESETS;
   frames: typeof FRAME_OPTIONS;
   finishes: ProductFinishOption[];
@@ -1193,16 +1197,19 @@ function normalizeWallArtCustomizationConfig(
     return {
       ...defaults,
       characters: [],
+      categories: resolveCatalogCategories(null, []),
     };
   }
+  const normalizedCharacters =
+    Array.isArray(raw.characters) && raw.characters.length > 0
+      ? raw.characters.map((c: FamousCharacter) => ({
+          ...c,
+          isAvailable: c.isAvailable ?? true,
+        }))
+      : [];
   return {
-    characters:
-      Array.isArray(raw.characters) && raw.characters.length > 0
-        ? raw.characters.map((c: FamousCharacter) => ({
-            ...c,
-            isAvailable: c.isAvailable ?? true,
-          }))
-        : [],
+    characters: normalizedCharacters,
+    categories: resolveCatalogCategories(raw.categories, normalizedCharacters),
     sizes:
       Array.isArray(raw.sizes) && raw.sizes.length > 0
         ? raw.sizes.map((s: any) => ({
@@ -1414,6 +1421,10 @@ export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
               ? {
                   ...normConfig,
                   characters: dbCharacters ?? [],
+                  categories: resolveCatalogCategories(
+                    normConfig.categories,
+                    dbCharacters ?? [],
+                  ),
                 }
               : isFotolienzoProductSlug(r.slug)
                 ? mergeFrameImagesFromWallArt(normConfig, wallArtNormConfig)

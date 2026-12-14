@@ -33,9 +33,11 @@ import {
 import { useCharacterEngagement } from "@/hooks/useCharacterEngagement";
 import { FAMOUS_CHARACTERS, FamousCharacter } from "@/data/characters";
 import {
-  CHARACTER_FILTER_TABS,
+  CHARACTER_CATEGORIES,
   type CharacterFilterTab,
+  buildCharacterFilterTabs,
   inferCharacterCategory,
+  resolveCatalogCategories,
 } from "@/lib/character-categories";
 import {
   AIProviderId,
@@ -135,6 +137,9 @@ export default function personalizedWallArt() {
   const [catalogCharacters, setCatalogCharacters] = useState<FamousCharacter[]>(
     [],
   );
+  const [catalogCategories, setCatalogCategories] = useState<string[]>([
+    ...CHARACTER_CATEGORIES,
+  ]);
   const [selectedCategory, setSelectedCategory] =
     useState<CharacterFilterTab>("Todos");
   const [catalogSizes, setCatalogSizes] =
@@ -1033,6 +1038,12 @@ export default function personalizedWallArt() {
 
         if (Array.isArray(cfg?.characters) && cfg.characters.length > 0) {
           applyDbCharacters(cfg.characters);
+        }
+
+        if (Array.isArray(cfg?.categories) && cfg.categories.length > 0) {
+          setCatalogCategories(
+            resolveCatalogCategories(cfg.categories, cfg.characters),
+          );
         }
 
         if (Array.isArray(cfg?.sizes)) {
@@ -2011,7 +2022,13 @@ export default function personalizedWallArt() {
                   categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
                 }
 
-                const visibleTabs = CHARACTER_FILTER_TABS.filter(
+                const allFilterTabs = buildCharacterFilterTabs(
+                  resolveCatalogCategories(
+                    catalogCategories,
+                    catalogCharacters,
+                  ),
+                );
+                const visibleTabs = allFilterTabs.filter(
                   (tab) =>
                     tab === "Todos" ||
                     tab === "Tendencias" ||
