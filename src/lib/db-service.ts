@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import type { Prisma } from "@prisma/client";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
 import {
   getSessionUser,
@@ -31,6 +32,7 @@ import {
 import {
   incrementCouponUsage,
   validateCouponCode,
+  type CouponValidationResult,
 } from "@/lib/coupons";
 import {
   getCharacterEngagementStats,
@@ -2256,6 +2258,36 @@ export async function enqueueEmail(input: {
   return record;
 }
 
+/**
+ * Despacha un correo previamente encolado (Patrón Outbox) fuera de la transacción SQL.
+ */
+export async function dispatchQueuedEmailById(emailId: string): Promise<void> {
+  if (!isDatabaseConfigured() || !emailId) return;
+  try {
+    const row = await prisma.emailQueue.findUnique({ where: { id: emailId } });
+    if (!row || row.status !== "pending") return;
+
+    const dispatchResult = await dispatchEmailWithResend({
+      to: row.to_email,
+      cc: row.cc,
+      subject: row.subject,
+      template: row.template,
+      data: (row.data as Record<string, any>) || {},
+    });
+
+    await prisma.emailQueue.update({
+      where: { id: emailId },
+      data: {
+        status: dispatchResult.sent ? "sent" : "pending",
+        attempts: { increment: 1 },
+        last_error: dispatchResult.error || null,
+      },
+    });
+  } catch (err) {
+    console.warn(`[dispatchQueuedEmailById] Outbox email ${emailId} warning:`, err);
+  }
+}
+
 export async function getEmailQueue(limit = 50): Promise<EmailQueueRecord[]> {
   if (isDatabaseConfigured()) {
     try {
@@ -2686,7 +2718,7 @@ export interface PreverifiedGatewayPaymentInput {
   raw_metadata?: Record<string, unknown>;
 }
 
-export async function createOrderWithSplitPayment(input: {
+export interface CreateOrderFullInput {
   buyer_id: string;
   product_id?: string;
   generation_job_id?: string | null;
@@ -2726,9 +2758,96 @@ export async function createOrderWithSplitPayment(input: {
     legal_name?: string;
     tax_address?: string;
   };
-}): Promise<OrderRecord> {
-  // Cada orden posee su propio ID y carpeta aislada en Storage (orders/<orderId>/*)
-  // para que ninguna orden comparta ni afecte los archivos de otra orden.
+}
+
+export interface PreparedOrderItemSnapshot {
+  id: string;
+  package_id: string;
+  product_id: string;
+  product_type: ProductType;
+  generation_job_id: string | null;
+  generation_job_settings: Record<string, unknown> | null;
+  quantity: number;
+  unit_price: number;
+  subtotal: number;
+  pet_photo_url: string | null;
+  generated_art_url: string;
+  customizations: OrderItemCustomizations;
+}
+
+export interface PreparedOrderSnapshot {
+  order_id: string;
+  package_id: string;
+  buyer_id: string;
+  payment_method: PaymentMethod;
+  shipping_cost: number;
+  operation_number: string | null;
+  proof_image_url: string | null;
+  notes: string | null;
+  app_url: string;
+  coupon_code: string | null;
+  prevalidated_coupon: NonNullable<CouponValidationResult["coupon"]> | null;
+  items: PreparedOrderItemSnapshot[];
+  shipping: {
+    name: string;
+    phone: string;
+    email: string;
+    address: string;
+    department: string;
+    province: string;
+    district: string;
+    reference: string;
+    document_type: string;
+    document_number: string;
+    latitude: number | null;
+    longitude: number | null;
+    map_url: string | null;
+  };
+  invoice: {
+    type: "boleta" | "factura";
+    doc_type: string;
+    number: string;
+    legal_name: string;
+    tax_address: string;
+  };
+  admin_emails: string[];
+  whatsapp_support: string;
+  payment_config_snapshot: {
+    bank_name: string;
+    account_number: string;
+    cci: string;
+    holder_name: string;
+    yape_phone: string;
+    yape_holder: string;
+    plin_phone: string;
+    plin_holder: string;
+  };
+}
+
+export interface MaterializedOrderResult {
+  order: OrderRecord;
+  queuedEmailIds: string[];
+  generationJobsToDismiss: Array<{
+    id: string;
+    prevSettings: Record<string, unknown> | null;
+  }>;
+  resolvedItemProductType: ProductType;
+  emailPayloads: Array<{
+    id: string;
+    to_email: string;
+    cc: string[];
+    subject: string;
+    template: string;
+    data: Record<string, unknown>;
+  }>;
+}
+
+/**
+ * Ejecuta TODAS las operaciones externas de Storage e I/O ANTES de cobrar o abrir la transacción SQL.
+ */
+export async function prepareOrderAssetsBeforePayment(
+  input: CreateOrderFullInput,
+): Promise<PreparedOrderSnapshot> {
   const orderId = crypto.randomUUID();
   const packageId = crypto.randomUUID();
 
@@ -2747,19 +2866,16 @@ export async function createOrderWithSplitPayment(input: {
           },
         ];
 
-  const [settings, dbOrderCount, validBuyerId, cleanProofImageUrl, resolvedItems] =
+  const [settings, validBuyerId, cleanProofImageUrl, resolvedItems] =
     await Promise.all([
       getPlatformSettings(),
-      isDatabaseConfigured()
-        ? prisma.order.count().catch(() => 0)
-        : readLocalDb().then((d) => d.orders.length),
       ensureValidBuyerIdInDatabase(input.buyer_id, input.shipping),
       isolateOrderAsset(input.proof_image_url, orderId, "proof", {
         maxDimension: 1200,
         quality: 82,
       }),
       Promise.all(
-        rawItems.map(async (rawItem, idx) => {
+        rawItems.map(async (rawItem, idx): Promise<PreparedOrderItemSnapshot> => {
           const itemIsFotolienzo =
             rawItem.customizations?.product_type === "fotolienzo" ||
             rawItem.customizations?.theme_id === "fotolienzo" ||
@@ -2827,11 +2943,13 @@ export async function createOrderWithSplitPayment(input: {
             product_id: validProductId,
             product_type: resolvedProductType,
             generation_job_id: existingJob?.id || null,
-            existingJob,
+            generation_job_settings:
+              existingJob?.settings && typeof existingJob.settings === "object"
+                ? (existingJob.settings as Record<string, unknown>)
+                : null,
             quantity: qty,
             unit_price: unitPrice,
             subtotal: itemSubtotal,
-            status: "pending" as const,
             pet_photo_url: cleanPetPhotoUrl || rawItem.pet_photo_url || null,
             generated_art_url: cleanGeneratedArtUrl || rawItem.generated_art_url,
             customizations: itemCustomizations,
@@ -2840,47 +2958,109 @@ export async function createOrderWithSplitPayment(input: {
       ),
     ]);
 
+  const bankCfg = settings.PAYMENT_METHODS_CONFIG.bank_transfer;
+  const yapeCfg = settings.PAYMENT_METHODS_CONFIG.yape;
+  const plinCfg = settings.PAYMENT_METHODS_CONFIG.plin;
+
+  return {
+    order_id: orderId,
+    package_id: packageId,
+    buyer_id: validBuyerId,
+    payment_method: input.payment_method,
+    shipping_cost: Number(input.shipping_cost.toFixed(2)),
+    operation_number: input.operation_number?.trim() || null,
+    proof_image_url: cleanProofImageUrl || input.proof_image_url || null,
+    notes: input.notes || null,
+    app_url: resolveAppUrl(input.app_url),
+    coupon_code: input.coupon_code?.trim() || null,
+    prevalidated_coupon: null,
+    items: resolvedItems,
+    shipping: {
+      name: input.shipping.name.trim(),
+      phone: input.shipping.phone.trim(),
+      email: input.shipping.email.trim(),
+      address: input.shipping.address.trim(),
+      department: input.shipping.department.trim(),
+      province: input.shipping.province.trim(),
+      district: input.shipping.district.trim(),
+      reference: input.shipping.reference?.trim() || "",
+      document_type: input.shipping.document_type || "DNI",
+      document_number: input.shipping.document_number?.trim() || "",
+      latitude: typeof input.shipping.latitude === "number" ? input.shipping.latitude : null,
+      longitude: typeof input.shipping.longitude === "number" ? input.shipping.longitude : null,
+      map_url: input.shipping.map_url || null,
+    },
+    invoice: {
+      type: input.invoice.type === "factura" ? "factura" : "boleta",
+      doc_type: input.invoice.doc_type,
+      number: input.invoice.number.trim(),
+      legal_name: input.invoice.legal_name?.trim() || input.shipping.name.trim(),
+      tax_address: input.invoice.tax_address?.trim() || input.shipping.address.trim(),
+    },
+    admin_emails: settings.ADMIN_NOTIFICATION_EMAILS.emails,
+    whatsapp_support:
+      settings.ADMIN_NOTIFICATION_EMAILS.whatsapp_support || "993 920 853",
+    payment_config_snapshot: {
+      bank_name: bankCfg.bank_name || "BCP Soles",
+      account_number: bankCfg.account_number || "",
+      cci: bankCfg.cci || "",
+      holder_name: bankCfg.holder_name || "",
+      yape_phone: yapeCfg.phone || "",
+      yape_holder: yapeCfg.holder_name || bankCfg.holder_name || "",
+      plin_phone: plinCfg.phone || "",
+      plin_holder: plinCfg.holder_name || bankCfg.holder_name || "",
+    },
+  };
+}
+
+/**
+ * Construye y persiste la orden + envío + comprobante + paquetes + ítems + transacción
+ * + Outbox de correos 100% dentro de una transacción PostgreSQL (sin llamadas HTTP externas).
+ */
+export async function materializeOrderInTransaction(
+  tx: Prisma.TransactionClient | null,
+  params: {
+    snapshot: PreparedOrderSnapshot;
+    preverified_payment?: PreverifiedGatewayPaymentInput | null;
+    prevalidated_coupon?: NonNullable<CouponValidationResult["coupon"]> | null;
+  },
+): Promise<MaterializedOrderResult> {
+  const { snapshot } = params;
+  const orderId = snapshot.order_id;
+  const packageId = snapshot.package_id;
+
+  const resolvedItems: PreparedOrderItemSnapshot[] = snapshot.items.map((it) => ({
+    ...it,
+    customizations: { ...(it.customizations || {}) },
+  }));
+
   let primaryItem = resolvedItems[0];
   let finalCustomizations = primaryItem.customizations;
   const resolvedItemProductType = primaryItem.product_type;
-  const finalProofImageUrl =
-    cleanProofImageUrl || input.proof_image_url || null;
+  const finalProofImageUrl = snapshot.proof_image_url;
 
   let subtotal = Number(
     resolvedItems.reduce((sum, it) => sum + it.subtotal, 0).toFixed(2),
   );
-  const shippingCost = Number(input.shipping_cost.toFixed(2));
+  const shippingCost = Number(snapshot.shipping_cost.toFixed(2));
 
-  // Validación autoritativa de cupón en servidor (Alcance 1 unidad por defecto + Mejor Beneficio sin acumulación)
+  const couponToApply =
+    params.prevalidated_coupon || snapshot.prevalidated_coupon || null;
   let appliedDiscountAmount = 0;
   let appliedCouponCode: string | null = null;
-  if (input.coupon_code && input.coupon_code.trim()) {
+
+  if (couponToApply) {
     const discountItemsInput = resolvedItems.map((it) => ({
       unitPriceWithPromo: Number(it.unit_price || 0),
       quantity: it.quantity,
-      catalogDiscountUnitPen: Number(
-        it.customizations?.catalog_discount_pen || 0,
-      ),
+      catalogDiscountUnitPen: Number(it.customizations?.catalog_discount_pen || 0),
       allowCouponStacking: it.customizations?.allow_coupon_stacking !== false,
     }));
-    const preCheck = resolveBestDiscountOrder(discountItemsInput, null);
-    const couponCheck = await validateCouponCode(
-      input.coupon_code,
-      preCheck.validationSubtotalForCoupon,
-    );
-    if (!couponCheck.valid || !couponCheck.coupon) {
-      throw new Error(
-        couponCheck.error || "El cupón de descuento ingresado no es válido.",
-      );
-    }
 
-    const finalResolution = resolveBestDiscountOrder(
-      discountItemsInput,
-      couponCheck.coupon,
-    );
+    const finalResolution = resolveBestDiscountOrder(discountItemsInput, couponToApply);
     if (finalResolution.couponBeatenByPromo) {
       throw new Error(
-        `Tu descuento promocional actual (-S/ ${finalResolution.beatenByPromoSavings.toFixed(2)}) ya te ofrece un ahorro mayor o igual al del cupón ${couponCheck.coupon.code} (-S/ ${finalResolution.couponCandidateDiscountOnBase.toFixed(2)} sobre precio lista).`,
+        `Tu descuento promocional actual (-S/ ${finalResolution.beatenByPromoSavings.toFixed(2)}) ya te ofrece un ahorro mayor o igual al del cupón ${couponToApply.code} (-S/ ${finalResolution.couponCandidateDiscountOnBase.toFixed(2)} sobre precio lista).`,
       );
     }
 
@@ -2890,20 +3070,14 @@ export async function createOrderWithSplitPayment(input: {
         finalResolution.appliedItemIndex !== null &&
         resolvedItems[finalResolution.appliedItemIndex]
       ) {
-        // Reemplazar promo SOLO en 1 unidad del ítem ganador; si qty > 1, separar 1 und. a precio lista
-        // y (qty - 1) und. conservando su promo para preservar unit_price * qty === subtotal exacto.
         const targetIdx = finalResolution.appliedItemIndex;
         const target = resolvedItems[targetIdx];
-        const unitPromoDisc = Number(
-          target.customizations?.catalog_discount_pen || 0,
-        );
+        const unitPromoDisc = Number(target.customizations?.catalog_discount_pen || 0);
         if (
           unitPromoDisc > 0 &&
           target.customizations?.allow_coupon_stacking === false
         ) {
-          const restoredUnitPrice = Number(
-            (target.unit_price + unitPromoDisc).toFixed(2),
-          );
+          const restoredUnitPrice = Number((target.unit_price + unitPromoDisc).toFixed(2));
           if (target.quantity <= 1) {
             target.unit_price = restoredUnitPrice;
             target.subtotal = restoredUnitPrice;
@@ -2912,11 +3086,10 @@ export async function createOrderWithSplitPayment(input: {
             (target.customizations as Record<string, any>).replaced_catalog_discount_label =
               target.customizations?.catalog_discount_label || null;
             (target.customizations as Record<string, any>).catalog_discount_pen = 0;
-            (target.customizations as Record<string, any>).catalog_discount_label =
-              null;
+            (target.customizations as Record<string, any>).catalog_discount_label = null;
           } else {
             const remainingQty = target.quantity - 1;
-            const couponUnitItem = {
+            const couponUnitItem: PreparedOrderItemSnapshot = {
               ...target,
               quantity: 1,
               unit_price: restoredUnitPrice,
@@ -2930,32 +3103,25 @@ export async function createOrderWithSplitPayment(input: {
                 catalog_discount_label: null,
               },
             };
-            const remainingPromoItem = {
+            const remainingPromoItem: PreparedOrderItemSnapshot = {
               ...target,
               id: crypto.randomUUID(),
               quantity: remainingQty,
               unit_price: target.unit_price,
               subtotal: Number((target.unit_price * remainingQty).toFixed(2)),
-              customizations: {
-                ...target.customizations,
-              },
+              customizations: { ...target.customizations },
             };
             resolvedItems.splice(targetIdx, 1, couponUnitItem, remainingPromoItem);
           }
         }
       } else {
-        // Alcance "entire_order": restaurar precio lista en todos los ítems con promo no acumulable
         for (const item of resolvedItems) {
-          const unitPromoDisc = Number(
-            item.customizations?.catalog_discount_pen || 0,
-          );
+          const unitPromoDisc = Number(item.customizations?.catalog_discount_pen || 0);
           if (
             unitPromoDisc > 0 &&
             item.customizations?.allow_coupon_stacking === false
           ) {
-            const restoredUnitPrice = Number(
-              (item.unit_price + unitPromoDisc).toFixed(2),
-            );
+            const restoredUnitPrice = Number((item.unit_price + unitPromoDisc).toFixed(2));
             item.unit_price = restoredUnitPrice;
             item.subtotal = Number((restoredUnitPrice * item.quantity).toFixed(2));
             (item.customizations as Record<string, any>).replaced_catalog_discount_pen =
@@ -2963,8 +3129,7 @@ export async function createOrderWithSplitPayment(input: {
             (item.customizations as Record<string, any>).replaced_catalog_discount_label =
               item.customizations?.catalog_discount_label || null;
             (item.customizations as Record<string, any>).catalog_discount_pen = 0;
-            (item.customizations as Record<string, any>).catalog_discount_label =
-              null;
+            (item.customizations as Record<string, any>).catalog_discount_label = null;
           }
         }
       }
@@ -2976,11 +3141,11 @@ export async function createOrderWithSplitPayment(input: {
     }
 
     appliedDiscountAmount = finalResolution.effectiveCouponDiscount;
-    appliedCouponCode = couponCheck.coupon.code;
+    appliedCouponCode = couponToApply.code;
     (finalCustomizations as Record<string, any>).coupon = {
-      code: couponCheck.coupon.code,
-      type: couponCheck.coupon.type,
-      value: couponCheck.coupon.value,
+      code: couponToApply.code,
+      type: couponToApply.type,
+      value: couponToApply.value,
       discount_amount: appliedDiscountAmount,
       apply_scope: finalResolution.appliedScope,
       applied_units: finalResolution.appliedUnits,
@@ -2992,7 +3157,7 @@ export async function createOrderWithSplitPayment(input: {
     Math.max(0, subtotal - appliedDiscountAmount + shippingCost).toFixed(2),
   );
   const isCourtesyOrder = totalAmount <= 0 && appliedDiscountAmount > 0;
-  const gatewayPay = input.preverified_payment || null;
+  const gatewayPay = params.preverified_payment || null;
   const isGatewayVerified = Boolean(gatewayPay && gatewayPay.charge_id);
 
   if (!isCourtesyOrder && !isGatewayVerified && !finalProofImageUrl) {
@@ -3001,22 +3166,23 @@ export async function createOrderWithSplitPayment(input: {
     );
   }
 
-  // Regla de Negocio Oficial: Cobro del 100% al ordenar (Pasarela online o Cortesía S/ 0.00 cubierta 100% por cupón)
   const advanceAmount = totalAmount;
   const remainingAmount = 0;
 
-  let sequence = dbOrderCount + 1;
+  const dbOrderCount = tx
+    ? await tx.order.count()
+    : await readLocalDb().then((d) => d.orders.length);
+
+  const sequence = dbOrderCount + 1;
   let orderCode = generateOrderCode(sequence);
-  if (isDatabaseConfigured()) {
-    try {
-      const collision = await prisma.order.findUnique({
-        where: { order_code: orderCode },
-        select: { id: true },
-      });
-      if (collision) {
-        orderCode = `ORD-${new Date().getFullYear()}-${String(sequence).padStart(4, "0")}-${Math.floor(10 + Math.random() * 89)}`;
-      }
-    } catch {}
+  if (tx) {
+    const collision = await tx.order.findUnique({
+      where: { order_code: orderCode },
+      select: { id: true },
+    });
+    if (collision) {
+      orderCode = `ORD-${new Date().getFullYear()}-${String(sequence).padStart(4, "0")}-${Math.floor(10 + Math.random() * 89)}`;
+    }
   }
 
   const trackingId = generateTrackingId();
@@ -3025,10 +3191,7 @@ export async function createOrderWithSplitPayment(input: {
     Date.now() + 4 * 24 * 60 * 60 * 1000,
   ).toISOString();
 
-  const bankCfg = settings.PAYMENT_METHODS_CONFIG.bank_transfer;
-  const yapeCfg = settings.PAYMENT_METHODS_CONFIG.yape;
-  const plinCfg = settings.PAYMENT_METHODS_CONFIG.plin;
-
+  const pCfg = snapshot.payment_config_snapshot;
   let advancePaymentNotes = "Pago total del 100% al confirmar pedido";
   if (isCourtesyOrder) {
     advancePaymentNotes = `Cortesía cubierto al 100% con cupón ${appliedCouponCode || ""}`.trim();
@@ -3044,12 +3207,12 @@ export async function createOrderWithSplitPayment(input: {
       ? ` · Aut: ${gatewayPay.authorization_code}`
       : "";
     advancePaymentNotes = `Pago 100% verificado automáticamente vía ${providerLabel} (${cardDescriptor}${authPart})`;
-  } else if (input.payment_method === "bank_transfer") {
-    advancePaymentNotes = `Pago 100% vía Transferencia (${bankCfg.bank_name || "BCP Soles"} · Cta: ${bankCfg.account_number} · CCI: ${bankCfg.cci} · Titular: ${bankCfg.holder_name})`;
-  } else if (input.payment_method === "yape") {
-    advancePaymentNotes = `Pago 100% vía Yape (Tel: ${yapeCfg.phone} · Titular: ${yapeCfg.holder_name || bankCfg.holder_name})`;
-  } else if (input.payment_method === "plin") {
-    advancePaymentNotes = `Pago 100% vía Plin (Tel: ${plinCfg.phone} · Titular: ${plinCfg.holder_name || bankCfg.holder_name})`;
+  } else if (snapshot.payment_method === "bank_transfer") {
+    advancePaymentNotes = `Pago 100% vía Transferencia (${pCfg.bank_name} · Cta: ${pCfg.account_number} · CCI: ${pCfg.cci} · Titular: ${pCfg.holder_name})`;
+  } else if (snapshot.payment_method === "yape") {
+    advancePaymentNotes = `Pago 100% vía Yape (Tel: ${pCfg.yape_phone} · Titular: ${pCfg.yape_holder})`;
+  } else if (snapshot.payment_method === "plin") {
+    advancePaymentNotes = `Pago 100% vía Plin (Tel: ${pCfg.plin_phone} · Titular: ${pCfg.plin_holder})`;
   }
 
   const finalOperationNumber = isCourtesyOrder
@@ -3058,7 +3221,7 @@ export async function createOrderWithSplitPayment(input: {
       : "CORTESIA-100"
     : isGatewayVerified && gatewayPay
       ? gatewayPay.charge_id
-      : input.operation_number?.trim() || null;
+      : snapshot.operation_number || null;
 
   const isImmediatelyVerified = isCourtesyOrder || isGatewayVerified;
   const txCurrency =
@@ -3078,17 +3241,17 @@ export async function createOrderWithSplitPayment(input: {
     id: orderId,
     order_code: orderCode,
     tracking_id: trackingId,
-    buyer_id: validBuyerId,
+    buyer_id: snapshot.buyer_id,
     status: "pending",
     payment_status: isImmediatelyVerified ? "paid_full" : "partial_pending",
-    payment_method: input.payment_method,
+    payment_method: snapshot.payment_method,
     subtotal,
     shipping_cost: shippingCost,
     tax_amount: 0,
     total_amount: totalAmount,
     advance_amount: advanceAmount,
     remaining_amount: remainingAmount,
-    notes: input.notes || null,
+    notes: snapshot.notes || null,
     manufacturing_started_at: null,
     shipped_at: null,
     delivered_at: null,
@@ -3098,46 +3261,44 @@ export async function createOrderWithSplitPayment(input: {
     shipping: {
       id: crypto.randomUUID(),
       order_id: orderId,
-      name: input.shipping.name.trim(),
-      phone: input.shipping.phone.trim(),
-      email: input.shipping.email.trim(),
-      address: input.shipping.address.trim(),
-      department: input.shipping.department.trim(),
-      province: input.shipping.province.trim(),
-      district: input.shipping.district.trim(),
-      reference: input.shipping.reference?.trim() || null,
-      document_type: input.shipping.document_type || "DNI",
-      document_number: input.shipping.document_number?.trim() || null,
+      name: snapshot.shipping.name,
+      phone: snapshot.shipping.phone,
+      email: snapshot.shipping.email,
+      address: snapshot.shipping.address,
+      department: snapshot.shipping.department,
+      province: snapshot.shipping.province,
+      district: snapshot.shipping.district,
+      reference: snapshot.shipping.reference || null,
+      document_type: snapshot.shipping.document_type || "DNI",
+      document_number: snapshot.shipping.document_number || null,
       latitude:
-        typeof input.shipping.latitude === "number"
-          ? input.shipping.latitude
+        typeof snapshot.shipping.latitude === "number"
+          ? snapshot.shipping.latitude
           : typeof finalCustomizations.delivery_location?.lat === "number"
             ? finalCustomizations.delivery_location.lat
             : null,
       longitude:
-        typeof input.shipping.longitude === "number"
-          ? input.shipping.longitude
+        typeof snapshot.shipping.longitude === "number"
+          ? snapshot.shipping.longitude
           : typeof finalCustomizations.delivery_location?.lng === "number"
             ? finalCustomizations.delivery_location.lng
             : null,
       map_url:
-        input.shipping.map_url ||
+        snapshot.shipping.map_url ||
         finalCustomizations.delivery_location?.google_maps_url ||
-        (typeof input.shipping.latitude === "number" &&
-        typeof input.shipping.longitude === "number"
-          ? `https://www.google.com/maps?q=${input.shipping.latitude.toFixed(6)},${input.shipping.longitude.toFixed(6)}`
+        (typeof snapshot.shipping.latitude === "number" &&
+        typeof snapshot.shipping.longitude === "number"
+          ? `https://www.google.com/maps?q=${snapshot.shipping.latitude.toFixed(6)},${snapshot.shipping.longitude.toFixed(6)}`
           : null),
     },
     invoice: {
       id: crypto.randomUUID(),
       order_id: orderId,
-      type: input.invoice.type,
-      doc_type: input.invoice.doc_type,
-      number: input.invoice.number.trim(),
-      legal_name:
-        input.invoice.legal_name?.trim() || input.shipping.name.trim(),
-      tax_address:
-        input.invoice.tax_address?.trim() || input.shipping.address.trim(),
+      type: snapshot.invoice.type,
+      doc_type: snapshot.invoice.doc_type,
+      number: snapshot.invoice.number,
+      legal_name: snapshot.invoice.legal_name,
+      tax_address: snapshot.invoice.tax_address,
       sunat_status: "pending",
       sunat_pdf_url: null,
     },
@@ -3151,10 +3312,9 @@ export async function createOrderWithSplitPayment(input: {
         courier: "Apolena Express Delivery",
         tracking_number: trackingId,
         tracking_url: `/track/${trackingId}`,
-        carrier_phone:
-          settings.ADMIN_NOTIFICATION_EMAILS.whatsapp_support || "993 920 853",
+        carrier_phone: snapshot.whatsapp_support,
         estimated_delivery: estimatedDelivery,
-        destination_address: `${input.shipping.address}, ${input.shipping.district}, ${input.shipping.department}`,
+        destination_address: `${snapshot.shipping.address}, ${snapshot.shipping.district}, ${snapshot.shipping.department}`,
         subtotal,
         items: resolvedItems.map((it) => ({
           id: it.id,
@@ -3165,7 +3325,7 @@ export async function createOrderWithSplitPayment(input: {
           quantity: it.quantity,
           unit_price: it.unit_price,
           subtotal: it.subtotal,
-          status: it.status,
+          status: "pending",
           pet_photo_url: it.pet_photo_url,
           generated_art_url: it.generated_art_url,
           customizations: it.customizations,
@@ -3177,14 +3337,14 @@ export async function createOrderWithSplitPayment(input: {
         id: crypto.randomUUID(),
         order_id: orderId,
         payment_stage: "advance_50",
-        payment_method: input.payment_method,
+        payment_method: snapshot.payment_method,
         status: isImmediatelyVerified ? "verified" : "pending_verification",
         amount: txAmount,
         currency: txCurrency,
         operation_number: finalOperationNumber,
         proof_image_url: isImmediatelyVerified ? null : finalProofImageUrl,
-        payer_name: input.shipping.name.trim(),
-        payer_phone: input.shipping.phone.trim(),
+        payer_name: snapshot.shipping.name,
+        payer_phone: snapshot.shipping.phone,
         notes: advancePaymentNotes,
         raw_metadata: txRawMetadata || null,
         verified_by: null,
@@ -3195,148 +3355,109 @@ export async function createOrderWithSplitPayment(input: {
     reviews: [],
   };
 
-  if (isDatabaseConfigured()) {
-    const buildOrderCreateData = (includeItemProductType: boolean) => ({
-      id: newOrder.id,
-      order_code: newOrder.order_code,
-      tracking_id: newOrder.tracking_id,
-      buyer_id: validBuyerId,
-      status: newOrder.status,
-      payment_status: newOrder.payment_status,
-      payment_method: newOrder.payment_method,
-      subtotal: newOrder.subtotal,
-      shipping_cost: newOrder.shipping_cost,
-      tax_amount: newOrder.tax_amount,
-      total_amount: newOrder.total_amount,
-      advance_amount: newOrder.advance_amount,
-      remaining_amount: newOrder.remaining_amount,
-      notes: newOrder.notes,
-      manufacturing_started_at: null,
-      shipping: newOrder.shipping
-        ? {
-            create: {
-              id: newOrder.shipping.id,
-              name: newOrder.shipping.name,
-              phone: newOrder.shipping.phone,
-              email: newOrder.shipping.email,
-              address: newOrder.shipping.address,
-              department: newOrder.shipping.department,
-              province: newOrder.shipping.province,
-              district: newOrder.shipping.district,
-              reference: newOrder.shipping.reference,
-              document_type: newOrder.shipping.document_type,
-              document_number: newOrder.shipping.document_number,
-              latitude: newOrder.shipping.latitude ?? null,
-              longitude: newOrder.shipping.longitude ?? null,
-              map_url: newOrder.shipping.map_url ?? null,
+  if (tx) {
+    await tx.order.create({
+      data: {
+        id: newOrder.id,
+        order_code: newOrder.order_code,
+        tracking_id: newOrder.tracking_id,
+        buyer_id: snapshot.buyer_id,
+        status: newOrder.status,
+        payment_status: newOrder.payment_status,
+        payment_method: newOrder.payment_method,
+        subtotal: newOrder.subtotal,
+        shipping_cost: newOrder.shipping_cost,
+        tax_amount: newOrder.tax_amount,
+        total_amount: newOrder.total_amount,
+        advance_amount: newOrder.advance_amount,
+        remaining_amount: newOrder.remaining_amount,
+        notes: newOrder.notes,
+        manufacturing_started_at: null,
+        shipping: newOrder.shipping
+          ? {
+              create: {
+                id: newOrder.shipping.id,
+                name: newOrder.shipping.name,
+                phone: newOrder.shipping.phone,
+                email: newOrder.shipping.email,
+                address: newOrder.shipping.address,
+                department: newOrder.shipping.department,
+                province: newOrder.shipping.province,
+                district: newOrder.shipping.district,
+                reference: newOrder.shipping.reference,
+                document_type: newOrder.shipping.document_type,
+                document_number: newOrder.shipping.document_number,
+                latitude: newOrder.shipping.latitude ?? null,
+                longitude: newOrder.shipping.longitude ?? null,
+                map_url: newOrder.shipping.map_url ?? null,
+              },
+            }
+          : undefined,
+        invoice: newOrder.invoice
+          ? {
+              create: {
+                id: newOrder.invoice.id,
+                type: newOrder.invoice.type,
+                doc_type: newOrder.invoice.doc_type,
+                number: newOrder.invoice.number,
+                legal_name: newOrder.invoice.legal_name,
+                tax_address: newOrder.invoice.tax_address,
+                sunat_status: "pending",
+              },
+            }
+          : undefined,
+        packages: {
+          create: {
+            id: packageId,
+            package_number: 1,
+            total_packages: 1,
+            status: "pending",
+            courier: "Apolena Express Delivery",
+            tracking_number: trackingId,
+            tracking_url: `/track/${trackingId}`,
+            carrier_phone: snapshot.whatsapp_support,
+            estimated_delivery: new Date(estimatedDelivery),
+            destination_address: `${snapshot.shipping.address}, ${snapshot.shipping.district}, ${snapshot.shipping.department}`,
+            subtotal,
+            items: {
+              create: resolvedItems.map((it) => ({
+                id: it.id,
+                product_id: it.product_id,
+                product_type: it.product_type,
+                generation_job_id: it.generation_job_id,
+                quantity: it.quantity,
+                unit_price: it.unit_price,
+                subtotal: it.subtotal,
+                status: "pending",
+                pet_photo_url: it.pet_photo_url,
+                generated_art_url: it.generated_art_url,
+                customizations: it.customizations as any,
+              })),
             },
-          }
-        : undefined,
-      invoice: newOrder.invoice
-        ? {
-            create: {
-              id: newOrder.invoice.id,
-              type: newOrder.invoice.type,
-              doc_type: newOrder.invoice.doc_type,
-              number: newOrder.invoice.number,
-              legal_name: newOrder.invoice.legal_name,
-              tax_address: newOrder.invoice.tax_address,
-              sunat_status: "pending",
-            },
-          }
-        : undefined,
-      packages: {
-        create: {
-          id: packageId,
-          package_number: 1,
-          total_packages: 1,
-          status: "pending",
-          courier: "Apolena Express Delivery",
-          tracking_number: trackingId,
-          tracking_url: `/track/${trackingId}`,
-          carrier_phone:
-            settings.ADMIN_NOTIFICATION_EMAILS.whatsapp_support ||
-            "993 920 853",
-          estimated_delivery: new Date(estimatedDelivery),
-          destination_address: `${input.shipping.address}, ${input.shipping.district}, ${input.shipping.department}`,
-          subtotal,
-          items: {
-            create: resolvedItems.map((it) => ({
-              id: it.id,
-              product_id: it.product_id,
-              ...(includeItemProductType
-                ? { product_type: it.product_type }
-                : {}),
-              generation_job_id: it.generation_job_id,
-              quantity: it.quantity,
-              unit_price: it.unit_price,
-              subtotal: it.subtotal,
-              status: "pending",
-              pet_photo_url: it.pet_photo_url,
-              generated_art_url: it.generated_art_url,
-              customizations: it.customizations as any,
-            })),
+          },
+        },
+        paymentTransactions: {
+          create: {
+            id: newOrder.paymentTransactions[0].id,
+            payment_stage: "advance_50",
+            payment_method: snapshot.payment_method,
+            status: isImmediatelyVerified ? "verified" : "pending_verification",
+            amount: txAmount,
+            currency: txCurrency,
+            operation_number: finalOperationNumber,
+            proof_image_url: isImmediatelyVerified ? null : finalProofImageUrl,
+            payer_name: snapshot.shipping.name,
+            payer_phone: snapshot.shipping.phone,
+            notes: advancePaymentNotes,
+            raw_metadata: (txRawMetadata as any) ?? undefined,
+            verified_by: null,
+            verified_at: isImmediatelyVerified ? new Date(now) : null,
           },
         },
       },
-      paymentTransactions: {
-        create: {
-          id: newOrder.paymentTransactions[0].id,
-          payment_stage: "advance_50",
-          payment_method: input.payment_method,
-          status: isImmediatelyVerified ? "verified" : "pending_verification",
-          amount: txAmount,
-          currency: txCurrency,
-          operation_number: finalOperationNumber,
-          proof_image_url: isImmediatelyVerified ? null : finalProofImageUrl,
-          payer_name: input.shipping.name.trim(),
-          payer_phone: input.shipping.phone.trim(),
-          notes: advancePaymentNotes,
-          raw_metadata: (txRawMetadata as any) ?? undefined,
-          verified_by: null,
-          verified_at: isImmediatelyVerified ? new Date(now) : null,
-        },
-      },
     });
-
-    try {
-      await prisma.order.create({
-        data: buildOrderCreateData(true),
-      });
-    } catch (e: unknown) {
-      const errMsg = e instanceof Error ? e.message : String(e);
-      if (errMsg.includes("Unknown argument `product_type`")) {
-        // Fallback seguro si next dev mantiene en memoria un PrismaClient previo a `prisma generate`
-        console.warn(
-          "PrismaClient en memoria desactualizado para `product_type`; reintentando creación y actualizando columna vía SQL...",
-        );
-        await prisma.order.create({
-          data: buildOrderCreateData(false),
-        });
-        for (const it of resolvedItems) {
-          await prisma
-            .$executeRaw`UPDATE order_items SET product_type = ${it.product_type} WHERE id = ${it.id}::uuid`
-            .catch((sqlErr) =>
-              console.warn("No se pudo actualizar product_type vía SQL:", sqlErr),
-            );
-        }
-      } else {
-        console.error("Prisma createOrderWithSplitPayment error:", e);
-        throw new Error(
-          `No se pudo registrar la orden en base de datos: ${errMsg}`,
-        );
-      }
-    }
   }
 
-  void readLocalDb().then((db) => {
-    db.orders.unshift(newOrder);
-    writeLocalDb(db);
-  });
-
-  // Doble notificación obligatoria en email_queue (await para garantizar envío antes del freeze de Vercel Serverless):
-  const adminEmails = settings.ADMIN_NOTIFICATION_EMAILS.emails;
-  const effectiveAppUrl = resolveAppUrl(input.app_url);
   const totalItemsQty = resolvedItems.reduce((sum, it) => sum + it.quantity, 0);
   const distinctProductTypes = Array.from(
     new Set(resolvedItems.map((it) => it.product_type)),
@@ -3365,79 +3486,117 @@ export async function createOrderWithSplitPayment(input: {
     dedication_note: it.customizations?.dedication_note || null,
   }));
 
-  try {
-    await Promise.all([
-      enqueueEmail({
-        to_email: input.shipping.email,
-        subject: `¡Recibimos tu orden ${orderCode} en Apolena!`,
-        template: "order_created_buyer",
-        data: {
-          order_code: orderCode,
-          tracking_id: trackingId,
-          buyer_name: input.shipping.name,
-          total_amount: totalAmount,
-          advance_amount: advanceAmount,
-          remaining_amount: remainingAmount,
-          payment_method: input.payment_method,
-          shipping_address: `${input.shipping.address}, ${input.shipping.district}, ${input.shipping.department}`,
-          bank_name: bankCfg.bank_name,
-          account_number: bankCfg.account_number,
-          cci: bankCfg.cci,
-          holder_name: bankCfg.holder_name,
-          product_type: resolvedItemProductType,
-          customizations: stripHeavyFieldsForEmailData(finalCustomizations),
-          items: emailItemsSummary,
-          app_url: effectiveAppUrl,
-          tracking_url: `${effectiveAppUrl}/track/${trackingId}`,
-        },
-      }),
-      enqueueEmail({
-        to_email: adminEmails[0] || "apolenaperu@gmail.com",
-        cc: adminEmails.slice(1),
-        subject: `[NUEVA ORDEN · ${adminProductTag}] ${orderCode} · Pago 100%: S/ ${totalAmount.toFixed(2)}`,
-        template: "order_created_admin",
-        data: {
-          order_id: orderId,
-          order_code: orderCode,
-          tracking_id: trackingId,
-          buyer_name: input.shipping.name,
-          buyer_phone: input.shipping.phone,
-          buyer_email: input.shipping.email,
-          shipping_address: `${input.shipping.address}, ${input.shipping.district}, ${input.shipping.department}`,
-          payment_method: input.payment_method,
-          operation_number: input.operation_number,
-          advance_amount: advanceAmount,
-          remaining_amount: remainingAmount,
-          product_type: resolvedItemProductType,
-          customizations: stripHeavyFieldsForEmailData(finalCustomizations),
-          items: emailItemsSummary,
-          app_url: effectiveAppUrl,
-          admin_url: `${effectiveAppUrl}/dashboard`,
-        },
-      }),
-    ]);
-  } catch (err) {
-    console.warn("Background email dispatch warning:", err);
+  const buyerEmailId = crypto.randomUUID();
+  const adminEmailId = crypto.randomUUID();
+  const emailPayloads = [
+    {
+      id: buyerEmailId,
+      to_email: snapshot.shipping.email,
+      cc: [] as string[],
+      subject: `¡Recibimos tu orden ${orderCode} en Apolena!`,
+      template: "order_created_buyer",
+      data: {
+        order_code: orderCode,
+        tracking_id: trackingId,
+        buyer_name: snapshot.shipping.name,
+        total_amount: totalAmount,
+        advance_amount: advanceAmount,
+        remaining_amount: remainingAmount,
+        payment_method: snapshot.payment_method,
+        shipping_address: `${snapshot.shipping.address}, ${snapshot.shipping.district}, ${snapshot.shipping.department}`,
+        bank_name: pCfg.bank_name,
+        account_number: pCfg.account_number,
+        cci: pCfg.cci,
+        holder_name: pCfg.holder_name,
+        product_type: resolvedItemProductType,
+        customizations: stripHeavyFieldsForEmailData(finalCustomizations),
+        items: emailItemsSummary,
+        app_url: snapshot.app_url,
+        tracking_url: `${snapshot.app_url}/track/${trackingId}`,
+      },
+    },
+    {
+      id: adminEmailId,
+      to_email: snapshot.admin_emails[0] || "apolenaperu@gmail.com",
+      cc: snapshot.admin_emails.slice(1),
+      subject: `[NUEVA ORDEN · ${adminProductTag}] ${orderCode} · Pago 100%: S/ ${totalAmount.toFixed(2)}`,
+      template: "order_created_admin",
+      data: {
+        order_id: orderId,
+        order_code: orderCode,
+        tracking_id: trackingId,
+        buyer_name: snapshot.shipping.name,
+        buyer_phone: snapshot.shipping.phone,
+        buyer_email: snapshot.shipping.email,
+        shipping_address: `${snapshot.shipping.address}, ${snapshot.shipping.district}, ${snapshot.shipping.department}`,
+        payment_method: snapshot.payment_method,
+        operation_number: finalOperationNumber,
+        advance_amount: advanceAmount,
+        remaining_amount: remainingAmount,
+        product_type: resolvedItemProductType,
+        customizations: stripHeavyFieldsForEmailData(finalCustomizations),
+        items: emailItemsSummary,
+        app_url: snapshot.app_url,
+        admin_url: `${snapshot.app_url}/dashboard`,
+      },
+    },
+  ];
+
+  if (tx) {
+    await tx.emailQueue.createMany({
+      data: emailPayloads.map((ep) => ({
+        id: ep.id,
+        to_email: ep.to_email,
+        cc: ep.cc,
+        subject: ep.subject,
+        template: ep.template,
+        data: ep.data as any,
+        status: "pending",
+        attempts: 0,
+        max_attempts: 3,
+        last_error: null,
+      })),
+    });
   }
 
-  if (appliedCouponCode) {
-    await incrementCouponUsage(appliedCouponCode);
-  }
+  const generationJobsToDismiss = resolvedItems
+    .filter((it) => it.generation_job_id)
+    .map((it) => ({
+      id: it.generation_job_id!,
+      prevSettings: it.generation_job_settings,
+    }));
 
-  // Ocultar automáticamente las creaciones ya ordenadas del historial activo del Estudio IA
+  return {
+    order: newOrder,
+    queuedEmailIds: [buyerEmailId, adminEmailId],
+    generationJobsToDismiss,
+    resolvedItemProductType,
+    emailPayloads,
+  };
+}
+
+/**
+ * Ejecuta los efectos secundarios posteriores al commit SQL (Outbox emails, ocultar jobs del Estudio, realtime).
+ */
+export async function runPostOrderSideEffects(
+  result: MaterializedOrderResult,
+): Promise<void> {
+  void readLocalDb().then((db) => {
+    db.orders.unshift(result.order);
+    writeLocalDb(db);
+  });
+
   if (isDatabaseConfigured()) {
-    const jobsToDismiss = resolvedItems.filter(
-      (it) => it.generation_job_id && it.existingJob,
-    );
-    await Promise.all(
-      jobsToDismiss.map(async (it) => {
+    await Promise.all([
+      ...result.queuedEmailIds.map((id) => dispatchQueuedEmailById(id)),
+      ...result.generationJobsToDismiss.map(async (jobItem) => {
         try {
           const prevSettings =
-            it.existingJob?.settings && typeof it.existingJob.settings === "object"
-              ? (it.existingJob.settings as Record<string, unknown>)
+            jobItem.prevSettings && typeof jobItem.prevSettings === "object"
+              ? jobItem.prevSettings
               : {};
           await prisma.generationJob.update({
-            where: { id: it.generation_job_id! },
+            where: { id: jobItem.id },
             data: {
               settings: {
                 ...prevSettings,
@@ -3447,22 +3606,80 @@ export async function createOrderWithSplitPayment(input: {
           });
         } catch (dismissErr) {
           console.warn(
-            "[createOrderWithSplitPayment] dismiss studio job warning:",
+            "[runPostOrderSideEffects] dismiss studio job warning:",
             dismissErr,
           );
         }
       }),
-    );
+    ]);
+  } else {
+    for (const ep of result.emailPayloads) {
+      await enqueueEmail({
+        to_email: ep.to_email,
+        cc: ep.cc,
+        subject: ep.subject,
+        template: ep.template,
+        data: ep.data,
+      }).catch(() => null);
+    }
   }
 
   await broadcastAdminOrderEvent({
     action: "created",
-    orderId: newOrder.id,
-    orderCode: newOrder.order_code,
-    productType: resolvedItemProductType,
-  });
+    orderId: result.order.id,
+    orderCode: result.order.order_code,
+    productType: result.resolvedItemProductType,
+  }).catch(() => null);
+}
 
-  return newOrder;
+export async function createOrderWithSplitPayment(
+  input: CreateOrderFullInput,
+): Promise<OrderRecord> {
+  const snapshot = await prepareOrderAssetsBeforePayment(input);
+
+  let prevalidatedCoupon: NonNullable<CouponValidationResult["coupon"]> | null = null;
+  if (snapshot.coupon_code) {
+    const discountItemsInput = snapshot.items.map((it) => ({
+      unitPriceWithPromo: Number(it.unit_price || 0),
+      quantity: it.quantity,
+      catalogDiscountUnitPen: Number(it.customizations?.catalog_discount_pen || 0),
+      allowCouponStacking: it.customizations?.allow_coupon_stacking !== false,
+    }));
+    const preCheck = resolveBestDiscountOrder(discountItemsInput, null);
+    const couponCheck = await validateCouponCode(
+      snapshot.coupon_code,
+      preCheck.validationSubtotalForCoupon,
+    );
+    if (!couponCheck.valid || !couponCheck.coupon) {
+      throw new Error(
+        couponCheck.error || "El cupón de descuento ingresado no es válido.",
+      );
+    }
+    prevalidatedCoupon = couponCheck.coupon;
+  }
+
+  const materialized = isDatabaseConfigured()
+    ? await prisma.$transaction(
+        (tx) =>
+          materializeOrderInTransaction(tx, {
+            snapshot,
+            preverified_payment: input.preverified_payment || null,
+            prevalidated_coupon: prevalidatedCoupon,
+          }),
+        { maxWait: 5000, timeout: 15000 },
+      )
+    : await materializeOrderInTransaction(null, {
+        snapshot,
+        preverified_payment: input.preverified_payment || null,
+        prevalidated_coupon: prevalidatedCoupon,
+      });
+
+  if (prevalidatedCoupon) {
+    await incrementCouponUsage(prevalidatedCoupon.code);
+  }
+
+  await runPostOrderSideEffects(materialized);
+  return materialized.order;
 }
 
 export async function getOrdersByBuyer(

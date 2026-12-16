@@ -1,10 +1,16 @@
 import { NextResponse } from "next/server";
 import { SESSION_COOKIE_NAME } from "@/lib/auth";
+import { prisma, isDatabaseConfigured } from "@/lib/prisma";
+import { reserveCouponUsageTx } from "@/lib/coupons";
+import { resolveBestDiscountOrder } from "@/lib/pricing-discounts";
 import {
   createOrderWithSplitPayment,
   getAuthoritativeSessionUser,
   getOrdersByBuyer,
+  materializeOrderInTransaction,
   PaymentMethod,
+  prepareOrderAssetsBeforePayment,
+  runPostOrderSideEffects,
 } from "@/lib/db-service";
 import {
   enrichOrderItemsWithMasterArt,
@@ -143,8 +149,7 @@ export async function POST(request: Request) {
     );
 
     const firstEnriched = enrichedItems[0];
-
-    const createdOrder = await createOrderWithSplitPayment({
+    const orderInput = {
       buyer_id: sessionUser.id,
       product_id: firstEnriched.product_id,
       app_url: getRequestOrigin(request),
@@ -155,7 +160,7 @@ export async function POST(request: Request) {
       unit_price: firstEnriched.unit_price,
       items: enrichedItems,
       shipping_cost: quote.shippingCostPen,
-      payment_method: "courtesy",
+      payment_method: "courtesy" as PaymentMethod,
       operation_number: `CUPON-${quote.appliedCouponCode || couponCode}`,
       proof_image_url: null,
       coupon_code: quote.appliedCouponCode || couponCode,
@@ -179,13 +184,55 @@ export async function POST(request: Request) {
         map_url: shipping.map_url || null,
       },
       invoice: {
-        type: body.invoice?.type === "factura" ? "factura" : "boleta",
+        type: (body.invoice?.type === "factura" ? "factura" : "boleta") as
+          | "boleta"
+          | "factura",
         doc_type: body.invoice?.type === "factura" ? "RUC" : "DNI",
         number: body.invoice?.number || shipping.document_number || "",
         legal_name: body.invoice?.legal_name || shipping.name,
         tax_address: body.invoice?.tax_address || shipping.address,
       },
-    });
+    };
+
+    let createdOrder;
+    if (isDatabaseConfigured()) {
+      const snapshot = await prepareOrderAssetsBeforePayment(orderInput);
+      const validationSubtotalForCoupon = resolveBestDiscountOrder(
+        snapshot.items.map((it) => ({
+          unitPriceWithPromo: Number(it.unit_price || 0),
+          quantity: it.quantity,
+          catalogDiscountUnitPen: Number(
+            it.customizations?.catalog_discount_pen || 0,
+          ),
+          allowCouponStacking:
+            it.customizations?.allow_coupon_stacking !== false,
+        })),
+        null,
+      ).validationSubtotalForCoupon;
+
+      const materialized = await prisma.$transaction(
+        async (tx) => {
+          const reservation = await reserveCouponUsageTx(
+            tx,
+            quote.appliedCouponCode || couponCode,
+            validationSubtotalForCoupon,
+          );
+          if (!reservation.ok) {
+            throw new Error(reservation.error);
+          }
+          return materializeOrderInTransaction(tx, {
+            snapshot,
+            prevalidated_coupon: reservation.coupon,
+          });
+        },
+        { maxWait: 5000, timeout: 15000 },
+      );
+
+      await runPostOrderSideEffects(materialized);
+      createdOrder = materialized.order;
+    } else {
+      createdOrder = await createOrderWithSplitPayment(orderInput);
+    }
 
     const metaEventId = await sendOrderPurchaseMetaCapi({
       request,

@@ -836,6 +836,18 @@ function CheckoutContent() {
         setPaymentStepLabel("Procesando cobro seguro...");
         let attempt = await sendCharge(null);
 
+        const releaseCancelled3DSIntent = async (
+          key: string,
+          reason: string,
+        ) => {
+          await fetch("/api/payments/cancel", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ idempotencyKey: key, reason }),
+            keepalive: true,
+          }).catch(() => null);
+        };
+
         if (attempt.data?.status === "requires_3ds") {
           setPaymentStepLabel(
             "Esperando verificación de seguridad 3D Secure...",
@@ -849,6 +861,7 @@ function CheckoutContent() {
               currency: quoteData.currency || activeCurrency,
             });
             if (!threeDS) {
+              await releaseCancelled3DSIntent(idempotencyKey, "3ds_cancelled");
               redirectToFailedPage({
                 provider: "culqi",
                 code: "3ds_cancelled",
@@ -862,6 +875,10 @@ function CheckoutContent() {
             setPaymentStepLabel("Confirmando autorización 3DS...");
             attempt = await sendCharge(threeDS);
           } catch (threeDsErr: any) {
+            await releaseCancelled3DSIntent(
+              idempotencyKey,
+              threeDsErr?.message || "3ds_failed",
+            );
             redirectToFailedPage({
               provider: "culqi",
               code: "3ds_failed",

@@ -7,17 +7,24 @@ import {
 import {
   CURRENCY_METADATA,
   formatMoney,
+  normalizeCurrency,
 } from "@/lib/payments/currencies";
 import type {
   ChargePaymentRequest,
   ChargePaymentResult,
   PaymentProviderAdapter,
   PublicPaymentProviderInfo,
+  RefundPaymentRequest,
+  RefundPaymentResult,
+  VerifyChargeResult,
   WebhookVerificationResult,
 } from "@/lib/payments/types";
 
 const CULQI_CHARGES_URL = "https://api.culqi.com/v2/charges";
+const CULQI_REFUNDS_URL = "https://api.culqi.com/v2/refunds";
 const CULQI_TIMEOUT_MS = 16_000;
+const CULQI_REFUND_TIMEOUT_MS = 15_000;
+const CULQI_VERIFY_TIMEOUT_MS = 12_000;
 
 interface CulqiCredentials {
   isEnabled: boolean;
@@ -301,6 +308,7 @@ export const culqiPaymentProvider: PaymentProviderAdapter = {
         ...(req.metadata || {}),
         idempotency_key: req.idempotencyKey,
         buyer_id: req.buyerId,
+        ...(req.paymentIntentId ? { payment_intent_id: req.paymentIntentId } : {}),
       },
     };
 
@@ -472,24 +480,195 @@ export const culqiPaymentProvider: PaymentProviderAdapter = {
     }
   },
 
+  async verifyCharge(providerChargeId: string): Promise<VerifyChargeResult> {
+    const creds = await resolveCulqiCredentials(false);
+    if (!creds.isEnabled || !creds.secretKey) {
+      return {
+        verified: false,
+        error: "Credenciales de Culqi no configuradas.",
+      };
+    }
+
+    const cleanId = providerChargeId?.trim();
+    if (!cleanId) {
+      return { verified: false, error: "Falta providerChargeId." };
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), CULQI_VERIFY_TIMEOUT_MS);
+
+    try {
+      const res = await fetch(
+        `${CULQI_CHARGES_URL}/${encodeURIComponent(cleanId)}`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${creds.secretKey}`,
+            "Content-Type": "application/json",
+          },
+          signal: controller.signal,
+          cache: "no-store",
+        },
+      );
+      clearTimeout(timer);
+
+      const json = (await res.json().catch(() => null)) as Record<string, any> | null;
+      const outcomeType = String(json?.outcome?.type || "").toLowerCase();
+      const isApproved =
+        res.ok &&
+        json?.object === "charge" &&
+        (outcomeType === "venta_exitosa" ||
+          json?.paid === true ||
+          json?.capture === true);
+
+      if (!isApproved) {
+        return {
+          verified: false,
+          rawMetadata: json || undefined,
+          error:
+            json?.merchant_message ||
+            json?.user_message ||
+            `Cargo ${cleanId} no verificado en Culqi (HTTP ${res.status})`,
+        };
+      }
+
+      const cardBrand =
+        typeof json?.source?.iin?.card_brand === "string"
+          ? json.source.iin.card_brand
+          : null;
+      const cardLast4 =
+        typeof json?.source?.last_four === "string"
+          ? json.source.last_four
+          : typeof json?.source?.card_number === "string"
+            ? json.source.card_number.slice(-4)
+            : null;
+      const rawMeta =
+        json?.metadata && typeof json.metadata === "object"
+          ? (json.metadata as Record<string, unknown>)
+          : {};
+      const paymentSubtype =
+        typeof rawMeta.payment_subtype === "string"
+          ? rawMeta.payment_subtype
+          : cardBrand
+            ? "card"
+            : null;
+
+      return {
+        verified: true,
+        amountMinor: typeof json?.amount === "number" ? json.amount : null,
+        currency:
+          typeof json?.currency_code === "string"
+            ? normalizeCurrency(json.currency_code)
+            : null,
+        authorizationCode:
+          typeof json?.authorization_code === "string"
+            ? json.authorization_code
+            : null,
+        cardBrand,
+        cardLast4,
+        paymentSubtype,
+        rawMetadata: json,
+      };
+    } catch (err: any) {
+      clearTimeout(timer);
+      return {
+        verified: false,
+        error: err?.message || "Error consultando cargo en Culqi",
+      };
+    }
+  },
+
+  async refund(req: RefundPaymentRequest): Promise<RefundPaymentResult> {
+    const creds = await resolveCulqiCredentials(false);
+    if (!creds.isEnabled || !creds.secretKey) {
+      return {
+        success: false,
+        error: "Credenciales de Culqi no configuradas para reembolso.",
+      };
+    }
+    if (!req.providerChargeId?.trim()) {
+      return {
+        success: false,
+        error: "Falta providerChargeId para ejecutar reembolso.",
+      };
+    }
+
+    const culqiReason =
+      req.reason === "duplicate"
+        ? "duplicado"
+        : req.reason === "fraudulent"
+          ? "fraudulento"
+          : "solicitud_comprador";
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), CULQI_REFUND_TIMEOUT_MS);
+
+    try {
+      const res = await fetch(CULQI_REFUNDS_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${creds.secretKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          amount: req.amountMinor,
+          charge_id: req.providerChargeId.trim(),
+          reason: culqiReason,
+        }),
+        signal: controller.signal,
+        cache: "no-store",
+      });
+      clearTimeout(timer);
+
+      const json = (await res.json().catch(() => null)) as Record<string, any> | null;
+      if (res.ok && json?.id) {
+        return {
+          success: true,
+          providerRefundId: String(json.id),
+          rawMetadata: json,
+        };
+      }
+
+      return {
+        success: false,
+        rawMetadata: json || undefined,
+        error:
+          json?.merchant_message ||
+          json?.user_message ||
+          `Culqi refund HTTP ${res.status}`,
+      };
+    } catch (err: any) {
+      clearTimeout(timer);
+      return {
+        success: false,
+        error: err?.message || "Error de red al solicitar reembolso en Culqi",
+      };
+    }
+  },
+
   async verifyWebhook(
     req: Request,
     rawBody: string,
   ): Promise<WebhookVerificationResult> {
     const creds = await resolveCulqiCredentials(false);
-    if (creds.webhookSecret) {
-      const provided =
-        req.headers.get("x-culqi-webhook-secret")?.trim() ||
-        req.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim() ||
-        "";
-      const expectedBuf = Buffer.from(creds.webhookSecret, "utf8");
-      const providedBuf = Buffer.from(provided, "utf8");
-      if (
-        providedBuf.length !== expectedBuf.length ||
-        !crypto.timingSafeEqual(providedBuf, expectedBuf)
-      ) {
-        return { valid: false, reason: "Invalid Culqi webhook secret" };
-      }
+    if (!creds.webhookSecret) {
+      return {
+        valid: false,
+        reason: "Culqi webhookSecret no configurado en Integraciones & APIs.",
+      };
+    }
+
+    const provided =
+      req.headers.get("x-culqi-webhook-secret")?.trim() ||
+      req.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim() ||
+      "";
+    const expectedBuf = Buffer.from(creds.webhookSecret, "utf8");
+    const providedBuf = Buffer.from(provided, "utf8");
+    if (
+      providedBuf.length !== expectedBuf.length ||
+      !crypto.timingSafeEqual(providedBuf, expectedBuf)
+    ) {
+      return { valid: false, reason: "Invalid Culqi webhook secret" };
     }
 
     let parsed: Record<string, any> | null = null;
@@ -517,9 +696,56 @@ export const culqiPaymentProvider: PaymentProviderAdapter = {
         : typeof rawData?.charge_id === "string"
           ? rawData.charge_id
           : null;
+    const providerOrderId =
+      typeof rawData?.order_id === "string" ? rawData.order_id : null;
+
+    const rawMeta =
+      rawData?.metadata && typeof rawData.metadata === "object"
+        ? (rawData.metadata as Record<string, unknown>)
+        : {};
+    const paymentIntentId =
+      typeof rawMeta.payment_intent_id === "string"
+        ? rawMeta.payment_intent_id
+        : null;
+    const idempotencyKey =
+      typeof rawMeta.idempotency_key === "string"
+        ? rawMeta.idempotency_key
+        : null;
+
+    const authorizationCode =
+      typeof rawData?.authorization_code === "string"
+        ? rawData.authorization_code
+        : null;
+    const cardBrand =
+      typeof rawData?.source?.iin?.card_brand === "string"
+        ? rawData.source.iin.card_brand
+        : null;
+    const cardLast4 =
+      typeof rawData?.source?.last_four === "string"
+        ? rawData.source.last_four
+        : typeof rawData?.source?.card_number === "string"
+          ? rawData.source.card_number.slice(-4)
+          : null;
+    const paymentSubtype =
+      typeof rawMeta.payment_subtype === "string"
+        ? rawMeta.payment_subtype
+        : cardBrand
+          ? "card"
+          : null;
+    const amountMajor =
+      typeof rawData?.amount === "number"
+        ? Number((rawData.amount / 100).toFixed(2))
+        : null;
+    const currency =
+      typeof rawData?.currency_code === "string"
+        ? normalizeCurrency(rawData.currency_code)
+        : null;
 
     let status: WebhookVerificationResult["status"] = "pending";
-    if (eventType.includes("charge.creation.succeeded") || eventType.includes("order.status.changed")) {
+    if (
+      eventType.includes("charge.creation.succeeded") ||
+      eventType.includes("order.status.changed")
+    ) {
       status = "verified";
     } else if (eventType.includes("failed")) {
       status = "failed";
@@ -531,6 +757,15 @@ export const culqiPaymentProvider: PaymentProviderAdapter = {
       valid: true,
       eventType,
       providerChargeId,
+      providerOrderId,
+      paymentIntentId,
+      idempotencyKey,
+      amountMajor,
+      currency,
+      authorizationCode,
+      cardBrand,
+      cardLast4,
+      paymentSubtype,
       status,
       payload: parsed || undefined,
     };

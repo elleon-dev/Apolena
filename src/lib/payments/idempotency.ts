@@ -28,21 +28,55 @@ export function releaseChargeLock(buyerId: string, idempotencyKey: string): void
 
 /**
  * Busca si una orden ya fue creada previamente con la misma idempotencyKey
+ * (primero en la tabla distribuida payment_intents y luego en payment_transactions heredadas)
  * para prevenir doble cobro en reintentos de red o doble clic.
  */
 export async function findExistingOrderByIdempotencyKey(
   buyerId: string,
   idempotencyKey: string,
 ): Promise<OrderRecord | null> {
-  if (!isDatabaseConfigured() || !idempotencyKey.trim()) return null;
+  const cleanKey = idempotencyKey.trim();
+  if (!isDatabaseConfigured() || !cleanKey) return null;
 
   try {
+    const existingIntent = await prisma.paymentIntent.findUnique({
+      where: { idempotency_key: cleanKey },
+      select: { buyer_id: true, status: true, order_id: true },
+    });
+
+    if (
+      existingIntent &&
+      existingIntent.buyer_id === buyerId &&
+      existingIntent.status === "succeeded" &&
+      existingIntent.order_id
+    ) {
+      const order = await prisma.order.findUnique({
+        where: { id: existingIntent.order_id },
+        include: {
+          shipping: true,
+          invoice: true,
+          packages: {
+            include: {
+              items: true,
+            },
+          },
+          paymentTransactions: {
+            orderBy: { created_at: "asc" },
+          },
+          reviews: true,
+        },
+      });
+      if (order) {
+        return mapPrismaOrderToRecord(order);
+      }
+    }
+
     const existingTx = await prisma.paymentTransaction.findFirst({
       where: {
         order: { buyer_id: buyerId },
         raw_metadata: {
           path: ["idempotencyKey"],
-          equals: idempotencyKey.trim(),
+          equals: cleanKey,
         },
       },
       include: {

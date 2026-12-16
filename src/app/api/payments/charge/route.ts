@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getRequestOrigin } from "@/lib/app-url";
+import { prisma, isDatabaseConfigured } from "@/lib/prisma";
 import {
   createOrderWithSplitPayment,
+  findOrderById,
   getAuthoritativeSessionUser,
+  prepareOrderAssetsBeforePayment,
+  type CreateOrderItemInput,
+  type PreparedOrderSnapshot,
 } from "@/lib/db-service";
 import {
   enrichOrderItemsWithMasterArt,
@@ -17,6 +22,13 @@ import {
   findExistingOrderByIdempotencyKey,
   releaseChargeLock,
 } from "@/lib/payments/idempotency";
+import {
+  acquireOrResumePaymentIntent,
+  finalizePaymentIntentOrder,
+  markIntentFailedAndReleaseCoupon,
+  markIntentRequiresAction,
+  recordGatewayApprovalAndFinalize,
+} from "@/lib/payments/payment-orchestrator";
 import { getPaymentProvider } from "@/lib/payments/registry";
 
 export const dynamic = "force-dynamic";
@@ -94,8 +106,10 @@ function splitFullName(fullName: string): { firstName: string; lastName: string 
 }
 
 export async function POST(request: Request) {
-  let lockBuyerId: string | null = null;
-  let lockIdempotencyKey: string | null = null;
+  let memoryLockBuyerId: string | null = null;
+  let memoryLockIdempotencyKey: string | null = null;
+  let activeIntentId: string | null = null;
+  let gatewayApproved = false;
 
   try {
     const sessionUser = await getAuthoritativeSessionUser(request);
@@ -134,8 +148,9 @@ export async function POST(request: Request) {
     const payload = parsed.data;
     const isAdmin =
       sessionUser.role === "admin" || sessionUser.role === "super_admin";
+    const useDbSaga = isDatabaseConfigured();
 
-    // 1. Verificar idempotencia en BD primero (si ya existe orden cobrada para esta clave, retornarla sin volver a cobrar)
+    // 1. Verificación rápida de idempotencia en BD
     const alreadyCreated = await findExistingOrderByIdempotencyKey(
       sessionUser.id,
       payload.idempotencyKey,
@@ -150,24 +165,7 @@ export async function POST(request: Request) {
       });
     }
 
-    // 2. Adquirir lock concurrente para evitar doble clic / doble petición simultánea
-    if (!acquireChargeLock(sessionUser.id, payload.idempotencyKey)) {
-      return NextResponse.json(
-        {
-          status: "failed",
-          error: "Ya hay un cobro en proceso para esta orden. Espera unos segundos.",
-          userMessage:
-            "Estamos terminando de procesar tu pago anterior. No cierres esta ventana.",
-          declineCode: "charge_in_progress",
-          retryable: false,
-        },
-        { status: 409 },
-      );
-    }
-    lockBuyerId = sessionUser.id;
-    lockIdempotencyKey = payload.idempotencyKey;
-
-    // 3. Resolver adaptador de pasarela
+    // 2. Resolver adaptador de pasarela
     const adapter = getPaymentProvider(payload.provider);
     if (!adapter) {
       return NextResponse.json(
@@ -182,7 +180,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // 4. Calcular total autoritativo 100% en servidor desde PostgreSQL
+    // 3. Calcular total autoritativo 100% en servidor desde PostgreSQL
     const quote = await computeAuthoritativeCheckoutQuote({
       items: payload.items,
       department: payload.shipping.department,
@@ -204,66 +202,8 @@ export async function POST(request: Request) {
       );
     }
 
-    // 5. Ejecutar cobro en el proveedor
-    const { firstName, lastName } = splitFullName(payload.shipping.name);
-    const totalQty = quote.itemsSummary.reduce((sum, it) => sum + it.quantity, 0);
-    const chargeResult = await adapter.charge({
-      provider: adapter.id,
-      currency: quote.currency,
-      amountMajor: quote.totalInCurrency,
-      amountMinor: quote.amountMinor,
-      idempotencyKey: payload.idempotencyKey,
-      buyerId: sessionUser.id,
-      description: `Apolena - ${totalQty} ${totalQty === 1 ? "Cuadro Personalizado" : "Cuadros Personalizados"}`,
-      tokenId: payload.tokenId,
-      installments: payload.installments,
-      authentication3DS: payload.authentication3DS || null,
-      antifraud: {
-        firstName,
-        lastName,
-        email: payload.shipping.email,
-        phone: payload.shipping.phone,
-        address: payload.shipping.address,
-        city: payload.shipping.district || payload.shipping.department,
-        countryCode: "PE",
-        deviceFingerprintId: payload.deviceFingerprintId || null,
-      },
-      metadata: {
-        items_count: totalQty,
-        coupon_code: quote.appliedCouponCode,
-        buyer_email: payload.shipping.email,
-      },
-    });
-
-    // 5A. Desafío 3D Secure requerido: liberar lock para permitir segundo intento con authentication3DS
-    if (chargeResult.status === "requires_3ds") {
-      releaseChargeLock(sessionUser.id, payload.idempotencyKey);
-      lockBuyerId = null;
-      lockIdempotencyKey = null;
-
-      return NextResponse.json({
-        status: "requires_3ds",
-        provider: adapter.id,
-        userMessage: chargeResult.userMessage,
-      });
-    }
-
-    // 5B. Rechazo o error del banco/pasarela: NO crear orden ni consumir cupón
-    if (chargeResult.status !== "succeeded" || !chargeResult.providerChargeId) {
-      return NextResponse.json(
-        {
-          status: "failed",
-          provider: adapter.id,
-          code: chargeResult.declineCode || "payment_declined",
-          userMessage: chargeResult.userMessage,
-          merchantMessage: chargeResult.merchantMessage || null,
-          retryable: chargeResult.retryable,
-        },
-        { status: 402 },
-      );
-    }
-
-    // 6. Cobro confirmado: crear orden verificada al 100% con precios autoritativos de servidor
+    // 4. Preparar activos en Supabase Storage ANTES de adquirir lock/cobrar
+    //    (en reintentos 3DS de un intento `requires_action`, reutilizamos el snapshot congelado sin re-subir)
     const itemsWithServerPrices = payload.items.map((rawItem, idx) => {
       const qItem = quote.itemsSummary[idx];
       return {
@@ -282,14 +222,45 @@ export async function POST(request: Request) {
           : rawItem.customizations,
       };
     });
-    const enrichedItems = await enrichOrderItemsWithMasterArt(
-      itemsWithServerPrices,
-    );
-    const firstEnriched = enrichedItems[0];
 
-    let createdOrder;
-    try {
-      createdOrder = await createOrderWithSplitPayment({
+    let reusableSnapshot: PreparedOrderSnapshot | null = null;
+    if (useDbSaga && payload.authentication3DS) {
+      const pending3DS = await prisma.paymentIntent
+        .findUnique({
+          where: { idempotency_key: payload.idempotencyKey },
+          select: { buyer_id: true, status: true, order_snapshot: true },
+        })
+        .catch(() => null);
+      if (
+        pending3DS?.buyer_id === sessionUser.id &&
+        pending3DS.status === "requires_action" &&
+        pending3DS.order_snapshot &&
+        typeof pending3DS.order_snapshot === "object" &&
+        Array.isArray((pending3DS.order_snapshot as any).items) &&
+        (pending3DS.order_snapshot as any).items.length > 0
+      ) {
+        reusableSnapshot = pending3DS.order_snapshot as unknown as PreparedOrderSnapshot;
+      }
+    }
+
+    let enrichedItems: CreateOrderItemInput[];
+    let preparedSnapshot: PreparedOrderSnapshot;
+
+    if (reusableSnapshot) {
+      preparedSnapshot = reusableSnapshot;
+      enrichedItems = reusableSnapshot.items.map((it) => ({
+        product_id: it.product_id,
+        generation_job_id: it.generation_job_id,
+        pet_photo_url: it.pet_photo_url,
+        generated_art_url: it.generated_art_url,
+        quantity: it.quantity,
+        unit_price: it.unit_price,
+        customizations: it.customizations,
+      }));
+    } else {
+      enrichedItems = await enrichOrderItemsWithMasterArt(itemsWithServerPrices);
+      const firstEnriched = enrichedItems[0];
+      preparedSnapshot = await prepareOrderAssetsBeforePayment({
         buyer_id: sessionUser.id,
         product_id: firstEnriched.product_id,
         app_url: getRequestOrigin(request),
@@ -301,22 +272,8 @@ export async function POST(request: Request) {
         items: enrichedItems,
         shipping_cost: quote.shippingCostPen,
         payment_method: adapter.id,
-        operation_number: chargeResult.providerChargeId,
+        operation_number: null,
         proof_image_url: null,
-        preverified_payment: {
-          provider: adapter.id,
-          currency: chargeResult.currency,
-          amount: chargeResult.amountMajor,
-          charge_id: chargeResult.providerChargeId,
-          authorization_code: chargeResult.authorizationCode || null,
-          card_brand: chargeResult.cardBrand || null,
-          card_last4: chargeResult.cardLast4 || null,
-          payment_subtype: chargeResult.paymentSubtype || null,
-          raw_metadata: {
-            ...(chargeResult.rawMetadata || {}),
-            idempotencyKey: payload.idempotencyKey,
-          },
-        },
         coupon_code: quote.appliedCouponCode,
         notes: payload.notes || null,
         customizations: firstEnriched.customizations,
@@ -350,30 +307,274 @@ export async function POST(request: Request) {
           tax_address: payload.invoice?.tax_address || payload.shipping.address,
         },
       });
-    } catch (orderErr: any) {
-      console.error(
-        "[CRITICAL PAYMENT RECONCILE] Charge succeeded in gateway but DB order creation failed:",
-        {
-          provider: adapter.id,
-          chargeId: chargeResult.providerChargeId,
-          authorizationCode: chargeResult.authorizationCode,
+    }
+    const firstEnriched = enrichedItems[0];
+
+    // 5. Adquirir lock distribuido (payment_intents) y reservar cupón atómicamente en PostgreSQL
+    if (useDbSaga) {
+      let acquired;
+      try {
+        acquired = await acquireOrResumePaymentIntent({
           buyerId: sessionUser.id,
-          amount: chargeResult.amountMajor,
-          currency: chargeResult.currency,
-          error: orderErr?.message,
-        },
-      );
+          provider: adapter.id,
+          idempotencyKey: payload.idempotencyKey,
+          quote,
+          preparedSnapshot,
+        });
+      } catch (intentErr: any) {
+        return NextResponse.json(
+          {
+            status: "failed",
+            provider: adapter.id,
+            code: "coupon_or_intent_error",
+            userMessage:
+              intentErr?.message ||
+              "No pudimos validar tu cupón o iniciar el intento de pago.",
+            retryable: true,
+          },
+          { status: 400 },
+        );
+      }
+
+      if (acquired.state === "already_succeeded") {
+        const existingOrder = await findOrderById(acquired.orderId);
+        if (existingOrder) {
+          return NextResponse.json({
+            status: "succeeded",
+            order: sanitizeOrderArtworkForBuyer(existingOrder, isAdmin),
+            trackingId: existingOrder.tracking_id,
+            metaEventId: null,
+            idempotentReplay: true,
+          });
+        }
+      }
+
+      if (acquired.state === "in_progress") {
+        return NextResponse.json(
+          {
+            status: "failed",
+            error: "Ya hay un cobro en proceso para esta orden. Espera unos segundos.",
+            userMessage:
+              "Estamos terminando de procesar tu pago anterior. No cierres esta ventana.",
+            declineCode: "charge_in_progress",
+            retryable: false,
+          },
+          { status: 409 },
+        );
+      }
+
+      if (acquired.state === "needs_reconciliation") {
+        return NextResponse.json(
+          {
+            status: "failed",
+            provider: adapter.id,
+            code: "post_payment_order_error",
+            chargeId: acquired.chargeId,
+            userMessage: `Tu pago anterior ya fue procesado (Referencia: ${acquired.chargeId || acquired.intentId}). Escríbenos por WhatsApp para finalizar tu pedido sin cobrarte dos veces.`,
+            retryable: false,
+          },
+          { status: 409 },
+        );
+      }
+
+      if (acquired.state === "needs_finalization") {
+        const recovered = await finalizePaymentIntentOrder(acquired.intentId);
+        const metaEventId = recovered.alreadyFinalized
+          ? null
+          : await sendOrderPurchaseMetaCapi({
+              request,
+              createdOrder: recovered.order,
+              enrichedItems,
+              shipping: {
+                email: payload.shipping.email,
+                phone: payload.shipping.phone,
+                name: payload.shipping.name,
+                district: payload.shipping.district,
+                department: payload.shipping.department,
+              },
+              buyerId: sessionUser.id,
+              currency: quote.currency,
+            });
+        return NextResponse.json({
+          status: "succeeded",
+          order: sanitizeOrderArtworkForBuyer(recovered.order, isAdmin),
+          trackingId: recovered.order.tracking_id,
+          metaEventId,
+          idempotentReplay: recovered.alreadyFinalized,
+        });
+      }
+
+      activeIntentId = acquired.intentId;
+    } else {
+      if (!acquireChargeLock(sessionUser.id, payload.idempotencyKey)) {
+        return NextResponse.json(
+          {
+            status: "failed",
+            error: "Ya hay un cobro en proceso para esta orden.",
+            userMessage:
+              "Estamos terminando de procesar tu pago anterior. No cierres esta ventana.",
+            declineCode: "charge_in_progress",
+            retryable: false,
+          },
+          { status: 409 },
+        );
+      }
+      memoryLockBuyerId = sessionUser.id;
+      memoryLockIdempotencyKey = payload.idempotencyKey;
+    }
+
+    // 6. Ejecutar cobro en el proveedor enviando paymentIntentId en metadata
+    const { firstName, lastName } = splitFullName(payload.shipping.name);
+    const totalQty = quote.itemsSummary.reduce((sum, it) => sum + it.quantity, 0);
+    const chargeResult = await adapter.charge({
+      provider: adapter.id,
+      paymentIntentId: activeIntentId || undefined,
+      currency: quote.currency,
+      amountMajor: quote.totalInCurrency,
+      amountMinor: quote.amountMinor,
+      idempotencyKey: payload.idempotencyKey,
+      buyerId: sessionUser.id,
+      description: `Apolena - ${totalQty} ${totalQty === 1 ? "Cuadro Personalizado" : "Cuadros Personalizados"}`,
+      tokenId: payload.tokenId,
+      installments: payload.installments,
+      authentication3DS: payload.authentication3DS || null,
+      antifraud: {
+        firstName,
+        lastName,
+        email: payload.shipping.email,
+        phone: payload.shipping.phone,
+        address: payload.shipping.address,
+        city: payload.shipping.district || payload.shipping.department,
+        countryCode: "PE",
+        deviceFingerprintId: payload.deviceFingerprintId || null,
+      },
+      metadata: {
+        items_count: totalQty,
+        coupon_code: quote.appliedCouponCode,
+        buyer_email: payload.shipping.email,
+      },
+    });
+
+    // 6A. Desafío 3D Secure / acción requerida: mantener cupón reservado y liberar lock
+    if (
+      chargeResult.status === "requires_3ds" ||
+      chargeResult.status === "pending_action"
+    ) {
+      if (activeIntentId) {
+        await markIntentRequiresAction(activeIntentId, {
+          gatewayResponse: chargeResult as unknown as Record<string, unknown>,
+        });
+      }
+
+      return NextResponse.json({
+        status: chargeResult.status,
+        provider: adapter.id,
+        userMessage: chargeResult.userMessage,
+        redirectUrl: chargeResult.redirectUrl || null,
+      });
+    }
+
+    // 6B. Rechazo o error del banco/pasarela: liberar cupón reservado y NO crear orden
+    if (chargeResult.status !== "succeeded" || !chargeResult.providerChargeId) {
+      if (activeIntentId) {
+        await markIntentFailedAndReleaseCoupon(activeIntentId, {
+          error:
+            chargeResult.merchantMessage ||
+            chargeResult.userMessage ||
+            "payment_declined",
+          gatewayResponse: chargeResult as unknown as Record<string, unknown>,
+        });
+      }
+
       return NextResponse.json(
         {
           status: "failed",
           provider: adapter.id,
-          code: "post_payment_order_error",
-          chargeId: chargeResult.providerChargeId,
-          userMessage: `Tu pago fue aprobado (Referencia: ${chargeResult.providerChargeId}), pero hubo un inconveniente al registrar el pedido. Escríbenos por WhatsApp con esta referencia y lo resolvemos de inmediato.`,
-          retryable: false,
+          code: chargeResult.declineCode || "payment_declined",
+          userMessage: chargeResult.userMessage,
+          merchantMessage: chargeResult.merchantMessage || null,
+          retryable: chargeResult.retryable,
         },
-        { status: 500 },
+        { status: 402 },
       );
+    }
+
+    gatewayApproved = true;
+
+    // 7. Cobro confirmado: registrar autorización + materializar orden atómicamente (+ Outbox + compensación Saga)
+    let createdOrder;
+    if (useDbSaga && activeIntentId) {
+      const finalized = await recordGatewayApprovalAndFinalize(
+        activeIntentId,
+        adapter,
+        chargeResult,
+      );
+
+      if (finalized.outcome === "auto_refunded") {
+        return NextResponse.json(
+          {
+            status: "failed",
+            provider: adapter.id,
+            code: "order_error_auto_refunded",
+            refundId: finalized.refundId,
+            userMessage:
+              "Hubo un inconveniente técnico al registrar tu pedido y revertimos automáticamente el cobro a tu tarjeta. Puedes intentar nuevamente.",
+            retryable: true,
+          },
+          { status: 500 },
+        );
+      }
+
+      if (finalized.outcome === "needs_reconciliation") {
+        return NextResponse.json(
+          {
+            status: "failed",
+            provider: adapter.id,
+            code: "post_payment_order_error",
+            chargeId: finalized.chargeId,
+            userMessage: `Tu pago fue aprobado (Referencia: ${finalized.chargeId}), pero hubo un inconveniente al registrar el pedido. Escríbenos por WhatsApp con esta referencia y lo resolvemos de inmediato.`,
+            retryable: false,
+          },
+          { status: 500 },
+        );
+      }
+
+      createdOrder = finalized.order;
+    } else {
+      createdOrder = await createOrderWithSplitPayment({
+        buyer_id: sessionUser.id,
+        product_id: firstEnriched.product_id,
+        app_url: getRequestOrigin(request),
+        generation_job_id: firstEnriched.generation_job_id,
+        pet_photo_url: firstEnriched.pet_photo_url,
+        generated_art_url: firstEnriched.generated_art_url,
+        quantity: firstEnriched.quantity,
+        unit_price: firstEnriched.unit_price,
+        items: enrichedItems,
+        shipping_cost: quote.shippingCostPen,
+        payment_method: adapter.id,
+        operation_number: chargeResult.providerChargeId,
+        proof_image_url: null,
+        preverified_payment: {
+          provider: adapter.id,
+          currency: chargeResult.currency,
+          amount: chargeResult.amountMajor,
+          charge_id: chargeResult.providerChargeId,
+          authorization_code: chargeResult.authorizationCode || null,
+          card_brand: chargeResult.cardBrand || null,
+          card_last4: chargeResult.cardLast4 || null,
+          payment_subtype: chargeResult.paymentSubtype || null,
+          raw_metadata: {
+            ...(chargeResult.rawMetadata || {}),
+            idempotencyKey: payload.idempotencyKey,
+          },
+        },
+        coupon_code: quote.appliedCouponCode,
+        notes: payload.notes || null,
+        customizations: firstEnriched.customizations,
+        shipping: preparedSnapshot.shipping,
+        invoice: preparedSnapshot.invoice,
+      });
     }
 
     const metaEventId = await sendOrderPurchaseMetaCapi({
@@ -409,6 +610,11 @@ export async function POST(request: Request) {
     });
   } catch (err: any) {
     console.error("[api/payments/charge POST] Error:", err);
+    if (activeIntentId && !gatewayApproved) {
+      await markIntentFailedAndReleaseCoupon(activeIntentId, {
+        error: err?.message || "unexpected_error_before_charge",
+      }).catch(() => null);
+    }
     return NextResponse.json(
       {
         status: "failed",
@@ -420,8 +626,8 @@ export async function POST(request: Request) {
       { status: 500 },
     );
   } finally {
-    if (lockBuyerId && lockIdempotencyKey) {
-      releaseChargeLock(lockBuyerId, lockIdempotencyKey);
+    if (memoryLockBuyerId && memoryLockIdempotencyKey) {
+      releaseChargeLock(memoryLockBuyerId, memoryLockIdempotencyKey);
     }
   }
 }

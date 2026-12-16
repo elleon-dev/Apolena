@@ -3,7 +3,7 @@ name: apolena-business-checkout-payments
 description: Reglas de Negocio Oficiales para el Checkout, Esquema de Pago Total 100% al Ordenar, Arquitectura Multiproveedor y Multimoneda (Culqi activo y pasarelas futuras), Órdenes de Cortesía y Registro de Transacciones (payment_transactions) en Apolena.
 ---
 
-# 💳 Reglas de Negocio Oficiales: Checkout y Pago 100% al Ordenar en Apolena
+# Reglas de Negocio Oficiales: Checkout y Pago 100% al Ordenar en Apolena
 
 Este skill define la lógica financiera y de checkout inalterable de Apolena, basada en el modelo de **pago único del 100% al confirmar el pedido** (sin cobros pendientes contraentrega).
 
@@ -63,9 +63,12 @@ Apolena opera con una arquitectura extensible basada en adaptadores (`src/lib/pa
   - `courtesy`: Orden de cortesía autorizada únicamente cuando el cálculo autoritativo de servidor resulta en `S/ 0.00`.
 - **Multimoneda (`src/lib/payments/currencies.ts`):**
   - Moneda por defecto: **`PEN`** (Soles Peruanos). `ACTIVE_PUBLIC_CURRENCIES` habilita inicialmente `PEN` mientras el backend, cotizador (`computeAuthoritativeCheckoutQuote`), adaptadores, `payment_transactions.currency` y Meta CAPI ya soportan conversión y registro en monedas adicionales (como `USD`).
-- **Seguridad e Idempotencia de Cobro:**
+- **Seguridad, Atomicidad End-to-End (Saga + `payment_intents` + Outbox) e Idempotencia:**
   - `POST /api/payments/quote` y `POST /api/payments/charge` recalculan en el servidor precios, promociones vigentes, cupones y envío desde PostgreSQL (`computeAuthoritativeCheckoutQuote`), sobrescribiendo precios y snapshots de descuento recibidos del cliente.
-  - Protección contra doble cobro mediante `idempotencyKey` (`acquireChargeLock` + verificación en `payment_transactions.raw_metadata.idempotencyKey`) y verificación HMAC opcional en `POST /api/payments/webhooks/[provider]`.
+  - **Tabla `payment_intents` e Idempotencia Distribuida (`src/lib/payments/payment-orchestrator.ts`):** Antes de cobrar en pasarela, el servidor aísla los activos en Supabase Storage (`prepareOrderAssetsBeforePayment`) y abre una transacción PostgreSQL (`acquireOrResumePaymentIntent`) con bloqueo `SELECT ... FOR UPDATE` sobre `payment_intents.idempotency_key` (`UNIQUE`), evitando dobles cobros incluso entre múltiples instancias de Vercel Serverless.
+  - **Reserva Atómica de Cupones (`reserveCouponUsageTx` / `releaseCouponUsageTx`):** El cupo del cupón (`DISCOUNT_COUPONS`) se bloquea y reserva con `SELECT ... FOR UPDATE` en PostgreSQL dentro de la misma transacción previa al cobro (tanto en `POST /api/payments/charge` como en `POST /api/orders` de cortesía). Si el pago es rechazado, falla o expira, el cupo se libera automáticamente.
+  - **Outbox Transaccional y Compensación Automática (Saga):** Tras aprobar la pasarela (`authorized_pending_order`), una única `prisma.$transaction` (`materializeOrderInTransaction`) crea la orden completa (`paid_full`), `payment_transactions` (`verified`), los correos en `email_queue` (`status = "pending"`) y marca `payment_intents.status = "succeeded"`, despachando los correos externos después del commit (`runPostOrderSideEffects`). Si la base de datos fallara tras el cobro, la Saga ejecuta reembolso compensatorio automático en la pasarela (`adapter.refund` → `POST /v2/refunds` en Culqi) o marca `needs_reconciliation` con alerta urgente al administrador.
+  - **Auto-reconciliación y Webhooks:** `POST /api/payments/webhooks/[provider]` valida la firma HMAC y recupera automáticamente órdenes cuyo cobro fue aprobado pero sufrió corte de conexión (`finalizePaymentIntentOrder`); además `reconcilePaymentIntents()` corre dentro del cron `/api/cron/cleanup-unpurchased-jobs` y manualmente en `POST /api/admin/payments/reconcile`.
   - Redirección a `/checkout/success` tras pago verificado y `/checkout/failed` con detalle de rechazo, sugerencias de solución y flujo de reintento (`?retry=1`) conservando carrito y formulario.
 - **Compatibilidad Retroactiva (Métodos Manuales Históricos):**
   - Los métodos históricos `yape`, `plin` y `bank_transfer` permanecen ocultos en el checkout actual (reemplazados por pasarelas en línea), pero se conservan plenamente compatibles en `/dashboard`, `/orders`, `/track/[trackingId]` y `EditOrderModal` para consultar y gestionar pedidos anteriores, manteniendo además el botón de asistencia por WhatsApp (`WhatsappAssistButton`).

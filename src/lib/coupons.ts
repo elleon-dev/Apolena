@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import type { Prisma } from "@prisma/client";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
 import type {
   CouponCommissionType,
@@ -248,6 +249,105 @@ export async function validateCouponCode(
   const coupons = await getAllCoupons();
   const match = coupons.find((c) => c.code === cleanCode);
   return evaluateCouponForSubtotal(match, subtotal);
+}
+
+export async function reserveCouponUsageTx(
+  tx: Prisma.TransactionClient,
+  rawCode: string,
+  validationSubtotal: number,
+): Promise<
+  | {
+      ok: true;
+      coupon: NonNullable<CouponValidationResult["coupon"]>;
+      validation: CouponValidationResult;
+    }
+  | { ok: false; error: string }
+> {
+  const cleanCode = normalizeCouponCode(rawCode);
+  if (!cleanCode) {
+    return { ok: false, error: "Ingresa un código de cupón." };
+  }
+
+  const rows = await tx.$queryRaw<Array<{ value: unknown }>>`
+    SELECT value FROM platform_settings WHERE key = ${SETTING_KEY} FOR UPDATE
+  `;
+  const rawList = (rows[0]?.value as Record<string, unknown> | undefined)?.coupons;
+  const coupons: DiscountCoupon[] = Array.isArray(rawList)
+    ? (rawList as DiscountCoupon[])
+    : [];
+
+  const match = coupons.find((c) => c.code === cleanCode);
+  const check = evaluateCouponForSubtotal(match, validationSubtotal);
+  if (!check.valid || !check.coupon) {
+    return {
+      ok: false,
+      error: check.error || "El cupón de descuento ingresado no es válido.",
+    };
+  }
+
+  const nowIso = new Date().toISOString();
+  const updated = coupons.map((c) =>
+    c.code === cleanCode
+      ? {
+          ...c,
+          usedCount: (c.usedCount || 0) + 1,
+          updatedAt: nowIso,
+        }
+      : c,
+  );
+
+  await tx.platformSetting.update({
+    where: { key: SETTING_KEY },
+    data: { value: { coupons: updated } as any },
+  });
+
+  memoryCouponsFallback = updated;
+
+  return {
+    ok: true,
+    coupon: check.coupon,
+    validation: check,
+  };
+}
+
+export async function releaseCouponUsageTx(
+  tx: Prisma.TransactionClient,
+  rawCode: string,
+): Promise<boolean> {
+  const cleanCode = normalizeCouponCode(rawCode);
+  if (!cleanCode) return false;
+
+  const rows = await tx.$queryRaw<Array<{ value: unknown }>>`
+    SELECT value FROM platform_settings WHERE key = ${SETTING_KEY} FOR UPDATE
+  `;
+  const rawList = (rows[0]?.value as Record<string, unknown> | undefined)?.coupons;
+  const coupons: DiscountCoupon[] = Array.isArray(rawList)
+    ? (rawList as DiscountCoupon[])
+    : [];
+
+  let changed = false;
+  const nowIso = new Date().toISOString();
+  const updated = coupons.map((c) => {
+    if (c.code === cleanCode && (c.usedCount || 0) > 0) {
+      changed = true;
+      return {
+        ...c,
+        usedCount: Math.max(0, (c.usedCount || 0) - 1),
+        updatedAt: nowIso,
+      };
+    }
+    return c;
+  });
+
+  if (!changed) return false;
+
+  await tx.platformSetting.update({
+    where: { key: SETTING_KEY },
+    data: { value: { coupons: updated } as any },
+  });
+
+  memoryCouponsFallback = updated;
+  return true;
 }
 
 export async function incrementCouponUsage(rawCode: string): Promise<void> {

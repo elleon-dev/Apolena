@@ -42,6 +42,7 @@ export interface PaymentAntifraudInput {
 
 export interface ChargePaymentRequest {
   provider: PaymentProviderId;
+  paymentIntentId?: string;
   currency: SupportedCurrency;
   amountMajor: number;
   amountMinor: number;
@@ -80,10 +81,50 @@ export interface ChargePaymentResult {
   rawMetadata?: Record<string, unknown>;
 }
 
+export interface RefundPaymentRequest {
+  providerChargeId: string;
+  amountMinor: number;
+  currency: SupportedCurrency;
+  reason:
+    | "duplicate"
+    | "fraudulent"
+    | "requested_by_customer"
+    | "order_creation_failed";
+  metadata?: Record<string, string | number | boolean | null>;
+}
+
+export interface RefundPaymentResult {
+  success: boolean;
+  providerRefundId?: string;
+  rawMetadata?: Record<string, unknown>;
+  error?: string;
+}
+
+export interface VerifyChargeResult {
+  verified: boolean;
+  amountMinor?: number | null;
+  currency?: SupportedCurrency | null;
+  authorizationCode?: string | null;
+  cardBrand?: string | null;
+  cardLast4?: string | null;
+  paymentSubtype?: string | null;
+  rawMetadata?: Record<string, unknown>;
+  error?: string;
+}
+
 export interface WebhookVerificationResult {
   valid: boolean;
   eventType?: string;
   providerChargeId?: string | null;
+  providerOrderId?: string | null;
+  paymentIntentId?: string | null;
+  idempotencyKey?: string | null;
+  amountMajor?: number | null;
+  currency?: SupportedCurrency | null;
+  authorizationCode?: string | null;
+  cardBrand?: string | null;
+  cardLast4?: string | null;
+  paymentSubtype?: string | null;
   status?: "verified" | "failed" | "refunded" | "pending";
   payload?: Record<string, unknown>;
   reason?: string;
@@ -96,6 +137,8 @@ export interface PaymentProviderAdapter {
   readonly supportedCurrencies: readonly SupportedCurrency[];
   getPublicConfig(): Promise<PublicPaymentProviderInfo | null>;
   charge(req: ChargePaymentRequest): Promise<ChargePaymentResult>;
+  verifyCharge?(providerChargeId: string): Promise<VerifyChargeResult>;
+  refund?(req: RefundPaymentRequest): Promise<RefundPaymentResult>;
   verifyWebhook?(
     req: Request,
     rawBody: string,

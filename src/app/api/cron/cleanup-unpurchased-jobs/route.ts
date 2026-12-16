@@ -6,6 +6,7 @@ import {
   getAuthoritativeSessionUser,
   getPlatformSettings,
 } from "@/lib/db-service";
+import { reconcilePaymentIntents } from "@/lib/payments/payment-orchestrator";
 
 export const dynamic = "force-dynamic";
 
@@ -239,6 +240,17 @@ async function handleCleanup(req: Request) {
       jobsDeleted = result.count;
     }
 
+    // 3. Reconciliar payment_intents pendientes y liberar cupones de intentos expirados
+    let paymentReconciliation: Awaited<ReturnType<typeof reconcilePaymentIntents>> | null = null;
+    try {
+      paymentReconciliation = await reconcilePaymentIntents();
+    } catch (reconcileErr: any) {
+      console.warn(
+        "[cron/cleanup-unpurchased-jobs] payment reconciliation warning:",
+        reconcileErr?.message || reconcileErr,
+      );
+    }
+
     return NextResponse.json({
       success: true,
       dryRun: false,
@@ -248,6 +260,7 @@ async function handleCleanup(req: Request) {
       jobsDeleted,
       storageFilesRemoved,
       storageErrors: storageErrors.length > 0 ? storageErrors : undefined,
+      paymentReconciliation,
       timestamp: new Date().toISOString(),
     });
   } catch (error: any) {
