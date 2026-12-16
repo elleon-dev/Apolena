@@ -1,0 +1,427 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { getRequestOrigin } from "@/lib/app-url";
+import {
+  createOrderWithSplitPayment,
+  getAuthoritativeSessionUser,
+} from "@/lib/db-service";
+import {
+  enrichOrderItemsWithMasterArt,
+  sanitizeOrderArtworkForBuyer,
+  sendOrderPurchaseMetaCapi,
+} from "@/lib/order-creation-helpers";
+import { computeAuthoritativeCheckoutQuote } from "@/lib/payments/authoritative-quote";
+import { DEFAULT_CURRENCY } from "@/lib/payments/currencies";
+import {
+  acquireChargeLock,
+  findExistingOrderByIdempotencyKey,
+  releaseChargeLock,
+} from "@/lib/payments/idempotency";
+import { getPaymentProvider } from "@/lib/payments/registry";
+
+export const dynamic = "force-dynamic";
+
+const chargeSchema = z.object({
+  provider: z.string().trim().min(2).max(40),
+  currency: z.string().trim().max(8).optional(),
+  idempotencyKey: z
+    .string()
+    .trim()
+    .uuid("Identificador de transacción inválido."),
+  tokenId: z.string().trim().min(4).max(200).optional(),
+  deviceFingerprintId: z.string().trim().max(120).nullable().optional(),
+  installments: z.number().int().min(0).max(48).optional(),
+  authentication3DS: z
+    .object({
+      eci: z.string().trim().min(1),
+      xid: z.string().trim().default(""),
+      cavv: z.string().trim().min(1),
+      protocolVersion: z.string().trim().default("2.1.0"),
+      directoryServerTransactionId: z.string().trim().optional(),
+    })
+    .nullable()
+    .optional(),
+  coupon_code: z.string().trim().max(40).nullable().optional(),
+  notes: z.string().trim().max(500).nullable().optional(),
+  items: z
+    .array(
+      z.object({
+        product_id: z.string().trim().optional().nullable(),
+        generation_job_id: z.string().trim().nullable().optional(),
+        selected_variant_id: z.string().trim().nullable().optional(),
+        pet_photo_url: z.string().nullable().optional(),
+        generated_art_url: z.string().nullable().optional(),
+        quantity: z.number().int().min(1).max(20).optional(),
+        unit_price: z.number().optional(),
+        customizations: z.record(z.string(), z.unknown()).optional(),
+      }),
+    )
+    .min(1, "Tu carrito está vacío."),
+  shipping: z.object({
+    name: z.string().trim().min(2, "Nombre completo requerido."),
+    phone: z.string().trim().min(6, "Teléfono válido requerido."),
+    email: z.string().trim().email("Correo electrónico inválido."),
+    address: z.string().trim().min(4, "Dirección de entrega requerida."),
+    department: z.string().trim().min(2, "Departamento requerido."),
+    province: z.string().trim().optional(),
+    district: z.string().trim().min(2, "Distrito requerido."),
+    reference: z.string().trim().nullable().optional(),
+    document_type: z.string().trim().optional(),
+    document_number: z.string().trim().nullable().optional(),
+    latitude: z.number().nullable().optional(),
+    longitude: z.number().nullable().optional(),
+    map_url: z.string().nullable().optional(),
+  }),
+  invoice: z
+    .object({
+      type: z.enum(["boleta", "factura"]).optional(),
+      doc_type: z.string().trim().optional(),
+      number: z.string().trim().nullable().optional(),
+      legal_name: z.string().trim().nullable().optional(),
+      tax_address: z.string().trim().nullable().optional(),
+    })
+    .optional(),
+});
+
+function splitFullName(fullName: string): { firstName: string; lastName: string } {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return { firstName: "Cliente", lastName: "Apolena" };
+  if (parts.length === 1) return { firstName: parts[0], lastName: "Apolena" };
+  return {
+    firstName: parts[0],
+    lastName: parts.slice(1).join(" "),
+  };
+}
+
+export async function POST(request: Request) {
+  let lockBuyerId: string | null = null;
+  let lockIdempotencyKey: string | null = null;
+
+  try {
+    const sessionUser = await getAuthoritativeSessionUser(request);
+    if (!sessionUser) {
+      return NextResponse.json(
+        {
+          status: "failed",
+          error:
+            "Debes iniciar sesión antes de procesar tu pago. Tus datos de checkout están guardados.",
+          userMessage:
+            "Tu sesión expiró o no iniciaste sesión. Inicia sesión para completar el pago.",
+          requires_auth: true,
+        },
+        { status: 401 },
+      );
+    }
+
+    const body = await request.json().catch(() => null);
+    const parsed = chargeSchema.safeParse(body);
+    if (!parsed.success) {
+      const firstMsg =
+        parsed.error.issues[0]?.message ||
+        "Verifica los datos de envío y pago antes de continuar.";
+      return NextResponse.json(
+        {
+          status: "failed",
+          error: firstMsg,
+          userMessage: firstMsg,
+          declineCode: "validation_error",
+          retryable: true,
+        },
+        { status: 400 },
+      );
+    }
+
+    const payload = parsed.data;
+    const isAdmin =
+      sessionUser.role === "admin" || sessionUser.role === "super_admin";
+
+    // 1. Verificar idempotencia en BD primero (si ya existe orden cobrada para esta clave, retornarla sin volver a cobrar)
+    const alreadyCreated = await findExistingOrderByIdempotencyKey(
+      sessionUser.id,
+      payload.idempotencyKey,
+    );
+    if (alreadyCreated) {
+      return NextResponse.json({
+        status: "succeeded",
+        order: sanitizeOrderArtworkForBuyer(alreadyCreated, isAdmin),
+        trackingId: alreadyCreated.tracking_id,
+        metaEventId: null,
+        idempotentReplay: true,
+      });
+    }
+
+    // 2. Adquirir lock concurrente para evitar doble clic / doble petición simultánea
+    if (!acquireChargeLock(sessionUser.id, payload.idempotencyKey)) {
+      return NextResponse.json(
+        {
+          status: "failed",
+          error: "Ya hay un cobro en proceso para esta orden. Espera unos segundos.",
+          userMessage:
+            "Estamos terminando de procesar tu pago anterior. No cierres esta ventana.",
+          declineCode: "charge_in_progress",
+          retryable: false,
+        },
+        { status: 409 },
+      );
+    }
+    lockBuyerId = sessionUser.id;
+    lockIdempotencyKey = payload.idempotencyKey;
+
+    // 3. Resolver adaptador de pasarela
+    const adapter = getPaymentProvider(payload.provider);
+    if (!adapter) {
+      return NextResponse.json(
+        {
+          status: "failed",
+          provider: payload.provider,
+          userMessage: "El proveedor de pago seleccionado no existe o no está soportado.",
+          declineCode: "unknown_provider",
+          retryable: false,
+        },
+        { status: 400 },
+      );
+    }
+
+    // 4. Calcular total autoritativo 100% en servidor desde PostgreSQL
+    const quote = await computeAuthoritativeCheckoutQuote({
+      items: payload.items,
+      department: payload.shipping.department,
+      couponCode: payload.coupon_code || null,
+      currency: payload.currency || DEFAULT_CURRENCY,
+    });
+
+    if (quote.isCourtesyOrder || quote.totalPen <= 0) {
+      return NextResponse.json(
+        {
+          status: "failed",
+          provider: adapter.id,
+          userMessage:
+            "Tu cupón cubre el 100% del pedido (S/ 0.00). Confirma como orden de cortesía sin usar la pasarela.",
+          declineCode: "courtesy_order",
+          retryable: false,
+        },
+        { status: 400 },
+      );
+    }
+
+    // 5. Ejecutar cobro en el proveedor
+    const { firstName, lastName } = splitFullName(payload.shipping.name);
+    const totalQty = quote.itemsSummary.reduce((sum, it) => sum + it.quantity, 0);
+    const chargeResult = await adapter.charge({
+      provider: adapter.id,
+      currency: quote.currency,
+      amountMajor: quote.totalInCurrency,
+      amountMinor: quote.amountMinor,
+      idempotencyKey: payload.idempotencyKey,
+      buyerId: sessionUser.id,
+      description: `Apolena - ${totalQty} ${totalQty === 1 ? "Cuadro Personalizado" : "Cuadros Personalizados"}`,
+      tokenId: payload.tokenId,
+      installments: payload.installments,
+      authentication3DS: payload.authentication3DS || null,
+      antifraud: {
+        firstName,
+        lastName,
+        email: payload.shipping.email,
+        phone: payload.shipping.phone,
+        address: payload.shipping.address,
+        city: payload.shipping.district || payload.shipping.department,
+        countryCode: "PE",
+        deviceFingerprintId: payload.deviceFingerprintId || null,
+      },
+      metadata: {
+        items_count: totalQty,
+        coupon_code: quote.appliedCouponCode,
+        buyer_email: payload.shipping.email,
+      },
+    });
+
+    // 5A. Desafío 3D Secure requerido: liberar lock para permitir segundo intento con authentication3DS
+    if (chargeResult.status === "requires_3ds") {
+      releaseChargeLock(sessionUser.id, payload.idempotencyKey);
+      lockBuyerId = null;
+      lockIdempotencyKey = null;
+
+      return NextResponse.json({
+        status: "requires_3ds",
+        provider: adapter.id,
+        userMessage: chargeResult.userMessage,
+      });
+    }
+
+    // 5B. Rechazo o error del banco/pasarela: NO crear orden ni consumir cupón
+    if (chargeResult.status !== "succeeded" || !chargeResult.providerChargeId) {
+      return NextResponse.json(
+        {
+          status: "failed",
+          provider: adapter.id,
+          code: chargeResult.declineCode || "payment_declined",
+          userMessage: chargeResult.userMessage,
+          merchantMessage: chargeResult.merchantMessage || null,
+          retryable: chargeResult.retryable,
+        },
+        { status: 402 },
+      );
+    }
+
+    // 6. Cobro confirmado: crear orden verificada al 100% con precios autoritativos de servidor
+    const itemsWithServerPrices = payload.items.map((rawItem, idx) => {
+      const qItem = quote.itemsSummary[idx];
+      return {
+        ...rawItem,
+        unit_price: qItem?.unitPricePen ?? rawItem.unit_price,
+        customizations: qItem
+          ? {
+              ...(rawItem.customizations || {}),
+              original_size_price_pen: qItem.originalSizePricePen,
+              catalog_discount_pen: qItem.catalogDiscountPen,
+              catalog_discount_label: qItem.catalogDiscountLabel,
+              allow_coupon_stacking: qItem.allowCouponStacking,
+              frame_price_pen: qItem.framePricePen,
+              finish_price_pen: qItem.finishPricePen,
+            }
+          : rawItem.customizations,
+      };
+    });
+    const enrichedItems = await enrichOrderItemsWithMasterArt(
+      itemsWithServerPrices,
+    );
+    const firstEnriched = enrichedItems[0];
+
+    let createdOrder;
+    try {
+      createdOrder = await createOrderWithSplitPayment({
+        buyer_id: sessionUser.id,
+        product_id: firstEnriched.product_id,
+        app_url: getRequestOrigin(request),
+        generation_job_id: firstEnriched.generation_job_id,
+        pet_photo_url: firstEnriched.pet_photo_url,
+        generated_art_url: firstEnriched.generated_art_url,
+        quantity: firstEnriched.quantity,
+        unit_price: firstEnriched.unit_price,
+        items: enrichedItems,
+        shipping_cost: quote.shippingCostPen,
+        payment_method: adapter.id,
+        operation_number: chargeResult.providerChargeId,
+        proof_image_url: null,
+        preverified_payment: {
+          provider: adapter.id,
+          currency: chargeResult.currency,
+          amount: chargeResult.amountMajor,
+          charge_id: chargeResult.providerChargeId,
+          authorization_code: chargeResult.authorizationCode || null,
+          card_brand: chargeResult.cardBrand || null,
+          card_last4: chargeResult.cardLast4 || null,
+          payment_subtype: chargeResult.paymentSubtype || null,
+          raw_metadata: {
+            ...(chargeResult.rawMetadata || {}),
+            idempotencyKey: payload.idempotencyKey,
+          },
+        },
+        coupon_code: quote.appliedCouponCode,
+        notes: payload.notes || null,
+        customizations: firstEnriched.customizations,
+        shipping: {
+          name: payload.shipping.name,
+          phone: payload.shipping.phone,
+          email: payload.shipping.email,
+          address: payload.shipping.address,
+          department: payload.shipping.department || "Lima",
+          province: payload.shipping.province || "Lima",
+          district: payload.shipping.district,
+          reference: payload.shipping.reference || "",
+          document_type: payload.shipping.document_type || "DNI",
+          document_number: payload.shipping.document_number || "",
+          latitude:
+            typeof payload.shipping.latitude === "number"
+              ? payload.shipping.latitude
+              : null,
+          longitude:
+            typeof payload.shipping.longitude === "number"
+              ? payload.shipping.longitude
+              : null,
+          map_url: payload.shipping.map_url || null,
+        },
+        invoice: {
+          type: payload.invoice?.type === "factura" ? "factura" : "boleta",
+          doc_type: payload.invoice?.type === "factura" ? "RUC" : "DNI",
+          number:
+            payload.invoice?.number || payload.shipping.document_number || "",
+          legal_name: payload.invoice?.legal_name || payload.shipping.name,
+          tax_address: payload.invoice?.tax_address || payload.shipping.address,
+        },
+      });
+    } catch (orderErr: any) {
+      console.error(
+        "[CRITICAL PAYMENT RECONCILE] Charge succeeded in gateway but DB order creation failed:",
+        {
+          provider: adapter.id,
+          chargeId: chargeResult.providerChargeId,
+          authorizationCode: chargeResult.authorizationCode,
+          buyerId: sessionUser.id,
+          amount: chargeResult.amountMajor,
+          currency: chargeResult.currency,
+          error: orderErr?.message,
+        },
+      );
+      return NextResponse.json(
+        {
+          status: "failed",
+          provider: adapter.id,
+          code: "post_payment_order_error",
+          chargeId: chargeResult.providerChargeId,
+          userMessage: `Tu pago fue aprobado (Referencia: ${chargeResult.providerChargeId}), pero hubo un inconveniente al registrar el pedido. Escríbenos por WhatsApp con esta referencia y lo resolvemos de inmediato.`,
+          retryable: false,
+        },
+        { status: 500 },
+      );
+    }
+
+    const metaEventId = await sendOrderPurchaseMetaCapi({
+      request,
+      createdOrder,
+      enrichedItems,
+      shipping: {
+        email: payload.shipping.email,
+        phone: payload.shipping.phone,
+        name: payload.shipping.name,
+        district: payload.shipping.district,
+        department: payload.shipping.department,
+      },
+      buyerId: sessionUser.id,
+      currency: chargeResult.currency,
+    });
+
+    return NextResponse.json({
+      status: "succeeded",
+      order: sanitizeOrderArtworkForBuyer(createdOrder, isAdmin),
+      trackingId: createdOrder.tracking_id,
+      metaEventId,
+      payment: {
+        provider: adapter.id,
+        chargeId: chargeResult.providerChargeId,
+        authorizationCode: chargeResult.authorizationCode || null,
+        cardBrand: chargeResult.cardBrand || null,
+        cardLast4: chargeResult.cardLast4 || null,
+        paymentSubtype: chargeResult.paymentSubtype || null,
+        currency: chargeResult.currency,
+        amount: chargeResult.amountMajor,
+      },
+    });
+  } catch (err: any) {
+    console.error("[api/payments/charge POST] Error:", err);
+    return NextResponse.json(
+      {
+        status: "failed",
+        userMessage:
+          err?.message || "No pudimos procesar tu pago. Intenta nuevamente.",
+        declineCode: "internal_error",
+        retryable: true,
+      },
+      { status: 500 },
+    );
+  } finally {
+    if (lockBuyerId && lockIdempotencyKey) {
+      releaseChargeLock(lockBuyerId, lockIdempotencyKey);
+    }
+  }
+}

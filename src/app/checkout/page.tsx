@@ -1,9 +1,20 @@
 "use client";
 
 import React, { useEffect, useRef, useState, Suspense } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { z } from "zod";
 import { Header } from "@/components/Header";
+import { FormFieldError } from "@/components/ui/FormFields";
+import { OnlinePaymentSection } from "@/components/checkout/OnlinePaymentSection";
+import {
+  openCulqiTokenCheckout,
+  runCulqi3DSChallenge,
+} from "@/lib/payments/culqi-browser";
+import { DEFAULT_CURRENCY, formatMoney } from "@/lib/payments/currencies";
+import type {
+  PublicPaymentProviderInfo,
+  SupportedCurrency,
+} from "@/lib/payments/types";
 import {
   AppliedCouponClient,
   CouponInputBox,
@@ -21,16 +32,8 @@ import {
   ArrowRight,
   Loader2,
   AlertCircle,
-  Copy,
   Check,
   ShieldCheck,
-  FileText,
-  Smartphone,
-  Building2,
-  Mail,
-  PackageSearch,
-  Lock,
-  User,
   PenTool,
   Gift,
   Truck,
@@ -54,8 +57,20 @@ import {
   buildGoogleMapsUrl,
   DeliveryPinLocation,
   formatReferenceWithPin,
-  parseDeliveryPinFromOrder,
 } from "@/lib/delivery-location";
+
+const checkoutContactSchema = z.object({
+  name: z.string().trim().min(2, "Ingresa tu nombre completo."),
+  phone: z
+    .string()
+    .trim()
+    .min(7, "Ingresa un teléfono / WhatsApp válido."),
+  email: z.string().trim().email("Ingresa un correo electrónico válido."),
+  docNumber: z.string().trim().min(6, "Ingresa tu número de documento."),
+  department: z.string().trim().min(2, "Ingresa tu departamento."),
+  district: z.string().trim().min(2, "Ingresa tu distrito o ciudad."),
+  address: z.string().trim().min(4, "Ingresa tu dirección exacta de entrega."),
+});
 
 interface CheckoutDraft {
   product_id: string;
@@ -104,7 +119,6 @@ function CheckoutContent() {
   const hasHydratedCartCouponRef = useRef(false);
 
   const [draft, setDraft] = useState<CheckoutDraft>(DEFAULT_DRAFT);
-  const [paymentSettings, setPaymentSettings] = useState<any>(null);
   const [shippingRates, setShippingRates] = useState<{
     lima_metropolitana_pen: number;
     provincias_pen: number;
@@ -147,21 +161,23 @@ function CheckoutContent() {
   } | null>(null);
   const [isLoadingUser, setIsLoadingUser] = useState(true);
   const [isRestoredNotice, setIsRestoredNotice] = useState(false);
+  const [isRetryNotice, setIsRetryNotice] = useState(false);
 
-  // 50% Advance Payment State
-  const [paymentMethod, setPaymentMethod] = useState<
-    "yape" | "plin" | "bank_transfer"
-  >("yape");
-  const [operationNumber, setOperationNumber] = useState("");
-  const [proofImageUrl, setProofImageUrl] = useState<string | null>(null);
-  const [copiedText, setCopiedText] = useState<string | null>(null);
+  // Multi-provider & Multi-currency Payment State (PEN default)
+  const [activeCurrency] = useState<SupportedCurrency>(DEFAULT_CURRENCY);
+  const [availableProviders, setAvailableProviders] = useState<
+    PublicPaymentProviderInfo[]
+  >([]);
+  const [isLoadingProviders, setIsLoadingProviders] = useState(true);
+  const [selectedProviderId, setSelectedProviderId] = useState<string>("culqi");
   const [supportWhatsapp, setSupportWhatsapp] = useState<string | null>(null);
 
-  // Submission & Confirmation State
+  // Submission & Validation State
   const [isDraftReady, setIsDraftReady] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [paymentStepLabel, setPaymentStepLabel] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
-  const [createdOrder, setCreatedOrder] = useState<OrderRecord | null>(null);
   const [appliedCoupon, setAppliedCoupon] =
     useState<AppliedCouponClient | null>(null);
 
@@ -226,9 +242,7 @@ function CheckoutContent() {
         if (p.rucNumber) setRucNumber(p.rucNumber);
         if (p.legalName) setLegalName(p.legalName);
         if (p.taxAddress) setTaxAddress(p.taxAddress);
-        if (p.paymentMethod) setPaymentMethod(p.paymentMethod);
-        if (p.operationNumber) setOperationNumber(p.operationNumber);
-        if (p.proofImageUrl) setProofImageUrl(p.proofImageUrl);
+        if (p.selectedProviderId) setSelectedProviderId(p.selectedProviderId);
       }
     } catch {}
 
@@ -236,11 +250,31 @@ function CheckoutContent() {
     if (isPending) {
       setIsRestoredNotice(true);
     }
+    if (searchParams.get("retry") === "1") {
+      setIsRetryNotice(true);
+    }
+
+    fetch(`/api/payments/providers?currency=${encodeURIComponent(DEFAULT_CURRENCY)}`, {
+      cache: "no-store",
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        const list = Array.isArray(data?.providers)
+          ? (data.providers as PublicPaymentProviderInfo[])
+          : [];
+        setAvailableProviders(list);
+        if (list.length > 0) {
+          setSelectedProviderId((prev) =>
+            list.some((p) => p.id === prev) ? prev : list[0].id,
+          );
+        }
+      })
+      .catch(() => {})
+      .finally(() => setIsLoadingProviders(false));
 
     fetch("/api/settings")
       .then((r) => r.json())
       .then((data) => {
-        if (data?.paymentMethods) setPaymentSettings(data.paymentMethods);
         if (data?.shippingRates) setShippingRates(data.shippingRates);
         if (data?.supportWhatsapp) setSupportWhatsapp(data.supportWhatsapp);
       })
@@ -308,7 +342,7 @@ function CheckoutContent() {
   }, [isCartHydrated, cartCoupon, appliedCoupon]);
 
   useEffect(() => {
-    if (!isCartHydrated || !isDraftReady || createdOrder || isSubmitting) return;
+    if (!isCartHydrated || !isDraftReady || isSubmitting) return;
     if (cartItems.length === 0) {
       try {
         if (!localStorage.getItem("apolena_checkout_draft")) {
@@ -316,7 +350,7 @@ function CheckoutContent() {
         }
       } catch {}
     }
-  }, [isCartHydrated, isDraftReady, cartItems.length, createdOrder, isSubmitting, router]);
+  }, [isCartHydrated, isDraftReady, cartItems.length, isSubmitting, router]);
 
   const shippingCost =
     department.trim().toLowerCase() === "lima"
@@ -455,54 +489,143 @@ function CheckoutContent() {
   );
   const isCourtesyOrder = totalAmount <= 0 && discountAmount > 0;
 
-  const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedText(text);
-    setTimeout(() => setCopiedText(null), 2000);
+  const persistPendingCheckoutForm = () => {
+    try {
+      const pendingData = {
+        name,
+        phone,
+        email,
+        docType,
+        docNumber,
+        department,
+        province,
+        district,
+        address,
+        reference,
+        deliveryPin,
+        notes,
+        invoiceType,
+        rucNumber,
+        legalName,
+        taxAddress,
+        selectedProviderId,
+      };
+      localStorage.setItem(
+        "apolena_pending_checkout",
+        JSON.stringify(pendingData),
+      );
+    } catch {}
+  };
+
+  const persistSuccessAndRedirect = (params: {
+    order: OrderRecord;
+    metaEventId?: string | null;
+    paidAmount: number;
+    paymentMethodUsed: string;
+  }) => {
+    const orderCode =
+      params.order?.order_code || params.order?.id || "order";
+    try {
+      sessionStorage.setItem(
+        "apolena_checkout_success",
+        JSON.stringify({
+          order: params.order,
+          savedAt: Date.now(),
+          purchaseTrack: {
+            transactionId: orderCode,
+            value: params.paidAmount,
+            shipping: shippingCost,
+            paymentMethod: params.paymentMethodUsed,
+            itemName: draft.customizations?.theme_name
+              ? `Cuadro Personalizado - ${draft.customizations.theme_name}`
+              : "Cuadro Personalizado",
+            itemVariant: draft.customizations?.size_label || undefined,
+            metaEventId: params.metaEventId || null,
+            contentId: draft.product_id || "cuadros-personalizados",
+          },
+        }),
+      );
+      clearCart();
+      localStorage.removeItem("apolena_checkout_draft");
+      localStorage.removeItem("apolena_pending_checkout");
+      sessionStorage.removeItem("apolena_studio_state");
+      sessionStorage.removeItem("apolena_checkout_failed");
+      for (const it of effectiveItems) {
+        if (it.generation_job_id) {
+          removeSavedCreation(it.generation_job_id);
+        }
+      }
+    } catch {}
+
+    router.replace(
+      `/checkout/success?order=${encodeURIComponent(orderCode)}&provider=${encodeURIComponent(params.paymentMethodUsed)}`,
+    );
+  };
+
+  const redirectToFailedPage = (params: {
+    provider: string;
+    code?: string | null;
+    reason: string;
+    amount: number;
+    currency: string;
+  }) => {
+    persistPendingCheckoutForm();
+    try {
+      sessionStorage.setItem(
+        "apolena_checkout_failed",
+        JSON.stringify({
+          provider: params.provider,
+          code: params.code || null,
+          reason: params.reason,
+          amount: params.amount,
+          currency: params.currency,
+          timestamp: new Date().toISOString(),
+        }),
+      );
+    } catch {}
+
+    const q = new URLSearchParams({
+      provider: params.provider,
+      reason: params.reason,
+    });
+    if (params.code) q.set("code", params.code);
+    router.push(`/checkout/failed?${q.toString()}`);
   };
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setFieldErrors({});
 
-    if (!name.trim() || !phone.trim() || !email.trim() || !address.trim() || !district.trim() || !department.trim()) {
-      setError("Por favor completa todos los campos obligatorios (*) de datos de entrega.");
-      window.scrollTo({ top: 250, behavior: "smooth" });
-      return;
-    }
-
-    if (!isCourtesyOrder && !proofImageUrl) {
-      setError("Por favor adjunta la captura o voucher de tu pago para confirmar el pedido.");
+    const contactCheck = checkoutContactSchema.safeParse({
+      name,
+      phone,
+      email,
+      docNumber,
+      department,
+      district,
+      address,
+    });
+    if (!contactCheck.success) {
+      const nextErrs: Record<string, string> = {};
+      for (const issue of contactCheck.error.issues) {
+        const key = String(issue.path[0] || "");
+        if (key && !nextErrs[key]) {
+          nextErrs[key] = issue.message;
+        }
+      }
+      setFieldErrors(nextErrs);
+      setError(
+        contactCheck.error.issues[0]?.message ||
+          "Por favor completa todos los campos obligatorios de entrega.",
+      );
+      window.scrollTo({ top: 220, behavior: "smooth" });
       return;
     }
 
     // Si el usuario no está autenticado, guardamos el borrador en localStorage y lo enviamos a login/register
     if (!currentUser) {
-      try {
-        const pendingData = {
-          name,
-          phone,
-          email,
-          docType,
-          docNumber,
-          department,
-          province,
-          district,
-          address,
-          reference,
-          deliveryPin,
-          notes,
-          invoiceType,
-          rucNumber,
-          legalName,
-          taxAddress,
-          paymentMethod,
-          operationNumber,
-          proofImageUrl,
-        };
-        localStorage.setItem("apolena_pending_checkout", JSON.stringify(pendingData));
-      } catch {}
-
+      persistPendingCheckoutForm();
       const callbackUrl = "/checkout?pendingOrder=true";
       const q = new URLSearchParams({
         callbackUrl,
@@ -514,7 +637,25 @@ function CheckoutContent() {
       return;
     }
 
+    const activeProvider =
+      availableProviders.find((p) => p.id === selectedProviderId) ||
+      availableProviders[0] ||
+      null;
+
+    if (!isCourtesyOrder && !activeProvider) {
+      setError(
+        "No hay una pasarela de pago online activa en este momento. Contáctanos por WhatsApp para completar tu pedido.",
+      );
+      return;
+    }
+
+    persistPendingCheckoutForm();
     setIsSubmitting(true);
+    setPaymentStepLabel(
+      isCourtesyOrder
+        ? "Confirmando orden de cortesía..."
+        : "Validando total oficial...",
+    );
 
     try {
       const primaryItem = effectiveItems[0];
@@ -535,104 +676,246 @@ function CheckoutContent() {
         },
       }));
 
-      const res = await fetch("/api/orders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          product_id: primaryItem.product_id,
-          generation_job_id: primaryItem.generation_job_id || null,
-          coupon_code: effectiveAppliedCoupon?.code || null,
-          selected_variant_id:
-            primaryItem.selected_variant_id ||
-            primaryItem.customizations?.selected_variant_id ||
-            "variant-1",
-          pet_photo_url: primaryItem.pet_photo_url,
-          generated_art_url: primaryItem.generated_art_url,
-          quantity: primaryItem.quantity,
-          unit_price: primaryItem.unit_price,
-          items: payloadItems,
-          shipping_cost: shippingCost,
-          payment_method: paymentMethod,
-          operation_number: isCourtesyOrder
-            ? effectiveAppliedCoupon?.code
-              ? `CUPON-${effectiveAppliedCoupon.code}`
-              : "CORTESIA-100"
-            : operationNumber,
-          proof_image_url: isCourtesyOrder ? null : proofImageUrl,
-          notes,
-          customizations: payloadItems[0].customizations,
-          shipping: {
-            name,
-            phone,
-            email,
-            address,
-            department,
-            province,
-            district,
-            reference: formatReferenceWithPin(reference, deliveryPin),
-            document_type: docType,
-            document_number: docNumber,
-            latitude: deliveryPin ? deliveryPin.lat : null,
-            longitude: deliveryPin ? deliveryPin.lng : null,
-            map_url: deliveryPin
-              ? deliveryPin.google_maps_url ||
-                buildGoogleMapsUrl(deliveryPin.lat, deliveryPin.lng)
-              : null,
-          },
-          invoice: {
-            type: invoiceType,
-            doc_type: invoiceType === "factura" ? "RUC" : docType,
-            number: invoiceType === "factura" ? rucNumber : docNumber,
-            legal_name: invoiceType === "factura" ? legalName : name,
-            tax_address: invoiceType === "factura" ? taxAddress : address,
-          },
-        }),
-      });
+      const shippingPayload = {
+        name: name.trim(),
+        phone: phone.trim(),
+        email: email.trim(),
+        address: address.trim(),
+        department: department.trim(),
+        province: province.trim() || department.trim(),
+        district: district.trim(),
+        reference: formatReferenceWithPin(reference, deliveryPin),
+        document_type: docType,
+        document_number: docNumber.trim(),
+        latitude: deliveryPin ? deliveryPin.lat : null,
+        longitude: deliveryPin ? deliveryPin.lng : null,
+        map_url: deliveryPin
+          ? deliveryPin.google_maps_url ||
+            buildGoogleMapsUrl(deliveryPin.lat, deliveryPin.lng)
+          : null,
+      };
 
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "No se pudo procesar tu orden.");
+      const invoicePayload = {
+        type: invoiceType,
+        doc_type: invoiceType === "factura" ? "RUC" : docType,
+        number: invoiceType === "factura" ? rucNumber : docNumber,
+        legal_name: invoiceType === "factura" ? legalName : name,
+        tax_address: invoiceType === "factura" ? taxAddress : address,
+      };
+
+      // Rama A: Orden de cortesía cubierta al 100% por cupón (S/ 0.00)
+      if (isCourtesyOrder) {
+        const res = await fetch("/api/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            product_id: primaryItem.product_id,
+            generation_job_id: primaryItem.generation_job_id || null,
+            coupon_code: effectiveAppliedCoupon?.code || null,
+            selected_variant_id:
+              primaryItem.selected_variant_id ||
+              primaryItem.customizations?.selected_variant_id ||
+              "variant-1",
+            pet_photo_url: primaryItem.pet_photo_url,
+            generated_art_url: primaryItem.generated_art_url,
+            quantity: primaryItem.quantity,
+            unit_price: primaryItem.unit_price,
+            items: payloadItems,
+            shipping_cost: shippingCost,
+            payment_method: "courtesy",
+            notes,
+            customizations: payloadItems[0].customizations,
+            shipping: shippingPayload,
+            invoice: invoicePayload,
+          }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          setError(data.error || "No se pudo procesar tu orden de cortesía.");
+          return;
+        }
+
+        persistSuccessAndRedirect({
+          order: data.order,
+          metaEventId: data.metaEventId || null,
+          paidAmount: 0,
+          paymentMethodUsed: "courtesy",
+        });
         return;
       }
 
-      const orderCode = data.order?.order_code || data.order?.id || "order";
-      try {
-        sessionStorage.setItem(
-          "apolena_checkout_success",
-          JSON.stringify({
-            order: data.order,
-            savedAt: Date.now(),
-            purchaseTrack: {
-              transactionId: orderCode,
-              value: totalAmount,
-              shipping: shippingCost,
-              paymentMethod,
-              itemName: draft.customizations?.theme_name
-                ? `Cuadro Personalizado - ${draft.customizations.theme_name}`
-                : "Cuadro Personalizado",
-              itemVariant: draft.customizations?.size_label || undefined,
-              metaEventId: data.metaEventId || null,
-              contentId: draft.product_id || "cuadros-personalizados",
-            },
-          }),
+      // Rama B: Cobro online multiproveedor (Culqi v4 + 3DS) con cotización autoritativa
+      const quoteRes = await fetch("/api/payments/quote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currency: activeCurrency,
+          coupon_code: effectiveAppliedCoupon?.code || null,
+          shipping: { department: department.trim() },
+          items: payloadItems.map((it) => ({
+            product_id: it.product_id,
+            quantity: it.quantity,
+            customizations: it.customizations,
+          })),
+        }),
+      });
+      const quoteData = await quoteRes.json().catch(() => ({}));
+      if (!quoteRes.ok) {
+        if (quoteRes.status === 401) {
+          persistPendingCheckoutForm();
+          router.push("/auth/login?callbackUrl=%2Fcheckout%3FpendingOrder%3Dtrue");
+          return;
+        }
+        setError(
+          quoteData.error ||
+            "No pudimos verificar el importe de tu carrito. Intenta nuevamente.",
         );
-        clearCart();
-        localStorage.removeItem("apolena_checkout_draft");
-        localStorage.removeItem("apolena_pending_checkout");
-        sessionStorage.removeItem("apolena_studio_state");
-        for (const it of effectiveItems) {
-          if (it.generation_job_id) {
-            removeSavedCreation(it.generation_job_id);
+        return;
+      }
+
+      const idempotencyKey = crypto.randomUUID();
+
+      if (activeProvider!.id === "culqi") {
+        const publicKey = String(activeProvider!.publicConfig?.publicKey || "");
+        if (!publicKey) {
+          setError("Falta la llave pública de Culqi en configuración.");
+          return;
+        }
+
+        setPaymentStepLabel("Abriendo pasarela segura Culqi...");
+        const tokenizeOutcome = await openCulqiTokenCheckout({
+          publicKey,
+          amountMinor: Number(quoteData.amountMinor),
+          currency: quoteData.currency || activeCurrency,
+          email: email.trim(),
+          enableCard: activeProvider!.publicConfig?.enableCard !== false,
+          enableYape: activeProvider!.publicConfig?.enableYape !== false,
+          enableInstallments:
+            activeProvider!.publicConfig?.enableInstallments === true,
+        });
+
+        if (tokenizeOutcome.status === "cancelled") {
+          setPaymentStepLabel(null);
+          return;
+        }
+
+        if (tokenizeOutcome.status === "error") {
+          redirectToFailedPage({
+            provider: "culqi",
+            code: "tokenization_error",
+            reason: tokenizeOutcome.message,
+            amount: Number(quoteData.totalInCurrency ?? totalAmount),
+            currency: quoteData.currency || activeCurrency,
+          });
+          return;
+        }
+
+        const sendCharge = async (authentication3DS: any = null) => {
+          const chargeRes = await fetch("/api/payments/charge", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              provider: "culqi",
+              currency: quoteData.currency || activeCurrency,
+              idempotencyKey,
+              tokenId: tokenizeOutcome.tokenId,
+              deviceFingerprintId: tokenizeOutcome.deviceFingerprintId,
+              authentication3DS,
+              coupon_code: effectiveAppliedCoupon?.code || null,
+              notes: notes || null,
+              items: payloadItems,
+              shipping: shippingPayload,
+              invoice: invoicePayload,
+            }),
+          });
+          const chargeJson = await chargeRes.json().catch(() => ({}));
+          return { ok: chargeRes.ok, statusCode: chargeRes.status, data: chargeJson };
+        };
+
+        setPaymentStepLabel("Procesando cobro seguro...");
+        let attempt = await sendCharge(null);
+
+        if (attempt.data?.status === "requires_3ds") {
+          setPaymentStepLabel(
+            "Esperando verificación de seguridad 3D Secure...",
+          );
+          try {
+            const threeDS = await runCulqi3DSChallenge({
+              publicKey,
+              tokenId: tokenizeOutcome.tokenId,
+              email: tokenizeOutcome.email,
+              amountMinor: Number(quoteData.amountMinor),
+              currency: quoteData.currency || activeCurrency,
+            });
+            if (!threeDS) {
+              redirectToFailedPage({
+                provider: "culqi",
+                code: "3ds_cancelled",
+                reason:
+                  "No se completó la verificación 3D Secure de tu banco.",
+                amount: Number(quoteData.totalInCurrency ?? totalAmount),
+                currency: quoteData.currency || activeCurrency,
+              });
+              return;
+            }
+            setPaymentStepLabel("Confirmando autorización 3DS...");
+            attempt = await sendCharge(threeDS);
+          } catch (threeDsErr: any) {
+            redirectToFailedPage({
+              provider: "culqi",
+              code: "3ds_failed",
+              reason:
+                threeDsErr?.message ||
+                "La validación 3D Secure fue rechazada o cancelada.",
+              amount: Number(quoteData.totalInCurrency ?? totalAmount),
+              currency: quoteData.currency || activeCurrency,
+            });
+            return;
           }
         }
-      } catch {}
 
-      router.replace(`/checkout/success?order=${encodeURIComponent(orderCode)}`);
-      return;
-    } catch {
-      setError("Error de conexión al generar la orden.");
+        if (attempt.ok && attempt.data?.status === "succeeded" && attempt.data?.order) {
+          persistSuccessAndRedirect({
+            order: attempt.data.order,
+            metaEventId: attempt.data.metaEventId || null,
+            paidAmount: Number(
+              attempt.data.payment?.amount ??
+                quoteData.totalInCurrency ??
+                totalAmount,
+            ),
+            paymentMethodUsed: "culqi",
+          });
+          return;
+        }
+
+        redirectToFailedPage({
+          provider: attempt.data?.provider || "culqi",
+          code: attempt.data?.code || "payment_declined",
+          reason:
+            attempt.data?.userMessage ||
+            attempt.data?.error ||
+            "No se pudo completar el cobro con tu tarjeta o cuenta.",
+          amount: Number(quoteData.totalInCurrency ?? totalAmount),
+          currency: quoteData.currency || activeCurrency,
+        });
+        return;
+      }
+
+      setError("Proveedor seleccionado en desarrollo. Elige Culqi para continuar.");
+    } catch (err: any) {
+      redirectToFailedPage({
+        provider: selectedProviderId || "culqi",
+        code: "gateway_error",
+        reason:
+          err?.message ||
+          "Error de conexión con la pasarela de pagos. Intenta nuevamente.",
+        amount: totalAmount,
+        currency: activeCurrency,
+      });
     } finally {
       setIsSubmitting(false);
+      setPaymentStepLabel(null);
     }
   };
 
@@ -641,155 +924,17 @@ function CheckoutContent() {
       <Header />
 
       <main className="flex-1 max-w-6xl mx-auto px-4 sm:px-8 py-10 w-full">
-        {!createdOrder && !isDraftReady ? (
+        {!isDraftReady ? (
           <div className="min-h-[50vh] flex items-center justify-center text-xs text-stone-500">
             <Loader2 className="w-4 h-4 animate-spin mr-2 text-[#174B3D]" />
-            <span>Redirigiendo...</span>
-          </div>
-        ) : createdOrder ? (
-          <div className="max-w-2xl mx-auto bg-white border border-cream-200 rounded-3xl p-8 sm:p-10 shadow-card space-y-6 animate-in fade-in duration-300">
-            <div className="text-center space-y-3">
-              <div className="w-16 h-16 rounded-full bg-sage-50 border border-sage-200 text-sage-600 flex items-center justify-center mx-auto">
-                <CheckCircle2 className="w-8 h-8" />
-              </div>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sage-50 text-sage-700 border border-sage-100 text-xs font-medium">
-                {createdOrder.payment_status === "paid_full"
-                  ? "Orden Generada · Verificada"
-                  : "Orden Generada · Paso 1: Pendiente"}
-              </span>
-              <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-stone-900">
-                ¡Gracias por tu compra, {createdOrder.shipping?.name}!
-              </h1>
-              <p className="text-xs sm:text-sm text-stone-600 max-w-lg mx-auto">
-                Hemos enviado un correo de confirmación a{" "}
-                <strong className="text-stone-900">
-                  {createdOrder.shipping?.email}
-                </strong>{" "}
-                y notificado a nuestro equipo para preparar tu cuadro personalizado.
-              </p>
-            </div>
-
-            {/* Order ID Card (Principal al crear la orden; el Tracking ID definitivo se envía por email al despachar) */}
-            <div className="p-6 rounded-2xl bg-cream-50 border border-cream-200 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-                  Tu Código de Orden (Order ID)
-                </p>
-                <p className="font-mono text-2xl font-bold text-terracotta-600 mt-1">
-                  {createdOrder.order_code}
-                </p>
-                <p className="text-xs text-stone-500 mt-1">
-                  Usa este código para rastrear tu pedido en vivo. Al despachar tu cuadro, recibirás el Tracking ID definitivo y los datos del courier por correo.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => copyToClipboard(createdOrder.order_code)}
-                className="px-4 py-2.5 rounded-full bg-white border border-cream-200 hover:border-stone-300 text-xs font-medium text-stone-800 flex items-center gap-2 shadow-soft shrink-0 cursor-pointer"
-              >
-                {copiedText === createdOrder.order_code ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-sage-600" />
-                    <span>Copiado</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>Copiar Order ID</span>
-                  </>
-                )}
-              </button>
-            </div>
-
-            {/* Payment Summary (100%) */}
-            <div className="p-4 rounded-2xl bg-sage-50/60 border border-sage-100 space-y-1 text-xs text-center">
-              <span className="text-sage-700 font-semibold block">
-                Pago Total Registrado (100%)
-              </span>
-              <p className="text-2xl font-bold text-stone-900">
-                S/ {createdOrder.total_amount.toFixed(2)}
-              </p>
-              <p className="text-stone-500">
-                Método: {createdOrder.payment_method.toUpperCase()} · Op:{" "}
-                {createdOrder.paymentTransactions[0]?.operation_number} · Sin
-                saldos pendientes al recibir tu cuadro.
-              </p>
-            </div>
-
-            {/* Dirección y Pin GPS Guardados */}
-            {createdOrder.shipping && (() => {
-              const savedLoc = parseDeliveryPinFromOrder(
-                createdOrder.shipping?.reference,
-                createdOrder.packages?.[0]?.items?.[0]?.customizations
-                  ?.delivery_location,
-                createdOrder.shipping,
-              );
-              return (
-                <div className="p-4 rounded-2xl bg-cream-50 border border-cream-200 space-y-2 text-xs">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="space-y-0.5">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500 flex items-center gap-1.5">
-                        <MapPin className="w-3.5 h-3.5 text-terracotta-500" />
-                        <span>Dirección de Entrega Registrada</span>
-                      </span>
-                      <p className="font-semibold text-stone-900">
-                        {createdOrder.shipping.address},{" "}
-                        {createdOrder.shipping.district} (
-                        {createdOrder.shipping.department})
-                      </p>
-                      {savedLoc.cleanReference && (
-                        <p className="text-stone-600 text-[11px]">
-                          Referencia: {savedLoc.cleanReference}
-                        </p>
-                      )}
-                    </div>
-                    {savedLoc.pin && (
-                      <a
-                        href={savedLoc.pin.googleMapsUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-3 py-1.5 rounded-xl bg-[#174B3D] hover:bg-[#123B30] text-white text-[11px] font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
-                      >
-                        <MapPin className="w-3 h-3 text-[#c6a26c]" />
-                        <span>Ver Pin GPS en Mapa</span>
-                      </a>
-                    )}
-                  </div>
-                </div>
-              );
-            })()}
-
-            <div className="p-4 rounded-2xl bg-cream-50 border border-cream-200 flex items-center gap-3 text-xs text-stone-600">
-              <Mail className="w-4 h-4 text-terracotta-500 flex-shrink-0" />
-              <span>
-                Notificaciones registradas en{" "}
-                <code className="font-mono text-stone-800">email_queue</code>{" "}
-                para el comprador y los administradores de Apolena.
-              </span>
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-              <Link
-                href={`/track/${createdOrder.order_code}`}
-                className="w-full sm:w-auto px-6 py-3.5 rounded-full bg-terracotta-500 hover:bg-terracotta-600 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-soft transition-all"
-              >
-                <PackageSearch className="w-4 h-4" />
-                <span>Rastrear Orden en Vivo</span>
-              </Link>
-              <Link
-                href="/orders"
-                className="w-full sm:w-auto px-6 py-3.5 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-soft transition-all"
-              >
-                <span>Ver Mis Órdenes y Steps</span>
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-            </div>
+            <span>Cargando checkout...</span>
           </div>
         ) : (
           /* ===================================================================== */
-          /* FORMULARIO DE CHECKOUT: DELIVERY + PAGO 100% (YAPE/PLIN/BANCO)        */
+          /* FORMULARIO DE CHECKOUT: DELIVERY + PAGO 100% ONLINE MULTIPROVEEDOR    */
           /* ===================================================================== */
           <form
+            noValidate
             onSubmit={handleSubmitOrder}
             className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start"
           >
@@ -831,6 +976,21 @@ function CheckoutContent() {
                 <div className="p-4 rounded-2xl bg-terracotta-50 border border-terracotta-100 text-terracotta-700 text-xs flex items-center gap-2.5">
                   <AlertCircle className="w-4 h-4 flex-shrink-0" />
                   <span>{error}</span>
+                </div>
+              )}
+
+              {/* RETRY NOTICE BANNER */}
+              {isRetryNotice && (
+                <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-xs flex items-center gap-3 shadow-xs">
+                  <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
+                  <div>
+                    <p className="font-bold text-stone-900">
+                      Tus datos siguen intactos para reintentar el pago
+                    </p>
+                    <p className="text-stone-700 mt-0.5">
+                      Verifica tu información o selecciona otra tarjeta / Yape al pulsar el botón de pago.
+                    </p>
+                  </div>
                 </div>
               )}
 
@@ -897,12 +1057,17 @@ function CheckoutContent() {
                     </label>
                     <input
                       type="text"
-                      required
                       value={name}
-                      onChange={(e) => setName(e.target.value)}
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: "" }));
+                      }}
                       placeholder="Ej. Valeria Mendoza"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border border-cream-200 text-stone-900 focus:border-terracotta-500 focus:bg-white focus:outline-none"
+                      className={`w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border ${
+                        fieldErrors.name ? "border-rose-400" : "border-cream-200"
+                      } text-stone-900 focus:border-terracotta-500 focus:bg-white focus:outline-none`}
                     />
+                    <FormFieldError message={fieldErrors.name} />
                   </div>
 
                   <div className="space-y-1">
@@ -911,12 +1076,17 @@ function CheckoutContent() {
                     </label>
                     <input
                       type="tel"
-                      required
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
+                      onChange={(e) => {
+                        setPhone(e.target.value);
+                        if (fieldErrors.phone) setFieldErrors((p) => ({ ...p, phone: "" }));
+                      }}
                       placeholder="999 888 777"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border border-cream-200 text-stone-900 focus:border-terracotta-500 focus:bg-white focus:outline-none"
+                      className={`w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border ${
+                        fieldErrors.phone ? "border-rose-400" : "border-cream-200"
+                      } text-stone-900 focus:border-terracotta-500 focus:bg-white focus:outline-none`}
                     />
+                    <FormFieldError message={fieldErrors.phone} />
                   </div>
 
                   <div className="space-y-1">
@@ -925,12 +1095,17 @@ function CheckoutContent() {
                     </label>
                     <input
                       type="email"
-                      required
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: "" }));
+                      }}
                       placeholder="tu@correo.com"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border border-cream-200 text-stone-900 focus:border-terracotta-500 focus:bg-white focus:outline-none"
+                      className={`w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border ${
+                        fieldErrors.email ? "border-rose-400" : "border-cream-200"
+                      } text-stone-900 focus:border-terracotta-500 focus:bg-white focus:outline-none`}
                     />
+                    <FormFieldError message={fieldErrors.email} />
                   </div>
 
                   <div className="grid grid-cols-3 gap-2">
@@ -956,12 +1131,17 @@ function CheckoutContent() {
                       </label>
                       <input
                         type="text"
-                        required
                         value={docNumber}
-                        onChange={(e) => setDocNumber(e.target.value)}
+                        onChange={(e) => {
+                          setDocNumber(e.target.value);
+                          if (fieldErrors.docNumber) setFieldErrors((p) => ({ ...p, docNumber: "" }));
+                        }}
                         placeholder="72849102"
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border border-cream-200 text-stone-900 focus:border-terracotta-500 focus:bg-white focus:outline-none"
+                        className={`w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border ${
+                          fieldErrors.docNumber ? "border-rose-400" : "border-cream-200"
+                        } text-stone-900 focus:border-terracotta-500 focus:bg-white focus:outline-none`}
                       />
+                      <FormFieldError message={fieldErrors.docNumber} />
                     </div>
                   </div>
 
@@ -971,12 +1151,17 @@ function CheckoutContent() {
                     </label>
                     <input
                       type="text"
-                      required
                       value={department}
-                      onChange={(e) => setDepartment(e.target.value)}
+                      onChange={(e) => {
+                        setDepartment(e.target.value);
+                        if (fieldErrors.department) setFieldErrors((p) => ({ ...p, department: "" }));
+                      }}
                       placeholder="Lima"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border border-cream-200 text-stone-900 focus:border-terracotta-500 focus:bg-white focus:outline-none"
+                      className={`w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border ${
+                        fieldErrors.department ? "border-rose-400" : "border-cream-200"
+                      } text-stone-900 focus:border-terracotta-500 focus:bg-white focus:outline-none`}
                     />
+                    <FormFieldError message={fieldErrors.department} />
                   </div>
 
                   <div className="space-y-1">
@@ -985,12 +1170,17 @@ function CheckoutContent() {
                     </label>
                     <input
                       type="text"
-                      required
                       value={district}
-                      onChange={(e) => setDistrict(e.target.value)}
+                      onChange={(e) => {
+                        setDistrict(e.target.value);
+                        if (fieldErrors.district) setFieldErrors((p) => ({ ...p, district: "" }));
+                      }}
                       placeholder="Ej. Miraflores, Surco, San Isidro"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border border-cream-200 text-stone-900 focus:border-terracotta-500 focus:bg-white focus:outline-none"
+                      className={`w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border ${
+                        fieldErrors.district ? "border-rose-400" : "border-cream-200"
+                      } text-stone-900 focus:border-terracotta-500 focus:bg-white focus:outline-none`}
                     />
+                    <FormFieldError message={fieldErrors.district} />
                   </div>
 
                   <div className="sm:col-span-2 p-3 rounded-2xl bg-[#FFFBF2] border border-[#c6a26c]/35 text-xs flex items-center gap-2.5">
@@ -1014,12 +1204,17 @@ function CheckoutContent() {
                     </label>
                     <input
                       type="text"
-                      required
                       value={address}
-                      onChange={(e) => setAddress(e.target.value)}
+                      onChange={(e) => {
+                        setAddress(e.target.value);
+                        if (fieldErrors.address) setFieldErrors((p) => ({ ...p, address: "" }));
+                      }}
                       placeholder="Av. / Calle, número, interior o departamento"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border border-cream-200 text-stone-900 focus:border-terracotta-500 focus:bg-white focus:outline-none"
+                      className={`w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border ${
+                        fieldErrors.address ? "border-rose-400" : "border-cream-200"
+                      } text-stone-900 focus:border-terracotta-500 focus:bg-white focus:outline-none`}
                     />
+                    <FormFieldError message={fieldErrors.address} />
                   </div>
 
                   <div className="sm:col-span-2 space-y-1">
@@ -1125,333 +1320,14 @@ function CheckoutContent() {
                   </div>
                 ) : (
                   <>
-                {/* Selector de Método: Yape, Plin, Transferencia */}
-                <div className="grid grid-cols-3 gap-3 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod("yape")}
-                    className={`p-3.5 rounded-2xl border font-semibold flex flex-col items-center gap-1.5 transition-all ${
-                      paymentMethod === "yape"
-                        ? "border-terracotta-500 bg-terracotta-50/40 text-stone-900 ring-1 ring-terracotta-500/20"
-                        : "border-cream-200 bg-cream-50/60 text-stone-600 hover:bg-white"
-                    }`}
-                  >
-                    <Smartphone className="w-4 h-4 text-terracotta-600" />
-                    <span>Yape</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod("plin")}
-                    className={`p-3.5 rounded-2xl border font-semibold flex flex-col items-center gap-1.5 transition-all ${
-                      paymentMethod === "plin"
-                        ? "border-terracotta-500 bg-terracotta-50/40 text-stone-900 ring-1 ring-terracotta-500/20"
-                        : "border-cream-200 bg-cream-50/60 text-stone-600 hover:bg-white"
-                    }`}
-                  >
-                    <Smartphone className="w-4 h-4 text-terracotta-600" />
-                    <span>Plin</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod("bank_transfer")}
-                    className={`p-3.5 rounded-2xl border font-semibold flex flex-col items-center gap-1.5 transition-all ${
-                      paymentMethod === "bank_transfer"
-                        ? "border-terracotta-500 bg-terracotta-50/40 text-stone-900 ring-1 ring-terracotta-500/20"
-                        : "border-cream-200 bg-cream-50/60 text-stone-600 hover:bg-white"
-                    }`}
-                  >
-                    <Building2 className="w-4 h-4 text-terracotta-600" />
-                    <span>Transferencia</span>
-                  </button>
-                </div>
-
-                {/* Instrucciones dinámicas desde platform_settings */}
-                <div className="p-4 sm:p-5 rounded-2xl bg-cream-50/70 border border-cream-200 space-y-3 text-xs">
-                  {paymentMethod === "yape" && (
-                    <div className="space-y-2.5">
-                      <p className="font-semibold text-stone-900">
-                        Yapea <strong className="text-terracotta-600 font-bold">S/ {totalAmount.toFixed(2)}</strong> al número oficial de Apolena:
-                      </p>
-                      <div className="flex items-center justify-between bg-white px-3.5 py-2.5 rounded-xl border border-cream-200 shadow-xs">
-                        <div>
-                          <span className="text-[10px] uppercase font-semibold text-stone-400 block tracking-wider">
-                            Número Yape
-                          </span>
-                          <span className="font-mono text-base font-bold text-terracotta-600">
-                            {paymentSettings?.yape?.phone || "978 323 984"}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            copyToClipboard(
-                              paymentSettings?.yape?.phone || "978 323 984",
-                            )
-                          }
-                          className="px-3 py-1.5 rounded-lg bg-cream-50 hover:bg-cream-100 text-stone-700 font-medium text-[11px] flex items-center gap-1.5 border border-cream-200 transition-colors"
-                        >
-                          {copiedText ===
-                          (paymentSettings?.yape?.phone || "978 323 984") ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 text-sage-600" />
-                              <span>Copiado</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3.5 h-3.5 text-stone-500" />
-                              <span>Copiar</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                      <div className="flex items-center justify-between text-stone-600 px-1">
-                        <span>Titular de la Cuenta:</span>
-                        <strong className="text-stone-900 font-semibold">
-                          {paymentSettings?.yape?.holder_name ||
-                            paymentSettings?.bank_transfer?.holder_name ||
-                            "APOLENA STUDIO SAC"}
-                        </strong>
-                      </div>
-                    </div>
-                  )}
-
-                  {paymentMethod === "plin" && (
-                    <div className="space-y-2.5">
-                      <p className="font-semibold text-stone-900">
-                        Envía por Plin{" "}
-                        <strong className="text-terracotta-600 font-bold">
-                          S/ {totalAmount.toFixed(2)}
-                        </strong>{" "}
-                        al número oficial de Apolena:
-                      </p>
-                      <div className="flex items-center justify-between bg-white px-3.5 py-2.5 rounded-xl border border-cream-200 shadow-xs">
-                        <div>
-                          <span className="text-[10px] uppercase font-semibold text-stone-400 block tracking-wider">
-                            Número Plin
-                          </span>
-                          <span className="font-mono text-base font-bold text-terracotta-600">
-                            {paymentSettings?.plin?.phone || "978 323 984"}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            copyToClipboard(
-                              paymentSettings?.plin?.phone || "978 323 984",
-                            )
-                          }
-                          className="px-3 py-1.5 rounded-lg bg-cream-50 hover:bg-cream-100 text-stone-700 font-medium text-[11px] flex items-center gap-1.5 border border-cream-200 transition-colors"
-                        >
-                          {copiedText ===
-                          (paymentSettings?.plin?.phone || "978 323 984") ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 text-sage-600" />
-                              <span>Copiado</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3.5 h-3.5 text-stone-500" />
-                              <span>Copiar</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                      <div className="flex items-center justify-between text-stone-600 px-1">
-                        <span>Titular de la Cuenta:</span>
-                        <strong className="text-stone-900 font-semibold">
-                          {paymentSettings?.plin?.holder_name ||
-                            paymentSettings?.bank_transfer?.holder_name ||
-                            "APOLENA STUDIO SAC"}
-                        </strong>
-                      </div>
-                    </div>
-                  )}
-
-                  {paymentMethod === "bank_transfer" && (
-                    <div className="space-y-2.5">
-                      <p className="font-semibold text-stone-900">
-                        Transfiere{" "}
-                        <strong className="text-terracotta-600 font-bold">
-                          S/ {totalAmount.toFixed(2)}
-                        </strong>{" "}
-                        a nuestra cuenta{" "}
-                        {paymentSettings?.bank_transfer?.bank_name ||
-                          "BCP Soles"}
-                        :
-                      </p>
-
-                      {/* Cuenta Bancaria */}
-                      <div className="flex items-center justify-between bg-white px-3.5 py-2 rounded-xl border border-cream-200 shadow-xs">
-                        <div className="min-w-0 pr-2">
-                          <span className="text-[10px] uppercase font-semibold text-stone-400 block tracking-wider">
-                            Número de Cuenta (
-                            {paymentSettings?.bank_transfer?.bank_name ||
-                              "BCP Soles"}
-                            )
-                          </span>
-                          <span className="font-mono text-xs sm:text-sm font-bold text-stone-900 truncate block">
-                            {paymentSettings?.bank_transfer?.account_number ||
-                              "191-98451234-0-42"}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            copyToClipboard(
-                              paymentSettings?.bank_transfer?.account_number ||
-                                "191-98451234-0-42",
-                            )
-                          }
-                          className="px-2.5 py-1.5 rounded-lg bg-cream-50 hover:bg-cream-100 text-stone-700 font-medium text-[11px] flex items-center gap-1.5 border border-cream-200 flex-shrink-0 transition-colors"
-                        >
-                          {copiedText ===
-                          (paymentSettings?.bank_transfer?.account_number ||
-                            "191-98451234-0-42") ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 text-sage-600" />
-                              <span>Copiado</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3.5 h-3.5 text-stone-500" />
-                              <span>Copiar</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-
-                      {/* Cuenta Interbancaria (CCI) */}
-                      <div className="flex items-center justify-between bg-white px-3.5 py-2 rounded-xl border border-cream-200 shadow-xs">
-                        <div className="min-w-0 pr-2">
-                          <span className="text-[10px] uppercase font-semibold text-stone-400 block tracking-wider">
-                            Cuenta Interbancaria (CCI)
-                          </span>
-                          <span className="font-mono text-xs sm:text-sm font-bold text-stone-900 truncate block">
-                            {paymentSettings?.bank_transfer?.cci ||
-                              "002-191009845123404251"}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            copyToClipboard(
-                              paymentSettings?.bank_transfer?.cci ||
-                                "002-191009845123404251",
-                            )
-                          }
-                          className="px-2.5 py-1.5 rounded-lg bg-cream-50 hover:bg-cream-100 text-stone-700 font-medium text-[11px] flex items-center gap-1.5 border border-cream-200 flex-shrink-0 transition-colors"
-                        >
-                          {copiedText ===
-                          (paymentSettings?.bank_transfer?.cci ||
-                            "002-191009845123404251") ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 text-sage-600" />
-                              <span>Copiado</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3.5 h-3.5 text-stone-500" />
-                              <span>Copiar</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-
-                      {/* Titular de la Cuenta */}
-                      <div className="flex items-center justify-between bg-white px-3.5 py-2 rounded-xl border border-cream-200 shadow-xs">
-                        <div className="min-w-0 pr-2">
-                          <span className="text-[10px] uppercase font-semibold text-stone-400 block tracking-wider">
-                            Nombre del Titular
-                          </span>
-                          <span className="font-semibold text-xs sm:text-sm text-stone-900 truncate block">
-                            {paymentSettings?.bank_transfer?.holder_name ||
-                              "APOLENA STUDIO SAC"}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            copyToClipboard(
-                              paymentSettings?.bank_transfer?.holder_name ||
-                                "APOLENA STUDIO SAC",
-                            )
-                          }
-                          className="px-2.5 py-1.5 rounded-lg bg-cream-50 hover:bg-cream-100 text-stone-700 font-medium text-[11px] flex items-center gap-1.5 border border-cream-200 flex-shrink-0 transition-colors"
-                        >
-                          {copiedText ===
-                          (paymentSettings?.bank_transfer?.holder_name ||
-                            "APOLENA STUDIO SAC") ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 text-sage-600" />
-                              <span>Copiado</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3.5 h-3.5 text-stone-500" />
-                              <span>Copiar</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                  {/* Campo 1: Captura del Voucher (Requerido) */}
-                  <div className="space-y-1.5">
-                    <label className="font-extrabold text-[#174B3D] block">
-                      Captura del Voucher *
-                    </label>
-                    <input
-                      type="file"
-                      required={!proofImageUrl}
-                      accept="image/*"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        const reader = new FileReader();
-                        reader.onload = (ev) =>
-                          setProofImageUrl(ev.target?.result as string);
-                        reader.readAsDataURL(file);
-                      }}
-                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#174B3D]/30 text-stone-700 text-[11px] file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-[#174B3D] file:text-white hover:file:bg-[#0f3229] file:cursor-pointer transition-all"
-                    />
-                    {proofImageUrl && (
-                      <div className="flex items-center gap-2.5 p-2 rounded-xl bg-emerald-50/80 border border-emerald-200 mt-1.5">
-                        <img
-                          src={proofImageUrl}
-                          alt="Vista previa del voucher"
-                          className="w-10 h-10 rounded-lg object-cover border border-emerald-300 shrink-0"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-[11px] font-bold text-emerald-900 truncate">
-                            Voucher adjuntado correctamente
-                          </p>
-                          <p className="text-[10px] text-emerald-700">
-                            Visible para verificación del equipo Apolena
-                          </p>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Campo 2: Número de Operación (Opcional) */}
-                  <div className="space-y-1.5">
-                    <label className="font-semibold text-stone-800 block">
-                      Número de Operación (Opcional)
-                    </label>
-                    <input
-                      type="text"
-                      value={operationNumber}
-                      onChange={(e) => setOperationNumber(e.target.value)}
-                      placeholder="Ej. 0492819 (opcional)"
-                      className="w-full px-3.5 py-3 rounded-xl bg-cream-50 border border-cream-200 text-stone-900 font-mono focus:border-terracotta-500 focus:bg-white focus:outline-none"
-                    />
-                  </div>
-                </div>
+                  <OnlinePaymentSection
+                    providers={availableProviders}
+                    selectedProviderId={selectedProviderId}
+                    onSelectProvider={setSelectedProviderId}
+                    isLoading={isLoadingProviders}
+                    totalAmount={totalAmount}
+                    currency={activeCurrency}
+                  />
                   </>
                 )}
               </div>
@@ -1806,20 +1682,27 @@ function CheckoutContent() {
 
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={
+                    isSubmitting ||
+                    (!isCourtesyOrder &&
+                      !isLoadingProviders &&
+                      availableProviders.length === 0)
+                  }
                   className="w-full py-4 px-6 rounded-full bg-[#174B3D] hover:bg-[#134034] disabled:opacity-60 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all cursor-pointer"
                 >
                   {isSubmitting ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Generando Orden y Tracking ID...</span>
+                      <span>
+                        {paymentStepLabel || "Procesando pago seguro..."}
+                      </span>
                     </>
                   ) : (
                     <>
                       <span>
                         {isCourtesyOrder
                           ? "Confirmar Orden de Cortesía (S/ 0.00)"
-                          : `Confirmar Orden y Pago (S/ ${totalAmount.toFixed(2)})`}
+                          : `Pagar ${formatMoney(totalAmount, activeCurrency)} ahora`}
                       </span>
                       <ArrowRight className="w-4 h-4 text-[#c6a26c]" />
                     </>
@@ -1878,7 +1761,9 @@ function CheckoutContent() {
                         : null,
                     promoBadge: catalogDiscountLabel || null,
                     couponCode: effectiveAppliedCoupon?.code || null,
-                    paymentMethod,
+                    paymentMethod: isCourtesyOrder
+                      ? "courtesy"
+                      : selectedProviderId,
                     shippingLocation: [district.trim(), department.trim()]
                       .filter(Boolean)
                       .join(", "),

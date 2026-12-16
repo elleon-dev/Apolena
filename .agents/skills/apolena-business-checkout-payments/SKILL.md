@@ -1,6 +1,6 @@
 ---
 name: apolena-business-checkout-payments
-description: Reglas de Negocio Oficiales para el Checkout, Esquema de Pago Total 100% al Ordenar, Métodos de Pago (Yape, Plin, Transferencia Bancaria) y Registro de Transacciones (payment_transactions) en Apolena.
+description: Reglas de Negocio Oficiales para el Checkout, Esquema de Pago Total 100% al Ordenar, Arquitectura Multiproveedor y Multimoneda (Culqi activo y pasarelas futuras), Órdenes de Cortesía y Registro de Transacciones (payment_transactions) en Apolena.
 ---
 
 # 💳 Reglas de Negocio Oficiales: Checkout y Pago 100% al Ordenar en Apolena
@@ -44,7 +44,7 @@ Una vez que el usuario genera y selecciona el retrato de su mascota:
          - Si el cupón ahorra **estrictamente más** que la promoción no acumulable en la unidad elegible: el cupón **reemplaza** la promoción únicamente en esa unidad (nunca se suman ambos). En `createOrderWithSplitPayment`, si `quantity > 1` en ese ítem y `applyScope === "single_unit"`, se separa automáticamente en 2 filas de `order_items` (1 unidad a precio lista con `catalog_discount_pen = 0` + `replaced_catalog_discount_pen`, y `quantity - 1` unidades con su precio promocional intacto) preservando exactamente `unit_price * quantity === subtotal` y `sum(item.subtotal) - discount_amount + shipping === total_amount`.
          - Si ningún ítem logra mayor ahorro que su promoción vigente: se mantienen todas las promociones sin consumir el cupón; en ingreso manual se explica el ahorro al cliente, en auto-aplicado `?coupon=` se omite silenciosamente y en servidor `createOrderWithSplitPayment` rechaza la solicitud sin incrementar `usedCount`.
      - **Validación autoritativa en servidor:** Al emitir la orden (`POST /api/orders` → `createOrderWithSplitPayment`), el backend revalida el cupón contra PostgreSQL usando la misma función `resolveBestDiscountOrder`, aplica el descuento, guarda el snapshot en `order_items.customizations.coupon` e incrementa `usedCount`.
-     - **Órdenes de Cortesía (Cupón 100% / Total S/ 0.00):** Cuando el cupón cubre el 100% del total (`total_amount === 0`), `/checkout` oculta el bloque de Yape/Plin/Transferencia y no exige subir voucher; el servidor crea la orden en estado logístico `pending` con `payment_status = "paid_full"` y `payment_transactions[0].status = "verified"` (`verified_at = now`, `verified_by = null` por ser `@db.Uuid`), lista para que el administrador revise el arte y despache a fabricación.
+     - **Órdenes de Cortesía (Cupón 100% / Total S/ 0.00):** Cuando el cupón cubre el 100% del total (`total_amount === 0`), `/checkout` oculta el selector de pasarelas en línea y procesa la orden directamente contra `POST /api/orders` con `payment_method = "courtesy"`; el servidor valida autoritativamente el total en S/ 0.00 desde PostgreSQL y crea la orden en estado logístico `pending` con `payment_status = "paid_full"` y `payment_transactions[0].status = "verified"` (`verified_at = now`, `verified_by = null` por ser `@db.Uuid`), lista para que el administrador revise el arte y despache a fabricación.
      - Gestión completa para administradores en `GET/POST/PATCH/DELETE /api/admin/coupons` y pestaña dedicada **`Cupones`** en `/dashboard` (`src/components/AdminCouponsTab.tsx`).
    - `shipping_cost`: Costo de delivery según ubicación (obtenido de `platform_settings`; Lima Metropolitana = S/ 0.00 incluido, Provincias = S/ 20.00).
    - `total_amount`: $\max(0,\; \text{subtotal} - \text{discount\_amount} + \text{shipping\_cost})$.
@@ -53,36 +53,45 @@ Una vez que el usuario genera y selecciona el retrato de su mascota:
 
 ---
 
-## 2. Métodos de Pago Soportados (`payment_method`)
+## 2. Arquitectura Multiproveedor, Multimoneda y Métodos de Pago (`payment_method`)
 
-Todos los pagos operan bajo modalidad verificable al confirmar el pedido usando exclusivamente:
+Apolena opera con una arquitectura extensible basada en adaptadores (`src/lib/payments/`) que permite conectar múltiples pasarelas de pago sin alterar el flujo de órdenes ni los precios autoritativos del servidor:
 
-- `yape`: Pago vía Yape (Número de celular y titular configurados en `platform_settings`).
-- `plin`: Pago vía Plin (Número de celular y titular configurados en `platform_settings`).
-- `bank_transfer`: Transferencia bancaria (Banco, Número de Cuenta, Código de Cuenta Interbancario `cci` y Nombre del Titular `holder_name` configurados por separado en `platform_settings`).
-
-En el checkout (`/checkout`), cada dato se muestra en bloques interactivos individuales con botones de copiado rápido al portapapeles para evitar errores de digitación del comprador, acompañado del botón contextual de cierre asistido por WhatsApp (`WhatsappAssistButton`) que precarga el resumen y monto del pedido usando `platform_settings.ADMIN_NOTIFICATION_EMAILS.whatsapp_support`.
+- **Adaptadores registrados (`src/lib/payments/registry.ts`):**
+  - `culqi`: **Activo** mediante `Culqi Checkout v4` + `Culqi 3DS` + `POST https://api.culqi.com/v2/charges` (`src/lib/payments/providers/culqi.ts`). Soporta tarjetas de crédito/débito, Yape digital desde la pasarela y cuotas; credenciales cifradas AES-256-GCM en `api_integrations` (`CULQI_SECRET_KEY`, `publicKey`, `webhookSecret`, modos Sandbox `sk_test_`/`pk_test_` y Producción `sk_live_`/`pk_live_`).
+  - `paypal`, `mercadopago`, `pagoefectivo`: Adaptadores tipados en `src/lib/payments/providers/stubs.ts`, listos para implementar sin cambiar `/checkout` ni `/api/payments/charge`.
+  - `courtesy`: Orden de cortesía autorizada únicamente cuando el cálculo autoritativo de servidor resulta en `S/ 0.00`.
+- **Multimoneda (`src/lib/payments/currencies.ts`):**
+  - Moneda por defecto: **`PEN`** (Soles Peruanos). `ACTIVE_PUBLIC_CURRENCIES` habilita inicialmente `PEN` mientras el backend, cotizador (`computeAuthoritativeCheckoutQuote`), adaptadores, `payment_transactions.currency` y Meta CAPI ya soportan conversión y registro en monedas adicionales (como `USD`).
+- **Seguridad e Idempotencia de Cobro:**
+  - `POST /api/payments/quote` y `POST /api/payments/charge` recalculan en el servidor precios, promociones vigentes, cupones y envío desde PostgreSQL (`computeAuthoritativeCheckoutQuote`), sobrescribiendo precios y snapshots de descuento recibidos del cliente.
+  - Protección contra doble cobro mediante `idempotencyKey` (`acquireChargeLock` + verificación en `payment_transactions.raw_metadata.idempotencyKey`) y verificación HMAC opcional en `POST /api/payments/webhooks/[provider]`.
+  - Redirección a `/checkout/success` tras pago verificado y `/checkout/failed` con detalle de rechazo, sugerencias de solución y flujo de reintento (`?retry=1`) conservando carrito y formulario.
+- **Compatibilidad Retroactiva (Métodos Manuales Históricos):**
+  - Los métodos históricos `yape`, `plin` y `bank_transfer` permanecen ocultos en el checkout actual (reemplazados por pasarelas en línea), pero se conservan plenamente compatibles en `/dashboard`, `/orders`, `/track/[trackingId]` y `EditOrderModal` para consultar y gestionar pedidos anteriores, manteniendo además el botón de asistencia por WhatsApp (`WhatsappAssistButton`).
 
 ---
 
 ## 3. Ciclo de Pagos y Tabla `payment_transactions`
 
-Cada nueva orden tiene un ciclo financiero de **pago único del 100%** respaldado en la tabla `payment_transactions` (manteniendo compatibilidad retroactiva en lectura y gestión para órdenes históricas creadas con `remaining_amount > 0`):
+Cada nueva orden tiene un ciclo financiero de **pago único del 100%** respaldado en la tabla `payment_transactions` (manteniendo compatibilidad retroactiva en lectura y gestión para órdenes históricas creadas con `remaining_amount > 0` o vouchers manuales):
 
 ### Pago Único del 100% al Ordenar (`payment_stage = "advance_50"`)
 
-- Al generar la orden en el checkout, el usuario abona el **100% del total** (`advance_amount = total_amount`, `remaining_amount = 0`) con Yape, Plin o Transferencia Bancaria.
+- Al confirmar una compra pagada en `/checkout`, el cobro se verifica primero con la pasarela seleccionada en `POST /api/payments/charge` (`100%` del total autoritativo) antes de crear la orden (`preverified_payment = true`).
 - Se crea un registro en `payment_transactions` con:
   - `order_id`: ID de la orden.
   - `payment_stage`: `"advance_50"` (se conserva el identificador interno para mantener 100% compatibilidad de esquema y consultas con órdenes históricas).
-  - `payment_method`: `"yape" | "plin" | "bank_transfer"`.
+  - `payment_method`: `"culqi" | "paypal" | "mercadopago" | "pagoefectivo" | "courtesy"` (además de `"yape" | "plin" | "bank_transfer"` en órdenes históricas).
+  - `currency`: Código ISO de moneda cobrada (`"PEN"` por defecto).
   - `amount`: Monto equivalente al **100% del total** (`total_amount`).
-  - `operation_number`: Número de operación ingresado por el cliente (opcional).
-  - `proof_image_url`: Captura o voucher de pago (requerido en checkout; visible con zoom y descarga para los administradores en `/dashboard`).
-  - `status`: `"pending_verification"` (o `"verified"` una vez validado por el Admin).
+  - `operation_number`: ID de cargo de la pasarela (ej. `chr_...` en Culqi) o número de operación histórico.
+  - `proof_image_url`: `null` en pasarelas en línea / cortesía; captura de voucher en órdenes históricas manuales.
+  - `raw_metadata`: JSON auditable del cobro (`idempotencyKey`, `provider`, `authorizationCode`, `referenceCode`, `cardBrand`, `cardLast4`, `installments`, `environment`).
+  - `status`: `"verified"` automáticamente en cobros confirmados por pasarela y órdenes de cortesía (`verified_at = now`), o `"pending_verification"` en órdenes históricas manuales.
 - Estado de pago en `orders.payment_status`:
-  - Inicia en `"partial_pending"` (Pago por verificar) al enviar la orden.
-  - Cuando el Admin valida el pago (`verify_advance_50`), como `remaining_amount === 0`, `orders.payment_status` pasa automáticamente a **`"paid_full"` (100% Pagado)**.
+  - En pasarelas en línea verificadas y cortesías `S/ 0.00`, inicia directamente en **`"paid_full"` (100% Pagado)** con `status = "pending"` listo para despacho de taller.
+  - En órdenes históricas manuales, inicia en `"partial_pending"` y pasa a `"paid_full"` al ser verificado por el administrador.
 - **Compatibilidad Retroactiva (Órdenes Históricas 50%/50%):**
   - Si una orden antigua posee `remaining_amount > 0`, la interfaz y `updateOrderAdminLifecycle` siguen mostrando el saldo pendiente y permitiendo la verificación en dos etapas (`partial_paid` → `paid_full` con `final_50`) sin errores ni pérdida de datos.
 

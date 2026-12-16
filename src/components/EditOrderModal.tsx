@@ -153,7 +153,7 @@ export function EditOrderModal({
     ? order.status === "pending"
     : order.status === "pending" || order.status === "manufacturing";
   const canUploadVoucher =
-    isEditable && (!isBuyerMode || order.payment_status !== "paid_full");
+    isEditable && order.payment_status !== "paid_full";
 
   const handleImageUpload = (file: File) => {
     if (!file.type.startsWith("image/")) {
@@ -515,12 +515,12 @@ export function EditOrderModal({
                 </div>
               </div>
             ) : (
-              isBuyerMode &&
-              isEditable && (
+              isEditable &&
+              order.payment_status === "paid_full" && (
                 <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs">
-                  Tu pago del 100% ya se encuentra verificado. No necesitas
-                  adjuntar otro voucher; aún puedes actualizar tus datos de
-                  entrega mientras tu orden siga en Pendiente.
+                  {isBuyerMode
+                    ? "Tu pago del 100% ya se encuentra verificado. No necesitas adjuntar otro voucher; aún puedes actualizar tus datos de entrega mientras tu orden siga en Pendiente."
+                    : "El pago del 100% de esta orden ya se encuentra verificado."}
                 </div>
               )
             )}

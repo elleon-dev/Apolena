@@ -17,6 +17,8 @@ import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { trackPurchase } from "@/lib/analytics";
 import { parseDeliveryPinFromOrder } from "@/lib/delivery-location";
+import { formatMoney } from "@/lib/payments/currencies";
+import { getPaymentMethodDisplayLabel } from "@/lib/payments/registry";
 
 const CHECKOUT_SUCCESS_STORAGE_KEY = "apolena_checkout_success";
 
@@ -192,23 +194,40 @@ function CheckoutSuccessContent() {
       )}
 
       {/* Payment Summary (100%) */}
-      {order && typeof order.total_amount === "number" && (
-        <div className="p-4 rounded-2xl bg-sage-50/60 border border-sage-100 space-y-1 text-xs text-center">
-          <span className="text-sage-700 font-semibold block">
-            Pago Total Registrado (100%)
-          </span>
-          <p className="text-2xl font-bold text-stone-900">
-            S/ {Number(order.total_amount).toFixed(2)}
-          </p>
-          <p className="text-stone-500">
-            Método: {String(order.payment_method || "YAPE").toUpperCase()}
-            {order.paymentTransactions?.[0]?.operation_number
-              ? ` · Op: ${order.paymentTransactions[0].operation_number}`
-              : ""}{" "}
-            · Sin saldos pendientes al recibir tu cuadro.
-          </p>
-        </div>
-      )}
+      {order && typeof order.total_amount === "number" && (() => {
+        const primaryTx = order.paymentTransactions?.[0];
+        const meta = (primaryTx?.raw_metadata || null) as Record<string, any> | null;
+        const txCurrency = primaryTx?.currency || "PEN";
+        const cardDescriptor =
+          meta?.cardBrand && meta?.cardLast4
+            ? `${String(meta.cardBrand)} •••• ${String(meta.cardLast4)}`
+            : meta?.paymentSubtype === "yape"
+              ? "Yape Automático"
+              : null;
+        return (
+          <div className="p-4 rounded-2xl bg-sage-50/60 border border-sage-100 space-y-1.5 text-xs text-center">
+            <span className="text-sage-700 font-semibold block">
+              {order.payment_status === "paid_full"
+                ? "Pago Total Verificado (100%)"
+                : "Pago Total Registrado (100%)"}
+            </span>
+            <p className="text-2xl font-bold text-stone-900">
+              {formatMoney(Number(order.total_amount), txCurrency)}
+            </p>
+            <p className="text-stone-600">
+              Método: <strong>{getPaymentMethodDisplayLabel(order.payment_method)}</strong>
+              {cardDescriptor ? ` · ${cardDescriptor}` : ""}
+              {primaryTx?.operation_number
+                ? ` · Op: ${primaryTx.operation_number}`
+                : ""}
+              {meta?.authorizationCode
+                ? ` · Aut: ${String(meta.authorizationCode)}`
+                : ""}
+              {" · Sin saldos pendientes al recibir tu cuadro."}
+            </p>
+          </div>
+        );
+      })()}
 
       {/* Dirección y Pin GPS Guardados */}
       {order?.shipping &&

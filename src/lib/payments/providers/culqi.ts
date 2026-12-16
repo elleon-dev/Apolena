@@ -1,0 +1,538 @@
+import crypto from "crypto";
+import {
+  recordIntegrationFailure,
+  recordIntegrationSuccess,
+  resolveIntegrationCredential,
+} from "@/lib/integrations-service";
+import {
+  CURRENCY_METADATA,
+  formatMoney,
+} from "@/lib/payments/currencies";
+import type {
+  ChargePaymentRequest,
+  ChargePaymentResult,
+  PaymentProviderAdapter,
+  PublicPaymentProviderInfo,
+  WebhookVerificationResult,
+} from "@/lib/payments/types";
+
+const CULQI_CHARGES_URL = "https://api.culqi.com/v2/charges";
+const CULQI_TIMEOUT_MS = 16_000;
+
+interface CulqiCredentials {
+  isEnabled: boolean;
+  publicKey: string;
+  secretKey: string;
+  webhookSecret: string;
+  environment: "sandbox" | "live" | "mismatch" | "missing";
+  enableCard: boolean;
+  enableYape: boolean;
+  enableInstallments: boolean;
+  enablePagoEfectivo: boolean;
+}
+
+export function detectCulqiEnvironment(
+  publicKey: string,
+  secretKey: string,
+): "sandbox" | "live" | "mismatch" | "missing" {
+  const pk = publicKey.trim();
+  const sk = secretKey.trim();
+  if (!pk || !sk) return "missing";
+
+  const pkTest = pk.startsWith("pk_test_");
+  const pkLive = pk.startsWith("pk_live_");
+  const skTest = sk.startsWith("sk_test_");
+  const skLive = sk.startsWith("sk_live_");
+
+  if (pkTest && skTest) return "sandbox";
+  if (pkLive && skLive) return "live";
+  if ((pkTest && skLive) || (pkLive && skTest)) return "mismatch";
+
+  // Si alguna llave personalizada no usa prefijo estándar, deducir por sk/pk disponible
+  if (skTest || pkTest) return "sandbox";
+  if (skLive || pkLive) return "live";
+  return "missing";
+}
+
+async function resolveCulqiCredentials(
+  forceRefresh = false,
+): Promise<CulqiCredentials> {
+  const cred = await resolveIntegrationCredential("culqi", { forceRefresh });
+  const cfg = cred.config || {};
+
+  const publicKey =
+    (typeof cfg.publicKey === "string" && cfg.publicKey.trim()) ||
+    process.env.NEXT_PUBLIC_CULQI_PUBLIC_KEY?.trim() ||
+    "";
+  const secretKey = cred.apiKey?.trim() || "";
+  const webhookSecret =
+    (typeof cfg.webhookSecret === "string" && cfg.webhookSecret.trim()) ||
+    process.env.CULQI_WEBHOOK_SECRET?.trim() ||
+    "";
+
+  const enableCard = cfg.enableCard !== false;
+  const enableYape = cfg.enableYape !== false;
+  const enableInstallments = cfg.enableInstallments === true;
+  const enablePagoEfectivo = cfg.enablePagoEfectivo === true;
+
+  return {
+    isEnabled: cred.isEnabled,
+    publicKey,
+    secretKey,
+    webhookSecret,
+    environment: detectCulqiEnvironment(publicKey, secretKey),
+    enableCard,
+    enableYape,
+    enableInstallments,
+    enablePagoEfectivo,
+  };
+}
+
+function sanitizeCulqiPhone(rawPhone: string): string {
+  const digits = String(rawPhone || "").replace(/\D/g, "");
+  if (digits.length >= 6 && digits.length <= 15) return digits;
+  if (digits.length > 15) return digits.slice(-9);
+  return "999999999";
+}
+
+function translateCulqiError(payload: Record<string, unknown> | null, httpStatus: number): {
+  userMessage: string;
+  merchantMessage: string;
+  declineCode: string | null;
+} {
+  const rawUserMsg =
+    typeof payload?.user_message === "string" ? payload.user_message.trim() : "";
+  const rawMerchantMsg =
+    typeof payload?.merchant_message === "string"
+      ? payload.merchant_message.trim()
+      : "";
+  const declineCode =
+    (typeof payload?.decline_code === "string" && payload.decline_code.trim()) ||
+    (typeof payload?.code === "string" && payload.code.trim()) ||
+    null;
+
+  const combined = `${declineCode || ""} ${rawUserMsg} ${rawMerchantMsg}`.toLowerCase();
+
+  let userMessage =
+    rawUserMsg ||
+    "El banco o la tarjeta rechazó el cobro. Verifica tus datos o intenta con otro medio de pago.";
+
+  if (combined.includes("insufficient_funds") || combined.includes("fondos insuficientes")) {
+    userMessage =
+      "Fondos insuficientes en tu tarjeta o cuenta. Verifica tu saldo disponible o intenta con otra tarjeta.";
+  } else if (combined.includes("expired_card") || combined.includes("expir")) {
+    userMessage =
+      "Tu tarjeta figura como vencida. Verifica la fecha de expiración o utiliza otra tarjeta.";
+  } else if (combined.includes("incorrect_cvv") || combined.includes("cvv")) {
+    userMessage =
+      "El código de seguridad (CVV/CVC) es incorrecto. Revísalo e inténtalo nuevamente.";
+  } else if (combined.includes("invalid_card") || combined.includes("número de tarjeta")) {
+    userMessage =
+      "El número de tarjeta ingresado no es válido. Verifica los dígitos e inténtalo nuevamente.";
+  } else if (
+    combined.includes("ecommerce") ||
+    combined.includes("compras por internet") ||
+    combined.includes("operation_not_permitted")
+  ) {
+    userMessage =
+      "Tu tarjeta no tiene habilitadas las compras por internet o en comercio electrónico. Actívalo desde la app de tu banco y reintenta.";
+  } else if (combined.includes("stolen") || combined.includes("lost") || combined.includes("fraud")) {
+    userMessage =
+      "La operación fue rechazada por seguridad del banco emisor. Contáctate con tu banco o intenta con otra tarjeta.";
+  } else if (combined.includes("limit") || combined.includes("exceeded")) {
+    userMessage =
+      "Se superó el límite de compras permitido por tu tarjeta o cuenta para hoy. Ajusta tu límite en tu banco o usa otro método.";
+  } else if (httpStatus === 401 || httpStatus === 403) {
+    userMessage =
+      "La pasarela de pagos presenta un problema de credenciales temporales. Por favor intenta nuevamente en unos minutos o escríbenos por WhatsApp.";
+  }
+
+  const merchantMessage =
+    rawMerchantMsg || rawUserMsg || `Culqi HTTP ${httpStatus}`;
+
+  return { userMessage, merchantMessage, declineCode };
+}
+
+export const culqiPaymentProvider: PaymentProviderAdapter = {
+  id: "culqi",
+  name: "Tarjeta de Crédito / Débito o Yape (Culqi)",
+  flow: "embedded_modal",
+  supportedCurrencies: ["PEN", "USD"] as const,
+
+  async getPublicConfig(): Promise<PublicPaymentProviderInfo | null> {
+    const creds = await resolveCulqiCredentials(false);
+    if (!creds.isEnabled) return null;
+    if (
+      creds.environment === "missing" ||
+      creds.environment === "mismatch" ||
+      !creds.publicKey ||
+      !creds.secretKey
+    ) {
+      return null;
+    }
+
+    const badges: string[] = [];
+    if (creds.enableCard) {
+      badges.push("Visa", "Mastercard", "Amex", "Diners");
+    }
+    if (creds.enableYape) {
+      badges.push("Yape automático");
+    }
+
+    return {
+      id: "culqi",
+      name: "Tarjeta de Crédito / Débito o Yape",
+      subtitle:
+        "Pago instantáneo y cifrado con verificación 3D Secure. Aprobación inmediata.",
+      flow: "embedded_modal",
+      badges,
+      supportedCurrencies: ["PEN", "USD"],
+      environment: creds.environment,
+      publicConfig: {
+        publicKey: creds.publicKey,
+        enableCard: creds.enableCard,
+        enableYape: creds.enableYape,
+        enableInstallments: creds.enableInstallments,
+        enablePagoEfectivo: creds.enablePagoEfectivo,
+      },
+    };
+  },
+
+  async charge(req: ChargePaymentRequest): Promise<ChargePaymentResult> {
+    const creds = await resolveCulqiCredentials(false);
+    if (!creds.isEnabled || creds.environment === "missing") {
+      return {
+        status: "failed",
+        provider: "culqi",
+        currency: req.currency,
+        amountMajor: req.amountMajor,
+        amountMinor: req.amountMinor,
+        userMessage:
+          "La pasarela de pagos Culqi aún no está activa. Escríbenos por WhatsApp para asistirte de inmediato.",
+        merchantMessage: "Culqi disabled or missing credentials",
+        declineCode: "provider_not_configured",
+        retryable: false,
+      };
+    }
+
+    if (creds.environment === "mismatch") {
+      await recordIntegrationFailure(
+        "culqi",
+        "Llave pública (pk_*) y llave privada (sk_*) pertenecen a ambientes distintos (test vs live).",
+        "error",
+      );
+      return {
+        status: "failed",
+        provider: "culqi",
+        currency: req.currency,
+        amountMajor: req.amountMajor,
+        amountMinor: req.amountMinor,
+        userMessage:
+          "Hay una desconfiguración temporal en la pasarela (ambientes incompatibles). Escríbenos por WhatsApp para completar tu compra.",
+        merchantMessage: "Culqi pk/sk environment mismatch",
+        declineCode: "provider_misconfigured",
+        retryable: false,
+      };
+    }
+
+    if (!this.supportedCurrencies.includes(req.currency)) {
+      return {
+        status: "failed",
+        provider: "culqi",
+        currency: req.currency,
+        amountMajor: req.amountMajor,
+        amountMinor: req.amountMinor,
+        userMessage: `Culqi aún no soporta cobros en ${req.currency}. Selecciona Soles (PEN) o USD.`,
+        merchantMessage: `Unsupported currency: ${req.currency}`,
+        declineCode: "unsupported_currency",
+        retryable: false,
+      };
+    }
+
+    const minCharge = CURRENCY_METADATA[req.currency].minChargeMajor;
+    if (req.amountMajor < minCharge || !Number.isInteger(req.amountMinor) || req.amountMinor <= 0) {
+      return {
+        status: "failed",
+        provider: "culqi",
+        currency: req.currency,
+        amountMajor: req.amountMajor,
+        amountMinor: req.amountMinor,
+        userMessage: `El monto mínimo para procesar pagos con tarjeta en ${req.currency} es ${formatMoney(minCharge, req.currency)}.`,
+        merchantMessage: `Amount ${req.amountMajor} below minimum ${minCharge}`,
+        declineCode: "amount_below_minimum",
+        retryable: false,
+      };
+    }
+
+    if (!req.tokenId?.trim()) {
+      return {
+        status: "failed",
+        provider: "culqi",
+        currency: req.currency,
+        amountMajor: req.amountMajor,
+        amountMinor: req.amountMinor,
+        userMessage:
+          "No se recibió el token seguro de pago. Intenta ingresar los datos nuevamente.",
+        merchantMessage: "Missing Culqi tokenId",
+        declineCode: "missing_token",
+        retryable: true,
+      };
+    }
+
+    const bodyPayload: Record<string, unknown> = {
+      amount: req.amountMinor,
+      currency_code: req.currency,
+      email: req.antifraud.email.trim(),
+      source_id: req.tokenId.trim(),
+      capture: true,
+      description: req.description.slice(0, 80),
+      antifraud_details: {
+        first_name: (req.antifraud.firstName || "Cliente").slice(0, 50),
+        last_name: (req.antifraud.lastName || "Apolena").slice(0, 50),
+        address: (req.antifraud.address || "Lima").slice(0, 100),
+        address_city: (req.antifraud.city || "Lima").slice(0, 50),
+        country_code: (req.antifraud.countryCode || "PE").toUpperCase().slice(0, 2),
+        phone_number: sanitizeCulqiPhone(req.antifraud.phone),
+        ...(req.antifraud.deviceFingerprintId
+          ? { device_finger_print_id: req.antifraud.deviceFingerprintId }
+          : {}),
+      },
+      metadata: {
+        ...(req.metadata || {}),
+        idempotency_key: req.idempotencyKey,
+        buyer_id: req.buyerId,
+      },
+    };
+
+    if (typeof req.installments === "number" && req.installments > 1) {
+      bodyPayload.installments = Math.floor(req.installments);
+    }
+
+    if (req.authentication3DS?.eci && req.authentication3DS?.cavv) {
+      bodyPayload.authentication_3DS = {
+        eci: req.authentication3DS.eci,
+        xid: req.authentication3DS.xid,
+        cavv: req.authentication3DS.cavv,
+        protocolVersion: req.authentication3DS.protocolVersion || "2.1.0",
+        ...(req.authentication3DS.directoryServerTransactionId
+          ? {
+              directoryServerTransactionId:
+                req.authentication3DS.directoryServerTransactionId,
+            }
+          : {}),
+      };
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), CULQI_TIMEOUT_MS);
+
+    try {
+      const res = await fetch(CULQI_CHARGES_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${creds.secretKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(bodyPayload),
+        signal: controller.signal,
+        cache: "no-store",
+      });
+      clearTimeout(timer);
+
+      const json = (await res.json().catch(() => null)) as Record<string, any> | null;
+
+      // 3D Secure Review (HTTP 201 + action_code === "REVIEW")
+      if (res.status === 201 && json?.action_code === "REVIEW") {
+        return {
+          status: "requires_3ds",
+          provider: "culqi",
+          currency: req.currency,
+          amountMajor: req.amountMajor,
+          amountMinor: req.amountMinor,
+          userMessage:
+            "Tu banco solicita validar tu identidad (3D Secure). Completa la verificación para finalizar el pago.",
+          merchantMessage: json?.merchant_message || "3DS REVIEW required",
+          retryable: true,
+          rawMetadata: {
+            environment: creds.environment,
+            action_code: "REVIEW",
+          },
+        };
+      }
+
+      const outcomeType = String(json?.outcome?.type || "").toLowerCase();
+      const isApproved =
+        res.ok &&
+        json?.object === "charge" &&
+        (outcomeType === "venta_exitosa" ||
+          json?.paid === true ||
+          json?.capture === true);
+
+      if (isApproved) {
+        const chargeId = String(json?.id || "");
+        const authCode =
+          typeof json?.authorization_code === "string"
+            ? json.authorization_code
+            : null;
+        const cardBrand =
+          typeof json?.source?.iin?.card_brand === "string"
+            ? json.source.iin.card_brand
+            : null;
+        const cardLast4 =
+          typeof json?.source?.last_four === "string"
+            ? json.source.last_four
+            : typeof json?.source?.card_number === "string"
+              ? json.source.card_number.slice(-4)
+              : null;
+        const isYapeToken = req.tokenId.trim().startsWith("ype_");
+        const paymentSubtype = isYapeToken
+          ? "yape"
+          : cardBrand
+            ? "card"
+            : "online";
+
+        void recordIntegrationSuccess("culqi", { checked: false });
+
+        return {
+          status: "succeeded",
+          provider: "culqi",
+          providerChargeId: chargeId,
+          authorizationCode: authCode,
+          currency: req.currency,
+          amountMajor: req.amountMajor,
+          amountMinor: req.amountMinor,
+          cardBrand,
+          cardLast4,
+          paymentSubtype,
+          userMessage: "Pago aprobado correctamente.",
+          merchantMessage: json?.outcome?.merchant_message || "venta_exitosa",
+          retryable: false,
+          rawMetadata: {
+            provider: "culqi",
+            environment: creds.environment,
+            chargeId,
+            authorizationCode: authCode,
+            cardBrand,
+            cardLast4,
+            paymentSubtype,
+            referenceCode: json?.reference_code || null,
+            outcomeType: json?.outcome?.type || null,
+            idempotencyKey: req.idempotencyKey,
+            used3DS: Boolean(req.authentication3DS),
+          },
+        };
+      }
+
+      const translated = translateCulqiError(json, res.status);
+      if (res.status === 401 || res.status === 403 || res.status >= 500) {
+        void recordIntegrationFailure(
+          "culqi",
+          translated.merchantMessage,
+          res.status === 401 || res.status === 403 ? "error" : "degraded",
+        );
+      }
+
+      return {
+        status: "failed",
+        provider: "culqi",
+        currency: req.currency,
+        amountMajor: req.amountMajor,
+        amountMinor: req.amountMinor,
+        userMessage: translated.userMessage,
+        merchantMessage: translated.merchantMessage,
+        declineCode: translated.declineCode,
+        retryable: res.status !== 401 && res.status !== 403,
+        rawMetadata: {
+          provider: "culqi",
+          httpStatus: res.status,
+          declineCode: translated.declineCode,
+        },
+      };
+    } catch (err: any) {
+      clearTimeout(timer);
+      const isAbort = err?.name === "AbortError";
+      void recordIntegrationFailure(
+        "culqi",
+        isAbort ? "Timeout conectando a Culqi" : String(err?.message || "Network error"),
+        "degraded",
+      );
+      return {
+        status: "failed",
+        provider: "culqi",
+        currency: req.currency,
+        amountMajor: req.amountMajor,
+        amountMinor: req.amountMinor,
+        userMessage: isAbort
+          ? "La respuesta del banco tardó más de lo esperado. Verifica tus movimientos antes de reintentar o escríbenos por WhatsApp."
+          : "No pudimos conectarnos con Culqi en este momento. Intenta nuevamente en unos segundos.",
+        merchantMessage: err?.message || "Culqi fetch failed",
+        declineCode: isAbort ? "gateway_timeout" : "network_error",
+        retryable: true,
+      };
+    }
+  },
+
+  async verifyWebhook(
+    req: Request,
+    rawBody: string,
+  ): Promise<WebhookVerificationResult> {
+    const creds = await resolveCulqiCredentials(false);
+    if (creds.webhookSecret) {
+      const provided =
+        req.headers.get("x-culqi-webhook-secret")?.trim() ||
+        req.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim() ||
+        "";
+      const expectedBuf = Buffer.from(creds.webhookSecret, "utf8");
+      const providedBuf = Buffer.from(provided, "utf8");
+      if (
+        providedBuf.length !== expectedBuf.length ||
+        !crypto.timingSafeEqual(providedBuf, expectedBuf)
+      ) {
+        return { valid: false, reason: "Invalid Culqi webhook secret" };
+      }
+    }
+
+    let parsed: Record<string, any> | null = null;
+    try {
+      parsed = JSON.parse(rawBody);
+    } catch {
+      return { valid: false, reason: "Invalid JSON payload" };
+    }
+
+    const eventType = String(parsed?.type || "");
+    const rawData =
+      typeof parsed?.data === "string"
+        ? (() => {
+            try {
+              return JSON.parse(parsed.data);
+            } catch {
+              return {};
+            }
+          })()
+        : parsed?.data || {};
+
+    const providerChargeId =
+      typeof rawData?.id === "string"
+        ? rawData.id
+        : typeof rawData?.charge_id === "string"
+          ? rawData.charge_id
+          : null;
+
+    let status: WebhookVerificationResult["status"] = "pending";
+    if (eventType.includes("charge.creation.succeeded") || eventType.includes("order.status.changed")) {
+      status = "verified";
+    } else if (eventType.includes("failed")) {
+      status = "failed";
+    } else if (eventType.includes("refund")) {
+      status = "refunded";
+    }
+
+    return {
+      valid: true,
+      eventType,
+      providerChargeId,
+      status,
+      payload: parsed || undefined,
+    };
+  },
+};

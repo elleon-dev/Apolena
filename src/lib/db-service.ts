@@ -50,7 +50,17 @@ export type OrderStatus =
 export type PaymentStatus =
   "partial_pending" | "partial_paid" | "paid_full" | "refunded";
 
-export type PaymentMethod = "yape" | "plin" | "bank_transfer";
+export type PaymentMethod =
+  | "culqi"
+  | "paypal"
+  | "mercadopago"
+  | "pagoefectivo"
+  | "stripe"
+  | "courtesy"
+  | "yape"
+  | "plin"
+  | "bank_transfer"
+  | (string & {});
 
 export type PaymentStage = "advance_50" | "final_50";
 
@@ -267,6 +277,7 @@ export interface OrderRecord {
     payer_name: string | null;
     payer_phone: string | null;
     notes: string | null;
+    raw_metadata?: Record<string, unknown> | null;
     verified_by: string | null;
     verified_at: string | null;
     created_at: string;
@@ -2280,7 +2291,7 @@ export async function getEmailQueue(limit = 50): Promise<EmailQueueRecord[]> {
 // ORDERS, 50/50 PAYMENTS & 3-STEP LOGISTICS TRACKING
 // ═══════════════════════════════════════════════════════════════════════
 
-function mapPrismaOrderToRecord(o: any): OrderRecord {
+export function mapPrismaOrderToRecord(o: any): OrderRecord {
   return {
     id: o.id,
     order_code: o.order_code,
@@ -2327,6 +2338,10 @@ function mapPrismaOrderToRecord(o: any): OrderRecord {
     paymentTransactions: (o.paymentTransactions || []).map((pt: any) => ({
       ...pt,
       amount: Number(pt.amount),
+      raw_metadata:
+        pt.raw_metadata && typeof pt.raw_metadata === "object"
+          ? (pt.raw_metadata as Record<string, unknown>)
+          : null,
       verified_at: pt.verified_at?.toISOString?.() || pt.verified_at || null,
       created_at: pt.created_at?.toISOString?.() || pt.created_at,
     })),
@@ -2618,6 +2633,7 @@ async function syncOrderRecordToDatabase(order: OrderRecord): Promise<void> {
               payer_name: pt.payer_name,
               payer_phone: pt.payer_phone,
               notes: pt.notes,
+              raw_metadata: (pt.raw_metadata as any) ?? undefined,
               verified_by: pt.verified_by,
               verified_at: pt.verified_at ? new Date(pt.verified_at) : null,
               created_at: pt.created_at
@@ -2658,6 +2674,18 @@ export interface CreateOrderItemInput {
   customizations: OrderItemCustomizations;
 }
 
+export interface PreverifiedGatewayPaymentInput {
+  provider: string;
+  currency: string;
+  amount: number;
+  charge_id: string;
+  authorization_code?: string | null;
+  card_brand?: string | null;
+  card_last4?: string | null;
+  payment_subtype?: string | null;
+  raw_metadata?: Record<string, unknown>;
+}
+
 export async function createOrderWithSplitPayment(input: {
   buyer_id: string;
   product_id?: string;
@@ -2671,6 +2699,7 @@ export async function createOrderWithSplitPayment(input: {
   payment_method: PaymentMethod;
   operation_number?: string | null;
   proof_image_url?: string | null;
+  preverified_payment?: PreverifiedGatewayPaymentInput | null;
   notes?: string | null;
   app_url?: string | null;
   coupon_code?: string | null;
@@ -2963,14 +2992,16 @@ export async function createOrderWithSplitPayment(input: {
     Math.max(0, subtotal - appliedDiscountAmount + shippingCost).toFixed(2),
   );
   const isCourtesyOrder = totalAmount <= 0 && appliedDiscountAmount > 0;
+  const gatewayPay = input.preverified_payment || null;
+  const isGatewayVerified = Boolean(gatewayPay && gatewayPay.charge_id);
 
-  if (!isCourtesyOrder && !finalProofImageUrl) {
+  if (!isCourtesyOrder && !isGatewayVerified && !finalProofImageUrl) {
     throw new Error(
-      "Adjunta la captura o voucher de tu pago para confirmar el pedido.",
+      "Completa el pago en la pasarela o adjunta el comprobante para confirmar el pedido.",
     );
   }
 
-  // Regla de Negocio Oficial: Cobro del 100% al ordenar (o Cortesía S/ 0.00 cubierta 100% por cupón)
+  // Regla de Negocio Oficial: Cobro del 100% al ordenar (Pasarela online o Cortesía S/ 0.00 cubierta 100% por cupón)
   const advanceAmount = totalAmount;
   const remainingAmount = 0;
 
@@ -3001,6 +3032,18 @@ export async function createOrderWithSplitPayment(input: {
   let advancePaymentNotes = "Pago total del 100% al confirmar pedido";
   if (isCourtesyOrder) {
     advancePaymentNotes = `Cortesía cubierto al 100% con cupón ${appliedCouponCode || ""}`.trim();
+  } else if (isGatewayVerified && gatewayPay) {
+    const providerLabel = gatewayPay.provider.toUpperCase();
+    const cardDescriptor =
+      gatewayPay.card_brand && gatewayPay.card_last4
+        ? `${gatewayPay.card_brand} terminada en ${gatewayPay.card_last4}`
+        : gatewayPay.payment_subtype === "yape"
+          ? "Yape Automático"
+          : "Tarjeta / Online";
+    const authPart = gatewayPay.authorization_code
+      ? ` · Aut: ${gatewayPay.authorization_code}`
+      : "";
+    advancePaymentNotes = `Pago 100% verificado automáticamente vía ${providerLabel} (${cardDescriptor}${authPart})`;
   } else if (input.payment_method === "bank_transfer") {
     advancePaymentNotes = `Pago 100% vía Transferencia (${bankCfg.bank_name || "BCP Soles"} · Cta: ${bankCfg.account_number} · CCI: ${bankCfg.cci} · Titular: ${bankCfg.holder_name})`;
   } else if (input.payment_method === "yape") {
@@ -3013,7 +3056,23 @@ export async function createOrderWithSplitPayment(input: {
     ? appliedCouponCode
       ? `CUPON-${appliedCouponCode}`
       : "CORTESIA-100"
-    : input.operation_number?.trim() || null;
+    : isGatewayVerified && gatewayPay
+      ? gatewayPay.charge_id
+      : input.operation_number?.trim() || null;
+
+  const isImmediatelyVerified = isCourtesyOrder || isGatewayVerified;
+  const txCurrency =
+    isGatewayVerified && gatewayPay?.currency
+      ? gatewayPay.currency.toUpperCase()
+      : "PEN";
+  const txAmount =
+    isGatewayVerified && typeof gatewayPay?.amount === "number"
+      ? Number(gatewayPay.amount.toFixed(2))
+      : advanceAmount;
+  const txRawMetadata =
+    isGatewayVerified && gatewayPay?.raw_metadata
+      ? gatewayPay.raw_metadata
+      : undefined;
 
   const newOrder: OrderRecord = {
     id: orderId,
@@ -3021,7 +3080,7 @@ export async function createOrderWithSplitPayment(input: {
     tracking_id: trackingId,
     buyer_id: validBuyerId,
     status: "pending",
-    payment_status: isCourtesyOrder ? "paid_full" : "partial_pending",
+    payment_status: isImmediatelyVerified ? "paid_full" : "partial_pending",
     payment_method: input.payment_method,
     subtotal,
     shipping_cost: shippingCost,
@@ -3119,16 +3178,17 @@ export async function createOrderWithSplitPayment(input: {
         order_id: orderId,
         payment_stage: "advance_50",
         payment_method: input.payment_method,
-        status: isCourtesyOrder ? "verified" : "pending_verification",
-        amount: advanceAmount,
-        currency: "PEN",
+        status: isImmediatelyVerified ? "verified" : "pending_verification",
+        amount: txAmount,
+        currency: txCurrency,
         operation_number: finalOperationNumber,
-        proof_image_url: isCourtesyOrder ? null : finalProofImageUrl,
+        proof_image_url: isImmediatelyVerified ? null : finalProofImageUrl,
         payer_name: input.shipping.name.trim(),
         payer_phone: input.shipping.phone.trim(),
         notes: advancePaymentNotes,
+        raw_metadata: txRawMetadata || null,
         verified_by: null,
-        verified_at: isCourtesyOrder ? now : null,
+        verified_at: isImmediatelyVerified ? now : null,
         created_at: now,
       },
     ],
@@ -3224,16 +3284,17 @@ export async function createOrderWithSplitPayment(input: {
           id: newOrder.paymentTransactions[0].id,
           payment_stage: "advance_50",
           payment_method: input.payment_method,
-          status: isCourtesyOrder ? "verified" : "pending_verification",
-          amount: advanceAmount,
-          currency: "PEN",
+          status: isImmediatelyVerified ? "verified" : "pending_verification",
+          amount: txAmount,
+          currency: txCurrency,
           operation_number: finalOperationNumber,
-          proof_image_url: isCourtesyOrder ? null : finalProofImageUrl,
+          proof_image_url: isImmediatelyVerified ? null : finalProofImageUrl,
           payer_name: input.shipping.name.trim(),
           payer_phone: input.shipping.phone.trim(),
           notes: advancePaymentNotes,
+          raw_metadata: (txRawMetadata as any) ?? undefined,
           verified_by: null,
-          verified_at: isCourtesyOrder ? new Date(now) : null,
+          verified_at: isImmediatelyVerified ? new Date(now) : null,
         },
       },
     });

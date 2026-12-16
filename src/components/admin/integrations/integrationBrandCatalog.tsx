@@ -43,10 +43,30 @@ export const INTEGRATION_MARKETPLACE_TEMPLATES: IntegrationCatalogTemplate[] = [
     name: "Culqi Pagos",
     category: "payments",
     description:
-      "Cobros con tarjetas de crédito/débito y Yape automático en soles (Perú).",
+      "Cobros con tarjetas de crédito/débito (Visa, Mastercard, Amex, Diners) y Yape automático en soles o dólares.",
     envVarName: "CULQI_SECRET_KEY",
     billingUrl: "https://panel.culqi.com/",
     docsUrl: "https://docs.culqi.com/",
+  },
+  {
+    slug: "paypal",
+    name: "PayPal Checkout",
+    category: "payments",
+    description:
+      "Pagos internacionales en USD con tarjeta o saldo PayPal para expansión fuera de Perú.",
+    envVarName: "PAYPAL_CLIENT_SECRET",
+    billingUrl: "https://developer.paypal.com/dashboard/",
+    docsUrl: "https://developer.paypal.com/docs/checkout/",
+  },
+  {
+    slug: "pagoefectivo",
+    name: "PagoEfectivo (CIP)",
+    category: "payments",
+    description:
+      "Generación de código CIP para pagos en agentes, bodegas y banca por internet en Perú.",
+    envVarName: "PAGOEFECTIVO_SECRET_KEY",
+    billingUrl: "https://www.pagoefectivo.pe/",
+    docsUrl: "https://docs.pagoefectivo.pe/",
   },
   {
     slug: "mercadopago",
@@ -269,13 +289,17 @@ export function IntegrationBrandLogo({
     );
   }
 
-  if (key === "culqi" || key === "mercadopago") {
+  if (key === "culqi" || key === "mercadopago" || key === "paypal" || key === "pagoefectivo") {
     return (
       <div
         className={`${boxCls} ${
           key === "culqi"
             ? "bg-[#FDF2F8] text-[#BE185D] border border-[#FBCFE8]"
-            : "bg-[#EFF6FF] text-[#009EE3] border border-[#BAE6FD]"
+            : key === "paypal"
+              ? "bg-[#EFF6FF] text-[#003087] border border-[#BFDBFE]"
+              : key === "pagoefectivo"
+                ? "bg-[#FEFCE8] text-[#A16207] border border-[#FDE047]"
+                : "bg-[#EFF6FF] text-[#009EE3] border border-[#BAE6FD]"
         } flex items-center justify-center shrink-0 ${mutedFilter}`}
         aria-hidden="true"
       >

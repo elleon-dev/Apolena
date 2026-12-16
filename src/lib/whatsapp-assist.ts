@@ -22,6 +22,11 @@ const ORIENTATION_LABELS: Record<string, string> = {
 };
 
 const PAYMENT_LABELS: Record<string, string> = {
+  culqi: "Tarjeta / Yape (Culqi)",
+  paypal: "PayPal",
+  mercadopago: "Mercado Pago",
+  pagoefectivo: "PagoEfectivo (CIP)",
+  courtesy: "Cortesía 100% Cupón",
   yape: "Yape",
   plin: "Plin",
   bank_transfer: "Transferencia bancaria",

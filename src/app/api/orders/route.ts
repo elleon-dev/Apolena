@@ -1,52 +1,18 @@
 import { NextResponse } from "next/server";
-import {
-  getSessionUser,
-  hashPassword,
-  signSessionToken,
-  SESSION_COOKIE_NAME,
-} from "@/lib/auth";
+import { SESSION_COOKIE_NAME } from "@/lib/auth";
 import {
   createOrderWithSplitPayment,
-  findProfileByEmail,
-  createProfile,
   getAuthoritativeSessionUser,
   getOrdersByBuyer,
   PaymentMethod,
 } from "@/lib/db-service";
 import {
-  isWatermarkedPreviewUrl,
-  resolveCleanMasterArtwork,
-} from "@/lib/server-watermark";
+  enrichOrderItemsWithMasterArt,
+  sanitizeOrderArtworkForBuyer,
+  sendOrderPurchaseMetaCapi,
+} from "@/lib/order-creation-helpers";
 import { getRequestOrigin } from "@/lib/app-url";
-import { buildPurchaseMetaEventId, sendMetaEvent } from "@/lib/meta-capi";
-
-/**
- * Strips `master_art_url` from an order when returning to a non-admin buyer
- * unless the order is 100% completed (`status === 'completed'` and `payment_status === 'paid_full'`).
- */
-function sanitizeOrderArtworkForBuyer(order: any, isAdmin: boolean) {
-  const isCompletedAndPaid =
-    (order.status === "delivered" || order.status === "completed") &&
-    order.payment_status === "paid_full";
-  if (isAdmin || isCompletedAndPaid) {
-    return order;
-  }
-  return {
-    ...order,
-    packages: (order.packages || []).map((pkg: any) => ({
-      ...pkg,
-      items: (pkg.items || []).map((it: any) => ({
-        ...it,
-        customizations: it.customizations
-          ? {
-              ...it.customizations,
-              master_art_url: null,
-            }
-          : it.customizations,
-      })),
-    })),
-  };
-}
+import { computeAuthoritativeCheckoutQuote } from "@/lib/payments/authoritative-quote";
 
 export async function GET(request: Request) {
   const user = await getAuthoritativeSessionUser(request);
@@ -84,27 +50,24 @@ export async function POST(request: Request) {
       );
     }
 
-    const paymentMethod = (body.payment_method || "yape") as PaymentMethod;
-    if (!["yape", "plin", "bank_transfer"].includes(paymentMethod)) {
+    const paymentMethod = (body.payment_method || "courtesy") as PaymentMethod;
+    if (paymentMethod !== "courtesy") {
       return NextResponse.json(
         {
           error:
-            "Selecciona un método de pago válido (Yape, Plin o Transferencia Bancaria).",
+            "Las órdenes pagadas deben procesarse de forma segura a través de la pasarela de pago online.",
         },
         { status: 400 },
       );
     }
 
-    const hasCouponCode =
-      typeof body.coupon_code === "string" && body.coupon_code.trim().length > 0;
-    const rawProofImageUrl =
-      typeof body.proof_image_url === "string" ? body.proof_image_url.trim() : "";
-
-    if (!rawProofImageUrl && !hasCouponCode) {
+    const couponCode =
+      typeof body.coupon_code === "string" ? body.coupon_code.trim() : "";
+    if (!couponCode) {
       return NextResponse.json(
         {
           error:
-            "Adjunta la captura o voucher de tu pago para confirmar el pedido.",
+            "Se requiere un cupón del 100% válido para confirmar una orden de cortesía sin cobro.",
         },
         { status: 400 },
       );
@@ -138,63 +101,48 @@ export async function POST(request: Request) {
             },
           ];
 
-    const enrichedItems = await Promise.all(
-      rawRequestItems.map(async (rawItem) => {
-        const itemIsFotolienzo =
-          rawItem.customizations?.product_type === "fotolienzo" ||
-          rawItem.customizations?.theme_id === "fotolienzo" ||
-          rawItem.product_id === "fotolienzo";
+    // Validación autoritativa en servidor: solo se permite esta ruta si el cupón deja totalPen === 0
+    const quote = await computeAuthoritativeCheckoutQuote({
+      items: rawRequestItems,
+      department: shipping.department || "Lima",
+      couponCode,
+      currency: "PEN",
+    });
 
-        const selectedVariantId =
-          rawItem.selected_variant_id ||
-          rawItem.customizations?.selected_variant_id ||
-          "variant-1";
+    if (!quote.isCourtesyOrder || quote.totalPen > 0) {
+      return NextResponse.json(
+        {
+          error:
+            "Esta orden tiene un saldo pendiente y debe cobrarse mediante la pasarela de pago online.",
+        },
+        { status: 400 },
+      );
+    }
 
-        let resolvedMasterArtUrl: string | null = null;
-        if (itemIsFotolienzo) {
-          const candidateHd =
-            rawItem.customizations?.master_art_url ||
-            rawItem.pet_photo_url ||
-            rawItem.generated_art_url ||
-            null;
-          resolvedMasterArtUrl =
-            candidateHd && !isWatermarkedPreviewUrl(candidateHd)
-              ? candidateHd
-              : null;
-        } else {
-          const resolvedMasterCandidate = await resolveCleanMasterArtwork(
-            rawItem.generation_job_id,
-            selectedVariantId,
-            rawItem.generated_art_url || null,
-          );
-          resolvedMasterArtUrl =
-            resolvedMasterCandidate &&
-            !isWatermarkedPreviewUrl(resolvedMasterCandidate)
-              ? resolvedMasterCandidate
-              : null;
-        }
+    const itemsWithServerPrices = rawRequestItems.map((rawItem, idx) => {
+      const qItem = quote.itemsSummary[idx];
+      return {
+        ...rawItem,
+        unit_price: qItem?.unitPricePen ?? rawItem.unit_price,
+        customizations: qItem
+          ? {
+              ...(rawItem.customizations || {}),
+              original_size_price_pen: qItem.originalSizePricePen,
+              catalog_discount_pen: qItem.catalogDiscountPen,
+              catalog_discount_label: qItem.catalogDiscountLabel,
+              allow_coupon_stacking: qItem.allowCouponStacking,
+              frame_price_pen: qItem.framePricePen,
+              finish_price_pen: qItem.finishPricePen,
+            }
+          : rawItem.customizations,
+      };
+    });
 
-        return {
-          product_id: rawItem.product_id,
-          generation_job_id: rawItem.generation_job_id || null,
-          pet_photo_url: rawItem.pet_photo_url || null,
-          generated_art_url: rawItem.generated_art_url || "/samples/cat-suit.jpg",
-          quantity: Math.max(1, Number(rawItem.quantity) || 1),
-          unit_price: Number(rawItem.unit_price) || 160,
-          customizations: {
-            ...(rawItem.customizations || {}),
-            selected_variant_id: selectedVariantId,
-            master_art_url: resolvedMasterArtUrl,
-          },
-        };
-      }),
+    const enrichedItems = await enrichOrderItemsWithMasterArt(
+      itemsWithServerPrices,
     );
 
     const firstEnriched = enrichedItems[0];
-    const isFotolienzo =
-      firstEnriched.customizations?.product_type === "fotolienzo" ||
-      firstEnriched.customizations?.theme_id === "fotolienzo" ||
-      firstEnriched.product_id === "fotolienzo";
 
     const createdOrder = await createOrderWithSplitPayment({
       buyer_id: sessionUser.id,
@@ -206,18 +154,11 @@ export async function POST(request: Request) {
       quantity: firstEnriched.quantity,
       unit_price: firstEnriched.unit_price,
       items: enrichedItems,
-      shipping_cost:
-        body.shipping_cost !== undefined &&
-        body.shipping_cost !== null &&
-        body.shipping_cost !== "" &&
-        Number.isFinite(Number(body.shipping_cost))
-          ? Math.max(0, Number(body.shipping_cost))
-          : 0,
-      payment_method: paymentMethod,
-      operation_number: body.operation_number?.trim() || null,
-      proof_image_url: rawProofImageUrl || null,
-      coupon_code:
-        typeof body.coupon_code === "string" ? body.coupon_code.trim() : null,
+      shipping_cost: quote.shippingCostPen,
+      payment_method: "courtesy",
+      operation_number: `CUPON-${quote.appliedCouponCode || couponCode}`,
+      proof_image_url: null,
+      coupon_code: quote.appliedCouponCode || couponCode,
       notes: body.notes || null,
       customizations: firstEnriched.customizations,
       shipping: {
@@ -246,67 +187,20 @@ export async function POST(request: Request) {
       },
     });
 
-    const orderTotal = Number(createdOrder.total_amount ?? 0);
-    const orderIdentifier = createdOrder.order_code || createdOrder.id;
-    let metaEventId: string | null = null;
-
-    // Meta Conversions API (Server-Side): Purchase autoritativo solo para órdenes con monto > 0
-    if (Number.isFinite(orderTotal) && orderTotal > 0) {
-      metaEventId = buildPurchaseMetaEventId(orderIdentifier);
-      const totalQty = enrichedItems.reduce(
-        (sum, it) => sum + Math.max(1, Number(it.quantity) || 1),
-        0,
-      );
-      const contents = enrichedItems.map((it) => ({
-        id: String(
-          it.product_id ||
-            it.customizations?.theme_id ||
-            orderIdentifier,
-        ),
-        quantity: Math.max(1, Number(it.quantity) || 1),
-        item_price: Number(Number(it.unit_price || 0).toFixed(2)),
-      }));
-      const contentIds = Array.from(new Set(contents.map((c) => c.id)));
-      const contentName =
-        enrichedItems.length > 1
-          ? `Pedido Apolena (${totalQty} productos)`
-          : isFotolienzo
-            ? "Fotolienzo Personalizado"
-            : firstEnriched.customizations?.theme_name
-              ? `Cuadro Personalizado - ${firstEnriched.customizations.theme_name}`
-              : "Cuadro Personalizado";
-
-      await sendMetaEvent({
-        eventName: "Purchase",
-        eventId: metaEventId,
-        request,
-        userData: {
-          email: shipping.email,
-          phone: shipping.phone,
-          fullName: shipping.name,
-          city: shipping.district,
-          state: shipping.department || "Lima",
-          country: "pe",
-          externalId: sessionUser.id,
-        },
-        customData: {
-          currency: "PEN",
-          value: Number(orderTotal.toFixed(2)),
-          order_id: orderIdentifier,
-          content_name: contentName,
-          content_category:
-            enrichedItems.length > 1
-              ? "multi-product"
-              : isFotolienzo
-                ? "fotolienzo"
-                : "cuadros-personalizados",
-          content_type: "product",
-          content_ids: contentIds,
-          contents,
-          num_items: totalQty,
-        },
-      });
-    }
+    const metaEventId = await sendOrderPurchaseMetaCapi({
+      request,
+      createdOrder,
+      enrichedItems,
+      shipping: {
+        email: shipping.email,
+        phone: shipping.phone,
+        name: shipping.name,
+        district: shipping.district,
+        department: shipping.department,
+      },
+      buyerId: sessionUser.id,
+      currency: "PEN",
+    });
 
     const isAdmin =
       sessionUser.role === "admin" || sessionUser.role === "super_admin";

@@ -10,6 +10,11 @@ import {
   FileText,
 } from "lucide-react";
 import type { OrderRecord } from "@/lib/db-service";
+import { formatMoney } from "@/lib/payments/currencies";
+import {
+  getPaymentMethodDisplayLabel,
+  isOnlinePaymentMethod,
+} from "@/lib/payments/registry";
 import type { ImagePreviewPayload, OrderPackageItem } from "../types";
 
 interface OrderFinanceBillingCardProps {
@@ -87,7 +92,17 @@ export function OrderFinanceBillingCard({
         <span className="font-semibold text-stone-800 block">
           Transacciones Registradas:
         </span>
-        {order.paymentTransactions.map((tx) => (
+        {order.paymentTransactions.map((tx) => {
+          const meta = (tx.raw_metadata || null) as Record<string, any> | null;
+          const isOnlineGateway = isOnlinePaymentMethod(tx.payment_method);
+          const formattedTxAmount = formatMoney(tx.amount, tx.currency);
+          const cardLabel =
+            meta?.cardBrand && meta?.cardLast4
+              ? `${String(meta.cardBrand)} •••• ${String(meta.cardLast4)}`
+              : meta?.paymentSubtype === "yape"
+                ? "Yape Automático"
+                : null;
+          return (
           <div
             key={tx.id}
             className="p-2.5 rounded-xl bg-white border border-cream-200 space-y-1 text-[11px]"
@@ -99,18 +114,19 @@ export function OrderFinanceBillingCard({
                     ? "1er 50% (Adelanto)"
                     : "Pago Total (100%)"
                   : "2do 50% (Contraentrega)"}{" "}
-                · {tx.payment_method.toUpperCase()}
+                · {getPaymentMethodDisplayLabel(tx.payment_method)}
               </span>
-              <span>S/ {tx.amount.toFixed(2)}</span>
+              <span>{formattedTxAmount}</span>
             </div>
             <div className="flex items-center justify-between text-stone-500">
-              <span>
+              <span className="truncate pr-2">
                 {tx.operation_number
                   ? `Op: ${tx.operation_number}`
                   : "Sin N° de operación"}
+                {cardLabel ? ` · ${cardLabel}` : ""}
               </span>
               <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
                   tx.status === "verified"
                     ? "bg-sage-100 text-sage-800"
                     : "bg-amber-100 text-amber-800"
@@ -128,7 +144,7 @@ export function OrderFinanceBillingCard({
                     onPreviewImage({
                       url: tx.proof_image_url!,
                       title: `Voucher de Pago · ${order.order_code}`,
-                      subtitle: `${tx.payment_method.toUpperCase()} · S/ ${tx.amount.toFixed(2)}${tx.operation_number ? ` · Op: ${tx.operation_number}` : ""}`,
+                      subtitle: `${getPaymentMethodDisplayLabel(tx.payment_method)} · ${formattedTxAmount}${tx.operation_number ? ` · Op: ${tx.operation_number}` : ""}`,
                     })
                   }
                   className="relative w-12 h-12 rounded-lg overflow-hidden border border-cream-300 bg-cream-50 shrink-0 group cursor-pointer"
@@ -150,7 +166,7 @@ export function OrderFinanceBillingCard({
                       onPreviewImage({
                         url: tx.proof_image_url!,
                         title: `Voucher de Pago · ${order.order_code}`,
-                        subtitle: `${tx.payment_method.toUpperCase()} · S/ ${tx.amount.toFixed(2)}${tx.operation_number ? ` · Op: ${tx.operation_number}` : ""}`,
+                        subtitle: `${getPaymentMethodDisplayLabel(tx.payment_method)} · ${formattedTxAmount}${tx.operation_number ? ` · Op: ${tx.operation_number}` : ""}`,
                       })
                     }
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#174B3D] hover:bg-[#123B30] text-white text-[10px] font-semibold transition-colors cursor-pointer"
@@ -170,13 +186,29 @@ export function OrderFinanceBillingCard({
                   </a>
                 </div>
               </div>
+            ) : isOnlineGateway ? (
+              <div className="pt-1.5 mt-1 border-t border-cream-100 flex flex-wrap items-center justify-between gap-2 text-[10px] text-emerald-800 font-semibold">
+                <span>
+                  Cobro verificado automáticamente por pasarela ({tx.currency || "PEN"})
+                </span>
+                {meta?.authorizationCode && (
+                  <span className="font-mono text-stone-600">
+                    Aut: {String(meta.authorizationCode)}
+                  </span>
+                )}
+              </div>
+            ) : tx.payment_method === "courtesy" ? (
+              <p className="text-[10px] text-emerald-700 font-semibold pt-1">
+                Orden de cortesía 100% cubierta por cupón.
+              </p>
             ) : (
               <p className="text-[10px] text-stone-400 italic pt-1">
                 Sin voucher adjunto en esta transacción.
               </p>
             )}
           </div>
-        ))}
+          );
+        })}
 
         {order.payment_status === "partial_pending" && (
           <button

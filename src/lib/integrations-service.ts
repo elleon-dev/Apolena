@@ -782,6 +782,78 @@ export async function testIntegrationConnection(slug: string): Promise<{
   const timer = setTimeout(() => controller.abort(), 9000);
 
   try {
+    if (key === "culqi") {
+      const publicKey =
+        (typeof cred.config?.publicKey === "string"
+          ? cred.config.publicKey.trim()
+          : "") ||
+        process.env.NEXT_PUBLIC_CULQI_PUBLIC_KEY?.trim() ||
+        "";
+      if (!publicKey) {
+        clearTimeout(timer);
+        await recordIntegrationFailure(
+          key,
+          "Falta la Llave Pública de Culqi (pk_test_... o pk_live_...).",
+          "error",
+        );
+        return {
+          ok: false,
+          message:
+            "Ingresa tu Llave Pública de Culqi (pk_test_... o pk_live_...) en Configurar.",
+        };
+      }
+      const pkTest = publicKey.startsWith("pk_test_");
+      const pkLive = publicKey.startsWith("pk_live_");
+      const skTest = cred.apiKey.startsWith("sk_test_");
+      const skLive = cred.apiKey.startsWith("sk_live_");
+      if ((pkTest && skLive) || (pkLive && skTest)) {
+        clearTimeout(timer);
+        await recordIntegrationFailure(
+          key,
+          "Llave pública y llave secreta pertenecen a ambientes distintos (Test vs Live).",
+          "error",
+        );
+        return {
+          ok: false,
+          message:
+            "Las llaves de Culqi no coinciden: usa ambas de Sandbox (pk_test / sk_test) o ambas de Producción (pk_live / sk_live).",
+        };
+      }
+
+      const res = await fetch("https://api.culqi.com/v2/charges?limit=1", {
+        headers: { Authorization: `Bearer ${cred.apiKey}` },
+        signal: controller.signal,
+        cache: "no-store",
+      });
+      clearTimeout(timer);
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => null);
+        const msg =
+          errBody?.merchant_message ||
+          errBody?.user_message ||
+          `Culqi HTTP ${res.status}`;
+        await recordIntegrationFailure(
+          key,
+          msg,
+          res.status === 401 || res.status === 403 ? "error" : "degraded",
+        );
+        return {
+          ok: false,
+          message:
+            res.status === 401 || res.status === 403
+              ? "Llave secreta de Culqi (sk_*) inválida o sin permisos."
+              : `Culqi respondió HTTP ${res.status}: ${msg}`,
+        };
+      }
+      const envLabel =
+        pkLive || skLive ? "Producción (Live)" : "Sandbox (Pruebas)";
+      await recordIntegrationSuccess(key, { checked: true });
+      return {
+        ok: true,
+        message: `Conexión exitosa con Culqi en modo ${envLabel}.`,
+      };
+    }
+
     if (key === "openai") {
       const res = await fetch("https://api.openai.com/v1/models", {
         headers: { Authorization: `Bearer ${cred.apiKey}` },

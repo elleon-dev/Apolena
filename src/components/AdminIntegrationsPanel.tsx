@@ -214,6 +214,19 @@ const integrationFormSchema = z.object({
     )
     .optional(),
   clientId: z.string().trim().max(220).optional(),
+  publicKey: z
+    .string()
+    .trim()
+    .max(180)
+    .refine(
+      (v) => !v || /^(pk_test_|pk_live_)[A-Za-z0-9_-]+$/.test(v),
+      "La llave pública de Culqi debe empezar con pk_test_ o pk_live_.",
+    )
+    .optional(),
+  webhookSecret: z.string().trim().max(200).optional(),
+  culqiEnableCard: z.boolean().optional(),
+  culqiEnableYape: z.boolean().optional(),
+  culqiEnableInstallments: z.boolean().optional(),
   isEnabled: z.boolean(),
 });
 
@@ -408,6 +421,11 @@ export function AdminIntegrationsPanel({
       gtmId: "",
       gaMeasurementId: "",
       clientId: "",
+      publicKey: "",
+      webhookSecret: "",
+      culqiEnableCard: true,
+      culqiEnableYape: true,
+      culqiEnableInstallments: false,
       isEnabled: true,
     },
   });
@@ -434,6 +452,11 @@ export function AdminIntegrationsPanel({
       gtmId: "",
       gaMeasurementId: "",
       clientId: "",
+      publicKey: "",
+      webhookSecret: "",
+      culqiEnableCard: true,
+      culqiEnableYape: true,
+      culqiEnableInstallments: false,
       isEnabled: true,
     });
     setModalOpen(true);
@@ -458,6 +481,11 @@ export function AdminIntegrationsPanel({
       gtmId: "",
       gaMeasurementId: "",
       clientId: "",
+      publicKey: "",
+      webhookSecret: "",
+      culqiEnableCard: true,
+      culqiEnableYape: true,
+      culqiEnableInstallments: false,
       isEnabled: true,
     });
     setModalOpen(true);
@@ -486,6 +514,12 @@ export function AdminIntegrationsPanel({
       gaMeasurementId:
         typeof cfg.gaMeasurementId === "string" ? cfg.gaMeasurementId : "",
       clientId: typeof cfg.clientId === "string" ? cfg.clientId : "",
+      publicKey: typeof cfg.publicKey === "string" ? cfg.publicKey : "",
+      webhookSecret:
+        typeof cfg.webhookSecret === "string" ? cfg.webhookSecret : "",
+      culqiEnableCard: cfg.enableCard !== false,
+      culqiEnableYape: cfg.enableYape !== false,
+      culqiEnableInstallments: cfg.enableInstallments === true,
       isEnabled: item.isEnabled,
     });
     setModalOpen(true);
@@ -507,6 +541,13 @@ export function AdminIntegrationsPanel({
       setOrDeleteConfig("gtmId", values.gtmId);
       setOrDeleteConfig("gaMeasurementId", values.gaMeasurementId);
       setOrDeleteConfig("clientId", values.clientId);
+      setOrDeleteConfig("publicKey", values.publicKey);
+      setOrDeleteConfig("webhookSecret", values.webhookSecret);
+      if (values.slug.trim().toLowerCase() === "culqi") {
+        nextConfig.enableCard = values.culqiEnableCard !== false;
+        nextConfig.enableYape = values.culqiEnableYape !== false;
+        nextConfig.enableInstallments = values.culqiEnableInstallments === true;
+      }
 
       const res = await fetch("/api/admin/integrations", {
         method: "POST",
@@ -1019,6 +1060,29 @@ export function AdminIntegrationsPanel({
                         </span>
                       )}
                   </div>
+
+                  {item.slug === "culqi" && (
+                    <div className="p-3 rounded-2xl bg-cream-50/70 border border-cream-200 flex items-center justify-between gap-2 flex-wrap text-xs">
+                      <span className="text-stone-700 font-semibold">
+                        Ambiente Culqi:
+                      </span>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                          String(item.config?.publicKey || "").startsWith("pk_live_")
+                            ? "bg-emerald-100 text-emerald-800"
+                            : String(item.config?.publicKey || "").startsWith("pk_test_")
+                              ? "bg-amber-100 text-amber-800"
+                              : "bg-stone-100 text-stone-600"
+                        }`}
+                      >
+                        {String(item.config?.publicKey || "").startsWith("pk_live_")
+                          ? "Producción (Live)"
+                          : String(item.config?.publicKey || "").startsWith("pk_test_")
+                            ? "Sandbox (Pruebas)"
+                            : "Falta Llave Pública"}
+                      </span>
+                    </div>
+                  )}
 
                   {/* Selector de modelo dinámico + métricas + control de saldo (motores IA) */}
                   {(isAiProvider || item.category === "ai_image") && (() => {
@@ -1801,6 +1865,43 @@ export function AdminIntegrationsPanel({
                     error={errors.clientId?.message}
                     {...register("clientId")}
                   />
+                </div>
+              )}
+
+              {watchedSlug === "culqi" && (
+                <div className="p-3.5 rounded-2xl bg-cream-50 border border-cream-200 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <FormInput
+                      label="Llave Pública Culqi (pk_test_... o pk_live_...)"
+                      placeholder="pk_test_xxxxxxxxxxxx"
+                      className="font-mono"
+                      helperText="Si está vacío, usa NEXT_PUBLIC_CULQI_PUBLIC_KEY."
+                      error={errors.publicKey?.message}
+                      {...register("publicKey")}
+                    />
+                    <FormInput
+                      label="Webhook Secret (opcional)"
+                      placeholder="whsec_... o token de webhook"
+                      className="font-mono"
+                      helperText="Header esperado en /api/payments/webhooks/culqi."
+                      error={errors.webhookSecret?.message}
+                      {...register("webhookSecret")}
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-4 pt-1">
+                    <FormCheckbox
+                      label="Tarjetas (Visa, Mastercard, Amex, Diners)"
+                      {...register("culqiEnableCard")}
+                    />
+                    <FormCheckbox
+                      label="Yape automático"
+                      {...register("culqiEnableYape")}
+                    />
+                    <FormCheckbox
+                      label="Cuotas sin/con intereses"
+                      {...register("culqiEnableInstallments")}
+                    />
+                  </div>
                 </div>
               )}
 
