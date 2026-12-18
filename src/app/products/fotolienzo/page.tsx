@@ -1053,8 +1053,8 @@ function FotolienzoStudioContent() {
 
             {/* DESKTOP 2-COLUMN LAYOUT (lg+) */}
             <div className="hidden lg:grid lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-              {/* Columna Izquierda: Visor Genérico + Nombre Opcional */}
-              <div className="lg:col-span-7 space-y-5">
+              {/* Columna Izquierda: Visor Genérico + Nombre Opcional (Sticky en Desktop) */}
+              <div className="lg:col-span-7 lg:sticky lg:top-24 space-y-5">
                 <CanvasStagePreview
                   imageUrl={uploadedPhoto.previewUrl}
                   alt="Vista previa de tu Fotolienzo personalizado"
@@ -1136,41 +1136,34 @@ function FotolienzoStudioContent() {
                 )}
               </div>
 
-              {/* Columna Derecha: Medidas, Marcos y Detalles de la Orden */}
-              <div className="lg:col-span-5 space-y-5">
-                <div className="bg-white border border-cream-200 rounded-3xl p-5 sm:p-6 shadow-soft space-y-4">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 text-terracotta-600 text-xs font-semibold uppercase tracking-wider">
-                      <Printer className="w-4 h-4" />
-                      <span>Impresión en Alta Calidad (300 DPI)</span>
-                    </div>
-                    <h2 className="font-serif text-xl font-bold text-stone-900">
-                      Guía de tamaños
-                    </h2>
-                    <p className="text-xs text-stone-600 leading-relaxed">
-                      Elige el tamaño ideal según el espacio y el protagonismo
-                      que quieras darle a tu fotolienzo.
-                    </p>
-                  </div>
-
-                  <SizeSelectorGrid
-                    sizes={catalogSizes}
-                    selectedSize={selectedSize}
-                    onSelect={(preset) => setSelectedSize(preset)}
-                    orientation={uploadedPhoto.orientation}
-                    photoDimensions={{
-                      width: uploadedPhoto.width,
-                      height: uploadedPhoto.height,
-                    }}
-                  />
-
-                  <FrameSelectorList
-                    frames={catalogFrames}
-                    selectedFrame={selectedFrame}
-                    onSelect={(frame) => setSelectedFrame(frame)}
-                    onPreviewFrame={(frame) => setPreviewFrame(frame)}
-                  />
+              {/* Columna Derecha: Configurador por Pasos (1. Medida · 2. Marco · Resumen) */}
+              <div className="lg:col-span-5 space-y-4">
+                <div className="flex items-center justify-between gap-2 px-0.5">
+                  <h2 className="font-serif text-2xl font-bold text-stone-900 leading-tight">
+                    Personaliza tu fotolienzo
+                  </h2>
                 </div>
+
+                {/* Card 1: Medida */}
+                <SizeSelectorGrid
+                  sizes={catalogSizes}
+                  selectedSize={selectedSize}
+                  frameModifierPen={selectedFrame?.priceModifierPen || 0}
+                  onSelect={(preset) => setSelectedSize(preset)}
+                  orientation={uploadedPhoto.orientation}
+                  photoDimensions={{
+                    width: uploadedPhoto.width,
+                    height: uploadedPhoto.height,
+                  }}
+                />
+
+                {/* Card 2: Marco */}
+                <FrameSelectorList
+                  frames={catalogFrames}
+                  selectedFrame={selectedFrame}
+                  onSelect={(frame) => setSelectedFrame(frame)}
+                  onPreviewFrame={(frame) => setPreviewFrame(frame)}
+                />
 
                 <OrderSummaryCard
                   productPriceLabel="Precio del fotolienzo:"
@@ -1209,7 +1202,7 @@ function FotolienzoStudioContent() {
                   }
                   extraActions={
                     <WhatsappAssistButton
-                      variant="card"
+                      variant="compact"
                       context={{
                         stage: "studio",
                         productType: "fotolienzo",

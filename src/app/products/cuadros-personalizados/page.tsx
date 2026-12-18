@@ -3920,38 +3920,34 @@ export default function personalizedWallArt() {
                 </div>
               </div>
 
-              {/* Right 5 Columns: Predefined Print Sizes & Order Details */}
-              <div className="lg:col-span-5 xl:col-span-5 space-y-5">
-                {/* Card 1: Detalles del producto (Medidas, Bastidor y Lienzo Canvas) */}
-                <div className="bg-white border border-cream-200 rounded-3xl p-5 sm:p-6 shadow-soft space-y-4">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 text-terracotta-600 text-xs font-semibold uppercase tracking-wider">
-                      <Printer className="w-4 h-4" />
-                      <span>Impresión en Alta Calidad (300 DPI)</span>
-                    </div>
-                    <h3 className="font-serif text-xl font-bold text-stone-900">
-                      Guía de tamaños
-                    </h3>
-                    <p className="text-xs text-stone-600 leading-relaxed">
-                      Elige el tamaño ideal según el espacio y el protagonismo que quieras darle a tu cuadro.
-                    </p>
-                  </div>
-
-                  {/* Selector Genérico de Medidas Oficiales 300 DPI */}
-                  <SizeSelectorGrid
-                    sizes={catalogSizes}
-                    selectedSize={selectedPrintPreset}
-                    onSelect={(preset) => setSelectedPrintPreset(preset)}
-                  />
-
-                  {/* Selector Genérico de Marco / Presentación */}
-                  <FrameSelectorList
-                    frames={catalogFrames}
-                    selectedFrame={selectedFrame}
-                    onSelect={(frame) => setSelectedFrame(frame)}
-                    onPreviewFrame={(frame) => setPreviewFrame(frame)}
-                  />
+              {/* Right 5 Columns: Configurador por Pasos (1. Medida · 2. Marco · Resumen) */}
+              <div className="lg:col-span-5 xl:col-span-5 space-y-4">
+                <div className="flex items-center justify-between gap-2 px-0.5">
+                  <h2 className="font-serif text-2xl font-bold text-stone-900 leading-tight">
+                    Personaliza tu cuadro
+                  </h2>
                 </div>
+
+                {/* Card 1: Medida */}
+                <SizeSelectorGrid
+                  sizes={catalogSizes}
+                  selectedSize={selectedPrintPreset}
+                  frameModifierPen={selectedFrame?.priceModifierPen || 0}
+                  onSelect={(preset) => setSelectedPrintPreset(preset)}
+                  actionLabel={viewMode === "room" ? "Ver obra" : "Ver en sala"}
+                  onActionClick={() => {
+                    setViewMode(viewMode === "room" ? "fusion" : "room");
+                    setIsZoomActive(false);
+                  }}
+                />
+
+                {/* Card 2: Marco */}
+                <FrameSelectorList
+                  frames={catalogFrames}
+                  selectedFrame={selectedFrame}
+                  onSelect={(frame) => setSelectedFrame(frame)}
+                  onPreviewFrame={(frame) => setPreviewFrame(frame)}
+                />
 
                 {/* Card 2: Detalles de la orden Genérico */}
                 <OrderSummaryCard
@@ -3992,7 +3988,7 @@ export default function personalizedWallArt() {
                   extraActions={
                     <>
                       <WhatsappAssistButton
-                        variant="card"
+                        variant="compact"
                         context={{
                           stage: "studio",
                           productType: "cuadros_personalizados",

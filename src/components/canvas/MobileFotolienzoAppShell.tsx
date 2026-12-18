@@ -1,10 +1,6 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Swiper, SwiperSlide } from "swiper/react";
-import { FreeMode } from "swiper/modules";
-import "swiper/css";
-import "swiper/css/free-mode";
 import {
   ArrowRight,
   Check,
@@ -87,11 +83,11 @@ function getShortFrameName(frame: FrameOption): string {
     return "Canvas 3D";
   }
   if (n.includes("negro")) return "Negro";
-  if (n.includes("natural")) return "Natural";
   if (n.includes("blanco")) return "Blanco";
   if (n.includes("gold") || n.includes("dorado") || n.includes("oro")) {
     return "Gold";
   }
+  if (n.includes("natural") || n.includes("madera")) return "Natural";
   return frame.name;
 }
 
@@ -173,9 +169,9 @@ export function MobileFotolienzoAppShell({
   }, [activeSheet, isZoomOpen]);
 
   return (
-    <div className="lg:hidden pb-28 space-y-3 animate-in fade-in duration-200">
+    <div className="lg:hidden -mx-4 sm:mx-0 pb-28 space-y-2.5 animate-in fade-in duration-200">
       {/* 1. STAGE PRINCIPAL COMPACTO + CONTROLES RÁPIDOS (IDÉNTICO A ESTILOS PERSONALIZADOS) */}
-      <div className="rounded-3xl overflow-hidden bg-white border border-cream-200 shadow-card">
+      <div className="rounded-none sm:rounded-3xl overflow-hidden bg-white border-y sm:border border-cream-200 shadow-card">
         {/* Barra superior de modos */}
         <div className="px-3 pt-3 pb-2 flex items-center justify-between gap-2 bg-[#F8F3EA]">
           <div className="inline-flex items-center p-0.5 rounded-full bg-white border border-cream-200 shadow-2xs">
@@ -346,244 +342,235 @@ export function MobileFotolienzoAppShell({
           )}
         </div>
 
-        {/* 2. TARJETA COMPACTA DE PRODUCTO Y SELECTORES RÁPIDOS (SIN SCROLL) */}
-        <div className="p-4 space-y-3.5 bg-white border-t border-cream-200/80">
-          {/* Título + Precio en vivo */}
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="font-serif text-lg font-bold text-stone-900 leading-tight truncate">
-                Fotolienzo Personalizado
-              </h2>
-              <p className="text-[11px] text-stone-500 mt-0.5 truncate">
-                {selectedSize.tier} ({oriented.cmDimensions}) ·{" "}
-                {selectedFrame.name}
-              </p>
-            </div>
-            <div className="text-right shrink-0">
-              <p className="font-mono text-lg font-extrabold text-[#174B3D] leading-none">
-                S/ {finalPrice.toFixed(2)}
-              </p>
-              {originalDisplayPrice && savingsPen > 0 ? (
-                <div className="flex items-center justify-end gap-1 mt-1">
-                  <span className="font-mono text-[10px] text-stone-400 line-through">
-                    S/ {originalDisplayPrice.toFixed(2)}
-                  </span>
-                  <span
-                    className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${
-                      promoBadgeLabel
-                        ? "bg-red-50 text-[#DC2626] border-red-200"
-                        : "bg-emerald-50 text-emerald-700 border-emerald-200"
-                    }`}
-                  >
-                    {promoBadgeLabel || `-S/ ${savingsPen.toFixed(0)}`}
-                  </span>
-                </div>
-              ) : couponDiscountPen > 0 && appliedCoupon ? (
-                <div className="flex items-center justify-end gap-1 mt-1">
-                  <span className="font-mono text-[10px] text-stone-400 line-through">
-                    S/ {unitPrice.toFixed(2)}
-                  </span>
-                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200">
-                    {appliedCoupon.type === "percentage"
-                      ? `-${appliedCoupon.value}%`
-                      : `-S/ ${couponDiscountPen.toFixed(0)}`}
-                  </span>
-                </div>
-              ) : null}
-            </div>
+        {/* 2. CONFIGURADOR VISUAL POR PASOS (1. MEDIDA · 2. MARCO · 3. EXTRAS) */}
+        <div className="px-2.5 py-3 space-y-2.5 bg-[#FAF6EE] border-t border-cream-200/80">
+          {/* Título compacto */}
+          <div className="flex items-center justify-between gap-2 px-1">
+            <h2 className="font-serif text-lg font-bold text-stone-900 leading-tight truncate">
+              Fotolienzo Personalizado
+            </h2>
+            {originalDisplayPrice && savingsPen > 0 ? (
+              <span
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
+                  promoBadgeLabel
+                    ? "bg-red-50 text-[#DC2626] border-red-200"
+                    : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                }`}
+              >
+                {promoBadgeLabel || `-S/ ${savingsPen.toFixed(0)}`}
+              </span>
+            ) : couponDiscountPen > 0 && appliedCoupon ? (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200 shrink-0">
+                {appliedCoupon.type === "percentage"
+                  ? `-${appliedCoupon.value}%`
+                  : `-S/ ${couponDiscountPen.toFixed(0)}`}
+              </span>
+            ) : null}
           </div>
 
-          {/* Selector horizontal de MEDIDAS */}
-          <div className="space-y-1.5 pt-0.5">
+          {/* CARD 1: MEDIDA */}
+          <div className="bg-white rounded-2xl border border-cream-200 p-3 shadow-2xs space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500">
-                Medida
-              </span>
+              <p className="text-xs font-bold text-stone-900 truncate">
+                1. Medida{" "}
+                <span className="font-normal text-stone-500">
+                  · {oriented.cmDimensions}
+                </span>
+              </p>
               <button
                 type="button"
                 onClick={() => setActiveSheet("size")}
-                className="text-[11px] font-bold text-[#174B3D] underline underline-offset-2 cursor-pointer"
+                className="text-[11px] font-semibold text-[#174B3D] underline underline-offset-2 shrink-0 cursor-pointer"
               >
-                Ver guía de tamaños
+                Guía de tamaños
               </button>
             </div>
-            <Swiper
-              modules={[FreeMode]}
-              slidesPerView="auto"
-              spaceBetween={8}
-              freeMode={{ enabled: true, momentumRatio: 0.75 }}
-              grabCursor
-              className="w-full !py-0.5"
-            >
+
+            <div className="grid grid-cols-3 gap-2">
               {catalogSizes.map((preset) => {
                 const isSelected = selectedSize.id === preset.id;
                 const dims = formatOrientedDimensions(preset, orientation);
                 const chipPrice =
                   preset.pricePen + (selectedFrame?.priceModifierPen || 0);
                 return (
-                  <SwiperSlide key={preset.id} className="!w-auto">
-                    <button
-                      type="button"
-                      onClick={() => onSelectSize(preset)}
-                      className={`flex flex-col items-start px-3 py-2 rounded-xl border transition-all text-left cursor-pointer ${
-                        isSelected
-                          ? "border-[#174B3D] bg-[#174B3D]/5 ring-1 ring-[#174B3D]/25"
-                          : "border-cream-200 bg-cream-50/70"
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => onSelectSize(preset)}
+                    className={`flex flex-col items-center justify-center px-1.5 py-2.5 rounded-xl text-center transition-all cursor-pointer active:scale-[0.98] ${
+                      isSelected
+                        ? "border-2 border-[#174B3D] bg-[#174B3D]/[0.04] shadow-2xs"
+                        : "border border-cream-200 bg-white hover:border-stone-300"
+                    }`}
+                  >
+                    <span
+                      className={`text-[11px] font-bold leading-tight whitespace-nowrap ${
+                        isSelected ? "text-[#174B3D]" : "text-stone-900"
                       }`}
                     >
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={`text-[11px] font-bold leading-none whitespace-nowrap ${
-                            isSelected ? "text-[#174B3D]" : "text-stone-800"
-                          }`}
-                        >
-                          {dims.cmDimensions}
-                        </span>
-                        {isSelected && (
-                          <span className="w-3.5 h-3.5 rounded-full bg-[#174B3D] text-white flex items-center justify-center shrink-0">
-                            <Check className="w-2 h-2 stroke-[3]" />
-                          </span>
-                        )}
-                      </div>
-                      <span className="font-mono text-[10px] font-semibold text-stone-500 mt-1 leading-none whitespace-nowrap">
-                        S/ {chipPrice.toFixed(0)}
-                      </span>
-                    </button>
-                  </SwiperSlide>
+                      {dims.cmDimensions}
+                    </span>
+                    <span
+                      className={`text-[11px] font-semibold mt-1 leading-none whitespace-nowrap ${
+                        isSelected ? "text-[#174B3D]" : "text-stone-500"
+                      }`}
+                    >
+                      S/ {chipPrice.toFixed(0)}
+                    </span>
+                  </button>
                 );
               })}
-            </Swiper>
+            </div>
           </div>
 
-          {/* Selector horizontal de MARCOS */}
-          <div className="space-y-1.5">
+          {/* CARD 2: MARCO */}
+          <div className="bg-white rounded-2xl border border-cream-200 p-3 shadow-2xs space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500">
-                Marco
-              </span>
+              <p className="text-xs font-bold text-stone-900 truncate">
+                2. Marco{" "}
+                <span className="font-normal text-stone-500">
+                  · {getShortFrameName(selectedFrame)}
+                </span>
+              </p>
               <button
                 type="button"
                 onClick={() => setActiveSheet("frame")}
-                className="text-[11px] font-bold text-[#174B3D] underline underline-offset-2 cursor-pointer"
+                className="text-[11px] font-semibold text-[#174B3D] underline underline-offset-2 shrink-0 cursor-pointer"
               >
-                Ver detalles de marcos
+                Ver detalles
               </button>
             </div>
-            <Swiper
-              modules={[FreeMode]}
-              slidesPerView="auto"
-              spaceBetween={8}
-              freeMode={{ enabled: true, momentumRatio: 0.75 }}
-              grabCursor
-              className="w-full !py-0.5"
-            >
+
+            <div className="grid grid-cols-3 gap-2">
               {catalogFrames.map((frame) => {
                 const isSelected = selectedFrame.id === frame.id;
                 const frameImg = frame.imageUrl || frame.images?.[0] || null;
+                const isCanvas3D = frame.priceModifierPen === 0;
+                const isPopularFrame =
+                  frame.id === "frame-minimalist-black" ||
+                  getShortFrameName(frame).toLowerCase() === "negro";
                 return (
-                  <SwiperSlide key={frame.id} className="!w-auto">
-                    <button
-                      type="button"
-                      onClick={() => onSelectFrame(frame)}
-                      className={`flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-xl border transition-all text-left cursor-pointer ${
-                        isSelected
-                          ? "border-[#174B3D] bg-[#174B3D]/5 ring-1 ring-[#174B3D]/25"
-                          : "border-cream-200 bg-cream-50/70"
+                  <button
+                    key={frame.id}
+                    type="button"
+                    onClick={() => onSelectFrame(frame)}
+                    className={`flex flex-col items-center rounded-xl p-1.5 pb-2.5 text-center transition-all cursor-pointer active:scale-[0.98] ${
+                      isSelected
+                        ? "border-2 border-[#174B3D] bg-[#174B3D]/[0.03] shadow-2xs"
+                        : "border border-cream-200 bg-white hover:border-stone-300"
+                    }`}
+                  >
+                    <div className="relative w-full aspect-square rounded-lg overflow-hidden bg-cream-100">
+                      {frameImg ? (
+                        <img
+                          src={frameImg}
+                          alt={frame.name}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <span
+                          className="w-full h-full flex items-center justify-center"
+                          style={{
+                            backgroundColor: frame.colorHex || "#174B3D",
+                          }}
+                        >
+                          <Frame className="w-5 h-5 text-white/80" />
+                        </span>
+                      )}
+
+                      <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-white/95 text-[#174B3D] text-[9px] font-extrabold shadow-xs leading-none">
+                        {isCanvas3D
+                          ? "Incluido"
+                          : `+S/ ${frame.priceModifierPen.toFixed(0)}`}
+                      </span>
+
+                      {isPopularFrame && (
+                        <span className="absolute bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-[#174B3D] text-white text-[8px] font-extrabold uppercase tracking-wider whitespace-nowrap shadow-xs">
+                          Más pedido
+                        </span>
+                      )}
+                    </div>
+
+                    <p
+                      className={`text-[11px] font-bold leading-tight mt-2 ${
+                        isSelected ? "text-[#174B3D]" : "text-stone-900"
                       }`}
                     >
-                      <div className="relative w-9 h-9 rounded-lg overflow-hidden border border-cream-200 shrink-0 flex items-center justify-center bg-stone-200">
-                        {frameImg ? (
-                          <img
-                            src={frameImg}
-                            alt={frame.name}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <span
-                            className="w-full h-full flex items-center justify-center"
-                            style={{
-                              backgroundColor: frame.colorHex || "#174B3D",
-                            }}
-                          >
-                            <Frame className="w-4 h-4 text-white/80" />
-                          </span>
-                        )}
-                        {isSelected && (
-                          <span className="absolute inset-0 bg-[#174B3D]/40 flex items-center justify-center">
-                            <Check className="w-3.5 h-3.5 text-white stroke-[3]" />
-                          </span>
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <p
-                          className={`text-[11px] font-bold leading-tight whitespace-nowrap ${
-                            isSelected ? "text-[#174B3D]" : "text-stone-800"
-                          }`}
-                        >
-                          {getShortFrameName(frame)}
-                        </p>
-                        <p className="text-[10px] font-semibold text-stone-500 leading-tight mt-0.5 whitespace-nowrap">
-                          {frame.priceModifierPen === 0
-                            ? "Incluido"
-                            : `+ S/ ${frame.priceModifierPen.toFixed(0)}`}
-                        </p>
-                      </div>
-                    </button>
-                  </SwiperSlide>
+                      {getShortFrameName(frame)}
+                    </p>
+                    <p className="text-[10px] text-stone-500 leading-tight mt-0.5">
+                      {isCanvas3D ? "Bastidor 3D" : "Marco madera"}
+                    </p>
+                  </button>
                 );
               })}
-            </Swiper>
+            </div>
+
+            <p className="text-[11px] text-stone-500 leading-snug pt-0.5">
+              Impresión HD en lienzo canvas 300 DPI. Llega tensado y listo para colgar.
+            </p>
           </div>
 
-          {/* 2 Botones de Bottom Sheets: Nombre en lienzo + Cupón / Envío */}
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveSheet("name")}
-              className={`flex items-center justify-between gap-1.5 px-3 py-2.5 rounded-2xl border text-left transition-colors cursor-pointer ${
-                hasName
-                  ? "bg-emerald-50/70 border-emerald-200 text-[#174B3D]"
-                  : "bg-cream-50 border-cream-200 text-stone-700"
-              }`}
-            >
-              <div className="min-w-0 flex items-center gap-2">
-                <PenTool className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-bold truncate">
-                    {hasName ? petInscriptionName.trim() : "Nombre en lienzo"}
-                  </p>
-                  <p className="text-[9px] text-stone-500 truncate">
-                    {hasName ? "Incluido · Sin costo" : "Opcional · Gratis"}
-                  </p>
-                </div>
-              </div>
-              <ChevronRight className="w-3.5 h-3.5 text-stone-400 shrink-0" />
-            </button>
+          {/* CARD 3: EXTRAS */}
+          <div className="bg-white rounded-2xl border border-cream-200 p-3 shadow-2xs space-y-2.5">
+            <p className="text-xs font-bold text-stone-900">
+              3. Extras{" "}
+              <span className="font-normal text-stone-500">
+                · {hasName ? petInscriptionName.trim() : "Opcional"}
+              </span>
+            </p>
 
-            <button
-              type="button"
-              onClick={() => setActiveSheet("details")}
-              className={`flex items-center justify-between gap-1.5 px-3 py-2.5 rounded-2xl border text-left transition-colors cursor-pointer ${
-                appliedCoupon
-                  ? "bg-emerald-50/70 border-emerald-200 text-[#174B3D]"
-                  : "bg-cream-50 border-cream-200 text-stone-700"
-              }`}
-            >
-              <div className="min-w-0 flex items-center gap-2">
-                <Tag className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-bold truncate">
-                    {appliedCoupon ? appliedCoupon.code : "Cupón y envío"}
-                  </p>
-                  <p className="text-[9px] text-stone-500 truncate">
-                    {appliedCoupon
-                      ? `- S/ ${couponDiscountPen.toFixed(2)}`
-                      : "Envío incluido"}
-                  </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveSheet("name")}
+                className={`flex items-center justify-between gap-1.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                  hasName
+                    ? "bg-emerald-50/70 border-[#174B3D]/40 text-[#174B3D]"
+                    : "bg-cream-50/70 border-cream-200 text-stone-800"
+                }`}
+              >
+                <div className="min-w-0 flex items-center gap-2">
+                  <PenTool className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold truncate">
+                      {hasName ? petInscriptionName.trim() : "Nombre"}
+                    </p>
+                    <p className="text-[10px] text-stone-500 truncate">
+                      {hasName ? "Incluido" : "Gratis"}
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <ChevronRight className="w-3.5 h-3.5 text-stone-400 shrink-0" />
-            </button>
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveSheet("details")}
+                className={`flex items-center justify-between gap-1.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                  appliedCoupon && couponDiscountPen > 0
+                    ? "bg-emerald-50/70 border-[#174B3D]/40 text-[#174B3D]"
+                    : "bg-cream-50/70 border-cream-200 text-stone-800"
+                }`}
+              >
+                <div className="min-w-0 flex items-center gap-2">
+                  <Tag className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold truncate">
+                      {appliedCoupon && couponDiscountPen > 0
+                        ? appliedCoupon.code
+                        : "Cupón y envío"}
+                    </p>
+                    <p className="text-[10px] text-stone-500 truncate">
+                      {appliedCoupon && couponDiscountPen > 0
+                        ? `- S/ ${couponDiscountPen.toFixed(0)}`
+                        : "Lima 3-5 días"}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+              </button>
+            </div>
           </div>
 
           <WhatsappAssistButton
@@ -613,33 +600,37 @@ export function MobileFotolienzoAppShell({
         </div>
       </div>
 
-      {/* BARRA INFERIOR FIJA (PRECIO + CONTINUAR) */}
-      <div className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-cream-200 px-4 py-3 shadow-[0_-8px_24px_rgba(20,20,20,0.08)]">
+      {/* BARRA INFERIOR FIJA (RESUMEN EN VIVO + PRECIO + AGREGAR) */}
+      <div className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-cream-200 px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(20,20,20,0.08)]">
         <div className="flex items-center justify-between gap-3 max-w-lg mx-auto">
           <div className="min-w-0">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-stone-400 block leading-none">
-              Total Fotolienzo
-            </span>
+            <p className="text-[11px] text-stone-500 truncate leading-tight">
+              {oriented.cmDimensions} · {getShortFrameName(selectedFrame)}
+              {hasName ? ` · ${petInscriptionName.trim()}` : ""}
+            </p>
             <div className="flex items-baseline gap-1.5 mt-0.5">
-              <span className="font-mono text-lg font-extrabold text-[#174B3D]">
+              <span className="text-lg font-extrabold text-stone-900 leading-none">
                 S/ {finalPrice.toFixed(2)}
               </span>
-              {couponDiscountPen > 0 && (
-                <span className="font-mono text-[11px] text-stone-400 line-through">
+              {originalDisplayPrice && savingsPen > 0 ? (
+                <span className="text-[11px] text-stone-400 line-through leading-none">
+                  S/ {originalDisplayPrice.toFixed(2)}
+                </span>
+              ) : couponDiscountPen > 0 && appliedCoupon ? (
+                <span className="text-[11px] text-stone-400 line-through leading-none">
                   S/ {unitPrice.toFixed(2)}
                 </span>
-              )}
+              ) : null}
             </div>
           </div>
 
           <button
             type="button"
             onClick={onContinue}
-            className="flex-1 max-w-[220px] py-3 px-4 sm:px-5 rounded-full bg-[#174B3D] hover:bg-[#11392E] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-md active:scale-[0.98] transition-all cursor-pointer min-w-0"
+            className="px-5 py-3.5 rounded-full bg-[#174B3D] hover:bg-[#11392E] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-md active:scale-[0.98] transition-all cursor-pointer shrink-0"
           >
-            <ShoppingBag className="w-3.5 h-3.5 text-[#c6a26c] shrink-0" />
-            <span className="truncate">{ctaLabel}</span>
-            <ArrowRight className="w-3.5 h-3.5 text-[#c6a26c] shrink-0" />
+            <ShoppingBag className="w-4 h-4 text-[#c6a26c] shrink-0" />
+            <span>{ctaLabel}</span>
           </button>
         </div>
       </div>
@@ -682,8 +673,10 @@ export function MobileFotolienzoAppShell({
 
             {activeSheet === "size" && (
               <SizeSelectorGrid
+                variant="detailed"
                 sizes={catalogSizes}
                 selectedSize={selectedSize}
+                frameModifierPen={selectedFrame?.priceModifierPen || 0}
                 onSelect={(preset) => {
                   onSelectSize(preset);
                   setActiveSheet(null);
@@ -695,6 +688,7 @@ export function MobileFotolienzoAppShell({
 
             {activeSheet === "frame" && (
               <FrameSelectorList
+                variant="detailed"
                 frames={catalogFrames}
                 selectedFrame={selectedFrame}
                 onSelect={(frame) => {
