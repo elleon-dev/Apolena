@@ -13,7 +13,9 @@ export default function HolidayGrinchWidget() {
   const [dismissed, setDismissed] = useState(true);
 
   useEffect(() => {
-    if (!ENABLE_HOLIDAY_THEME) return;
+    if (!ENABLE_HOLIDAY_THEME || typeof window === "undefined") return;
+    // Jamás montar ni descargar su PNG de 84 KB en móviles (< 1024px)
+    if (!window.matchMedia("(min-width: 1024px)").matches) return;
     try {
       if (sessionStorage.getItem(DISMISS_STORAGE_KEY) === "1") {
         return;
@@ -22,7 +24,7 @@ export default function HolidayGrinchWidget() {
       // Ignorar si sessionStorage no está disponible
     }
     setDismissed(false);
-    const timer = setTimeout(() => setVisible(true), 900);
+    const timer = setTimeout(() => setVisible(true), 1200);
     return () => clearTimeout(timer);
   }, []);
 

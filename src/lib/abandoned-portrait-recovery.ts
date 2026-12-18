@@ -63,6 +63,11 @@ export interface AbandonedRecoveryResult {
   skippedAlreadyNotifiedJob: number;
   skippedCooldown: number;
   skippedDuplicateUser: number;
+  funnelMetrics: {
+    anonymousCompletedLast7d: number;
+    anonymousCompletedLast30d: number;
+    registeredCompletedLast7d: number;
+  };
   promo: {
     badge: string | null;
     startingPricePen: number | null;
@@ -207,6 +212,11 @@ export async function runAbandonedPortraitRecovery(
     skippedAlreadyNotifiedJob: 0,
     skippedCooldown: 0,
     skippedDuplicateUser: 0,
+    funnelMetrics: {
+      anonymousCompletedLast7d: 0,
+      anonymousCompletedLast30d: 0,
+      registeredCompletedLast7d: 0,
+    },
     promo: {
       badge: null,
       startingPricePen: null,
@@ -269,6 +279,53 @@ export async function runAbandonedPortraitRecovery(
   const newestAllowed = new Date(nowMs - minAgeHours * 60 * 60 * 1000);
   const oldestAllowed = new Date(nowMs - maxAgeHours * 60 * 60 * 1000);
   const cooldownSince = new Date(nowMs - cooldownHours * 60 * 60 * 1000);
+  const last7DaysSince = new Date(nowMs - 7 * 24 * 60 * 60 * 1000);
+  const last30DaysSince = new Date(nowMs - 30 * 24 * 60 * 60 * 1000);
+
+  // Métricas del embudo IA (anónimas vs registradas de clientes) para visibilidad real en Dashboard
+  const [
+    anonymousCompletedLast7d,
+    anonymousCompletedLast30d,
+    registeredCompletedLast7d,
+  ] = await Promise.all([
+    prisma.generationJob
+      .count({
+        where: {
+          status: "completed",
+          user_id: null,
+          created_at: { gte: last7DaysSince },
+        },
+      })
+      .catch(() => 0),
+    prisma.generationJob
+      .count({
+        where: {
+          status: "completed",
+          user_id: null,
+          created_at: { gte: last30DaysSince },
+        },
+      })
+      .catch(() => 0),
+    prisma.generationJob
+      .count({
+        where: {
+          status: "completed",
+          user_id: { not: null },
+          created_at: { gte: last7DaysSince },
+          user: {
+            is_active: true,
+            role: { notIn: ["admin", "super_admin"] },
+          },
+        },
+      })
+      .catch(() => 0),
+  ]);
+
+  emptyResult.funnelMetrics = {
+    anonymousCompletedLast7d,
+    anonymousCompletedLast30d,
+    registeredCompletedLast7d,
+  };
 
   // Correos administrativos a excluir siempre (además del filtro por rol en BD)
   const excludedAdminEmails = new Set<string>([

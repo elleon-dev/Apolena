@@ -27,11 +27,13 @@ Este skill documenta el proceso completo de inicio a fin del producto **Estilos 
 ### Paso 1 — Selección de Estilo / Personaje
 - Consume `character_templates` vía `/api/templates` y `/api/products`, ordenados en 3 niveles (`sortCharactersByPriority`: Pines manuales -> Likes DESC -> Recientes DESC).
 - **Categorización Oficial (`character_templates.category` + `src/lib/character-categories.ts`):** Todos los personajes pertenecen a una categoría oficial (`Navidad`, `Culturas`, `Personajes`, `Realeza`, `Profesiones`, `Tendencias`) editable desde `/dashboard`, y el Paso 1 expone pestañas de filtro (`Todos`, `Tendencias`, `Navidad`, `Culturas`, `Personajes`, `Realeza`, `Profesiones`) con contadores en vivo (`Tendencias` incluye los marcados como `Tendencias` + top 8 por prioridad/likes).
+- **Avance directo en 1 toque:** Al tocar cualquier tarjeta de personaje en Paso 1 se selecciona el estilo y avanza automáticamente al Paso 2 (manteniendo aislados con `stopPropagation` la vista ampliada `Maximize2` y las interacciones sociales `CharacterSocialActions`).
 - Interacciones sociales (`CharacterSocialActions` + `useCharacterEngagement`): Likes sin login y Compartir nativo/portapapeles.
 - Soporta selección de personaje del catálogo o carga de referencia de vestuario personalizada.
 
 ### Paso 2 — Carga de Fotografía(s) de Mascota y Validación Visual IA
-- Permite 1 mascota (con hasta 2 fotos adicionales opcionales de la misma mascota en distintos ángulos) o 2 mascotas (retrato dúo horizontal).
+- Permite 1 mascota (con hasta 2 fotos adicionales opcionales de la misma mascota en distintos ángulos, colapsadas por defecto tras un botón desplegable para mantener compacto el flujo móvil) o 2 mascotas (retrato dúo horizontal).
+- El botón CTA principal (`Ver Vista Previa GRATIS`) se muestra antes de la guía visual de ejemplo para asegurar visibilidad inmediata tras cargar la foto en pantallas móviles.
 - **Validación estricta obligatoria (`POST /api/validate-pet`):** envía miniatura ligera de `512 px` para verificar que exista una mascota real con rostro claro; rechaza personas, paisajes, objetos o dibujos y sincroniza la especie (`dog`, `cat`, `other`).
 - Control de cuota para invitados (1era creación libre; 2da+ abre Auth Gate).
 

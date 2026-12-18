@@ -41,6 +41,7 @@ Toda notificación por correo electrónico se registra primero en la tabla `emai
    - Elegibilidad: retratos `generation_jobs` con `status = "completed"`, `user_id` válido y activo perteneciente a un cliente regular (**excluye automáticamente cuentas con rol `admin` / `super_admin` y correos listados en `ADMIN_NOTIFICATION_EMAILS` / `SUPER_ADMIN_EMAIL`**), sin `order_items` ni órdenes no canceladas creadas posteriormente al trabajo, dentro de la ventana configurable (por defecto `2 h` a `7 días`).
    - Idempotencia y Anti-Spam: registra `job_id` dentro de `email_queue.data`; nunca reenvía el mismo `job_id`, limita a 1 correo por usuario por lote y aplica enfriamiento (`cooldownHours = 72 h`) por correo destino.
    - **Invariante de Marca de Agua:** solo incluye `output_image_url` (vista previa con marca de agua) y jamás `hd_output_image_url` ni `settings.master_variants`; enlaza al estudio en `/products/cuadros-personalizados?job=<id>&step=3` con la promoción activa del catálogo si existe.
+   - **Visibilidad del Embudo (`funnelMetrics`):** devuelve también conteos en vivo de retratos completados anónimos (`user_id: null` en últimos 7d y 30d) frente a clientes registrados (7d) en `AdminAbandonedRecoveryPanel` para monitorear interacción real de campañas Meta Ads.
 
 6. **Alertas Preventivas de Saldo Bajo en Motores IA (`template = "ai_low_balance_alert"`):**
    - Servicios: `src/lib/ai-balance-shared.ts` + `src/lib/ai-balance-monitor.ts` · UI: `AdminIntegrationsPanel.tsx` + `AiBudgetModal.tsx` (`/dashboard` → Integraciones & APIs) y banner preventivo en `/dashboard` (Gestión de Órdenes).
@@ -96,7 +97,7 @@ Toda notificación por correo electrónico se registra primero en la tabla `emai
 ## 6. Analítica y Atribución Meta Conversions API (CAPI) + Pixel Híbrido
 
 - **Arquitectura Híbrida sin Duplicidad (`event_id` compartido):**
-  - Servicio servidor: `src/lib/meta-capi.ts` (Meta Graph API `v21.0`, timeout 4s, fail-safe no bloqueante, filtrado de bots, hashing SHA-256 de `em`, `ph` normalizado Perú `51`, `fn`, `ln`, `ct`, `st`, `country`, `external_id`, más IP, User-Agent, `_fbp` y `_fbc`).
+  - Servicio servidor: `src/lib/meta-capi.ts` (Meta Graph API `v21.0`, timeout 4s, fail-safe no bloqueante, filtrado de bots, hashing SHA-256 de `em`, `ph` normalizado Perú `51`, `fn`, `ln`, `ct`, `st`, `country`, `external_id`, más IP, User-Agent, `_fbp` y `_fbc`; registra telemetría throttled cada 60 s en `api_integrations.meta_capi` vía `recordIntegrationSuccess` y reporta `401`/`403` vía `recordIntegrationFailure`).
   - Variables de entorno: `NEXT_PUBLIC_FACEBOOK_PIXEL_ID` (cliente y servidor), `FACEBOOK_PIXEL_ACCESS_TOKEN` (solo servidor) y opcional `FACEBOOK_TEST_EVENT_CODE` (solo pruebas en Meta Events Manager).
   - Cliente: `src/components/MetaPixel.tsx` (montado en `src/app/layout.tsx`, sin `PageView` inline para evitar duplicidad; persiste `_fbc` desde `?fbclid=...` por 90 días) + `src/lib/meta-pixel-client.ts` + puente `POST /api/analytics/meta` validado con Zod.
 - **Eventos del Embudo:**

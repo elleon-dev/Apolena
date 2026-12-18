@@ -101,6 +101,7 @@ import {
   PenTool,
   Home,
   Share2,
+  ChevronDown,
 } from "lucide-react";
 
 export default function personalizedWallArt() {
@@ -115,6 +116,7 @@ export default function personalizedWallArt() {
   // Pet Images (1 mandatory, up to 2 optional extra angles of the SAME pet, or 2nd pet for duo portrait)
   const [petImage, setPetImage] = useState<string | null>(null);
   const [extraPetImages, setExtraPetImages] = useState<string[]>([]);
+  const [showExtraPetPhotos, setShowExtraPetPhotos] = useState<boolean>(false);
   const [secondPetImage, setSecondPetImage] = useState<string | null>(null);
   const extraPetInputRef = useRef<HTMLInputElement>(null);
   const [isValidatingPetPhoto, setIsValidatingPetPhoto] = useState(false);
@@ -2146,6 +2148,8 @@ export default function personalizedWallArt() {
                             setUseCustomTheme(false);
                             setErrorNotification(null);
                             setFusionError(null);
+                            setStep(2);
+                            window.scrollTo({ top: 0, behavior: "smooth" });
                           }}
                           title={char.description || char.name}
                           className={`group/card relative rounded-xl overflow-hidden border bg-white transition-all duration-200 cursor-pointer flex flex-col justify-between h-full ${
@@ -2232,7 +2236,7 @@ export default function personalizedWallArt() {
                                   <span>Elegido</span>
                                 </>
                               ) : (
-                                <span>Seleccionar</span>
+                                <span>Elegir estilo</span>
                               )}
                             </span>
                           </div>
@@ -2453,74 +2457,104 @@ export default function personalizedWallArt() {
                     </div>
                   )}
 
-                  {/* Fotos adicionales opcionales de la MISMA mascota (visibles desde el inicio · hasta 3 fotos en total) */}
+                  {/* Fotos adicionales opcionales de la MISMA mascota (colapsadas por defecto en mobile para priorizar el CTA) */}
                   {!secondPetImage && (
                     <div className="pt-1 space-y-2">
-                      <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <span className="font-bold text-[#174B3D]">
-                          Fotos extra de la misma mascota (opcional · {(petImage ? 1 : 0) + extraPetImages.length}/3)
-                        </span>
-                        <span className="text-stone-500">
-                          Mejora el parecido facial
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2.5">
-                        {[0, 1].map((slotIdx) => {
-                          const imgUrl = extraPetImages[slotIdx];
-                          if (imgUrl) {
-                            return (
-                              <div
-                                key={`extra-pet-${slotIdx}`}
-                                className="relative h-24 rounded-xl overflow-hidden border border-emerald-200 bg-cream-50 group"
+                      {!showExtraPetPhotos && extraPetImages.length === 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => setShowExtraPetPhotos(true)}
+                          className="w-full py-2.5 px-3.5 rounded-xl border border-dashed border-cream-300 hover:border-[#174B3D] bg-cream-50/70 hover:bg-[#174B3D]/5 text-[#174B3D] text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <Plus className="w-3.5 h-3.5 shrink-0" />
+                            <span>Agregar más ángulos (opcional · mejora el parecido)</span>
+                          </span>
+                          <ChevronDown className="w-4 h-4 shrink-0 text-stone-400" />
+                        </button>
+                      ) : (
+                        <>
+                          <div className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className="font-bold text-[#174B3D]">
+                              Fotos extra de la misma mascota (opcional · {(petImage ? 1 : 0) + extraPetImages.length}/3)
+                            </span>
+                            {extraPetImages.length === 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => setShowExtraPetPhotos(false)}
+                                className="text-stone-500 hover:text-stone-800 font-semibold cursor-pointer"
                               >
-                                <img
-                                  src={imgUrl}
-                                  alt={`Ángulo adicional ${slotIdx + 2} de tu mascota`}
-                                  className="w-full h-full object-cover"
-                                />
-                                <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded-full bg-stone-900/75 text-white text-[10px] font-semibold">
-                                  Foto {slotIdx + 2}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setExtraPetImages((prev) =>
-                                      prev.filter((_, i) => i !== slotIdx),
-                                    )
-                                  }
-                                  aria-label={`Quitar foto adicional ${slotIdx + 2}`}
-                                  className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-stone-900/80 hover:bg-red-600 text-white flex items-center justify-center transition-colors cursor-pointer"
-                                >
-                                  <X className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            );
-                          }
+                                Ocultar
+                              </button>
+                            ) : (
+                              <span className="text-stone-500">
+                                Mejora el parecido facial
+                              </span>
+                            )}
+                          </div>
 
-                          return (
-                            <button
-                              key={`extra-pet-empty-${slotIdx}`}
-                              type="button"
-                              disabled={isValidatingPetPhoto}
-                              onClick={() =>
-                                !petImage
-                                  ? fileInput1Ref.current?.click()
-                                  : extraPetInputRef.current?.click()
+                          <div className="grid grid-cols-2 gap-2.5">
+                            {[0, 1].map((slotIdx) => {
+                              const imgUrl = extraPetImages[slotIdx];
+                              if (imgUrl) {
+                                return (
+                                  <div
+                                    key={`extra-pet-${slotIdx}`}
+                                    className="relative h-24 rounded-xl overflow-hidden border border-emerald-200 bg-cream-50 group"
+                                  >
+                                    <img
+                                      src={imgUrl}
+                                      alt={`Ángulo adicional ${slotIdx + 2} de tu mascota`}
+                                      className="w-full h-full object-cover"
+                                    />
+                                    <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded-full bg-stone-900/75 text-white text-[10px] font-semibold">
+                                      Foto {slotIdx + 2}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setExtraPetImages((prev) =>
+                                          prev.filter((_, i) => i !== slotIdx),
+                                        )
+                                      }
+                                      aria-label={`Quitar foto adicional ${slotIdx + 2}`}
+                                      className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-stone-900/80 hover:bg-red-600 text-white flex items-center justify-center transition-colors cursor-pointer"
+                                    >
+                                      <X className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                );
                               }
-                              className="h-24 rounded-xl border-2 border-dashed border-cream-300 hover:border-[#174B3D] bg-cream-50/70 hover:bg-[#174B3D]/5 disabled:opacity-50 flex flex-col items-center justify-center gap-1 text-center px-2 transition-colors cursor-pointer"
-                            >
-                              <Plus className="w-4 h-4 text-[#174B3D]" />
-                              <span className="text-[11px] font-semibold text-stone-700">
-                                + Foto {slotIdx + 2} (opcional)
-                              </span>
-                              <span className="text-[10px] text-stone-400">
-                                Otro ángulo o luz
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
+
+                              return (
+                                <button
+                                  key={`extra-pet-empty-${slotIdx}`}
+                                  type="button"
+                                  disabled={isValidatingPetPhoto}
+                                  onClick={() =>
+                                    !petImage
+                                      ? fileInput1Ref.current?.click()
+                                      : extraPetInputRef.current?.click()
+                                  }
+                                  className="h-24 rounded-xl border-2 border-dashed border-cream-300 hover:border-[#174B3D] bg-cream-50/70 hover:bg-[#174B3D]/5 disabled:opacity-50 flex flex-col items-center justify-center gap-1 text-center px-2 transition-colors cursor-pointer"
+                                >
+                                  <Plus className="w-4 h-4 text-[#174B3D]" />
+                                  <span className="text-[11px] font-semibold text-stone-700">
+                                    + Foto {slotIdx + 2} (opcional)
+                                  </span>
+                                  <span className="text-[10px] text-stone-400">
+                                    Otro ángulo o luz
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <p className="text-[10px] text-stone-500 leading-snug">
+                            Puedes subir hasta 3 ángulos de la <strong>misma mascota</strong> para lograr un parecido aún más fiel. En el cuadro aparecerá 1 sola mascota.
+                          </p>
+                        </>
+                      )}
 
                       <input
                         ref={extraPetInputRef}
@@ -2544,10 +2578,6 @@ export default function personalizedWallArt() {
                         }}
                         className="hidden"
                       />
-
-                      <p className="text-[10px] text-stone-500 leading-snug">
-                        Puedes subir hasta 3 ángulos de la <strong>misma mascota</strong> para lograr un parecido aún más fiel. En el cuadro aparecerá 1 sola mascota.
-                      </p>
                     </div>
                   )}
                 </div>
@@ -2672,11 +2702,55 @@ export default function personalizedWallArt() {
                     )}
                   </div>
 
+                  {/* Botón Principal Crear Retrato Ahora (antes de la guía visual para visibilidad inmediata en mobile) */}
+                  <div className="pt-2 space-y-2">
+                    <button
+                      ref={createPortraitBtnRef}
+                      type="button"
+                      onClick={handleStartFusion}
+                      disabled={!petImage || isValidatingPetPhoto}
+                      className={`w-full py-3.5 px-6 rounded-full text-xs sm:text-sm font-bold flex items-center justify-center gap-2.5 shadow-soft transition-all focus:outline-none focus:ring-4 focus:ring-[#174B3D]/30 ${
+                        petImage && !isValidatingPetPhoto
+                          ? "bg-[#174B3D] hover:bg-[#134034] text-white cursor-pointer shadow-md hover:shadow-lg hover:scale-[1.01] active:scale-[0.99]"
+                          : "bg-cream-200 text-stone-400 cursor-not-allowed"
+                      }`}
+                    >
+                      <span>
+                        {petImage
+                          ? "Ver Vista Previa GRATIS"
+                          : "Sube una foto para continuar"}
+                      </span>
+                      <ArrowRight className="w-4 h-4 text-[#c6a26c]" />
+                    </button>
+                    {petImage && (
+                      <p className="text-[11px] text-stone-500 text-center">
+                        Prepararemos{" "}
+                        <strong className="text-stone-800 font-medium">
+                          2 propuestas artísticas gratis
+                        </strong>{" "}
+                        en estilo{" "}
+                        <strong className="text-stone-800 font-medium">
+                          {activeThemeName}
+                        </strong>
+                        . Sin tarjeta ni registro.
+                      </p>
+                    )}
+                  </div>
+
                   {/* Guía de la foto correcta a subir */}
                   <div className="pt-3 border-t border-cream-200 space-y-2">
-                    <span className="text-xs font-semibold text-stone-700 block">
-                      Imagen de foto correcta a subir:
-                    </span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-stone-700">
+                        Ejemplo de foto ideal:
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowPhotoGuideModal(true)}
+                        className="text-[11px] font-semibold text-[#174B3D] underline underline-offset-2 cursor-pointer"
+                      >
+                        Ampliar guía
+                      </button>
+                    </div>
                     <div
                       role="button"
                       tabIndex={0}
@@ -2692,45 +2766,10 @@ export default function personalizedWallArt() {
                       <img
                         src="/images/ejemplo.jpg"
                         alt="Ejemplo de foto correcta de mascota"
-                        className="w-full h-auto max-h-[260px] object-contain mx-auto block"
+                        className="w-full h-auto max-h-[210px] object-contain mx-auto block"
                       />
                     </div>
                   </div>
-                </div>
-
-                {/* Botón Principal Crear Retrato Ahora */}
-                <div className="pt-2 space-y-2">
-                  <button
-                    ref={createPortraitBtnRef}
-                    type="button"
-                    onClick={handleStartFusion}
-                    disabled={!petImage || isValidatingPetPhoto}
-                    className={`w-full py-3.5 px-6 rounded-full text-xs sm:text-sm font-bold flex items-center justify-center gap-2.5 shadow-soft transition-all focus:outline-none focus:ring-4 focus:ring-[#174B3D]/30 ${
-                      petImage && !isValidatingPetPhoto
-                        ? "bg-[#174B3D] hover:bg-[#134034] text-white cursor-pointer shadow-md hover:shadow-lg hover:scale-[1.01] active:scale-[0.99]"
-                        : "bg-cream-200 text-stone-400 cursor-not-allowed"
-                    }`}
-                  >
-                    <span>
-                      {petImage
-                        ? "Crear Retrato Ahora"
-                        : "Sube una foto para continuar"}
-                    </span>
-                    <ArrowRight className="w-4 h-4 text-[#c6a26c]" />
-                  </button>
-                  {petImage && (
-                    <p className="text-[11px] text-stone-500 text-center">
-                      Prepararemos{" "}
-                      <strong className="text-stone-800 font-medium">
-                        2 propuestas artísticas exclusivas
-                      </strong>{" "}
-                      en estilo{" "}
-                      <strong className="text-stone-800 font-medium">
-                        {activeThemeName}
-                      </strong>
-                      .
-                    </p>
-                  )}
                 </div>
               </div>
             </div>

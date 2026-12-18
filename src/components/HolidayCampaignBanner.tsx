@@ -12,7 +12,7 @@ export default function HolidayCampaignBanner() {
   return (
     <section
       aria-label="Campaña Especial de Navidad y Año Nuevo Apolena"
-      className="relative w-full py-8 sm:py-12 bg-[#FFFBF2]"
+      className="cv-auto relative w-full py-8 sm:py-12 bg-[#FFFBF2]"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="relative overflow-hidden rounded-[28px] border border-[#c6a26c]/55 shadow-[0_18px_50px_rgba(23,75,61,0.14)] bg-[#8F1920]">

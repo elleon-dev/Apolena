@@ -1,9 +1,26 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
-import { CheckCircle2, Loader2, Instagram } from "lucide-react";
+import { Instagram, ShieldCheck, Truck } from "lucide-react";
+
+const FooterNewsletterForm = dynamic(
+  () => import("@/components/FooterNewsletterForm"),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        aria-hidden="true"
+        className="flex flex-col sm:flex-row gap-2 opacity-60"
+      >
+        <div className="w-full h-9 rounded-full bg-[#11382D] border border-[#c6a26c]/30" />
+        <div className="h-9 w-20 rounded-full bg-[#c6a26c]/70 shrink-0" />
+      </div>
+    ),
+  },
+);
 
 function TikTokIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
@@ -35,125 +52,87 @@ function FacebookIcon({ className = "w-4 h-4" }: { className?: string }) {
 
 export function Footer() {
   const currentYear = new Date().getFullYear();
-  const [email, setEmail] = useState("");
-  const [isSubscribed, setIsSubscribed] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [responseMsg, setResponseMsg] = useState("");
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  const handleSubscribe = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleanEmail = email.trim();
-    if (!cleanEmail || !cleanEmail.includes("@")) return;
-
-    setIsLoading(true);
-    setErrorMsg(null);
-
-    try {
-      const res = await fetch("/api/newsletter", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: cleanEmail, source: "footer" }),
-      });
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "No se pudo registrar tu suscripción.");
-      }
-
-      setIsSubscribed(true);
-      setResponseMsg(
-        data.message || "¡Gracias! Te avisaremos de promociones exclusivas.",
-      );
-    } catch (err: any) {
-      setErrorMsg(err.message || "Error al procesar tu solicitud.");
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   return (
-    <footer className="w-full bg-[#174B3D] text-white border-t border-[#c6a26c]/35 pt-14 pb-10">
-      <div className="max-w-7xl mx-auto px-4 sm:px-8 space-y-10">
-        {/* Fila Principal del Footer */}
+    <footer className="cv-auto w-full bg-[#174B3D] text-white border-t border-[#c6a26c]/35 pt-10 sm:pt-14 pb-8 sm:pb-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-8 space-y-8">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
-          {/* Columna 1: Logo Blanco sobre Primary #174B3D y Slogan */}
+          {/* Columna 1: Marca y Redes */}
           <div className="md:col-span-4 space-y-3">
             <Link href="/" className="inline-block">
-              <div className="relative w-28 h-20">
+              <div className="relative w-24 h-16 sm:w-28 sm:h-20">
                 <Image
                   src="/logo-light.png"
                   alt="Apolena — Retratos Personalizados de Mascotas"
                   fill
+                  loading="lazy"
                   sizes="112px"
                   className="object-contain object-left"
                 />
               </div>
             </Link>
-            <span className="text-xs font-bold uppercase tracking-widest text-[#c6a26c] block">
-              Retratos Personalizados de Mascotas
-            </span>
-            <p className="text-xs text-white/80 leading-relaxed max-w-sm">
-              Transformamos las fotografías de tu mascota en obras de arte
-              elaboradas en lienzo de tela canvas a 300 DPI, tensadas sobre
-              bastidor de madera y listas para colgar.
+            <p className="text-xs text-white/80 leading-relaxed max-w-xs">
+              Cuadros personalizados y Fotolienzos de tu mascota en lienzo
+              canvas 100% algodón 300 DPI, listos para colgar.
             </p>
 
-            {/* Redes Sociales Oficiales */}
-            <div className="pt-1 space-y-1.5">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#c6a26c] block">
-                Síguenos
-              </span>
-              <div className="flex flex-wrap items-center gap-2">
-                <a
-                  href="https://www.tiktok.com/@apolenastudio"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="TikTok @apolenastudio"
-                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#11382D] hover:bg-[#11382D]/80 border border-[#c6a26c]/40 hover:border-[#c6a26c] text-white/90 hover:text-white transition-all text-xs font-semibold shadow-xs group cursor-pointer"
-                >
-                  <TikTokIcon className="w-3.5 h-3.5 text-[#c6a26c] group-hover:scale-110 transition-transform" />
-                  <span>TikTok</span>
-                </a>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <a
+                href="https://www.tiktok.com/@apolenastudio"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="TikTok @apolenastudio"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#11382D] hover:bg-[#0e2d24] border border-[#c6a26c]/40 text-white/90 text-xs font-semibold transition-all"
+              >
+                <TikTokIcon className="w-3.5 h-3.5 text-[#c6a26c]" />
+                <span>TikTok</span>
+              </a>
 
-                <a
-                  href="https://www.instagram.com/apolenastudio"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Instagram @apolenastudio"
-                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#11382D] hover:bg-[#11382D]/80 border border-[#c6a26c]/40 hover:border-[#c6a26c] text-white/90 hover:text-white transition-all text-xs font-semibold shadow-xs group cursor-pointer"
-                >
-                  <Instagram className="w-3.5 h-3.5 text-[#c6a26c] group-hover:scale-110 transition-transform" />
-                  <span>Instagram</span>
-                </a>
+              <a
+                href="https://www.instagram.com/apolenastudio"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Instagram @apolenastudio"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#11382D] hover:bg-[#0e2d24] border border-[#c6a26c]/40 text-white/90 text-xs font-semibold transition-all"
+              >
+                <Instagram className="w-3.5 h-3.5 text-[#c6a26c]" />
+                <span>Instagram</span>
+              </a>
 
-                <a
-                  href="https://www.facebook.com/profile.php?id=61596492996732"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Facebook Apolena"
-                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#11382D] hover:bg-[#11382D]/80 border border-[#c6a26c]/40 hover:border-[#c6a26c] text-white/90 hover:text-white transition-all text-xs font-semibold shadow-xs group cursor-pointer"
-                >
-                  <FacebookIcon className="w-3.5 h-3.5 text-[#c6a26c] group-hover:scale-110 transition-transform" />
-                  <span>Facebook</span>
-                </a>
-              </div>
+              <a
+                href="https://www.facebook.com/profile.php?id=61596492996732"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Facebook Apolena"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#11382D] hover:bg-[#0e2d24] border border-[#c6a26c]/40 text-white/90 text-xs font-semibold transition-all"
+              >
+                <FacebookIcon className="w-3.5 h-3.5 text-[#c6a26c]" />
+                <span>Facebook</span>
+              </a>
             </div>
           </div>
 
-          {/* Columna 2: Enlaces de Navegación, Soporte y Legal */}
+          {/* Columna 2: Enlaces esenciales */}
           <div className="md:col-span-5 grid grid-cols-3 gap-3 text-xs">
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               <span className="font-bold text-[#c6a26c] uppercase tracking-wider block">
-                Descubrir
+                Productos
               </span>
               <ul className="space-y-2 text-white/85">
                 <li>
                   <Link
-                    href="/products/cuadros-personalizados"
+                    href="/products/cuadros-personalizados?step=1"
                     className="hover:text-[#c6a26c] transition-colors"
                   >
-                    Crear Retrato
+                    Estilos IA
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/products/fotolienzo"
+                    className="hover:text-[#c6a26c] transition-colors"
+                  >
+                    Fotolienzo
                   </Link>
                 </li>
                 <li>
@@ -161,21 +140,13 @@ export function Footer() {
                     href="/#como-funciona"
                     className="hover:text-[#c6a26c] transition-colors"
                   >
-                    Cómo Funciona
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    href="/#quienes-somos"
-                    className="hover:text-[#c6a26c] transition-colors"
-                  >
-                    Quiénes Somos
+                    Cómo funciona
                   </Link>
                 </li>
               </ul>
             </div>
 
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               <span className="font-bold text-[#c6a26c] uppercase tracking-wider block">
                 Soporte
               </span>
@@ -185,7 +156,7 @@ export function Footer() {
                     href="/track"
                     className="hover:text-[#c6a26c] transition-colors"
                   >
-                    Rastrear Pedido
+                    Rastrear pedido
                   </Link>
                 </li>
                 <li>
@@ -193,7 +164,7 @@ export function Footer() {
                     href="/contacto"
                     className="hover:text-[#c6a26c] transition-colors"
                   >
-                    Atención al Cliente
+                    Contacto
                   </Link>
                 </li>
                 <li>
@@ -201,13 +172,13 @@ export function Footer() {
                     href="/orders"
                     className="hover:text-[#c6a26c] transition-colors"
                   >
-                    Mis Órdenes
+                    Mis órdenes
                   </Link>
                 </li>
               </ul>
             </div>
 
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               <span className="font-bold text-[#c6a26c] uppercase tracking-wider block">
                 Legal
               </span>
@@ -217,7 +188,7 @@ export function Footer() {
                     href="/terminos"
                     className="hover:text-[#c6a26c] transition-colors"
                   >
-                    Términos y Condiciones
+                    Términos
                   </Link>
                 </li>
                 <li>
@@ -225,116 +196,61 @@ export function Footer() {
                     href="/privacidad"
                     className="hover:text-[#c6a26c] transition-colors"
                   >
-                    Política de Privacidad
+                    Privacidad
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/libro-de-reclamaciones"
+                    className="hover:text-[#c6a26c] transition-colors"
+                  >
+                    Reclamaciones
                   </Link>
                 </li>
               </ul>
             </div>
           </div>
 
-          {/* Columna 3: Suscripción por Correo */}
-          <div className="md:col-span-3 space-y-3">
+          {/* Columna 3: Suscripción diferida validada con react-hook-form + zod */}
+          <div className="md:col-span-3 space-y-2.5">
             <span className="font-bold text-[#c6a26c] uppercase tracking-wider block text-xs">
-              Recibe novedades
+              Ofertas exclusivas
             </span>
             <p className="text-xs text-white/80">
-              Ingresa tu correo para recibir descuentos exclusivos en tus
-              retratos personalizados.
+              Recibe descuentos y nuevos estilos antes que nadie.
             </p>
-            {isSubscribed ? (
-              <div className="flex items-center gap-2 p-3 rounded-2xl bg-[#11382D] border border-[#c6a26c]/40 text-xs animate-in fade-in duration-200">
-                <CheckCircle2 className="w-4 h-4 text-[#c6a26c] shrink-0" />
-                <span className="font-medium text-white/95">
-                  {responseMsg ||
-                    "¡Gracias! Te avisaremos de promociones exclusivas."}
-                </span>
-              </div>
-            ) : (
-              <form
-                onSubmit={handleSubscribe}
-                className="space-y-2"
-              >
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <input
-                    type="email"
-                    required
-                    disabled={isLoading}
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="tu@correo.com"
-                    className="w-full px-3.5 py-2 rounded-full bg-[#11382D] border border-[#c6a26c]/40 text-xs text-white placeholder-white/50 focus:outline-none focus:border-[#c6a26c] disabled:opacity-60"
-                  />
-                  <button
-                    type="submit"
-                    disabled={isLoading}
-                    className="px-4 py-2 rounded-full bg-[#c6a26c] hover:bg-[#b58f56] text-[#174B3D] text-xs font-extrabold uppercase tracking-wider shadow-sm transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60 flex items-center justify-center gap-1.5 min-w-[76px]"
-                  >
-                    {isLoading ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      "Enviar"
-                    )}
-                  </button>
-                </div>
-                {errorMsg && (
-                  <p className="text-[11px] text-amber-300 font-medium pl-1">
-                    {errorMsg}
-                  </p>
-                )}
-              </form>
-            )}
+            <FooterNewsletterForm />
           </div>
         </div>
 
-        {/* Separador e Información Inferior con Libro de Reclamaciones */}
-        <div className="border-t border-white/15 pt-6 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-white/75">
-          <p>© {currentYear} Apolena Todos los derechos reservados.</p>
-          
-          <div className="flex flex-wrap items-center justify-center gap-3 text-[11px]">
-            <Link href="/terminos" className="hover:text-[#c6a26c] transition-colors">
-              Términos
-            </Link>
-            <span>·</span>
-            <Link href="/privacidad" className="hover:text-[#c6a26c] transition-colors">
-              Privacidad
-            </Link>
-
-            <span className="text-white/30">|</span>
-
-            {/* Redes Sociales en Barra Inferior */}
-            <div className="flex items-center gap-2">
-              <a
-                href="https://www.tiktok.com/@apolenastudio"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="TikTok @apolenastudio"
-                title="TikTok @apolenastudio"
-                className="w-7 h-7 rounded-full bg-[#11382D] hover:bg-[#1a4a3c] border border-[#c6a26c]/40 hover:border-[#c6a26c] flex items-center justify-center text-[#c6a26c] hover:text-white transition-all cursor-pointer"
-              >
-                <TikTokIcon className="w-3.5 h-3.5" />
-              </a>
-              <a
-                href="https://www.instagram.com/apolenastudio"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Instagram @apolenastudio"
-                title="Instagram @apolenastudio"
-                className="w-7 h-7 rounded-full bg-[#11382D] hover:bg-[#1a4a3c] border border-[#c6a26c]/40 hover:border-[#c6a26c] flex items-center justify-center text-[#c6a26c] hover:text-white transition-all cursor-pointer"
-              >
-                <Instagram className="w-3.5 h-3.5" />
-              </a>
-              <a
-                href="https://www.facebook.com/profile.php?id=61596492996732"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Facebook Apolena"
-                title="Facebook Apolena"
-                className="w-7 h-7 rounded-full bg-[#11382D] hover:bg-[#1a4a3c] border border-[#c6a26c]/40 hover:border-[#c6a26c] flex items-center justify-center text-[#c6a26c] hover:text-white transition-all cursor-pointer"
-              >
-                <FacebookIcon className="w-3.5 h-3.5" />
-              </a>
-            </div>
+        {/* Franja de métodos de pago locales y envío */}
+        <div className="border-t border-white/15 pt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-white/75">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#e8d2a6]">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#c6a26c] shrink-0" />
+              <span>Pagos verificados en Perú:</span>
+            </span>
+            {["Yape", "Plin", "Transferencia BCP / Interbancaria"].map(
+              (method) => (
+                <span
+                  key={method}
+                  className="px-2.5 py-0.5 rounded-full bg-[#11382D] border border-[#c6a26c]/35 text-[11px] font-semibold text-white/90"
+                >
+                  {method}
+                </span>
+              ),
+            )}
           </div>
+
+          <span className="inline-flex items-center justify-center sm:justify-end gap-1.5 text-[11px] text-white/80">
+            <Truck className="w-3.5 h-3.5 text-[#c6a26c] shrink-0" />
+            <span>Delivery incluido Lima · Envíos a todo el Perú</span>
+          </span>
+        </div>
+
+        {/* Copyright */}
+        <div className="border-t border-white/10 pt-4 text-center sm:text-left text-xs text-white/65">
+          <p>© {currentYear} Apolena · Todos los derechos reservados.</p>
         </div>
       </div>
     </footer>

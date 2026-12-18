@@ -62,6 +62,12 @@ body {
   height: 0;
 }
 
+/* Aceleración de pintado para secciones below-the-fold sin sacrificar accesibilidad */
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: 1px 640px;
+}
+
 /* Animaciones personalizadas del Banner Carousel */
 @keyframes ap-rise {
   from {

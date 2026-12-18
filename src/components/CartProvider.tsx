@@ -8,6 +8,7 @@ import React, {
   useMemo,
   useState,
 } from "react";
+import dynamic from "next/dynamic";
 import {
   buildCartItemSignature,
   CART_MAX_ITEM_QUANTITY,
@@ -22,7 +23,11 @@ import {
   type CartCouponSnapshot,
   type CartItem,
 } from "@/lib/cart";
-import { CartDrawer } from "@/components/CartDrawer";
+
+const CartDrawer = dynamic(
+  () => import("@/components/CartDrawer").then((mod) => mod.CartDrawer),
+  { ssr: false },
+);
 
 interface CartContextValue {
   items: CartItem[];
@@ -56,6 +61,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [coupon, setCouponState] = useState<CartCouponSnapshot | null>(null);
   const [isHydrated, setIsHydrated] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [hasOpenedDrawer, setHasOpenedDrawer] = useState(false);
 
   const hydrateFromStorage = useCallback(() => {
     const stored = loadStoredCart();
@@ -94,7 +100,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  const openDrawer = useCallback(() => setIsDrawerOpen(true), []);
+  const openDrawer = useCallback(() => {
+    setHasOpenedDrawer(true);
+    setIsDrawerOpen(true);
+  }, []);
   const closeDrawer = useCallback(() => setIsDrawerOpen(false), []);
 
   const addItem = useCallback(
@@ -134,6 +143,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       persist(nextItems, nextCoupon);
 
       if (options?.openDrawer !== false) {
+        setHasOpenedDrawer(true);
         setIsDrawerOpen(true);
       }
 
@@ -177,6 +187,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       persist(nextItems, nextCoupon);
 
       if (options?.openDrawer !== false) {
+        setHasOpenedDrawer(true);
         setIsDrawerOpen(true);
       }
 
@@ -266,7 +277,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   return (
     <CartContext.Provider value={value}>
       {children}
-      <CartDrawer />
+      {hasOpenedDrawer ? <CartDrawer /> : null}
     </CartContext.Provider>
   );
 }

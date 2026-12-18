@@ -54,21 +54,30 @@ async function fetchStatsOnce(): Promise<CharacterEngagementMap> {
   return sharedFetchPromise;
 }
 
-export function useCharacterEngagement() {
+export function useCharacterEngagement(options?: {
+  initialStats?: CharacterEngagementMap;
+  skipFetch?: boolean;
+}) {
   const [stats, setStats] = useState<CharacterEngagementMap>(
-    () => sharedStatsCache || {},
+    () => sharedStatsCache || options?.initialStats || {},
   );
   const [likedSlugs, setLikedSlugs] = useState<Set<string>>(() => new Set());
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
+  const skipFetch = Boolean(options?.skipFetch);
 
   useEffect(() => {
+    if (options?.initialStats && !sharedStatsCache) {
+      sharedStatsCache = options.initialStats;
+    }
     setLikedSlugs(readLikedSetFromStorage());
     statsListeners.add(setStats);
-    void fetchStatsOnce();
+    if (!skipFetch) {
+      void fetchStatsOnce();
+    }
     return () => {
       statsListeners.delete(setStats);
     };
-  }, []);
+  }, [skipFetch, options?.initialStats]);
 
   const getCounts = useCallback(
     (slug: string) => {

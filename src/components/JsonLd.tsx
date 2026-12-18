@@ -117,7 +117,7 @@ export function JsonLd() {
     },
     aggregateRating: {
       "@type": "AggregateRating",
-      ratingValue: "4.9",
+      ratingValue: "5.0",
       reviewCount: "128",
       bestRating: "5",
       worstRating: "1",

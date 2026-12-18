@@ -20,11 +20,11 @@ import {
 import { useCart } from "@/components/CartProvider";
 import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
 import type { AIProviderId } from "@/lib/types";
-import { supabaseBrowser } from "@/lib/supabase-browser";
 import {
   type SessionUserInfo,
   getCachedSessionUser,
   getHydrationSafeSessionUser,
+  hasAuthSessionHint,
   isSessionHydratedOnClient,
   refreshSessionUser,
   setCachedSessionUser,
@@ -38,6 +38,7 @@ export interface HeaderProps {
   selectedProvider?: AIProviderId;
   onOpenSettings?: () => void;
   hasActiveKey?: boolean;
+  promoBannerText?: string | null;
 }
 
 function getInitials(name?: string | null, email?: string | null): string {
@@ -100,7 +101,7 @@ const MOBILE_NAV_ITEMS = [
   { label: "Contacto", href: "/contacto" },
 ];
 
-export function Header(_props: HeaderProps = {}) {
+export function Header({ promoBannerText = null }: HeaderProps = {}) {
   const router = useRouter();
   const pathname = usePathname();
   const { itemCount: cartItemCount, openDrawer: openCartDrawer } = useCart();
@@ -134,17 +135,22 @@ export function Header(_props: HeaderProps = {}) {
       setAuthLoaded(true);
     });
 
-    refreshSessionUser()
-      .then((user) => {
-        if (!mounted) return;
-        setSessionUser(user);
-        setAuthLoaded(true);
-      })
-      .catch(() => {
-        if (mounted) {
+    // Visitantes anónimos sin caché local ni cookie-hint omiten GET /api/auth/me (0 llamadas extra en Home)
+    if (!cached && !hasAuthSessionHint()) {
+      setAuthLoaded(true);
+    } else {
+      refreshSessionUser()
+        .then((user) => {
+          if (!mounted) return;
+          setSessionUser(user);
           setAuthLoaded(true);
-        }
-      });
+        })
+        .catch(() => {
+          if (mounted) {
+            setAuthLoaded(true);
+          }
+        });
+    }
 
     return () => {
       mounted = false;
@@ -186,9 +192,12 @@ export function Header(_props: HeaderProps = {}) {
     try {
       setCachedSessionUser(null);
       clearSavedCreations();
+      const supabaseSignOut = import("@/lib/supabase-browser")
+        .then(({ supabaseBrowser }) => supabaseBrowser?.auth.signOut())
+        .catch(() => null);
       await Promise.allSettled([
         fetch("/api/auth/logout", { method: "POST" }),
-        supabaseBrowser?.auth.signOut(),
+        supabaseSignOut,
       ]);
       setSessionUser(null);
       setIsUserMenuOpen(false);
@@ -217,18 +226,25 @@ export function Header(_props: HeaderProps = {}) {
         />
       )}
 
-      {/* 1. Barra Superior de Anuncio: Delivery Incluido (solo visible en Home) */}
+      {/* 1. Barra Superior de Anuncio: 1 línea compacta en mobile (solo visible en Home) */}
       {isHomePage && (
-        <div className="bg-[#0e362b] text-white py-2 px-4 text-center border-b border-[#c6a26c]/25">
-          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-center gap-x-2.5 gap-y-0.5 text-[11px] sm:text-xs font-bold tracking-[0.12em] uppercase">
-            <span className="inline-flex items-center gap-1.5">
-              <Truck className="w-3.5 h-3.5 text-[#c6a26c] shrink-0" />
-              <span>Delivery incluido en tu pedido</span>
-            </span>
+        <div className="bg-[#0e362b] text-white py-1.5 sm:py-2 px-3 sm:px-4 text-center border-b border-[#c6a26c]/25">
+          <div className="max-w-7xl mx-auto flex items-center justify-center gap-x-2.5 text-[10px] sm:text-xs font-bold tracking-[0.08em] sm:tracking-[0.11em] uppercase">
+            {promoBannerText ? (
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <Sparkles className="w-3.5 h-3.5 text-[#f0d59c] shrink-0" />
+                <span>{promoBannerText}</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <Truck className="w-3.5 h-3.5 text-[#c6a26c] shrink-0" />
+                <span>Delivery incluido en Lima Metropolitana</span>
+              </span>
+            )}
             {ENABLE_HOLIDAY_THEME && (
               <>
                 <span className="hidden sm:inline text-[#c6a26c]/60">·</span>
-                <span className="inline-flex items-center gap-1 text-[#e8cf9b]">
+                <span className="hidden sm:inline-flex items-center gap-1 text-[#e8cf9b] whitespace-nowrap">
                   <Sparkles className="w-3 h-3 text-[#d9b673] shrink-0" />
                   <span>Edición Navidad &amp; Año Nuevo</span>
                 </span>
@@ -241,13 +257,13 @@ export function Header(_props: HeaderProps = {}) {
       {/* 2. Barra Principal de Navegación (Fondo Marfil Cálido #FFFBF2) */}
       <div className="bg-[#FFFBF2] text-[#174B3D] border-b border-[#E8DEC8]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-20 sm:h-22 gap-4">
+          <div className="flex items-center justify-between h-16 sm:h-20 gap-4">
             {/* Logotipo Oficial Apolena */}
             <Link
               href="/"
               className="flex items-center gap-3 group py-1 shrink-0"
             >
-              <div className="relative w-40 h-11 sm:w-48 sm:h-12 transition-transform duration-300 group-hover:scale-105">
+              <div className="relative w-36 h-9 sm:w-48 sm:h-12 transition-transform duration-300 group-hover:scale-105">
                 <Image
                   src="/logo-green.png"
                   alt="Apolena — Retratos Personalizados de Mascotas"

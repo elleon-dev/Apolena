@@ -1,7 +1,5 @@
 "use client";
 
-import { supabaseBrowser } from "@/lib/supabase-browser";
-
 export interface SessionUserInfo {
   id: string;
   email: string;
@@ -15,7 +13,20 @@ export interface SessionUserInfo {
 }
 
 const STORAGE_KEY = "apolena_session_user_v1";
+const AUTH_HINT_COOKIE_NAME = "apolena_auth_hint";
 const REVALIDATE_INTERVAL_MS = 5 * 1000; // 5s background revalidation throttle for immediate RBAC sync
+
+/**
+ * Devuelve true si el navegador posee la cookie no-httpOnly que indica que existe
+ * una sesión activa en servidor (`apolena_auth_hint=1`). Permite a visitantes anónimos
+ * (ej. tráfico frío de Meta Ads) omitir `GET /api/auth/me` en la carga inicial del Home.
+ */
+export function hasAuthSessionHint(): boolean {
+  if (typeof document === "undefined") return false;
+  return document.cookie
+    .split(";")
+    .some((part) => part.trim() === `${AUTH_HINT_COOKIE_NAME}=1`);
+}
 
 let memoryUser: SessionUserInfo | null | undefined = undefined;
 let isClientHydrated = false;
@@ -142,13 +153,16 @@ export async function refreshSessionUser(options?: {
       const data = await res.json();
       let user: SessionUserInfo | null = data?.user || null;
 
-      if (user && !user.avatar_url && supabaseBrowser) {
+      if (user && !user.avatar_url) {
         try {
-          const { data: sb } = await supabaseBrowser.auth.getSession();
-          const meta = sb.session?.user?.user_metadata;
-          const googlePic = meta?.avatar_url || meta?.picture || null;
-          if (googlePic) {
-            user = { ...user, avatar_url: googlePic };
+          const { supabaseBrowser } = await import("@/lib/supabase-browser");
+          if (supabaseBrowser) {
+            const { data: sb } = await supabaseBrowser.auth.getSession();
+            const meta = sb.session?.user?.user_metadata;
+            const googlePic = meta?.avatar_url || meta?.picture || null;
+            if (googlePic) {
+              user = { ...user, avatar_url: googlePic };
+            }
           }
         } catch {
           // ignore
