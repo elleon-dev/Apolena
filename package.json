@@ -9,6 +9,8 @@
     "lint": "eslint src --ext .ts,.tsx",
     "eslint:check": "eslint src",
     "type:check": "tsc --noEmit",
+    "test": "vitest run",
+    "test:payments": "vitest run src/lib/payments src/app/api/payments",
     "db:generate": "prisma generate",
     "db:push": "sh -c 'set -a && [ -f .env.local ] && . ./.env.local; set +a && prisma db push'",
     "db:seed": "sh -c 'set -a && [ -f .env.local ] && . ./.env.local; set +a && npx --yes tsx prisma/seed.ts'",
@@ -50,6 +52,8 @@
     "postcss": "^8.4.47",
     "prettier": "^3.9.10",
     "tailwindcss": "^3.4.14",
-    "typescript": "^5.6.3"
+    "typescript": "^5.6.3",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
   }
 }
