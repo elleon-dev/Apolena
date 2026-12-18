@@ -15,6 +15,10 @@ import {
   Section,
   Text,
 } from "@react-email/components";
+import {
+  getPaymentMethodDisplayLabel,
+  isOnlinePaymentMethod,
+} from "@/lib/payments/display";
 
 export interface OrderCreatedEmailItemSummary {
   product_type?: string;
@@ -245,8 +249,11 @@ export default function OrderCreatedBuyerEmail({
             <Row style={itemRow}>
               <Column style={itemKeyGreen}>
                 {remaining_amount > 0
-                  ? `1er Pago Adelanto (50% abonado vía ${payment_method.toUpperCase()}):`
-                  : `Pago Total Registrado (100% vía ${payment_method.toUpperCase()}):`}
+                  ? `1er Pago Adelanto (50% abonado vía ${getPaymentMethodDisplayLabel(payment_method)}):`
+                  : isOnlinePaymentMethod(payment_method) ||
+                      payment_method === "courtesy"
+                    ? `Pago Total Verificado (100% vía ${getPaymentMethodDisplayLabel(payment_method)}):`
+                    : `Pago Total Registrado (100% vía ${getPaymentMethodDisplayLabel(payment_method)}):`}
               </Column>
               <Column style={itemValueGreen}>S/ {advance_amount.toFixed(2)} ✓</Column>
             </Row>

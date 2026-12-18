@@ -15,7 +15,7 @@ import {
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { formatMoney } from "@/lib/payments/currencies";
-import { getPaymentMethodDisplayLabel } from "@/lib/payments/registry";
+import { getPaymentMethodDisplayLabel } from "@/lib/payments/display";
 
 const CHECKOUT_FAILED_STORAGE_KEY = "apolena_checkout_failed";
 

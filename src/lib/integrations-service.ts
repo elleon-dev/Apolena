@@ -303,6 +303,28 @@ function toSafeDto(row: any): SafeApiIntegrationDto {
   const category: IntegrationCategory =
     rawCat in INTEGRATION_CATEGORY_META ? rawCat : "other";
 
+  const safeConfig: Record<string, unknown> = { ...cfg };
+  const hasWebhookSecret = Boolean(
+    (typeof cfg.webhookSecretEncrypted === "string" &&
+      cfg.webhookSecretEncrypted.trim()) ||
+      (typeof cfg.webhookSecret === "string" && cfg.webhookSecret.trim()),
+  );
+  const webhookSecretHint =
+    typeof cfg.webhookSecretHint === "string" && cfg.webhookSecretHint.trim()
+      ? cfg.webhookSecretHint.trim()
+      : typeof cfg.webhookSecret === "string" && cfg.webhookSecret.trim()
+        ? maskSecretHint(cfg.webhookSecret.trim())
+        : null;
+  delete safeConfig.webhookSecret;
+  delete safeConfig.webhookSecretEncrypted;
+  if (hasWebhookSecret) {
+    safeConfig.hasWebhookSecret = true;
+    safeConfig.webhookSecretHint = webhookSecretHint;
+  } else {
+    delete safeConfig.hasWebhookSecret;
+    delete safeConfig.webhookSecretHint;
+  }
+
   return {
     id: row.id,
     slug: row.slug,
@@ -322,7 +344,7 @@ function toSafeDto(row: any): SafeApiIntegrationDto {
     activeModel: row.active_model ?? null,
     billingUrl: row.billing_url ?? null,
     docsUrl: row.docs_url ?? null,
-    config: cfg,
+    config: safeConfig,
     healthStatus,
     lastCheckedAt: row.last_checked_at
       ? new Date(row.last_checked_at).toISOString()
@@ -391,6 +413,24 @@ export async function resolveIntegrationCredential(
             ? "env"
             : "none";
 
+        const resolvedConfig: Record<string, unknown> =
+          row.config &&
+          typeof row.config === "object" &&
+          !Array.isArray(row.config)
+            ? { ...(row.config as Record<string, unknown>) }
+            : {};
+        if (
+          typeof resolvedConfig.webhookSecretEncrypted === "string" &&
+          resolvedConfig.webhookSecretEncrypted.trim()
+        ) {
+          const decryptedWebhookSecret = decryptSecret(
+            resolvedConfig.webhookSecretEncrypted,
+          );
+          if (decryptedWebhookSecret) {
+            resolvedConfig.webhookSecret = decryptedWebhookSecret;
+          }
+        }
+
         const resolved: ResolvedIntegrationCredential = {
           slug: key,
           isEnabled: Boolean(row.is_enabled),
@@ -398,12 +438,7 @@ export async function resolveIntegrationCredential(
           source,
           modelMode: row.model_mode === "pinned" ? "pinned" : "auto",
           pinnedModel: row.pinned_model ?? null,
-          config:
-            row.config &&
-            typeof row.config === "object" &&
-            !Array.isArray(row.config)
-              ? (row.config as Record<string, unknown>)
-              : {},
+          config: resolvedConfig,
         };
         credentialCache.set(key, { value: resolved, fetchedAt: Date.now() });
         return resolved;
@@ -503,6 +538,52 @@ export async function upsertApiIntegration(
       : existing?.api_key_encrypted,
   ) || Boolean(readValidEnvVar(envVarName));
 
+  const existingCfg =
+    existing?.config &&
+    typeof existing.config === "object" &&
+    !Array.isArray(existing.config)
+      ? (existing.config as Record<string, unknown>)
+      : {};
+  const nextPersistedConfig: Record<string, unknown> =
+    payload.config !== undefined ? { ...payload.config } : { ...existingCfg };
+  delete nextPersistedConfig.hasWebhookSecret;
+  delete nextPersistedConfig.webhookSecretHint;
+  delete nextPersistedConfig.webhookSecretEncrypted;
+
+  const incomingWebhookSecret =
+    typeof nextPersistedConfig.webhookSecret === "string"
+      ? nextPersistedConfig.webhookSecret.trim()
+      : "";
+  delete nextPersistedConfig.webhookSecret;
+
+  if (incomingWebhookSecret) {
+    nextPersistedConfig.webhookSecretEncrypted = encryptSecret(
+      incomingWebhookSecret,
+    );
+    nextPersistedConfig.webhookSecretHint = maskSecretHint(
+      incomingWebhookSecret,
+    );
+  } else if (
+    typeof existingCfg.webhookSecretEncrypted === "string" &&
+    existingCfg.webhookSecretEncrypted.trim()
+  ) {
+    nextPersistedConfig.webhookSecretEncrypted =
+      existingCfg.webhookSecretEncrypted;
+    if (typeof existingCfg.webhookSecretHint === "string") {
+      nextPersistedConfig.webhookSecretHint = existingCfg.webhookSecretHint;
+    }
+  } else if (
+    typeof existingCfg.webhookSecret === "string" &&
+    existingCfg.webhookSecret.trim()
+  ) {
+    nextPersistedConfig.webhookSecretEncrypted = encryptSecret(
+      existingCfg.webhookSecret.trim(),
+    );
+    nextPersistedConfig.webhookSecretHint = maskSecretHint(
+      existingCfg.webhookSecret.trim(),
+    );
+  }
+
   const saved = existing
     ? await prisma.apiIntegration.update({
         where: { id: existing.id },
@@ -533,10 +614,7 @@ export async function upsertApiIntegration(
             payload.docsUrl !== undefined
               ? payload.docsUrl?.trim() || null
               : existing.docs_url,
-          config:
-            payload.config !== undefined
-              ? (payload.config as any)
-              : (existing.config as any),
+          config: nextPersistedConfig as any,
           health_status: hasAnyKey
             ? existing.health_status === "unconfigured"
               ? "healthy"
@@ -561,7 +639,7 @@ export async function upsertApiIntegration(
           pinned_model: pinnedModel,
           billing_url: payload.billingUrl?.trim() || null,
           docs_url: payload.docsUrl?.trim() || null,
-          config: (payload.config || {}) as any,
+          config: nextPersistedConfig as any,
           health_status: hasAnyKey ? "healthy" : "unconfigured",
           updated_by: updatedBy,
         },

@@ -14,6 +14,10 @@ import {
   Section,
   Text,
 } from "@react-email/components";
+import {
+  getPaymentMethodDisplayLabel,
+  isOnlinePaymentMethod,
+} from "@/lib/payments/display";
 
 export interface OrderCreatedAdminEmailItemSummary {
   product_type?: string;
@@ -214,10 +218,18 @@ export default function OrderCreatedAdminEmail({
           {/* Financiero */}
           <Section style={infoCard}>
             <Heading as="h2" style={cardTitle}>
-              {remaining_amount > 0 ? "Validación de Pago 50%" : "Validación de Pago 100%"}
+              {remaining_amount > 0
+                ? "Validación de Pago 50%"
+                : isOnlinePaymentMethod(payment_method) ||
+                    payment_method === "courtesy"
+                  ? "Pago 100% Verificado Automáticamente"
+                  : "Validación de Pago 100%"}
             </Heading>
             <Hr style={divider} />
-            <Text style={line}><strong>Método:</strong> {payment_method.toUpperCase()} · <strong>Op / Ref:</strong> {operation_number || "Por verificar"}</Text>
+            <Text style={line}>
+              <strong>Método:</strong> {getPaymentMethodDisplayLabel(payment_method)} ·{" "}
+              <strong>Op / Ref:</strong> {operation_number || "Por verificar"}
+            </Text>
             <Text style={lineGreen}>
               <strong>{remaining_amount > 0 ? "Adelanto 50% Recibido:" : "Pago Total 100% Recibido:"}</strong> S/ {advance_amount.toFixed(2)}
             </Text>

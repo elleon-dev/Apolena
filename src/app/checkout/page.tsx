@@ -703,15 +703,16 @@ function CheckoutContent() {
         tax_address: invoiceType === "factura" ? taxAddress : address,
       };
 
-      // Rama A: Orden de cortesía cubierta al 100% por cupón (S/ 0.00)
-      if (isCourtesyOrder) {
+      const executeCourtesyOrder = async (couponCodeOverride?: string | null) => {
+        setPaymentStepLabel("Confirmando orden de cortesía...");
         const res = await fetch("/api/orders", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             product_id: primaryItem.product_id,
             generation_job_id: primaryItem.generation_job_id || null,
-            coupon_code: effectiveAppliedCoupon?.code || null,
+            coupon_code:
+              couponCodeOverride || effectiveAppliedCoupon?.code || null,
             selected_variant_id:
               primaryItem.selected_variant_id ||
               primaryItem.customizations?.selected_variant_id ||
@@ -742,6 +743,11 @@ function CheckoutContent() {
           paidAmount: 0,
           paymentMethodUsed: "courtesy",
         });
+      };
+
+      // Rama A: Orden de cortesía cubierta al 100% por cupón (S/ 0.00)
+      if (isCourtesyOrder) {
+        await executeCourtesyOrder(effectiveAppliedCoupon?.code || null);
         return;
       }
 
@@ -770,6 +776,26 @@ function CheckoutContent() {
         setError(
           quoteData.error ||
             "No pudimos verificar el importe de tu carrito. Intenta nuevamente.",
+        );
+        return;
+      }
+
+      if (quoteData.isCourtesyOrder || Number(quoteData.totalPen) <= 0) {
+        await executeCourtesyOrder(
+          quoteData.appliedCouponCode || effectiveAppliedCoupon?.code || null,
+        );
+        return;
+      }
+
+      if (
+        typeof quoteData.totalPen === "number" &&
+        Math.abs(quoteData.totalPen - totalAmount) > 0.01
+      ) {
+        setError(
+          `El importe oficial de tu pedido se actualizó en el servidor a ${formatMoney(
+            Number(quoteData.totalInCurrency ?? quoteData.totalPen),
+            quoteData.currency || activeCurrency,
+          )} por vigencia de promoción o tarifa de envío. Recarga la página para revisar el total actualizado antes de pagar.`,
         );
         return;
       }

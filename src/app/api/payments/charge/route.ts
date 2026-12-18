@@ -15,8 +15,11 @@ import {
   sanitizeOrderArtworkForBuyer,
   sendOrderPurchaseMetaCapi,
 } from "@/lib/order-creation-helpers";
-import { computeAuthoritativeCheckoutQuote } from "@/lib/payments/authoritative-quote";
-import { DEFAULT_CURRENCY } from "@/lib/payments/currencies";
+import {
+  computeAuthoritativeCheckoutQuote,
+  type AuthoritativeQuoteResult,
+} from "@/lib/payments/authoritative-quote";
+import { DEFAULT_CURRENCY, normalizeCurrency } from "@/lib/payments/currencies";
 import {
   acquireChargeLock,
   findExistingOrderByIdempotencyKey,
@@ -180,75 +183,45 @@ export async function POST(request: Request) {
       );
     }
 
-    // 3. Calcular total autoritativo 100% en servidor desde PostgreSQL
-    const quote = await computeAuthoritativeCheckoutQuote({
-      items: payload.items,
-      department: payload.shipping.department,
-      couponCode: payload.coupon_code || null,
-      currency: payload.currency || DEFAULT_CURRENCY,
-    });
-
-    if (quote.isCourtesyOrder || quote.totalPen <= 0) {
-      return NextResponse.json(
-        {
-          status: "failed",
-          provider: adapter.id,
-          userMessage:
-            "Tu cupón cubre el 100% del pedido (S/ 0.00). Confirma como orden de cortesía sin usar la pasarela.",
-          declineCode: "courtesy_order",
-          retryable: false,
-        },
-        { status: 400 },
-      );
-    }
-
-    // 4. Preparar activos en Supabase Storage ANTES de adquirir lock/cobrar
-    //    (en reintentos 3DS de un intento `requires_action`, reutilizamos el snapshot congelado sin re-subir)
-    const itemsWithServerPrices = payload.items.map((rawItem, idx) => {
-      const qItem = quote.itemsSummary[idx];
-      return {
-        ...rawItem,
-        unit_price: qItem?.unitPricePen ?? rawItem.unit_price,
-        customizations: qItem
-          ? {
-              ...(rawItem.customizations || {}),
-              original_size_price_pen: qItem.originalSizePricePen,
-              catalog_discount_pen: qItem.catalogDiscountPen,
-              catalog_discount_label: qItem.catalogDiscountLabel,
-              allow_coupon_stacking: qItem.allowCouponStacking,
-              frame_price_pen: qItem.framePricePen,
-              finish_price_pen: qItem.finishPricePen,
-            }
-          : rawItem.customizations,
-      };
-    });
-
-    let reusableSnapshot: PreparedOrderSnapshot | null = null;
-    if (useDbSaga && payload.authentication3DS) {
-      const pending3DS = await prisma.paymentIntent
-        .findUnique({
-          where: { idempotency_key: payload.idempotencyKey },
-          select: { buyer_id: true, status: true, order_snapshot: true },
-        })
-        .catch(() => null);
-      if (
-        pending3DS?.buyer_id === sessionUser.id &&
-        pending3DS.status === "requires_action" &&
-        pending3DS.order_snapshot &&
-        typeof pending3DS.order_snapshot === "object" &&
-        Array.isArray((pending3DS.order_snapshot as any).items) &&
-        (pending3DS.order_snapshot as any).items.length > 0
-      ) {
-        reusableSnapshot = pending3DS.order_snapshot as unknown as PreparedOrderSnapshot;
-      }
-    }
-
+    // 3. Reanudar snapshot congelado en reintentos 3DS (`requires_action`) SIN re-validar maxUses del cupón ya reservado,
+    //    o calcular cotización autoritativa fresca desde PostgreSQL en el 1er intento.
+    let quote: AuthoritativeQuoteResult;
     let enrichedItems: CreateOrderItemInput[];
     let preparedSnapshot: PreparedOrderSnapshot;
 
-    if (reusableSnapshot) {
-      preparedSnapshot = reusableSnapshot;
-      enrichedItems = reusableSnapshot.items.map((it) => ({
+    const pending3DS =
+      useDbSaga && payload.authentication3DS
+        ? await prisma.paymentIntent
+            .findUnique({
+              where: { idempotency_key: payload.idempotencyKey },
+              select: {
+                buyer_id: true,
+                status: true,
+                currency: true,
+                amount_major: true,
+                amount_minor: true,
+                total_pen: true,
+                shipping_cost_pen: true,
+                discount_amount_pen: true,
+                coupon_code: true,
+                order_snapshot: true,
+              },
+            })
+            .catch(() => null)
+        : null;
+
+    if (
+      pending3DS &&
+      pending3DS.buyer_id === sessionUser.id &&
+      pending3DS.status === "requires_action" &&
+      pending3DS.order_snapshot &&
+      typeof pending3DS.order_snapshot === "object" &&
+      Array.isArray((pending3DS.order_snapshot as any).items) &&
+      (pending3DS.order_snapshot as any).items.length > 0
+    ) {
+      preparedSnapshot =
+        pending3DS.order_snapshot as unknown as PreparedOrderSnapshot;
+      enrichedItems = preparedSnapshot.items.map((it) => ({
         product_id: it.product_id,
         generation_job_id: it.generation_job_id,
         pet_photo_url: it.pet_photo_url,
@@ -257,18 +230,101 @@ export async function POST(request: Request) {
         unit_price: it.unit_price,
         customizations: it.customizations,
       }));
+      const frozenTotalPen = Number(pending3DS.total_pen);
+      const frozenShippingPen = Number(pending3DS.shipping_cost_pen);
+      const frozenDiscountPen = Number(pending3DS.discount_amount_pen);
+      const frozenSubtotalPen = Number(
+        preparedSnapshot.items
+          .reduce((sum, it) => sum + Number(it.subtotal || 0), 0)
+          .toFixed(2),
+      );
+      quote = {
+        currency: normalizeCurrency(pending3DS.currency, DEFAULT_CURRENCY),
+        subtotalPen: frozenSubtotalPen,
+        discountAmountPen: frozenDiscountPen,
+        shippingCostPen: frozenShippingPen,
+        totalPen: frozenTotalPen,
+        totalInCurrency: Number(pending3DS.amount_major),
+        amountMinor: pending3DS.amount_minor,
+        isCourtesyOrder: frozenTotalPen <= 0 && frozenDiscountPen > 0,
+        appliedCouponCode: pending3DS.coupon_code || null,
+        itemsSummary: preparedSnapshot.items.map((it, index) => {
+          const cust = (it.customizations || {}) as Record<string, any>;
+          return {
+            index,
+            productId: it.product_id,
+            productType: it.product_type,
+            quantity: it.quantity,
+            unitPricePen: it.unit_price,
+            originalSizePricePen: Number(
+              cust.original_size_price_pen ?? it.unit_price,
+            ),
+            catalogDiscountPen: Number(cust.catalog_discount_pen ?? 0),
+            catalogDiscountLabel:
+              typeof cust.catalog_discount_label === "string"
+                ? cust.catalog_discount_label
+                : null,
+            allowCouponStacking: cust.allow_coupon_stacking !== false,
+            framePricePen: Number(cust.frame_price_pen ?? 0),
+            finishPricePen: Number(cust.finish_price_pen ?? 0),
+            subtotalPen: it.subtotal,
+          };
+        }),
+        quoteToken: "",
+      };
     } else {
+      quote = await computeAuthoritativeCheckoutQuote({
+        items: payload.items,
+        department: payload.shipping.department,
+        couponCode: payload.coupon_code || null,
+        currency: payload.currency || DEFAULT_CURRENCY,
+      });
+
+      if (quote.isCourtesyOrder || quote.totalPen <= 0) {
+        return NextResponse.json(
+          {
+            status: "failed",
+            provider: adapter.id,
+            userMessage:
+              "Tu cupón cubre el 100% del pedido (S/ 0.00). Confirma como orden de cortesía sin usar la pasarela.",
+            declineCode: "courtesy_order",
+            retryable: false,
+          },
+          { status: 400 },
+        );
+      }
+
+      // 4. Preparar activos en Supabase Storage ANTES de adquirir lock/cobrar
+      const itemsWithServerPrices = payload.items.map((rawItem, idx) => {
+        const qItem = quote.itemsSummary[idx];
+        return {
+          ...rawItem,
+          unit_price: qItem?.unitPricePen ?? rawItem.unit_price,
+          customizations: qItem
+            ? {
+                ...(rawItem.customizations || {}),
+                original_size_price_pen: qItem.originalSizePricePen,
+                catalog_discount_pen: qItem.catalogDiscountPen,
+                catalog_discount_label: qItem.catalogDiscountLabel,
+                allow_coupon_stacking: qItem.allowCouponStacking,
+                frame_price_pen: qItem.framePricePen,
+                finish_price_pen: qItem.finishPricePen,
+              }
+            : rawItem.customizations,
+        };
+      });
+
       enrichedItems = await enrichOrderItemsWithMasterArt(itemsWithServerPrices);
-      const firstEnriched = enrichedItems[0];
+      const firstNew = enrichedItems[0];
       preparedSnapshot = await prepareOrderAssetsBeforePayment({
         buyer_id: sessionUser.id,
-        product_id: firstEnriched.product_id,
+        product_id: firstNew.product_id,
         app_url: getRequestOrigin(request),
-        generation_job_id: firstEnriched.generation_job_id,
-        pet_photo_url: firstEnriched.pet_photo_url,
-        generated_art_url: firstEnriched.generated_art_url,
-        quantity: firstEnriched.quantity,
-        unit_price: firstEnriched.unit_price,
+        generation_job_id: firstNew.generation_job_id,
+        pet_photo_url: firstNew.pet_photo_url,
+        generated_art_url: firstNew.generated_art_url,
+        quantity: firstNew.quantity,
+        unit_price: firstNew.unit_price,
         items: enrichedItems,
         shipping_cost: quote.shippingCostPen,
         payment_method: adapter.id,
@@ -276,7 +332,7 @@ export async function POST(request: Request) {
         proof_image_url: null,
         coupon_code: quote.appliedCouponCode,
         notes: payload.notes || null,
-        customizations: firstEnriched.customizations,
+        customizations: firstNew.customizations,
         shipping: {
           name: payload.shipping.name,
           phone: payload.shipping.phone,

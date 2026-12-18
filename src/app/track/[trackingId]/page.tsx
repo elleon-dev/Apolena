@@ -41,6 +41,8 @@ import {
   resolvePrintBleedSpec,
 } from "@/lib/print-export";
 import { getPetInscriptionCssStyle } from "@/lib/pet-inscription";
+import { formatMoney } from "@/lib/payments/currencies";
+import { getPaymentMethodDisplayLabel } from "@/lib/payments/display";
 
 export default function TrackingDetailPage({
   params,
@@ -468,7 +470,7 @@ export default function TrackingDetailPage({
                       <span>1er 50% (Adelanto de Inicio):</span>
                       <span className="font-semibold text-[#174B3D]">
                         S/ {order.advance_amount.toFixed(2)} (
-                        {order.payment_method.toUpperCase()})
+                        {getPaymentMethodDisplayLabel(order.payment_method)})
                       </span>
                     </div>
                     <div className="flex justify-between text-stone-600">
@@ -482,17 +484,27 @@ export default function TrackingDetailPage({
                     </div>
                   </>
                 ) : (
-                  <div className="flex justify-between text-stone-600">
-                    <span>
-                      Pago Total ({order.payment_method.toUpperCase()}):
-                    </span>
-                    <span className="font-semibold text-[#174B3D]">
-                      S/ {order.total_amount.toFixed(2)} ·{" "}
-                      {order.payment_status === "paid_full"
-                        ? "Verificado (100%)"
-                        : "En verificación"}
-                    </span>
-                  </div>
+                  (() => {
+                    const primaryTx = order.paymentTransactions?.[0];
+                    const txCurrency = primaryTx?.currency || "PEN";
+                    const displayAmount = Number(
+                      primaryTx?.amount ?? order.total_amount,
+                    );
+                    return (
+                      <div className="flex justify-between text-stone-600">
+                        <span>
+                          Pago Total (
+                          {getPaymentMethodDisplayLabel(order.payment_method)}):
+                        </span>
+                        <span className="font-semibold text-[#174B3D]">
+                          {formatMoney(displayAmount, txCurrency)} ·{" "}
+                          {order.payment_status === "paid_full"
+                            ? "Verificado (100%)"
+                            : "En verificación"}
+                        </span>
+                      </div>
+                    );
+                  })()
                 )}
                 {(() => {
                   const parsedLoc = parseDeliveryPinFromOrder(

@@ -14,7 +14,7 @@ import { formatMoney } from "@/lib/payments/currencies";
 import {
   getPaymentMethodDisplayLabel,
   isOnlinePaymentMethod,
-} from "@/lib/payments/registry";
+} from "@/lib/payments/display";
 import type { ImagePreviewPayload, OrderPackageItem } from "../types";
 
 interface OrderFinanceBillingCardProps {

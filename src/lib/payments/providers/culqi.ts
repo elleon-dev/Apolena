@@ -25,6 +25,15 @@ const CULQI_REFUNDS_URL = "https://api.culqi.com/v2/refunds";
 const CULQI_TIMEOUT_MS = 16_000;
 const CULQI_REFUND_TIMEOUT_MS = 15_000;
 const CULQI_VERIFY_TIMEOUT_MS = 12_000;
+const CULQI_YAPE_MAX_MINOR_PEN = 200_000;
+
+function timingSafeMatch(provided: string, expected: string): boolean {
+  if (!provided || !expected) return false;
+  const providedBuf = Buffer.from(provided, "utf8");
+  const expectedBuf = Buffer.from(expected, "utf8");
+  if (providedBuf.length !== expectedBuf.length) return false;
+  return crypto.timingSafeEqual(providedBuf, expectedBuf);
+}
 
 interface CulqiCredentials {
   isEnabled: boolean;
@@ -286,11 +295,31 @@ export const culqiPaymentProvider: PaymentProviderAdapter = {
       };
     }
 
+    const cleanTokenId = req.tokenId.trim();
+    const isYapeToken = cleanTokenId.startsWith("ype_");
+    if (
+      isYapeToken &&
+      (req.currency !== "PEN" || req.amountMinor > CULQI_YAPE_MAX_MINOR_PEN)
+    ) {
+      return {
+        status: "failed",
+        provider: "culqi",
+        currency: req.currency,
+        amountMajor: req.amountMajor,
+        amountMinor: req.amountMinor,
+        userMessage:
+          "Yape solo permite pagos en Soles (PEN) hasta S/ 2,000.00. Usa tarjeta de crédito o débito para completar tu compra.",
+        merchantMessage: `Yape charge out of allowed range (${req.currency} ${req.amountMinor})`,
+        declineCode: "yape_limit_exceeded",
+        retryable: true,
+      };
+    }
+
     const bodyPayload: Record<string, unknown> = {
       amount: req.amountMinor,
       currency_code: req.currency,
       email: req.antifraud.email.trim(),
-      source_id: req.tokenId.trim(),
+      source_id: cleanTokenId,
       capture: true,
       description: req.description.slice(0, 80),
       antifraud_details: {
@@ -312,7 +341,7 @@ export const culqiPaymentProvider: PaymentProviderAdapter = {
       },
     };
 
-    if (typeof req.installments === "number" && req.installments > 1) {
+    if (!isYapeToken && typeof req.installments === "number" && req.installments > 1) {
       bodyPayload.installments = Math.floor(req.installments);
     }
 
@@ -658,16 +687,41 @@ export const culqiPaymentProvider: PaymentProviderAdapter = {
       };
     }
 
-    const provided =
-      req.headers.get("x-culqi-webhook-secret")?.trim() ||
-      req.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim() ||
-      "";
-    const expectedBuf = Buffer.from(creds.webhookSecret, "utf8");
-    const providedBuf = Buffer.from(provided, "utf8");
-    if (
-      providedBuf.length !== expectedBuf.length ||
-      !crypto.timingSafeEqual(providedBuf, expectedBuf)
-    ) {
+    const expectedSecret = creds.webhookSecret;
+    const candidates: string[] = [];
+
+    const customHeader = req.headers.get("x-culqi-webhook-secret")?.trim();
+    if (customHeader) candidates.push(customHeader);
+
+    const authHeader = req.headers.get("authorization")?.trim() || "";
+    if (/^Bearer\s+/i.test(authHeader)) {
+      candidates.push(authHeader.replace(/^Bearer\s+/i, "").trim());
+    } else if (/^Basic\s+/i.test(authHeader)) {
+      const b64 = authHeader.replace(/^Basic\s+/i, "").trim();
+      try {
+        const decoded = Buffer.from(b64, "base64").toString("utf8");
+        candidates.push(decoded);
+        const colonIdx = decoded.indexOf(":");
+        if (colonIdx !== -1) {
+          candidates.push(decoded.slice(colonIdx + 1));
+        }
+      } catch {
+        // Ignorar base64 inválido
+      }
+    }
+
+    try {
+      const urlObj = new URL(req.url);
+      const querySecret = urlObj.searchParams.get("secret")?.trim();
+      if (querySecret) candidates.push(querySecret);
+    } catch {
+      // Ignorar URL relativa sin base
+    }
+
+    const isAuthorized = candidates.some((candidate) =>
+      timingSafeMatch(candidate, expectedSecret),
+    );
+    if (!isAuthorized) {
       return { valid: false, reason: "Invalid Culqi webhook secret" };
     }
 

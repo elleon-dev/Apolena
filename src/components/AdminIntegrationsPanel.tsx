@@ -515,8 +515,7 @@ export function AdminIntegrationsPanel({
         typeof cfg.gaMeasurementId === "string" ? cfg.gaMeasurementId : "",
       clientId: typeof cfg.clientId === "string" ? cfg.clientId : "",
       publicKey: typeof cfg.publicKey === "string" ? cfg.publicKey : "",
-      webhookSecret:
-        typeof cfg.webhookSecret === "string" ? cfg.webhookSecret : "",
+      webhookSecret: "",
       culqiEnableCard: cfg.enableCard !== false,
       culqiEnableYape: cfg.enableYape !== false,
       culqiEnableInstallments: cfg.enableInstallments === true,
@@ -542,7 +541,13 @@ export function AdminIntegrationsPanel({
       setOrDeleteConfig("gaMeasurementId", values.gaMeasurementId);
       setOrDeleteConfig("clientId", values.clientId);
       setOrDeleteConfig("publicKey", values.publicKey);
-      setOrDeleteConfig("webhookSecret", values.webhookSecret);
+      delete nextConfig.hasWebhookSecret;
+      delete nextConfig.webhookSecretHint;
+      if (values.webhookSecret?.trim()) {
+        nextConfig.webhookSecret = values.webhookSecret.trim();
+      } else {
+        delete nextConfig.webhookSecret;
+      }
       if (values.slug.trim().toLowerCase() === "culqi") {
         nextConfig.enableCard = values.culqiEnableCard !== false;
         nextConfig.enableYape = values.culqiEnableYape !== false;
@@ -1880,10 +1885,20 @@ export function AdminIntegrationsPanel({
                       {...register("publicKey")}
                     />
                     <FormInput
-                      label="Webhook Secret (opcional)"
-                      placeholder="whsec_... o token de webhook"
+                      label={
+                        editingItem?.config?.hasWebhookSecret
+                          ? "Rotar Webhook Secret (dejar vacío para mantener el actual)"
+                          : "Webhook Secret (obligatorio para webhooks)"
+                      }
+                      type="password"
+                      autoComplete="new-password"
+                      placeholder={
+                        typeof editingItem?.config?.webhookSecretHint === "string"
+                          ? `Actual: ${editingItem.config.webhookSecretHint}`
+                          : "Token secreto seguro (32+ caracteres)"
+                      }
                       className="font-mono"
-                      helperText="Header esperado en /api/payments/webhooks/culqi."
+                      helperText="URL para CulqiPanel: /api/payments/webhooks/culqi?secret=TU_SECRETO (acepta también Basic Auth o Bearer)."
                       error={errors.webhookSecret?.message}
                       {...register("webhookSecret")}
                     />

@@ -123,6 +123,14 @@ export async function openCulqiTokenCheckout(params: {
     deviceFingerprintId = await window.Culqi3DS.generateDevice().catch(() => null);
   }
 
+  const yapeEligible =
+    params.enableYape !== false &&
+    params.currency === "PEN" &&
+    params.amountMinor <= 200_000;
+
+  window.Culqi.token = null;
+  window.Culqi.error = null;
+  window.Culqi.order = null;
   window.Culqi.publicKey = params.publicKey;
   window.Culqi.settings?.({
     title: "Apolena",
@@ -134,7 +142,7 @@ export async function openCulqiTokenCheckout(params: {
     installments: Boolean(params.enableInstallments),
     paymentMethods: {
       tarjeta: params.enableCard !== false,
-      yape: params.enableYape !== false,
+      yape: yapeEligible,
       bancaMovil: false,
       agente: false,
       cuotealo: false,

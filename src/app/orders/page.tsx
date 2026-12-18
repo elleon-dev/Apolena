@@ -43,6 +43,8 @@ import {
 } from "lucide-react";
 import type { OrderRecord, OrderStatus } from "@/lib/db-service";
 import type { SessionUser } from "@/lib/auth";
+import { formatMoney } from "@/lib/payments/currencies";
+import { getPaymentMethodDisplayLabel } from "@/lib/payments/display";
 import { parseDeliveryPinFromOrder } from "@/lib/delivery-location";
 import {
   CANVAS_WRAP_BLEED_CM,
@@ -692,7 +694,7 @@ export default function CommonUserOrdersPage() {
                             <div className="flex justify-between text-[#174B3D] font-semibold">
                               <span>
                                 1er 50% Adelanto (
-                                {order.payment_method.toUpperCase()}):
+                                {getPaymentMethodDisplayLabel(order.payment_method)}):
                               </span>
                               <span>S/ {order.advance_amount.toFixed(2)}</span>
                             </div>
@@ -712,15 +714,25 @@ export default function CommonUserOrdersPage() {
                             </div>
                           </>
                         ) : (
-                          <div className="flex justify-between text-[#174B3D] font-semibold">
-                            <span>
-                              Pago Total ({order.payment_method.toUpperCase()}):
-                            </span>
-                            <span>
-                              S/ {order.total_amount.toFixed(2)} (
-                              {isPaidFull ? "Verificado" : "En verificación"})
-                            </span>
-                          </div>
+                          (() => {
+                            const primaryTx = order.paymentTransactions?.[0];
+                            const txCurrency = primaryTx?.currency || "PEN";
+                            const displayAmount = Number(
+                              primaryTx?.amount ?? order.total_amount,
+                            );
+                            return (
+                              <div className="flex justify-between text-[#174B3D] font-semibold">
+                                <span>
+                                  Pago Total (
+                                  {getPaymentMethodDisplayLabel(order.payment_method)}):
+                                </span>
+                                <span>
+                                  {formatMoney(displayAmount, txCurrency)} (
+                                  {isPaidFull ? "Verificado" : "En verificación"})
+                                </span>
+                              </div>
+                            );
+                          })()
                         )}
                       </div>
 

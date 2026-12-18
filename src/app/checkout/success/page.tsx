@@ -18,7 +18,7 @@ import { Footer } from "@/components/Footer";
 import { trackPurchase } from "@/lib/analytics";
 import { parseDeliveryPinFromOrder } from "@/lib/delivery-location";
 import { formatMoney } from "@/lib/payments/currencies";
-import { getPaymentMethodDisplayLabel } from "@/lib/payments/registry";
+import { getPaymentMethodDisplayLabel } from "@/lib/payments/display";
 
 const CHECKOUT_SUCCESS_STORAGE_KEY = "apolena_checkout_success";
 
@@ -212,7 +212,10 @@ function CheckoutSuccessContent() {
                 : "Pago Total Registrado (100%)"}
             </span>
             <p className="text-2xl font-bold text-stone-900">
-              {formatMoney(Number(order.total_amount), txCurrency)}
+              {formatMoney(
+                Number(primaryTx?.amount ?? order.total_amount),
+                txCurrency,
+              )}
             </p>
             <p className="text-stone-600">
               Método: <strong>{getPaymentMethodDisplayLabel(order.payment_method)}</strong>
