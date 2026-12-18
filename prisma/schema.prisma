@@ -159,7 +159,7 @@ model Order {
   id                       String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   order_code               String    @unique // Ej: ORD-2026-0001
   tracking_id              String    @unique // Ej: APO-849201 (Para seguimiento en 3 pasos)
-  buyer_id                 String    @db.Uuid
+  buyer_id                 String?   @db.Uuid // Nullable: null para órdenes de invitados (sin cuenta)
   status                   String    @default("pending") // "pending" | "manufacturing" | "in_transit" | "delivered" | "completed" | "cancelled"
   payment_status           String    @default("partial_pending") // "partial_pending" | "partial_paid" | "paid_full" | "refunded"
   payment_method           String    @default("yape") // "yape" | "plin" | "bank_transfer"
@@ -177,7 +177,7 @@ model Order {
   created_at               DateTime  @default(now()) @db.Timestamptz
   updated_at               DateTime  @default(now()) @updatedAt @db.Timestamptz
 
-  buyer               Profile              @relation("BuyerOrders", fields: [buyer_id], references: [id])
+  buyer               Profile?             @relation("BuyerOrders", fields: [buyer_id], references: [id], onDelete: SetNull)
   shipping            OrderShipping?
   invoice             OrderInvoice?
   packages            OrderPackage[]

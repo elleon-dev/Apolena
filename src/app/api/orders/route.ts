@@ -1,14 +1,6 @@
 import { NextResponse } from "next/server";
 import {
-  getSessionUser,
-  hashPassword,
-  signSessionToken,
-  SESSION_COOKIE_NAME,
-} from "@/lib/auth";
-import {
   createOrderWithSplitPayment,
-  findProfileByEmail,
-  createProfile,
   getAuthoritativeSessionUser,
   getOrdersByBuyer,
   PaymentMethod,
@@ -64,14 +56,17 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    let sessionUser = await getAuthoritativeSessionUser(request);
-    let newSessionToken: string | null = null;
+    const sessionUser = await getAuthoritativeSessionUser(request).catch(
+      () => null,
+    );
 
     const shipping = body.shipping;
+    const trimmedEmail =
+      typeof shipping?.email === "string" ? shipping.email.trim() : "";
     if (
       !shipping?.name ||
       !shipping?.phone ||
-      !shipping?.email ||
+      !trimmedEmail ||
       !shipping?.address ||
       !shipping?.district
     ) {
@@ -79,6 +74,16 @@ export async function POST(request: Request) {
         {
           error:
             "Completa todos tus datos de contacto y dirección de entrega para el delivery.",
+        },
+        { status: 400 },
+      );
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      return NextResponse.json(
+        {
+          error:
+            "Ingresa un correo electrónico válido para enviarte tu código de orden y seguimiento.",
         },
         { status: 400 },
       );
@@ -107,18 +112,6 @@ export async function POST(request: Request) {
             "Adjunta la captura o voucher de tu pago para confirmar el pedido.",
         },
         { status: 400 },
-      );
-    }
-
-    // Seguridad e integridad de cuentas: Se exige autenticación previa para generar la orden
-    if (!sessionUser) {
-      return NextResponse.json(
-        {
-          error:
-            "Debes iniciar sesión o registrar tu cuenta antes de completar tu pedido. Esto garantiza el seguimiento seguro y resguardo de tus obras.",
-          requires_auth: true,
-        },
-        { status: 401 },
       );
     }
 
@@ -197,7 +190,7 @@ export async function POST(request: Request) {
       firstEnriched.product_id === "fotolienzo";
 
     const createdOrder = await createOrderWithSplitPayment({
-      buyer_id: sessionUser.id,
+      buyer_id: sessionUser ? sessionUser.id : null,
       product_id: firstEnriched.product_id,
       app_url: getRequestOrigin(request),
       generation_job_id: firstEnriched.generation_job_id,
@@ -223,7 +216,7 @@ export async function POST(request: Request) {
       shipping: {
         name: shipping.name,
         phone: shipping.phone,
-        email: shipping.email,
+        email: trimmedEmail,
         address: shipping.address,
         department: shipping.department || "Lima",
         province: shipping.province || "Lima",
@@ -281,13 +274,13 @@ export async function POST(request: Request) {
         eventId: metaEventId,
         request,
         userData: {
-          email: shipping.email,
+          email: trimmedEmail,
           phone: shipping.phone,
           fullName: shipping.name,
           city: shipping.district,
           state: shipping.department || "Lima",
           country: "pe",
-          externalId: sessionUser.id,
+          externalId: sessionUser?.id || undefined,
         },
         customData: {
           currency: "PEN",
@@ -308,24 +301,16 @@ export async function POST(request: Request) {
       });
     }
 
-    const isAdmin =
-      sessionUser.role === "admin" || sessionUser.role === "super_admin";
-    const response = NextResponse.json({
+    const isAdmin = Boolean(
+      sessionUser &&
+        (sessionUser.role === "admin" || sessionUser.role === "super_admin"),
+    );
+    return NextResponse.json({
       order: sanitizeOrderArtworkForBuyer(createdOrder, isAdmin),
       trackingId: createdOrder.tracking_id,
       metaEventId,
+      isGuestOrder: !sessionUser,
     });
-
-    if (newSessionToken) {
-      response.cookies.set(SESSION_COOKIE_NAME, newSessionToken, {
-        httpOnly: true,
-        sameSite: "lax",
-        path: "/",
-        maxAge: 60 * 60 * 24 * 7,
-      });
-    }
-
-    return response;
   } catch (error: any) {
     return NextResponse.json(
       { error: error?.message || "No se pudo generar la orden de compra." },

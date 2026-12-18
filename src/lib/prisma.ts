@@ -1,7 +1,10 @@
 import { PrismaClient } from "@prisma/client";
 
+const PRISMA_SCHEMA_REV = "2026-12-guest-orders";
+
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
+  prismaSchemaRev: string | undefined;
 };
 
 const cachedPrisma = globalForPrisma.prisma as
@@ -9,7 +12,9 @@ const cachedPrisma = globalForPrisma.prisma as
   | undefined;
 
 export const prisma =
-  cachedPrisma && typeof cachedPrisma.apiIntegration !== "undefined"
+  cachedPrisma &&
+  typeof cachedPrisma.apiIntegration !== "undefined" &&
+  globalForPrisma.prismaSchemaRev === PRISMA_SCHEMA_REV
     ? cachedPrisma
     : new PrismaClient({
         log:
@@ -20,6 +25,7 @@ export const prisma =
 
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;
+  globalForPrisma.prismaSchemaRev = PRISMA_SCHEMA_REV;
 }
 
 export function isDatabaseConfigured(): boolean {

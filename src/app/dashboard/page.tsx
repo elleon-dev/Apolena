@@ -3153,6 +3153,11 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                               <span className="text-sm font-bold text-stone-900">
                                 {order.order_code}
                               </span>
+                              {!order.buyer_id && (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-stone-100 text-stone-700 border border-stone-300 text-[10px] font-semibold">
+                                  Invitado
+                                </span>
+                              )}
                               <OrderProductBadge order={order} compact />
                               {consolidation.isMultiItem && (
                                 <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] border border-[#174B3D]/25 text-[10px] font-bold">

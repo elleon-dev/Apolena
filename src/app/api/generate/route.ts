@@ -1,10 +1,48 @@
 import { NextRequest, NextResponse } from "next/server";
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import { enqueueJob } from "@/lib/queue";
 import { FAMOUS_CHARACTERS } from "@/data/characters";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import { prisma, isDatabaseConfigured } from "@/lib/prisma";
 import { AIProviderId, ApiKeysOverride } from "@/lib/types";
 import { getSessionUser } from "@/lib/auth";
+
+const GUEST_GENERATION_MAX_PER_24H = 5;
+const GUEST_GENERATION_WINDOW_MS = 24 * 60 * 60 * 1000;
+const GUEST_WINDOW_COOKIE_NAME = "apolena_guest_gen_window";
+
+function extractClientIpHash(req: NextRequest): string | null {
+  const rawForwarded =
+    req.headers.get("cf-connecting-ip") ||
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    req.headers.get("x-real-ip")?.trim() ||
+    "";
+  const cleaned = rawForwarded.replace(/^::ffff:/, "").trim();
+  if (!cleaned) return null;
+  return createHash("sha256")
+    .update(`${cleaned}|apolena-guest-gen-v1`)
+    .digest("hex")
+    .slice(0, 32);
+}
+
+function parseGuestWindowCookie(
+  raw: string | undefined,
+  nowMs: number,
+): { count: number; windowStartMs: number } {
+  if (!raw) return { count: 0, windowStartMs: nowMs };
+  const [countStr, startStr] = raw.split(":");
+  const parsedCount = Number(countStr);
+  const parsedStart = Number(startStr);
+  if (
+    !Number.isFinite(parsedCount) ||
+    parsedCount < 0 ||
+    !Number.isFinite(parsedStart) ||
+    nowMs - parsedStart >= GUEST_GENERATION_WINDOW_MS
+  ) {
+    return { count: 0, windowStartMs: nowMs };
+  }
+  return { count: Math.floor(parsedCount), windowStartMs: parsedStart };
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -101,23 +139,55 @@ export async function POST(req: NextRequest) {
     // UUID so the job can be persisted in `generation_jobs` and linked to `order_items.generation_job_id`
     const jobId = randomUUID();
     const sessionUser = await getSessionUser(req).catch(() => null);
+    const nowMs = Date.now();
+    let guestClientIpHash: string | null = null;
+    let guestWindowState = { count: 0, windowStartMs: nowMs };
+    let guestRemainingAfter: number | undefined;
 
-    // Modelo Híbrido: 1ra generación gratis sin sesión; a partir de la 2da se requiere iniciar sesión
+    // Anti-abuso para invitados: hasta 5 generaciones gratuitas en 24h (cookie + conteo por IP en BD)
     if (!sessionUser) {
-      const guestGenCount = Number(
-        req.cookies.get("apolena_guest_gen_count")?.value || "0",
+      guestClientIpHash = extractClientIpHash(req);
+      guestWindowState = parseGuestWindowCookie(
+        req.cookies.get(GUEST_WINDOW_COOKIE_NAME)?.value,
+        nowMs,
       );
-      if (guestGenCount >= 1) {
+
+      let dbIpCount = 0;
+      if (guestClientIpHash && isDatabaseConfigured()) {
+        const windowCutoff = new Date(nowMs - GUEST_GENERATION_WINDOW_MS);
+        dbIpCount = await prisma.generationJob
+          .count({
+            where: {
+              user_id: null,
+              status: { not: "failed" },
+              created_at: { gte: windowCutoff },
+              settings: {
+                path: ["client_ip_hash"],
+                equals: guestClientIpHash,
+              },
+            },
+          })
+          .catch(() => 0);
+      }
+
+      const effectiveGuestCount = Math.max(guestWindowState.count, dbIpCount);
+      if (effectiveGuestCount >= GUEST_GENERATION_MAX_PER_24H) {
         return NextResponse.json(
           {
             success: false,
-            code: "AUTH_REQUIRED_FOR_NEXT_GENERATION",
-            error:
-              "Ya utilizaste tu creación gratuita de prueba. Inicia sesión para seguir probando estilos y guardar todas tus creaciones en tu cuenta.",
+            code: "GUEST_GENERATION_LIMIT_REACHED",
+            limit: GUEST_GENERATION_MAX_PER_24H,
+            windowHours: 24,
+            error: `Alcanzaste el límite de ${GUEST_GENERATION_MAX_PER_24H} creaciones gratuitas como invitado en las últimas 24 horas. Inicia sesión gratis para seguir creando sin límites.`,
           },
-          { status: 401 },
+          { status: 429 },
         );
       }
+
+      guestRemainingAfter = Math.max(
+        0,
+        GUEST_GENERATION_MAX_PER_24H - (effectiveGuestCount + 1),
+      );
     }
 
     const job = await enqueueJob({
@@ -133,6 +203,10 @@ export async function POST(req: NextRequest) {
       apiKeys,
       petName,
       species,
+      settings:
+        !sessionUser && guestClientIpHash
+          ? { client_ip_hash: guestClientIpHash }
+          : undefined,
     });
 
     const response = NextResponse.json(
@@ -144,20 +218,42 @@ export async function POST(req: NextRequest) {
         provider: job.provider,
         checkStatusUrl: `/api/jobs/${job.id}`,
         eventsUrl: `/api/jobs/${job.id}/events`,
+        ...(guestRemainingAfter !== undefined
+          ? {
+              guestRemaining: guestRemainingAfter,
+              guestLimit: GUEST_GENERATION_MAX_PER_24H,
+            }
+          : {}),
       },
       { status: 202 },
     );
 
     if (!sessionUser) {
-      const cookieOptions = {
+      const baseCookieOptions = {
         httpOnly: true,
         sameSite: "lax" as const,
         secure: process.env.NODE_ENV === "production",
         path: "/",
-        maxAge: 60 * 60 * 24 * 30, // 30 días
       };
-      response.cookies.set("apolena_guest_gen_count", "1", cookieOptions);
-      response.cookies.set("apolena_guest_last_job", job.id, cookieOptions);
+      const remainingSeconds = Math.max(
+        60,
+        Math.ceil(
+          (guestWindowState.windowStartMs + GUEST_GENERATION_WINDOW_MS - nowMs) /
+            1000,
+        ),
+      );
+      response.cookies.set(
+        GUEST_WINDOW_COOKIE_NAME,
+        `${guestWindowState.count + 1}:${guestWindowState.windowStartMs}`,
+        {
+          ...baseCookieOptions,
+          maxAge: remainingSeconds,
+        },
+      );
+      response.cookies.set("apolena_guest_last_job", job.id, {
+        ...baseCookieOptions,
+        maxAge: 60 * 60 * 24 * 30, // 30 días
+      });
     }
 
     return response;

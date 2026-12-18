@@ -43,10 +43,13 @@ export async function GET(
     }
   }
 
-  // Never expose the clean unwatermarked hdOutputImageUrl to the public studio endpoint
+  // Never expose the clean unwatermarked hdOutputImageUrl or internal IP hash to the public studio endpoint
+  const { client_ip_hash: _omitIpHash, ...publicSettings } =
+    job.settings || {};
   const safeClientJob = {
     ...job,
     hdOutputImageUrl: job.outputImageUrl,
+    settings: job.settings ? publicSettings : undefined,
   };
 
   return NextResponse.json({

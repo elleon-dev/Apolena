@@ -577,10 +577,7 @@ export default function CommonUserOrdersPage() {
                     <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
                       {order.status === "pending" &&
                         user &&
-                        (user.id === order.buyer_id ||
-                          (order.shipping?.email &&
-                            user.email.toLowerCase() ===
-                              order.shipping.email.toLowerCase())) && (
+                        Boolean(order.buyer_id && user.id === order.buyer_id) && (
                           <button
                             type="button"
                             onClick={() => setEditingOrder(order)}
@@ -622,11 +619,7 @@ export default function CommonUserOrdersPage() {
                   {(() => {
                     const allItems = getAllOrderItems(order);
                     const isOrderOwnerForList = Boolean(
-                      user &&
-                        (user.id === order.buyer_id ||
-                          (order.shipping?.email &&
-                            user.email.toLowerCase() ===
-                              order.shipping.email.toLowerCase())),
+                      user && order.buyer_id && user.id === order.buyer_id,
                     );
                     const canDownloadCleanHdList =
                       (order.status === "delivered" ||

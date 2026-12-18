@@ -61,9 +61,9 @@ Consume exclusivamente componentes genéricos compartidos de `src/components/can
    - `generation_job_id`: `null`.
    - `pet_photo_url`: `hdUrl`, `generated_art_url`: `previewUrl`.
    - `customizations`: `product_type: "fotolienzo"`, `orientation`, `source_dimensions: { width, height }`, `theme_id: "fotolienzo"`, `theme_name: "Fotolienzo Personalizado"`, `size_id`, `size_label`, `cm_dimensions` (ya orientada), `dpi: 300`, `frame_id`, `frame_name`, `frame_price_pen`, `master_art_url: hdUrl`, `pet_inscription`.
-2. **Auth Gate y Analítica:**
+2. **Acceso Sin Registro y Analítica:**
    - Dispara `trackBeginCheckout` (GA4 `begin_checkout` + Meta Híbrido `InitiateCheckout`).
-   - Si el usuario no está autenticado, muestra modal de acceso con redirección a `/auth/login?callbackUrl=%2Fcheckout` o `/auth/register?callbackUrl=%2Fcheckout`.
+   - Tanto invitados como usuarios autenticados pasan directamente al carrito y a `/checkout` sin bloqueo obligatorio de inicio de sesión.
 3. **Creación de Orden (`POST /api/orders` -> `createOrderWithSplitPayment`):**
    - Detecta `product_type === "fotolienzo"` y toma `hdUrl` directamente como `master_art_url` (sin buscar en bóveda IA).
    - Aísla los archivos en `apolena-media/orders/<orderId>/master.jpg` preservando hasta **`4096 px` calidad `94%`** (copia bit-a-bit en Supabase Storage).

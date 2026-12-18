@@ -35,7 +35,7 @@ Este skill documenta el proceso completo de inicio a fin del producto **Estilos 
 - Permite 1 mascota (con hasta 2 fotos adicionales opcionales de la misma mascota en distintos ángulos, colapsadas por defecto tras un botón desplegable para mantener compacto el flujo móvil) o 2 mascotas (retrato dúo horizontal).
 - El botón CTA principal (`Ver Vista Previa GRATIS`) se muestra antes de la guía visual de ejemplo para asegurar visibilidad inmediata tras cargar la foto en pantallas móviles.
 - **Validación estricta obligatoria (`POST /api/validate-pet`):** envía miniatura ligera de `512 px` para verificar que exista una mascota real con rostro claro; rechaza personas, paisajes, objetos o dibujos y sincroniza la especie (`dog`, `cat`, `other`).
-- Control de cuota para invitados (1era creación libre; 2da+ abre Auth Gate).
+- **Cuota Anti-Abuso para Invitados (`POST /api/generate`):** Los usuarios sin sesión pueden generar libremente hasta **5 creaciones gratuitas cada 24 horas** (validado en servidor combinando cookie de ventana móvil `apolena_guest_gen_window` + conteo en `generation_jobs` por hash SHA-256 de IP en `settings.client_ip_hash`, omitido en la respuesta pública `GET /api/jobs/[id]`). Al alcanzar el tope (`429 GUEST_GENERATION_LIMIT_REACHED`), se muestra el modal invitando a iniciar sesión gratis para crear sin límites. Los usuarios autenticados no tienen este tope.
 
 ### Paso 3 — Generación Dual de Atelier, Protección y Personalización
 1. **Generación Dual (`POST /api/generate` -> `src/lib/queue.ts` -> `src/lib/ai-providers.ts`):**

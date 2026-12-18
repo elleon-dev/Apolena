@@ -181,7 +181,7 @@ export interface OrderRecord {
   id: string;
   order_code: string;
   tracking_id: string;
-  buyer_id: string;
+  buyer_id: string | null;
   status: OrderStatus;
   payment_status: PaymentStatus;
   payment_method: PaymentMethod;
@@ -2493,10 +2493,9 @@ async function syncOrderRecordToDatabase(order: OrderRecord): Promise<void> {
     });
     if (existing) return;
 
-    const validBuyerId = await ensureValidBuyerIdInDatabase(
-      order.buyer_id,
-      order.shipping,
-    );
+    const validBuyerId = order.buyer_id
+      ? await ensureValidBuyerIdInDatabase(order.buyer_id, order.shipping)
+      : null;
     const validProductId = await ensureValidProductIdInDatabase(
       order.packages?.[0]?.items?.[0]?.product_id,
     );
@@ -2507,7 +2506,7 @@ async function syncOrderRecordToDatabase(order: OrderRecord): Promise<void> {
           id: order.id,
           order_code: order.order_code,
           tracking_id: order.tracking_id,
-          buyer_id: validBuyerId,
+          ...(validBuyerId ? { buyer_id: validBuyerId } : {}),
           status: order.status,
           payment_status: order.payment_status,
           payment_method: order.payment_method,
@@ -2659,7 +2658,7 @@ export interface CreateOrderItemInput {
 }
 
 export async function createOrderWithSplitPayment(input: {
-  buyer_id: string;
+  buyer_id: string | null;
   product_id?: string;
   generation_job_id?: string | null;
   pet_photo_url?: string | null;
@@ -2724,7 +2723,9 @@ export async function createOrderWithSplitPayment(input: {
       isDatabaseConfigured()
         ? prisma.order.count().catch(() => 0)
         : readLocalDb().then((d) => d.orders.length),
-      ensureValidBuyerIdInDatabase(input.buyer_id, input.shipping),
+      input.buyer_id
+        ? ensureValidBuyerIdInDatabase(input.buyer_id, input.shipping)
+        : Promise.resolve(null),
       isolateOrderAsset(input.proof_image_url, orderId, "proof", {
         maxDimension: 1200,
         quality: 82,
@@ -3140,7 +3141,7 @@ export async function createOrderWithSplitPayment(input: {
       id: newOrder.id,
       order_code: newOrder.order_code,
       tracking_id: newOrder.tracking_id,
-      buyer_id: validBuyerId,
+      ...(validBuyerId ? { buyer_id: validBuyerId } : {}),
       status: newOrder.status,
       payment_status: newOrder.payment_status,
       payment_method: newOrder.payment_method,
@@ -3262,7 +3263,7 @@ export async function createOrderWithSplitPayment(input: {
       } else {
         console.error("Prisma createOrderWithSplitPayment error:", e);
         throw new Error(
-          `No se pudo registrar la orden en base de datos: ${errMsg}`,
+          "No se pudo registrar tu orden en este momento. Por favor intenta nuevamente o contáctanos por WhatsApp.",
         );
       }
     }
@@ -3366,7 +3367,10 @@ export async function createOrderWithSplitPayment(input: {
   // Ocultar automáticamente las creaciones ya ordenadas del historial activo del Estudio IA
   if (isDatabaseConfigured()) {
     const jobsToDismiss = resolvedItems.filter(
-      (it) => it.generation_job_id && it.existingJob,
+      (it) =>
+        it.generation_job_id &&
+        it.existingJob &&
+        (!it.existingJob.user_id || it.existingJob.user_id === validBuyerId),
     );
     await Promise.all(
       jobsToDismiss.map(async (it) => {
@@ -3406,26 +3410,13 @@ export async function createOrderWithSplitPayment(input: {
 
 export async function getOrdersByBuyer(
   buyerId: string,
-  buyerEmail?: string | null,
+  _buyerEmail?: string | null,
 ): Promise<OrderRecord[]> {
-  const cleanEmail = buyerEmail?.trim().toLowerCase() || null;
-
   if (isDatabaseConfigured()) {
     try {
       const rows = await prisma.order.findMany({
         relationLoadStrategy: "join",
-        where: cleanEmail
-          ? {
-              OR: [
-                { buyer_id: buyerId },
-                {
-                  shipping: {
-                    email: { equals: cleanEmail, mode: "insensitive" },
-                  },
-                },
-              ],
-            }
-          : { buyer_id: buyerId },
+        where: { buyer_id: buyerId },
         include: {
           shipping: true,
           invoice: true,
@@ -3441,11 +3432,7 @@ export async function getOrdersByBuyer(
     }
   }
   const db = await readLocalDb();
-  return db.orders.filter(
-    (o) =>
-      o.buyer_id === buyerId ||
-      (cleanEmail && o.shipping?.email?.toLowerCase() === cleanEmail),
-  );
+  return db.orders.filter((o) => o.buyer_id === buyerId);
 }
 
 export async function getAllOrdersForAdmin(): Promise<OrderRecord[]> {
@@ -4192,11 +4179,9 @@ export async function updateOrderByBuyer(input: {
     throw new Error("Orden no encontrada.");
   }
 
-  const isOwner =
-    existingOrder.buyer_id === input.buyerId ||
-    (existingOrder.shipping?.email &&
-      existingOrder.shipping.email.toLowerCase() ===
-        input.buyerEmail.toLowerCase());
+  const isOwner = Boolean(
+    existingOrder.buyer_id && existingOrder.buyer_id === input.buyerId,
+  );
 
   if (!isOwner) {
     throw new Error("No tienes permiso para modificar esta orden.");

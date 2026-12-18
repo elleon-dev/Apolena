@@ -1,4 +1,9 @@
-import { AIProviderId, ApiKeysOverride, GenerationJob } from "./types";
+import {
+  AIProviderId,
+  ApiKeysOverride,
+  GenerationJob,
+  GenerationJobSettings,
+} from "./types";
 import { FAMOUS_CHARACTERS, FamousCharacter } from "@/data/characters";
 import { getWallArtCharacterById } from "./db-service";
 import { runMultiModelFusionPipeline } from "./ai-providers";
@@ -18,6 +23,7 @@ export interface EnqueueJobParams {
   apiKeys?: ApiKeysOverride;
   petName?: string;
   species?: "dog" | "cat" | "both" | "other";
+  settings?: GenerationJobSettings;
 }
 
 // Store transient API keys & extra reference angles in memory per job (never persisted to database)
@@ -162,6 +168,7 @@ export async function enqueueJob(
     status: "pending",
     progress: 5,
     currentStep: "Encolando fusión multimodal de imágenes...",
+    settings: params.settings,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };

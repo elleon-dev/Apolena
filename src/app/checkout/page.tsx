@@ -121,7 +121,7 @@ function CheckoutContent() {
   const [docNumber, setDocNumber] = useState("");
   const [department, setDepartment] = useState("Lima");
   const [province, setProvince] = useState("Lima");
-  const [district, setDistrict] = useState("Miraflores");
+  const [district, setDistrict] = useState("");
   const [address, setAddress] = useState("");
   const [reference, setReference] = useState("");
   const [deliveryPin, setDeliveryPin] = useState<DeliveryPinLocation | null>(
@@ -160,6 +160,7 @@ function CheckoutContent() {
   // Submission & Confirmation State
   const [isDraftReady, setIsDraftReady] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const isRedirectingToSuccessRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [createdOrder, setCreatedOrder] = useState<OrderRecord | null>(null);
   const [appliedCoupon, setAppliedCoupon] =
@@ -258,14 +259,51 @@ function CheckoutContent() {
           if (data.user.district) setDistrict((prev) => prev || data.user.district);
           if (data.user.department) setDepartment((prev) => prev || data.user.department);
         } else {
-          router.replace(`/auth/login?callbackUrl=${encodeURIComponent("/checkout")}`);
+          setCurrentUser(null);
         }
       })
       .catch(() => {
-        router.replace(`/auth/login?callbackUrl=${encodeURIComponent("/checkout")}`);
+        setCurrentUser(null);
       })
       .finally(() => setIsLoadingUser(false));
-  }, [searchParams, router]);
+  }, [searchParams]);
+
+  const handleOptionalSignIn = () => {
+    try {
+      const pendingData = {
+        name,
+        phone,
+        email,
+        docType,
+        docNumber,
+        department,
+        province,
+        district,
+        address,
+        reference,
+        deliveryPin,
+        notes,
+        invoiceType,
+        rucNumber,
+        legalName,
+        taxAddress,
+        paymentMethod,
+        operationNumber,
+        proofImageUrl,
+      };
+      localStorage.setItem(
+        "apolena_pending_checkout",
+        JSON.stringify(pendingData),
+      );
+    } catch {}
+    const q = new URLSearchParams({
+      callbackUrl: "/checkout?pendingOrder=true",
+      ...(email ? { email } : {}),
+      ...(name ? { name } : {}),
+      ...(phone ? { phone } : {}),
+    });
+    router.push(`/auth/login?${q.toString()}`);
+  };
 
   const handleSwitchAccount = async () => {
     try {
@@ -308,7 +346,15 @@ function CheckoutContent() {
   }, [isCartHydrated, cartCoupon, appliedCoupon]);
 
   useEffect(() => {
-    if (!isCartHydrated || !isDraftReady || createdOrder || isSubmitting) return;
+    if (
+      !isCartHydrated ||
+      !isDraftReady ||
+      createdOrder ||
+      isSubmitting ||
+      isRedirectingToSuccessRef.current
+    ) {
+      return;
+    }
     if (cartItems.length === 0) {
       try {
         if (!localStorage.getItem("apolena_checkout_draft")) {
@@ -471,46 +517,14 @@ function CheckoutContent() {
       return;
     }
 
-    if (!isCourtesyOrder && !proofImageUrl) {
-      setError("Por favor adjunta la captura o voucher de tu pago para confirmar el pedido.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError("Por favor ingresa un correo electrónico válido para enviarte tu Order ID y seguimiento.");
+      window.scrollTo({ top: 250, behavior: "smooth" });
       return;
     }
 
-    // Si el usuario no está autenticado, guardamos el borrador en localStorage y lo enviamos a login/register
-    if (!currentUser) {
-      try {
-        const pendingData = {
-          name,
-          phone,
-          email,
-          docType,
-          docNumber,
-          department,
-          province,
-          district,
-          address,
-          reference,
-          deliveryPin,
-          notes,
-          invoiceType,
-          rucNumber,
-          legalName,
-          taxAddress,
-          paymentMethod,
-          operationNumber,
-          proofImageUrl,
-        };
-        localStorage.setItem("apolena_pending_checkout", JSON.stringify(pendingData));
-      } catch {}
-
-      const callbackUrl = "/checkout?pendingOrder=true";
-      const q = new URLSearchParams({
-        callbackUrl,
-        email,
-        name,
-        phone,
-      });
-      router.push(`/auth/login?${q.toString()}`);
+    if (!isCourtesyOrder && !proofImageUrl) {
+      setError("Por favor adjunta la captura o voucher de tu pago para confirmar el pedido.");
       return;
     }
 
@@ -596,23 +610,29 @@ function CheckoutContent() {
       }
 
       const orderCode = data.order?.order_code || data.order?.id || "order";
+      isRedirectingToSuccessRef.current = true;
       try {
         sessionStorage.setItem(
           "apolena_checkout_success",
           JSON.stringify({
             order: data.order,
+            isGuestOrder: Boolean(data.isGuestOrder ?? !currentUser),
             savedAt: Date.now(),
             purchaseTrack: {
               transactionId: orderCode,
               value: totalAmount,
               shipping: shippingCost,
               paymentMethod,
-              itemName: draft.customizations?.theme_name
-                ? `Cuadro Personalizado - ${draft.customizations.theme_name}`
-                : "Cuadro Personalizado",
-              itemVariant: draft.customizations?.size_label || undefined,
+              itemName: isMultiItemCart
+                ? `Pedido Apolena (${totalItemCount} productos)`
+                : primaryItem.customizations?.product_type === "fotolienzo"
+                  ? "Fotolienzo Personalizado"
+                  : primaryItem.customizations?.theme_name
+                    ? `Cuadro Personalizado - ${primaryItem.customizations.theme_name}`
+                    : "Cuadro Personalizado",
+              itemVariant: primaryItem.customizations?.size_label || undefined,
               metaEventId: data.metaEventId || null,
-              contentId: draft.product_id || "cuadros-personalizados",
+              contentId: primaryItem.product_id || "cuadros-personalizados",
             },
           }),
         );
@@ -630,9 +650,12 @@ function CheckoutContent() {
       router.replace(`/checkout/success?order=${encodeURIComponent(orderCode)}`);
       return;
     } catch {
+      isRedirectingToSuccessRef.current = false;
       setError("Error de conexión al generar la orden.");
     } finally {
-      setIsSubmitting(false);
+      if (!isRedirectingToSuccessRef.current) {
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -849,8 +872,8 @@ function CheckoutContent() {
                 </div>
               )}
 
-              {/* CUENTA ACTIVA (SI ESTÁ LOGUEADO) */}
-              {currentUser && (
+              {/* CUENTA ACTIVA (SI ESTÁ LOGUEADO) O MODO INVITADO */}
+              {currentUser ? (
                 <div className="bg-white border border-cream-200 rounded-2xl p-4 sm:p-5 shadow-soft flex items-center justify-between">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-2xl bg-[#174B3D] text-[#c6a26c] flex items-center justify-center font-bold text-sm shadow-soft">
@@ -874,12 +897,35 @@ function CheckoutContent() {
                   <button
                     type="button"
                     onClick={handleSwitchAccount}
-                    className="text-xs text-stone-500 hover:text-stone-800 underline font-medium"
+                    className="text-xs text-stone-500 hover:text-stone-800 underline font-medium cursor-pointer"
                   >
                     Cambiar cuenta
                   </button>
                 </div>
-              )}
+              ) : !isLoadingUser ? (
+                <div className="bg-white border border-cream-200 rounded-2xl p-4 shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-stone-900 text-xs sm:text-sm">
+                        Compra rápida como invitado
+                      </span>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-[#174B3D] bg-[#174B3D]/10 px-2 py-0.5 rounded-full">
+                        Sin registro
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-stone-500">
+                      Recibirás tu Order ID y actualizaciones en el correo que ingreses abajo.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleOptionalSignIn}
+                    className="text-xs text-[#174B3D] hover:underline font-semibold self-start sm:self-center shrink-0 cursor-pointer"
+                  >
+                    ¿Ya tienes cuenta? Iniciar sesión
+                  </button>
+                </div>
+              ) : null}
 
               {/* STEP 1: DATOS DE CONTACTO Y DELIVERY */}
               <div className="bg-white border border-cream-200 rounded-3xl p-6 shadow-soft space-y-4">
@@ -965,6 +1011,40 @@ function CheckoutContent() {
                     </div>
                   </div>
 
+                  {/* MAPA INTERACTIVO Y GEOLOCALIZACIÓN PRIMERO (AUTOCOMPLETA LOS CAMPOS DE ABAJO) */}
+                  <div className="sm:col-span-2 pt-2 border-t border-cream-200">
+                    <DeliveryMapPicker
+                      address={address}
+                      district={district}
+                      department={department}
+                      value={deliveryPin}
+                      onChange={setDeliveryPin}
+                      onAutoFillLocation={(detected) => {
+                        const isLocationUnfilled =
+                          !district.trim() && !address.trim();
+                        if (detected.source === "gps" || isLocationUnfilled) {
+                          if (detected.department) setDepartment(detected.department);
+                          if (detected.province) setProvince(detected.province);
+                          if (detected.district) setDistrict(detected.district);
+                          if (detected.address) setAddress(detected.address);
+                        } else {
+                          if (!department.trim() && detected.department) {
+                            setDepartment(detected.department);
+                          }
+                          if (!province.trim() && detected.province) {
+                            setProvince(detected.province);
+                          }
+                          if (!district.trim() && detected.district) {
+                            setDistrict(detected.district);
+                          }
+                          if (!address.trim() && detected.address) {
+                            setAddress(detected.address);
+                          }
+                        }
+                      }}
+                    />
+                  </div>
+
                   <div className="space-y-1">
                     <label className="font-semibold text-stone-800 block">
                       Departamento *
@@ -981,7 +1061,7 @@ function CheckoutContent() {
 
                   <div className="space-y-1">
                     <label className="font-semibold text-stone-800 block">
-                      Distrito / Ciudad *
+                      Distrito *
                     </label>
                     <input
                       type="text"
@@ -1034,20 +1114,6 @@ function CheckoutContent() {
                       className="w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border border-cream-200 text-stone-900 focus:border-terracotta-500 focus:bg-white focus:outline-none"
                     />
                   </div>
-
-                  {/* MAPA INTERACTIVO CON PIN EXACTO */}
-                  <DeliveryMapPicker
-                    address={address}
-                    district={district}
-                    department={department}
-                    value={deliveryPin}
-                    onChange={setDeliveryPin}
-                    onSelectSuggestedAddress={(suggestedAddr) => {
-                      if (!address.trim()) {
-                        setAddress(suggestedAddr);
-                      }
-                    }}
-                  />
                 </div>
               </div>
 
@@ -1828,16 +1894,16 @@ function CheckoutContent() {
 
                 {!currentUser && (
                   <p className="text-[11px] text-stone-500 text-center leading-relaxed">
-                    Al confirmar, podrás iniciar sesión o crear tu contraseña para recibir tu <strong>Tracking ID</strong> y seguir tu pedido en vivo.
+                    No necesitas crear cuenta. Al confirmar recibirás tu <strong>Order ID</strong> por correo para rastrear tu pedido en vivo.
                   </p>
                 )}
 
                 <div className="flex items-center justify-center gap-2 text-[11px] text-stone-500 text-center">
                   <ShieldCheck className="w-4 h-4 text-sage-600 flex-shrink-0" />
                   <span>
-                    Recibirás tu <strong>Tracking ID</strong> por correo y en tu
-                    panel para seguir los 3 pasos (Fabricación → En camino →
-                    Entregado).
+                    Recibirás tu <strong>Order ID y Tracking ID</strong> por correo
+                    {currentUser ? " y en tu panel" : ""} para seguir los 3 pasos
+                    (Fabricación → En camino → Entregado).
                   </span>
                 </div>
 

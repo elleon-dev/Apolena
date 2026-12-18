@@ -94,6 +94,7 @@ export interface GenerationJobSettings {
   dedicationNote?: string;
   feedback?: GenerationJobFeedback | null;
   dismissed_from_studio?: boolean;
+  client_ip_hash?: string;
   updatedAt?: string;
 }
 

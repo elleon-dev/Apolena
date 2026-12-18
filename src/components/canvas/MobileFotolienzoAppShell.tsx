@@ -132,7 +132,7 @@ export function MobileFotolienzoAppShell({
   const [viewMode, setViewMode] = useState<"canvas" | "room">("canvas");
   const [activeSheet, setActiveSheet] = useState<ActiveSheet>(null);
   const [isZoomOpen, setIsZoomOpen] = useState(false);
-  const [mobileZoomScale, setMobileZoomScale] = useState<number>(1.75);
+  const [mobileZoomScale, setMobileZoomScale] = useState<number>(1);
 
   const frameVisual = getVisualFramePresentation(selectedFrame);
   const oriented = formatOrientedDimensions(selectedSize, orientation);
@@ -208,7 +208,10 @@ export function MobileFotolienzoAppShell({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setIsZoomOpen(true)}
+              onClick={() => {
+              setMobileZoomScale(viewMode === "room" ? 1.75 : 1);
+              setIsZoomOpen(true);
+            }}
               aria-label="Ampliar fotografía"
               className="w-8 h-8 rounded-full bg-white border border-cream-200 text-[#174B3D] flex items-center justify-center shadow-2xs cursor-pointer"
             >
@@ -227,13 +230,18 @@ export function MobileFotolienzoAppShell({
 
         {/* Viewport Visual */}
         <div
-          className={`relative px-4 py-5 flex items-center justify-center min-h-[260px] max-h-[340px] overflow-hidden select-none ${
-            viewMode === "room" ? "bg-[#ece9e2]/60" : "bg-[#F8F3EA]"
+          className={`relative flex items-center justify-center overflow-hidden select-none ${
+            viewMode === "room"
+              ? "px-1.5 pt-1.5 pb-2 bg-[#ece9e2]/60"
+              : "px-2.5 py-3.5 min-h-[360px] bg-[#F8F3EA]"
           }`}
         >
           {viewMode === "canvas" ? (
             <div
-              onClick={() => setIsZoomOpen(true)}
+              onClick={() => {
+                setMobileZoomScale(1);
+                setIsZoomOpen(true);
+              }}
               style={frameVisual.outerStyle}
               className="relative transition-all duration-300 cursor-zoom-in select-none"
             >
@@ -277,7 +285,7 @@ export function MobileFotolienzoAppShell({
                 <img
                   src={imageUrl}
                   alt={alt}
-                  className="block w-auto max-w-[78vw] max-h-[260px] object-contain select-none"
+                  className="block w-auto max-w-[86vw] max-h-[420px] object-contain select-none"
                 />
                 {hasName && (
                   <div className="pointer-events-none select-none absolute bottom-5 right-5 z-20 max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
@@ -298,15 +306,18 @@ export function MobileFotolienzoAppShell({
               </div>
             </div>
           ) : (
-            <div className="relative w-fit max-w-full rounded-xl overflow-hidden border border-cream-200 bg-[#EFEFEF] shadow-sm mx-auto">
+            <div className="relative w-full max-w-[460px] rounded-xl overflow-hidden border border-cream-200 bg-[#EFEFEF] shadow-sm mx-auto">
               <img
                 src="/images/room-sizes-reference-2.png"
                 alt="Escala de tamaños en sala"
                 draggable={false}
-                className="block w-auto max-w-full max-h-[280px] object-contain pointer-events-none select-none mx-auto"
+                className="block w-full h-auto pointer-events-none select-none mx-auto"
               />
               <div
-                onClick={() => setIsZoomOpen(true)}
+                onClick={() => {
+                  setMobileZoomScale(1.75);
+                  setIsZoomOpen(true);
+                }}
                 style={{
                   left: "50%",
                   transform: "translateX(-50%)",
@@ -805,7 +816,7 @@ export function MobileFotolienzoAppShell({
           role="dialog"
           aria-modal="true"
           aria-label="Vista ampliada de tu Fotolienzo"
-          className="fixed inset-0 z-[90] bg-stone-950/95 backdrop-blur-md flex flex-col"
+          className="fixed inset-0 !mt-0 h-[100dvh] z-[90] bg-stone-950 flex flex-col"
           onContextMenu={(e) => e.preventDefault()}
         >
           {/* Barra superior */}
@@ -834,7 +845,7 @@ export function MobileFotolienzoAppShell({
                 ) : (
                   <ZoomIn className="w-3.5 h-3.5 text-[#c6a26c]" />
                 )}
-                <span>{mobileZoomScale.toFixed(1)}x</span>
+                <span>{mobileZoomScale === 1 ? "1x" : `${mobileZoomScale}x`}</span>
               </button>
               <button
                 type="button"
@@ -847,20 +858,21 @@ export function MobileFotolienzoAppShell({
             </div>
           </div>
 
-          {/* Área desplazable con zoom */}
-          <div className="flex-1 overflow-auto flex items-center justify-center p-4 select-none">
+          {/* Área desplazable con zoom real (sin recorte lateral ni barras visibles) */}
+          <div className="flex-1 overflow-auto flex p-2.5 select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {viewMode === "room" ? (
               <div
-                className="relative w-fit max-w-full rounded-2xl overflow-hidden bg-[#EFEFEF] shadow-2xl transition-transform duration-300 origin-center"
+                className="relative m-auto shrink-0 rounded-2xl overflow-hidden bg-[#EFEFEF] shadow-2xl transition-[width] duration-200"
                 style={{
-                  transform: `scale(${mobileZoomScale})`,
+                  width: `${Math.round(94 * mobileZoomScale)}vw`,
+                  maxWidth: `${Math.round(480 * mobileZoomScale)}px`,
                 }}
               >
                 <img
                   src="/images/room-sizes-reference-2.png"
                   alt="Escala en sala ampliada"
                   draggable={false}
-                  className="block w-[88vw] max-w-[440px] h-auto object-contain pointer-events-none"
+                  className="block w-full h-auto pointer-events-none"
                 />
                 <div
                   style={{
@@ -890,13 +902,14 @@ export function MobileFotolienzoAppShell({
               </div>
             ) : (
               <div
-                className="transition-transform duration-300 origin-center"
+                className="m-auto shrink-0 transition-[width] duration-200"
                 style={{
-                  transform: `scale(${mobileZoomScale})`,
+                  width: `${Math.round(94 * mobileZoomScale)}vw`,
+                  maxWidth: `${Math.round(520 * mobileZoomScale)}px`,
                 }}
               >
                 <div
-                  className="relative select-none"
+                  className="relative w-full select-none"
                   style={{
                     ...frameVisual.outerStyle,
                     padding: frameVisual.isFramed ? "8px" : 0,
@@ -905,7 +918,7 @@ export function MobileFotolienzoAppShell({
                   }}
                 >
                   <div
-                    className="relative overflow-hidden bg-stone-900"
+                    className="relative w-full overflow-hidden bg-stone-900"
                     style={{
                       ...frameVisual.innerStyle,
                       boxShadow: frameVisual.isFramed
@@ -916,7 +929,7 @@ export function MobileFotolienzoAppShell({
                     <img
                       src={imageUrl}
                       alt={alt}
-                      className="block w-auto max-w-[82vw] max-h-[60vh] object-contain"
+                      className="block w-full h-auto object-contain"
                     />
                     {hasName && (
                       <div className="pointer-events-none select-none absolute bottom-6 right-6 z-20 max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
@@ -941,7 +954,7 @@ export function MobileFotolienzoAppShell({
           </div>
 
           {/* Barra inferior: selector rápido de medidas en Sala + niveles de zoom */}
-          <div className="px-4 py-3 border-t border-white/10 bg-stone-950/90 space-y-2 shrink-0">
+          <div className="px-4 py-3 border-t border-white/10 bg-stone-950 space-y-2 shrink-0">
             {viewMode === "room" && (
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 shrink-0 mr-1">

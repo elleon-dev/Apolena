@@ -19,13 +19,125 @@ import {
   resolveCoordinatesForLocation,
 } from "@/lib/delivery-location";
 
+export interface DetectedAddressFields {
+  address: string;
+  district: string;
+  province: string;
+  department: string;
+  source: "gps" | "pin";
+}
+
+function normalizePeruAdminName(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const cleaned = raw
+    .trim()
+    .replace(/^(Departamento de|Regi[oó]n de|Regi[oó]n|Provincia de|Distrito de)\s+/i, "")
+    .trim();
+  if (!cleaned) return "";
+  const lower = cleaned.toLowerCase();
+  if (
+    lower === "lima metropolitana" ||
+    lower === "municipalidad metropolitana de lima" ||
+    lower === "provincia de lima" ||
+    lower === "lima province" ||
+    lower === "lima region"
+  ) {
+    return "Lima";
+  }
+  if (lower.includes("constitucional del callao") || lower === "callao province") {
+    return "Callao";
+  }
+  return cleaned;
+}
+
+function extractPeruAddressFields(
+  data: any,
+  fallbackDistrict: string,
+  fallbackDepartment: string,
+): {
+  street: string;
+  district: string;
+  province: string;
+  department: string;
+  secondaryLabel: string;
+} {
+  const addr = data?.address || {};
+  const road =
+    addr.road ||
+    addr.pedestrian ||
+    addr.residential ||
+    addr.footway ||
+    addr.path ||
+    "";
+  const houseNumber = addr.house_number ? ` ${addr.house_number}` : "";
+  const street = road
+    ? `${road}${houseNumber}`.trim()
+    : "";
+
+  const rawDepartment =
+    addr.state ||
+    addr.region ||
+    (addr.city === "Callao" ? "Callao" : "") ||
+    fallbackDepartment ||
+    "Lima";
+  const department = normalizePeruAdminName(rawDepartment) || "Lima";
+
+  const rawProvince =
+    addr.province ||
+    addr.county ||
+    addr.city ||
+    department;
+  const province = normalizePeruAdminName(rawProvince) || department;
+
+  // En Perú (OSM/Nominatim), `city_district` o `suburb` suele representar el distrito real
+  // (ej. Chorrillos, Miraflores, Surco), evitando quedar en genérico "Lima".
+  const districtCandidates = [
+    addr.city_district,
+    addr.suburb,
+    addr.town,
+    addr.village,
+    addr.municipality,
+    addr.borough,
+    addr.quarter,
+    addr.neighbourhood,
+    addr.city,
+  ]
+    .map(normalizePeruAdminName)
+    .filter(Boolean);
+
+  const nonGenericDistrict = districtCandidates.find(
+    (c) => c.toLowerCase() !== "lima" && c.toLowerCase() !== department.toLowerCase(),
+  );
+  const district =
+    nonGenericDistrict ||
+    districtCandidates[0] ||
+    fallbackDistrict ||
+    department;
+
+  const postcode = addr.postcode ? ` ${addr.postcode}` : "";
+  const secondaryLabel = `${district}${department && department.toLowerCase() !== district.toLowerCase() ? `, ${department}` : ""}${postcode}`;
+
+  return {
+    street,
+    district,
+    province,
+    department,
+    secondaryLabel,
+  };
+}
+
 interface DeliveryMapPickerProps {
   address: string;
   district: string;
   department: string;
   value: DeliveryPinLocation | null;
   onChange: (pin: DeliveryPinLocation | null) => void;
-  onSelectSuggestedAddress?: (suggestedAddress: string, suggestedDistrict?: string) => void;
+  onSelectSuggestedAddress?: (
+    suggestedAddress: string,
+    suggestedDistrict?: string,
+    suggestedDepartment?: string,
+  ) => void;
+  onAutoFillLocation?: (detected: DetectedAddressFields) => void;
 }
 
 export function DeliveryMapPicker({
@@ -35,12 +147,27 @@ export function DeliveryMapPicker({
   value,
   onChange,
   onSelectSuggestedAddress,
+  onAutoFillLocation,
 }: DeliveryMapPickerProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<any>(null);
   const markerInstanceRef = useRef<any>(null);
   const tileLayerRef = useRef<any>(null);
   const leafletRef = useRef<any>(null);
+  const latestPropsRef = useRef({
+    address,
+    district,
+    department,
+    onChange,
+    onAutoFillLocation,
+  });
+  latestPropsRef.current = {
+    address,
+    district,
+    department,
+    onChange,
+    onAutoFillLocation,
+  };
 
   const [mapMode, setMapMode] = useState<"hybrid" | "streets">("hybrid");
   const [searchQuery, setSearchQuery] = useState("");
@@ -51,7 +178,12 @@ export function DeliveryMapPicker({
     value?.label || null,
   );
   const [detectedSuburb, setDetectedSuburb] = useState<string | null>(null);
+  const [detectedFields, setDetectedFields] = useState<Omit<
+    DetectedAddressFields,
+    "source"
+  > | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [statusTone, setStatusTone] = useState<"warning" | "success">("warning");
 
   // Crea el icono SVG personalizado del Pin para evitar problemas de assets PNG en Next.js
   const createPinIcon = useCallback((L: any) => {
@@ -72,9 +204,17 @@ export function DeliveryMapPicker({
     });
   }, []);
 
-  // Geocodificación inversa (Coordenadas -> Nombre de calle/número)
+  // Geocodificación inversa (Coordenadas -> Calle, Distrito, Provincia y Departamento)
   const reverseGeocode = useCallback(
-    async (lat: number, lng: number) => {
+    async (lat: number, lng: number, source: "gps" | "pin" = "pin") => {
+      const {
+        address: curAddress,
+        district: curDistrict,
+        department: curDepartment,
+        onChange: curOnChange,
+        onAutoFillLocation: curOnAutoFill,
+      } = latestPropsRef.current;
+
       setIsReverseGeocoding(true);
       try {
         const res = await fetch(
@@ -87,46 +227,60 @@ export function DeliveryMapPicker({
         );
         if (!res.ok) throw new Error("No se pudo obtener la calle");
         const data = await res.json();
-        const addr = data?.address || {};
-        const road =
-          addr.road ||
-          addr.pedestrian ||
-          addr.residential ||
-          addr.suburb ||
-          addr.neighbourhood ||
-          "";
-        const houseNumber = addr.house_number ? ` ${addr.house_number}` : "";
-        const suburb =
-          addr.suburb ||
-          addr.city_district ||
-          addr.town ||
-          addr.city ||
-          district ||
-          "Lima";
-        const postcode = addr.postcode ? ` ${addr.postcode}` : "";
+        const extracted = extractPeruAddressFields(
+          data,
+          curDistrict,
+          curDepartment,
+        );
 
-        const primaryLabel = road
-          ? `${road}${houseNumber}`
-          : data?.display_name?.split(",")?.slice(0, 2)?.join(",") ||
-            `Pin en ${district || "Mapa"}`;
-        const secondaryLabel = `${suburb}${postcode}`;
+        const primaryLabel =
+          extracted.street ||
+          data?.display_name?.split(",")?.slice(0, 2)?.join(",")?.trim() ||
+          `Pin en ${extracted.district || "Mapa"}`;
 
         setDetectedStreet(primaryLabel);
-        setDetectedSuburb(secondaryLabel);
+        setDetectedSuburb(extracted.secondaryLabel);
+        const fillableStreet =
+          extracted.street ||
+          (primaryLabel.startsWith("Pin en ") ? "" : primaryLabel);
+        setDetectedFields({
+          address: fillableStreet,
+          district: extracted.district,
+          province: extracted.province,
+          department: extracted.department,
+        });
 
-        onChange({
+        curOnChange({
           lat: Number(lat.toFixed(6)),
           lng: Number(lng.toFixed(6)),
-          label: `${primaryLabel}, ${secondaryLabel}`,
+          label: `${primaryLabel}, ${extracted.secondaryLabel}`,
           google_maps_url: buildGoogleMapsUrl(lat, lng),
         });
+
+        if (curOnAutoFill) {
+          curOnAutoFill({
+            address: fillableStreet,
+            district: extracted.district,
+            province: extracted.province,
+            department: extracted.department,
+            source,
+          });
+        }
+
+        if (source === "gps") {
+          setStatusTone("success");
+          setStatusMessage(
+            `Ubicación autocompletada por GPS: ${extracted.street ? `${extracted.street}, ` : ""}${extracted.district}, ${extracted.department}. Puedes editar el número o interior si hace falta.`,
+          );
+        }
       } catch {
-        const fallbackLabel = address
-          ? `${address}, ${district || department}`
-          : `Ubicación en ${district || department || "Lima"}`;
+        const fallbackLabel = curAddress
+          ? `${curAddress}, ${curDistrict || curDepartment}`
+          : `Ubicación en ${curDistrict || curDepartment || "Lima"}`;
         setDetectedStreet(fallbackLabel);
-        setDetectedSuburb(district || department || "Perú");
-        onChange({
+        setDetectedSuburb(curDistrict || curDepartment || "Perú");
+        setDetectedFields(null);
+        curOnChange({
           lat: Number(lat.toFixed(6)),
           lng: Number(lng.toFixed(6)),
           label: fallbackLabel,
@@ -136,12 +290,18 @@ export function DeliveryMapPicker({
         setIsReverseGeocoding(false);
       }
     },
-    [address, department, district, onChange],
+    [],
   );
 
   // Coloca o mueve el marcador en el mapa
   const placeOrUpdateMarker = useCallback(
-    (lat: number, lng: number, shouldReverseGeocode = true, flyZoom?: number) => {
+    (
+      lat: number,
+      lng: number,
+      shouldReverseGeocode = true,
+      flyZoom?: number,
+      source: "gps" | "pin" = "pin",
+    ) => {
       const L = leafletRef.current;
       const map = mapInstanceRef.current;
       if (!L || !map) return;
@@ -159,7 +319,7 @@ export function DeliveryMapPicker({
         marker.on("dragend", (event: any) => {
           const pos = event.target.getLatLng();
           if (pos) {
-            void reverseGeocode(pos.lat, pos.lng);
+            void reverseGeocode(pos.lat, pos.lng, "pin");
           }
         });
 
@@ -170,7 +330,7 @@ export function DeliveryMapPicker({
       map.flyTo([lat, lng], targetZoom, { duration: 0.65 });
 
       if (shouldReverseGeocode) {
-        void reverseGeocode(lat, lng);
+        void reverseGeocode(lat, lng, source);
       }
     },
     [createPinIcon, reverseGeocode],
@@ -380,10 +540,12 @@ export function DeliveryMapPicker({
           pos.coords.longitude,
           true,
           18,
+          "gps",
         );
       },
       () => {
         setIsLocatingGps(false);
+        setStatusTone("warning");
         setStatusMessage(
           "No pudimos acceder a tu GPS. Puedes buscar tu calle o hacer clic directamente en el mapa.",
         );
@@ -402,6 +564,8 @@ export function DeliveryMapPicker({
     }
     setDetectedStreet(null);
     setDetectedSuburb(null);
+    setDetectedFields(null);
+    setStatusMessage(null);
     onChange(null);
   };
 
@@ -489,7 +653,13 @@ export function DeliveryMapPicker({
       </div>
 
       {statusMessage && (
-        <p className="text-[11px] text-amber-800 bg-amber-50/90 border border-amber-200 px-3 py-1.5 rounded-xl">
+        <p
+          className={`text-[11px] px-3 py-1.5 rounded-xl border ${
+            statusTone === "success"
+              ? "text-emerald-900 bg-emerald-50/90 border-emerald-200"
+              : "text-amber-800 bg-amber-50/90 border-amber-200"
+          }`}
+        >
           {statusMessage}
         </p>
       )}
@@ -577,22 +747,36 @@ export function DeliveryMapPicker({
               </div>
             </div>
 
-            {onSelectSuggestedAddress &&
+            {(onSelectSuggestedAddress || onAutoFillLocation) &&
               detectedStreet &&
               !isReverseGeocoding &&
-              !address.trim() && (
+              (detectedStreet.trim().toLowerCase() !== address.trim().toLowerCase() ||
+                (detectedFields?.district &&
+                  detectedFields.district.trim().toLowerCase() !==
+                    district.trim().toLowerCase())) && (
                 <button
                   type="button"
-                  onClick={() =>
-                    onSelectSuggestedAddress(
-                      detectedStreet,
-                      detectedSuburb || undefined,
-                    )
-                  }
+                  onClick={() => {
+                    if (detectedFields && onAutoFillLocation) {
+                      onAutoFillLocation({
+                        ...detectedFields,
+                        source: "gps",
+                      });
+                    } else if (onSelectSuggestedAddress) {
+                      onSelectSuggestedAddress(
+                        detectedStreet,
+                        detectedFields?.district || detectedSuburb || undefined,
+                        detectedFields?.department || undefined,
+                      );
+                    }
+                  }}
                   className="mt-2 w-full py-1.5 px-2.5 rounded-xl bg-sage-50 hover:bg-sage-100 text-sage-800 border border-sage-200 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Check className="w-3 h-3 text-sage-600" />
-                  <span>Usar &ldquo;{detectedStreet}&rdquo; como dirección</span>
+                  <span>
+                    Aplicar &ldquo;{detectedStreet}&rdquo;
+                    {detectedFields?.district ? ` (${detectedFields.district})` : ""}
+                  </span>
                 </button>
               )}
           </div>

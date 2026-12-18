@@ -344,10 +344,12 @@ export function MobileStep3AppShell({
           </div>
         </div>
 
-        {/* Lienzo / Sala (Altura optimizada para pantalla móvil + marco proporcionado + botón Zoom) */}
+        {/* Lienzo / Sala (Altura generosa en mobile para lucir la obra y la vista en sala) */}
         <div
-          className={`relative px-3 pt-2 pb-4 flex items-center justify-center min-h-[320px] max-h-[54vh] overflow-hidden select-none ${
-            viewMode === "room" ? "bg-[#ece9e2]/70" : "bg-[#F8F3EA]"
+          className={`relative flex items-center justify-center overflow-hidden select-none ${
+            viewMode === "room"
+              ? "px-1.5 pt-1.5 pb-2 bg-[#ece9e2]/70"
+              : "px-2 pt-2.5 pb-3.5 min-h-[380px] bg-[#F8F3EA]"
           }`}
         >
           {/* MODO 1: OBRA CON MARCO EN VIVO (Marco refinado y proporcionado en mobile) */}
@@ -374,8 +376,8 @@ export function MobileStep3AppShell({
                 <ProtectedArtworkCanvas
                   src={artworkUrl}
                   alt="Retrato finalizado"
-                  maxHeightPx={360}
-                  className="rounded-none block"
+                  maxHeightPx={440}
+                  className="rounded-none block max-w-[84vw] h-auto"
                 />
 
                 {hasName && (
@@ -464,17 +466,17 @@ export function MobileStep3AppShell({
             </div>
           )}
 
-          {/* MODO 3: EN SALA (Marco delgado a escala y altura optimizada en mobile) */}
+          {/* MODO 3: EN SALA (Ancho completo en mobile para apreciar claramente el cuadro en la pared) */}
           {viewMode === "room" && (
             <div
               onContextMenu={(e) => e.preventDefault()}
-              className="relative w-fit max-w-full rounded-2xl overflow-hidden border border-cream-200 bg-[#EFEFEF] shadow-card select-none mx-auto"
+              className="relative w-full max-w-[460px] rounded-xl overflow-hidden border border-cream-200 bg-[#EFEFEF] shadow-card select-none mx-auto"
             >
               <img
                 src="/images/room-sizes-reference-2.png"
                 alt="Escala en sala"
                 draggable={false}
-                className="block w-auto max-w-full max-h-[360px] object-contain pointer-events-none mx-auto"
+                className="block w-full h-auto pointer-events-none mx-auto"
               />
               <div
                 style={{
@@ -508,7 +510,7 @@ export function MobileStep3AppShell({
           <button
             type="button"
             onClick={() => {
-              setMobileZoomScale(viewMode === "room" ? 2.1 : 1.5);
+              setMobileZoomScale(viewMode === "room" ? 1.75 : 1);
               setShowMobileZoomModal(true);
             }}
             className="absolute bottom-3 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-900/85 hover:bg-stone-900 text-white text-[11px] font-bold shadow-lg backdrop-blur-sm border border-white/15 active:scale-95 transition-transform"
@@ -1319,7 +1321,7 @@ export function MobileStep3AppShell({
       {/* =================================================================== */}
       {showMobileZoomModal && (
         <div
-          className="fixed inset-0 z-[90] bg-stone-950/95 backdrop-blur-md flex flex-col"
+          className="fixed inset-0 !mt-0 h-[100dvh] z-[90] bg-stone-950 flex flex-col"
           onContextMenu={(e) => e.preventDefault()}
           role="dialog"
           aria-modal="true"
@@ -1350,7 +1352,7 @@ export function MobileStep3AppShell({
                 ) : (
                   <ZoomIn className="w-3.5 h-3.5 text-[#c6a26c]" />
                 )}
-                <span>{mobileZoomScale.toFixed(1)}x</span>
+                <span>{mobileZoomScale === 1 ? "1x" : `${mobileZoomScale}x`}</span>
               </button>
               <button
                 type="button"
@@ -1363,20 +1365,21 @@ export function MobileStep3AppShell({
             </div>
           </div>
 
-          {/* Área desplazable con zoom */}
-          <div className="flex-1 overflow-auto flex items-center justify-center p-4 select-none">
+          {/* Área desplazable con zoom real (sin recorte lateral ni barras visibles) */}
+          <div className="flex-1 overflow-auto flex p-2.5 select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {viewMode === "room" ? (
               <div
-                className="relative w-fit max-w-full rounded-2xl overflow-hidden bg-[#EFEFEF] shadow-2xl transition-transform duration-300 origin-center"
+                className="relative m-auto shrink-0 rounded-2xl overflow-hidden bg-[#EFEFEF] shadow-2xl transition-[width] duration-200"
                 style={{
-                  transform: `scale(${mobileZoomScale})`,
+                  width: `${Math.round(94 * mobileZoomScale)}vw`,
+                  maxWidth: `${Math.round(480 * mobileZoomScale)}px`,
                 }}
               >
                 <img
                   src="/images/room-sizes-reference-2.png"
                   alt="Escala en sala ampliada"
                   draggable={false}
-                  className="block w-[88vw] max-w-[440px] h-auto object-contain pointer-events-none"
+                  className="block w-full h-auto pointer-events-none"
                 />
                 <div
                   style={{
@@ -1406,13 +1409,14 @@ export function MobileStep3AppShell({
               </div>
             ) : (
               <div
-                className="transition-transform duration-300 origin-center"
+                className="m-auto shrink-0 transition-[width] duration-200"
                 style={{
-                  transform: `scale(${mobileZoomScale})`,
+                  width: `${Math.round(94 * mobileZoomScale)}vw`,
+                  maxWidth: `${Math.round(520 * mobileZoomScale)}px`,
                 }}
               >
                 <div
-                  className="relative select-none"
+                  className="relative w-full select-none"
                   style={{
                     ...visualFrame.outerStyle,
                     padding: visualFrame.isFramed ? "8px" : 0,
@@ -1421,7 +1425,7 @@ export function MobileStep3AppShell({
                   }}
                 >
                   <div
-                    className="relative overflow-hidden bg-stone-900"
+                    className="relative w-full overflow-hidden bg-stone-900"
                     style={{
                       ...visualFrame.innerStyle,
                       boxShadow: visualFrame.isFramed
@@ -1432,8 +1436,12 @@ export function MobileStep3AppShell({
                     <ProtectedArtworkCanvas
                       src={artworkUrl}
                       alt="Retrato ampliado"
-                      maxHeightPx={480}
-                      className="rounded-none block"
+                      maxHeightPx={
+                        mobileZoomScale <= 1.05
+                          ? 760
+                          : Math.round(760 * mobileZoomScale)
+                      }
+                      className="rounded-none block !w-full !h-auto"
                     />
                     {hasName && (
                       <div className="absolute bottom-10 right-9 z-20 pointer-events-none select-none max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
@@ -1459,7 +1467,7 @@ export function MobileStep3AppShell({
           </div>
 
           {/* Barra inferior: selector rápido de medidas en Sala o niveles de zoom */}
-          <div className="px-4 py-3 border-t border-white/10 bg-stone-950/90 space-y-2 shrink-0">
+          <div className="px-4 py-3 border-t border-white/10 bg-stone-950 space-y-2 shrink-0">
             {viewMode === "room" && (
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 shrink-0 mr-1">

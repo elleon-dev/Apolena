@@ -426,6 +426,7 @@ export async function runAbandonedPortraitRecovery(
 
   const latestOrderByBuyer = new Map<string, number>();
   for (const order of recentOrders) {
+    if (!order.buyer_id) continue;
     const orderMs = order.created_at.getTime();
     const prevMs = latestOrderByBuyer.get(order.buyer_id) ?? 0;
     if (orderMs > prevMs) {
