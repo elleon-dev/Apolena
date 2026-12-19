@@ -17,6 +17,10 @@ import { CharacterSocialActions } from "@/components/CharacterSocialActions";
 import { SizeSelectorGrid } from "@/components/canvas/SizeSelectorGrid";
 import { FrameSelectorList } from "@/components/canvas/FrameSelectorList";
 import { FramePreviewModal } from "@/components/canvas/FramePreviewModal";
+import {
+  PostAddToCartModal,
+  type PostAddToCartSummary,
+} from "@/components/canvas/PostAddToCartModal";
 import { OrderSummaryCard } from "@/components/canvas/OrderSummaryCard";
 import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import { PetInscriptionColorPicker } from "@/components/canvas/PetInscriptionColorPicker";
@@ -109,7 +113,12 @@ import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
 
 export default function personalizedWallArt() {
   const router = useRouter();
-  const { addItem: addItemToCart, updateItem: updateCartItem } = useCart();
+  const {
+    addItem: addItemToCart,
+    updateItem: updateCartItem,
+    itemCount: cartItemCount,
+    openDrawer: openCartDrawer,
+  } = useCart();
   const [editingCartItemId, setEditingCartItemId] = useState<string | null>(
     null,
   );
@@ -291,8 +300,8 @@ export default function personalizedWallArt() {
     toggleLike: toggleCharLike,
     shareCharacter,
   } = useCharacterEngagement();
-  const [showNoCustomizationModal, setShowNoCustomizationModal] =
-    useState<boolean>(false);
+  const [postAddModalItem, setPostAddModalItem] =
+    useState<PostAddToCartSummary | null>(null);
   const [showPhotoGuideModal, setShowPhotoGuideModal] =
     useState<boolean>(false);
   const [showSocialShareModal, setShowSocialShareModal] =
@@ -915,18 +924,17 @@ export default function personalizedWallArt() {
     dedicationNote,
   ]);
 
-  // Cerrar lightbox / modal de confirmación con tecla Escape
+  // Cerrar lightbox de vista previa con tecla Escape
   useEffect(() => {
-    if (!previewCharacterModal && !showNoCustomizationModal) return;
+    if (!previewCharacterModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setPreviewCharacterModal(null);
-        setShowNoCustomizationModal(false);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [previewCharacterModal, showNoCustomizationModal]);
+  }, [previewCharacterModal]);
 
   // Cerrar modal de guía de foto con tecla Escape
   useEffect(() => {
@@ -1725,28 +1733,20 @@ export default function personalizedWallArt() {
       } catch {}
     } else {
       addItemToCart(cartPayload, {
-        openDrawer: true,
+        openDrawer: false,
         coupon: draft.coupon,
+      });
+      setPostAddModalItem({
+        imageUrl: finalArtUrl,
+        title: `Retrato · ${activeThemeName}`,
+        subtitle: `${selectedPrintPreset.cmDimensions} · ${selectedFrame?.name || "Canvas 3D"}`,
+        pricePen: finalPriceWithCoupon,
+        petName: hasInscription ? petInscriptionName.trim() : null,
       });
     }
   };
 
   const handleOrderButtonClick = () => {
-    const hasInscription =
-      includePetInscription && Boolean(petInscriptionName.trim());
-    const hasDedication = Boolean(dedicationNote.trim());
-
-    // Si no tiene nombre ni dedicatoria (o no tiene nombre en el lienzo), confirmar con el usuario
-    if (!hasInscription && !hasDedication) {
-      setShowNoCustomizationModal(true);
-      return;
-    }
-
-    if (!hasInscription) {
-      setShowNoCustomizationModal(true);
-      return;
-    }
-
     handleProceedToCheckout();
   };
 
@@ -3056,7 +3056,7 @@ export default function personalizedWallArt() {
               ctaLabel={
                 editingCartItemId
                   ? "Guardar cambios en el carrito"
-                  : "Agregar al carrito"
+                  : "Continuar"
               }
               onUploadNewPhotos={handleReset}
               onTryAnotherStyle={() => {
@@ -3983,7 +3983,7 @@ export default function personalizedWallArt() {
                   continueLabel={
                     editingCartItemId
                       ? "Guardar cambios en el carrito"
-                      : "Agregar al carrito"
+                      : "Continuar"
                   }
                   extraActions={
                     <>
@@ -4069,154 +4069,26 @@ export default function personalizedWallArt() {
           </>
         )}
 
-        {/* Modal Amigable: Opcionalmente agregar el nombre de la mascota antes de pasar al resumen */}
-        {showNoCustomizationModal && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Personalización opcional del nombre en el lienzo"
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/70 backdrop-blur-sm animate-in fade-in duration-200"
-            onClick={() => setShowNoCustomizationModal(false)}
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="relative max-w-md w-full bg-white rounded-3xl p-6 sm:p-7 border border-cream-200 shadow-2xl space-y-5 animate-in zoom-in-95 duration-150"
-            >
-              {/* Botón de Cierre X */}
-              <button
-                type="button"
-                onClick={() => setShowNoCustomizationModal(false)}
-                aria-label="Cerrar modal"
-                className="absolute top-4 right-4 p-2 rounded-full text-stone-400 hover:text-stone-700 hover:bg-cream-100 transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-
-              {/* Encabezado cálido de taller (sin icono de alerta) */}
-              <div className="flex items-start gap-3.5 pr-6">
-                <div className="w-11 h-11 rounded-2xl bg-[#174B3D]/10 border border-[#174B3D]/20 text-[#174B3D] flex items-center justify-center shrink-0">
-                  <PenTool className="w-5 h-5 text-[#c6a26c]" />
-                </div>
-                <div className="space-y-1">
-                  <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-[#94713F] bg-[#c6a26c]/15 px-2.5 py-0.5 rounded-full">
-                    Detalle opcional · Sin costo
-                  </span>
-                  <h3 className="font-serif text-lg sm:text-xl font-bold text-stone-900 leading-snug">
-                    ¿Quieres agregar el nombre de tu mascota?
-                  </h3>
-                  <p className="text-xs text-stone-500 leading-relaxed">
-                    Podemos grabarlo en el lienzo con tipografía pincel blanca, o dejar la obra limpia sin texto.
-                  </p>
-                </div>
-              </div>
-
-              {/* Input directo (funciona igual en Mobile y Desktop) */}
-              <div className="rounded-2xl bg-cream-50/90 border border-cream-200 p-4 space-y-3">
-                <label className="text-xs font-bold text-stone-800 flex items-center justify-between">
-                  <span>Nombre en el lienzo (opcional)</span>
-                  <span className="text-[10px] font-normal text-stone-400">
-                    {petInscriptionName.trim().length}/24
-                  </span>
-                </label>
-                <input
-                  type="text"
-                  maxLength={24}
-                  value={petInscriptionName}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setPetInscriptionName(val);
-                    setIncludePetInscription(Boolean(val.trim()));
-                  }}
-                  placeholder="Ej. Luna, Max, Linton..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-cream-300 text-sm text-stone-900 placeholder:text-stone-400 focus:border-[#174B3D] focus:outline-none"
-                />
-                {petInscriptionName.trim() ? (
-                  <div className="space-y-2">
-                    <div
-                      className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${
-                        petInscriptionColor === "dark" ||
-                        petInscriptionColor === "green"
-                          ? "bg-cream-100 border-cream-300 text-stone-700"
-                          : "bg-[#174B3D] border-[#174B3D] text-white"
-                      }`}
-                    >
-                      <span
-                        className={`text-[10px] uppercase tracking-wider font-semibold ${
-                          petInscriptionColor === "dark" ||
-                          petInscriptionColor === "green"
-                            ? "text-stone-500"
-                            : "text-[#e8d5b5]"
-                        }`}
-                      >
-                        Vista previa del trazo
-                      </span>
-                      <span
-                        style={getPetInscriptionCssStyle(petInscriptionColor)}
-                        className="font-brush text-2xl leading-none -rotate-3 pr-1"
-                      >
-                        {petInscriptionName.trim()}
-                      </span>
-                    </div>
-                    <PetInscriptionColorPicker
-                      value={petInscriptionColor}
-                      onChange={setPetInscriptionColor}
-                      compact
-                    />
-                  </div>
-                ) : (
-                  <p className="text-[11px] text-stone-500">
-                    Si lo dejas vacío, tu cuadro se preparará como arte limpio sin texto.
-                  </p>
-                )}
-              </div>
-
-              {/* Acciones claras hacia el siguiente paso (sin lenguaje de cobro/confirmación) */}
-              <div className="space-y-2.5">
-                {petInscriptionName.trim() ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIncludePetInscription(true);
-                      setShowNoCustomizationModal(false);
-                      handleProceedToCheckout();
-                    }}
-                    className="w-full py-3.5 px-5 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all cursor-pointer"
-                  >
-                    <span>
-                      Guardar nombre &ldquo;{petInscriptionName.trim()}&rdquo; y continuar
-                    </span>
-                    <ArrowRight className="w-4 h-4 text-[#c6a26c]" />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIncludePetInscription(false);
-                      setShowNoCustomizationModal(false);
-                      handleProceedToCheckout();
-                    }}
-                    className="w-full py-3.5 px-5 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all cursor-pointer"
-                  >
-                    <span>Continuar sin nombre</span>
-                    <ArrowRight className="w-4 h-4 text-[#c6a26c]" />
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => setShowNoCustomizationModal(false)}
-                  className="w-full py-2.5 px-5 rounded-full bg-cream-100 hover:bg-cream-200 text-stone-700 text-xs font-semibold flex items-center justify-center transition-all cursor-pointer"
-                >
-                  <span>Volver a personalizar mi cuadro</span>
-                </button>
-              </div>
-
-              <p className="text-[11px] text-stone-500 text-center leading-relaxed">
-                Aún no se registrará ningún pedido ni cobro. En el siguiente paso podrás revisar el resumen y tus datos de envío.
-              </p>
-            </div>
-          </div>
-        )}
+        {/* Modal de Decisión Rápida tras continuar: Ir a pagar ahora o seguir agregando */}
+        <PostAddToCartModal
+          open={Boolean(postAddModalItem)}
+          item={postAddModalItem}
+          cartItemCount={cartItemCount}
+          onClose={() => setPostAddModalItem(null)}
+          onGoToCheckout={() => {
+            setPostAddModalItem(null);
+            router.push("/checkout");
+          }}
+          onContinueShopping={() => {
+            setPostAddModalItem(null);
+            setStep(1);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+          onOpenCartDrawer={() => {
+            setPostAddModalItem(null);
+            openCartDrawer();
+          }}
+        />
 
         {/* Modal de Vista Previa Ampliada de Imágenes del Marco */}
         <FramePreviewModal

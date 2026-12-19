@@ -49,8 +49,8 @@ Consume exclusivamente componentes genéricos compartidos de `src/components/can
   - Muestra semáforo de nitidez DPI por medida (`evaluatePrintResolutionQuality`: `Calidad óptima`, `Muy buena nitidez` o `Resolución justa`).
 - **`FrameSelectorList` + `FramePreviewModal`:**
   - Selección de Bastidor 3D o Marcos con galería ampliada.
-- **`OrderSummaryCard` ("Detalles de la orden"):**
-  - Tiempos de entrega Lima/Provincia, precio del fotolienzo, ahorro, `CouponInputBox` y CTA **Continuar**.
+- **`OrderSummaryCard` ("Detalles de la orden") y `MobileFotolienzoAppShell`:**
+  - Tiempos de entrega Lima/Provincia, precio del fotolienzo, ahorro, `CouponInputBox` y CTA principal **Continuar** (o `"Guardar cambios en el carrito"` al editar un ítem existente). Al presionar **Continuar**, agrega el fotolienzo al carrito sin abrir el drawer lateral y abre `PostAddToCartModal` para decidir en 1 clic entre **Ir a pagar ahora** (`/checkout`), **Seguir agregando productos** o **Ver mi carrito**.
 
 ---
 

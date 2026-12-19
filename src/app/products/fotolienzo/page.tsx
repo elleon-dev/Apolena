@@ -25,6 +25,10 @@ import type { AppliedCouponClient } from "@/components/CouponInputBox";
 import { SizeSelectorGrid } from "@/components/canvas/SizeSelectorGrid";
 import { FrameSelectorList } from "@/components/canvas/FrameSelectorList";
 import { FramePreviewModal } from "@/components/canvas/FramePreviewModal";
+import {
+  PostAddToCartModal,
+  type PostAddToCartSummary,
+} from "@/components/canvas/PostAddToCartModal";
 import { OrderSummaryCard } from "@/components/canvas/OrderSummaryCard";
 import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import { CanvasStagePreview } from "@/components/canvas/CanvasStagePreview";
@@ -190,7 +194,12 @@ function readLocalImageDimensions(
 
 function FotolienzoStudioContent() {
   const router = useRouter();
-  const { addItem: addItemToCart, updateItem: updateCartItem } = useCart();
+  const {
+    addItem: addItemToCart,
+    updateItem: updateCartItem,
+    itemCount: cartItemCount,
+    openDrawer: openCartDrawer,
+  } = useCart();
   const searchParams = useSearchParams();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [editingCartItemId, setEditingCartItemId] = useState<string | null>(
@@ -225,6 +234,8 @@ function FotolienzoStudioContent() {
     FRAME_OPTIONS[0],
   );
   const [previewFrame, setPreviewFrame] = useState<FrameOption | null>(null);
+  const [postAddModalItem, setPostAddModalItem] =
+    useState<PostAddToCartSummary | null>(null);
 
   // Personalización opcional de nombre en el lienzo (desactivado por defecto)
   const [includePetInscription, setIncludePetInscription] = useState(false);
@@ -678,8 +689,15 @@ function FotolienzoStudioContent() {
       } catch {}
     } else {
       addItemToCart(cartPayload, {
-        openDrawer: true,
+        openDrawer: false,
         coupon: draft.coupon,
+      });
+      setPostAddModalItem({
+        imageUrl: uploadedPhoto.previewUrl,
+        title: "Fotolienzo Personalizado",
+        subtitle: `${oriented.cmDimensions} · ${selectedFrame.name}`,
+        pricePen: finalPriceWithCoupon,
+        petName: hasInscription ? petInscriptionName.trim() : null,
       });
     }
   };
@@ -1047,7 +1065,7 @@ function FotolienzoStudioContent() {
               ctaLabel={
                 editingCartItemId
                   ? "Guardar cambios en el carrito"
-                  : "Agregar al carrito"
+                  : "Continuar"
               }
             />
 
@@ -1198,7 +1216,7 @@ function FotolienzoStudioContent() {
                   continueLabel={
                     editingCartItemId
                       ? "Guardar cambios en el carrito"
-                      : "Agregar al carrito"
+                      : "Continuar"
                   }
                   extraActions={
                     <WhatsappAssistButton
@@ -1241,6 +1259,27 @@ function FotolienzoStudioContent() {
           selectedFrameId={selectedFrame.id}
           onSelect={(frame) => setSelectedFrame(frame)}
           onClose={() => setPreviewFrame(null)}
+        />
+
+        {/* Modal de Decisión Rápida tras continuar: Ir a pagar ahora o seguir agregando */}
+        <PostAddToCartModal
+          open={Boolean(postAddModalItem)}
+          item={postAddModalItem}
+          cartItemCount={cartItemCount}
+          onClose={() => setPostAddModalItem(null)}
+          onGoToCheckout={() => {
+            setPostAddModalItem(null);
+            router.push("/checkout");
+          }}
+          onContinueShopping={() => {
+            setPostAddModalItem(null);
+            setStep(1);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+          onOpenCartDrawer={() => {
+            setPostAddModalItem(null);
+            openCartDrawer();
+          }}
         />
 
         {/* Modal de Inicio de Sesión Requerido antes de Checkout */}

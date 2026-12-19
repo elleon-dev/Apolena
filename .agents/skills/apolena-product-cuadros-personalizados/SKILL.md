@@ -47,8 +47,8 @@ Este skill documenta el proceso completo de inicio a fin del producto **Estilos 
 3. **Personalización (consumiendo Componentes Genéricos de `src/components/canvas/`):**
    - `SizeSelectorGrid`: medidas oficiales 300 DPI (`20×30` S/ 160, `30×40` S/ 190, `40×60` S/ 210, `50×70` S/ 240, `60×90` S/ 275).
    - `FrameSelectorList` + `FramePreviewModal`: Bastidor 3D (`+S/ 0`), Minimalista Negro/Natural/Blanco (`+S/ 45`), Madera Gold (`+S/ 55`).
-   - Nombre de mascota opcional (`font-brush`, blanco diagonal en esquina inferior derecha) + modal amistoso opcional antes de pasar a checkout si no ingresó nombre.
-   - `OrderSummaryCard`: tiempos de entrega, cupón (`CouponInputBox`), CTA `Continuar`, más acciones exclusivas (`extraActions`: tarjeta viral `SocialShareModal` y descarga de muestra con marca de agua `exportWatermarkedPreviewImage`).
+   - Nombre de mascota opcional (`font-brush`, blanco/dorado/verde/oscuro en esquina inferior derecha) configurable directamente en el paso de personalización (sin popup bloqueante al continuar).
+   - `OrderSummaryCard` (desktop) y `MobileStep3AppShell` (mobile): tiempos de entrega, cupón (`CouponInputBox`), CTA principal **`Continuar`** (o `"Guardar cambios en el carrito"` al editar un ítem existente). Al presionar **Continuar**, agrega el cuadro al carrito sin abrir el drawer lateral y abre el modal de decisión rápida `PostAddToCartModal` (**Ir a pagar ahora** directo a `/checkout`, **Seguir agregando productos** o **Ver mi carrito**). Incluye acciones exclusivas (`extraActions`: tarjeta viral `SocialShareModal` y descarga de muestra con marca de agua `exportWatermarkedPreviewImage`).
 
 ---
 

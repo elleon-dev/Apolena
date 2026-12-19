@@ -162,7 +162,7 @@ export function MobileStep3AppShell({
   onDownloadSample,
   onOpenShareModal,
   onOrderClick,
-  ctaLabel = "Agregar al carrito",
+  ctaLabel = "Continuar",
   onUploadNewPhotos,
   onTryAnotherStyle,
   isSimulationJob,
@@ -849,10 +849,10 @@ export function MobileStep3AppShell({
           <button
             type="button"
             onClick={onOrderClick}
-            className="px-5 py-3.5 rounded-full bg-[#174B3D] hover:bg-[#123B30] active:scale-[0.98] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-card transition-all shrink-0 cursor-pointer"
+            className="px-6 py-3.5 rounded-full bg-[#174B3D] hover:bg-[#123B30] active:scale-[0.98] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-card transition-all shrink-0 cursor-pointer"
           >
-            <ShoppingBag className="w-4 h-4 text-[#c6a26c] shrink-0" />
             <span>{ctaLabel}</span>
+            <ArrowRight className="w-4 h-4 text-[#c6a26c] shrink-0" />
           </button>
         </div>
       </div>
