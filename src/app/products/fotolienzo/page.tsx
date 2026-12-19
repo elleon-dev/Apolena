@@ -1064,8 +1064,8 @@ function FotolienzoStudioContent() {
               onContinue={handleProceedToCheckout}
               ctaLabel={
                 editingCartItemId
-                  ? "Guardar cambios en el carrito"
-                  : "Continuar"
+                  ? "Guardar cambios"
+                  : "Agregar al carrito"
               }
             />
 

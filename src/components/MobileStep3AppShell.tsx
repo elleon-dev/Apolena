@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
+  ArrowUp,
   Check,
   ChevronDown,
   ChevronRight,
@@ -17,6 +18,7 @@ import {
   RefreshCw,
   Ruler,
   Share2,
+  ShieldCheck,
   ShoppingBag,
   Sparkles,
   Tag,
@@ -179,6 +181,28 @@ export function MobileStep3AppShell({
   const [isDraggingSlider, setIsDraggingSlider] = useState(false);
   const [showMobileZoomModal, setShowMobileZoomModal] = useState(false);
   const [mobileZoomScale, setMobileZoomScale] = useState<number>(1.75);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [showStickyPreview, setShowStickyPreview] = useState(false);
+
+  // Mostrar mini-vista previa viva cuando el usuario baja a elegir Medida o Marco
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setShowStickyPreview(
+          !entry.isIntersecting && entry.boundingClientRect.top < 0,
+        );
+      },
+      { threshold: 0.12 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const scrollToStage = () => {
+    stageRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const finalPrice = Math.max(
     0,
@@ -230,6 +254,73 @@ export function MobileStep3AppShell({
 
   return (
     <div className="lg:hidden -mx-4 sm:mx-0 pb-28 space-y-2.5 animate-in fade-in duration-200">
+      {/* MINI-VISTA PREVIA VIVA STICKY AL SCROLLEAR A MEDIDAS / MARCOS */}
+      <div
+        aria-hidden={!showStickyPreview}
+        className={`fixed top-[64px] sm:top-[80px] inset-x-0 z-30 lg:hidden transition-all duration-200 ${
+          showStickyPreview && !activeSheet && !showMobileZoomModal
+            ? "translate-y-0 opacity-100"
+            : "-translate-y-3 opacity-0 pointer-events-none"
+        }`}
+      >
+        <div className="bg-[#FFFBF2]/95 backdrop-blur-md border-b border-[#E8DEC8] px-3 py-2 shadow-sm">
+          <div className="max-w-lg mx-auto flex items-center justify-between gap-2.5">
+            <button
+              type="button"
+              onClick={scrollToStage}
+              className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
+            >
+              {/* Miniatura con marco actualizado en tiempo real */}
+              <div
+                style={{
+                  ...visualFrame.roomOuterStyle,
+                  padding: visualFrame.isFramed ? "3px" : 0,
+                }}
+                className="w-10 h-12 rounded-[2px] overflow-hidden bg-stone-900 shadow-sm shrink-0 transition-all duration-200"
+              >
+                <img
+                  src={artworkUrl}
+                  alt="Vista previa en vivo"
+                  className="w-full h-full object-cover object-top"
+                />
+              </div>
+              <div className="min-w-0 leading-tight">
+                <p className="text-[11px] font-bold text-[#174B3D] truncate">
+                  {shortSize} · {getShortFrameName(selectedFrame)}
+                </p>
+                <p className="text-[10px] text-stone-500 truncate mt-0.5">
+                  {hasName
+                    ? `Nombre: ${petInscriptionName.trim()}`
+                    : "Vista previa actualizada en vivo"}
+                </p>
+              </div>
+            </button>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  onChangeViewMode(viewMode === "room" ? "fusion" : "room");
+                  scrollToStage();
+                }}
+                className="px-2.5 py-1 rounded-full bg-white border border-[#D9C7AE] text-[#174B3D] text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Home className="w-3 h-3 text-[#c6a26c]" />
+                <span>{viewMode === "room" ? "Cuadro" : "En Sala"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={scrollToStage}
+                aria-label="Volver arriba a ver el cuadro"
+                className="w-7 h-7 rounded-full bg-[#174B3D]/10 text-[#174B3D] flex items-center justify-center cursor-pointer"
+              >
+                <ArrowUp className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Aviso compacto si fue modo simulación + botón 1-clic de alerta */}
       {isSimulationJob && (
         <div className="mx-2.5 p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-900 text-[11px] leading-snug space-y-2.5">
@@ -273,26 +364,29 @@ export function MobileStep3AppShell({
       {/* 1. STAGE PRINCIPAL SIEMPRE VISIBLE (OBRA + VISTAS + PROPUESTAS)      */}
       {/* =================================================================== */}
       <div className="rounded-none sm:rounded-3xl overflow-hidden bg-white border-y sm:border border-cream-200 shadow-card">
-        {/* Barra superior flotante compacta */}
-        <div className="px-3 pt-3 pb-2 flex items-center justify-between gap-2 bg-[#F8F3EA]">
+        {/* Barra superior flotante compacta (unificada con Fotolienzo) */}
+        <div
+          ref={stageRef}
+          className="px-3 pt-3 pb-2 flex items-center justify-between gap-2 bg-[#F8F3EA] scroll-mt-20"
+        >
           <div className="inline-flex items-center p-0.5 rounded-full bg-white/95 border border-cream-200 shadow-xs">
             <button
               type="button"
               onClick={() => onChangeViewMode("fusion")}
-              className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold transition-all flex items-center gap-1 ${
+              className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer ${
                 viewMode === "fusion"
                   ? "bg-[#174B3D] text-white shadow-xs"
                   : "text-stone-600"
               }`}
             >
-              <Sparkles className="w-3 h-3" />
-              <span>Obra</span>
+              <Frame className="w-3 h-3" />
+              <span>Cuadro</span>
             </button>
             {SHOW_BEFORE_AFTER_COMPARATOR && petImage && (
               <button
                 type="button"
                 onClick={() => onChangeViewMode("compare")}
-                className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold transition-all flex items-center gap-1 ${
+                className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer ${
                   viewMode === "compare"
                     ? "bg-[#174B3D] text-white shadow-xs"
                     : "text-stone-600"
@@ -305,14 +399,14 @@ export function MobileStep3AppShell({
             <button
               type="button"
               onClick={() => onChangeViewMode("room")}
-              className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold transition-all flex items-center gap-1 ${
+              className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer ${
                 viewMode === "room"
                   ? "bg-[#174B3D] text-white shadow-xs"
                   : "text-stone-600"
               }`}
             >
-              <Home className="w-3 h-3" />
-              <span>Sala</span>
+              <Home className="w-3 h-3 text-[#c6a26c]" />
+              <span>En Sala</span>
             </button>
           </div>
 
@@ -320,10 +414,10 @@ export function MobileStep3AppShell({
             <button
               type="button"
               onClick={onOpenShareModal}
-              className="ap-share-pulse inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#174B3D] text-white text-[11px] font-bold shadow-xs"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white hover:bg-cream-50 border border-[#D9C7AE] text-[#174B3D] text-[11px] font-bold shadow-2xs transition-colors cursor-pointer"
               aria-label="Compartir resultado en redes"
             >
-              <Share2 className="w-3 h-3 text-[#c6a26c]" />
+              <Share2 className="w-3 h-3 text-[#94713F]" />
               <span>Compartir</span>
             </button>
             <button
@@ -331,7 +425,7 @@ export function MobileStep3AppShell({
               onClick={onDownloadSample}
               disabled={isExportingPrint}
               aria-label="Descargar muestra con marca de agua"
-              className="w-8 h-8 rounded-full bg-white border border-cream-200 text-stone-700 flex items-center justify-center shadow-xs disabled:opacity-50"
+              className="w-8 h-8 rounded-full bg-white border border-cream-200 text-stone-700 flex items-center justify-center shadow-2xs disabled:opacity-50 cursor-pointer"
             >
               {isExportingPrint ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -565,6 +659,14 @@ export function MobileStep3AppShell({
           </div>
         )}
 
+        {/* Micro-tranquilidad anti-dudas: impresión limpia sin marcas de agua */}
+        <div className="px-3 py-2 bg-[#FFFBF2] border-t border-cream-200/70 flex items-center justify-center gap-1.5 text-[10.5px] font-semibold text-[#174B3D]">
+          <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+          <span>
+            Tu cuadro final se imprime 100% limpio, sin marcas de agua, en 300 DPI.
+          </span>
+        </div>
+
         {/* ================================================================= */}
         {/* 2. CONFIGURADOR VISUAL POR PASOS (1. MEDIDA · 2. MARCO · 3. EXTRAS) */}
         {/* ================================================================= */}
@@ -609,23 +711,43 @@ export function MobileStep3AppShell({
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
-              {catalogSizes.map((preset) => {
+            <div className="grid grid-cols-6 gap-2">
+              {catalogSizes.map((preset, idx) => {
                 const isSelected = selectedPrintPreset.id === preset.id;
                 const chipSize = getShortSizeLabel(preset);
-                const chipPrice =
-                  preset.pricePen + (selectedFrame?.priceModifierPen || 0);
+                const frameMod = selectedFrame?.priceModifierPen || 0;
+                const chipPrice = preset.pricePen + frameMod;
+                const hasComparePrice = Boolean(
+                  !couponReplacedPromo &&
+                    preset.compareAtPricePen &&
+                    preset.compareAtPricePen > preset.pricePen,
+                );
+                const compareChipPrice = hasComparePrice
+                  ? (preset.compareAtPricePen || 0) + frameMod
+                  : null;
+                const isPopularSize =
+                  preset.id === "size-40x60" ||
+                  (chipSize.includes("40") && chipSize.includes("60"));
+                const spanCls =
+                  catalogSizes.length === 5 && idx >= 3
+                    ? "col-span-3"
+                    : "col-span-2";
                 return (
                   <button
                     key={preset.id}
                     type="button"
                     onClick={() => onSelectPrintPreset(preset)}
-                    className={`relative flex flex-col items-center justify-center px-1.5 py-2.5 rounded-xl text-center transition-all cursor-pointer active:scale-[0.98] ${
+                    className={`${spanCls} relative flex flex-col items-center justify-center px-1.5 py-2.5 rounded-xl text-center transition-all cursor-pointer active:scale-[0.98] ${
                       isSelected
-                        ? "border-2 border-[#174B3D] bg-[#174B3D]/[0.04] shadow-2xs"
+                        ? "border-2 border-[#174B3D] bg-[#174B3D]/[0.05] shadow-2xs"
                         : "border border-cream-200 bg-white hover:border-stone-300"
                     }`}
                   >
+                    {isPopularSize && (
+                      <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-[#174B3D] text-[#f4dcab] text-[8px] font-extrabold uppercase tracking-wider whitespace-nowrap shadow-2xs">
+                        Más elegido
+                      </span>
+                    )}
                     <span
                       className={`text-[11px] font-bold leading-tight whitespace-nowrap ${
                         isSelected ? "text-[#174B3D]" : "text-stone-900"
@@ -633,13 +755,24 @@ export function MobileStep3AppShell({
                     >
                       {chipSize}
                     </span>
-                    <span
-                      className={`text-[11px] font-semibold mt-1 leading-none whitespace-nowrap ${
-                        isSelected ? "text-[#174B3D]" : "text-stone-500"
-                      }`}
-                    >
-                      S/ {chipPrice.toFixed(0)}
-                    </span>
+                    <div className="flex items-baseline justify-center gap-1 mt-1 leading-none">
+                      {compareChipPrice && (
+                        <span className="text-[9.5px] text-stone-400 line-through tabular-nums whitespace-nowrap">
+                          S/ {compareChipPrice.toFixed(0)}
+                        </span>
+                      )}
+                      <span
+                        className={`text-[11.5px] font-extrabold tabular-nums whitespace-nowrap ${
+                          isSelected
+                            ? "text-[#174B3D]"
+                            : compareChipPrice
+                              ? "text-[#DC2626]"
+                              : "text-stone-600"
+                        }`}
+                      >
+                        S/ {chipPrice.toFixed(0)}
+                      </span>
+                    </div>
                   </button>
                 );
               })}
@@ -664,7 +797,7 @@ export function MobileStep3AppShell({
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="flex flex-wrap justify-center gap-2">
               {catalogFrames.map((frame) => {
                 const isSelected = selectedFrame.id === frame.id;
                 const frameImg = frame.imageUrl || frame.images?.[0] || null;
@@ -677,9 +810,9 @@ export function MobileStep3AppShell({
                     key={frame.id}
                     type="button"
                     onClick={() => onSelectFrame(frame)}
-                    className={`flex flex-col items-center rounded-xl p-1.5 pb-2.5 text-center transition-all cursor-pointer active:scale-[0.98] ${
+                    className={`w-[calc(33.333%-6px)] flex flex-col items-center rounded-xl p-1.5 pb-2.5 text-center transition-all cursor-pointer active:scale-[0.98] ${
                       isSelected
-                        ? "border-2 border-[#174B3D] bg-[#174B3D]/[0.03] shadow-2xs"
+                        ? "border-2 border-[#174B3D] bg-[#174B3D]/[0.04] shadow-2xs"
                         : "border border-cream-200 bg-white hover:border-stone-300"
                     }`}
                   >
@@ -722,7 +855,7 @@ export function MobileStep3AppShell({
                       {getShortFrameName(frame)}
                     </p>
                     <p className="text-[10px] text-stone-500 leading-tight mt-0.5">
-                      {isCanvas3D ? "Bastidor 3D" : "Marco madera"}
+                      {isCanvas3D ? "Sin marco · 3D" : "Marco madera"}
                     </p>
                   </button>
                 );
@@ -757,10 +890,10 @@ export function MobileStep3AppShell({
                   <PenTool className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
                   <div className="min-w-0">
                     <p className="text-[11px] font-bold truncate">
-                      {hasName ? petInscriptionName.trim() : "Nombre"}
+                      {hasName ? petInscriptionName.trim() : "Graba su nombre"}
                     </p>
-                    <p className="text-[10px] text-stone-500 truncate">
-                      {hasName ? "Incluido" : "Gratis"}
+                    <p className="text-[10px] text-emerald-700 font-semibold truncate">
+                      {hasName ? "Incluido ✓" : "Gratis · 4 colores"}
                     </p>
                   </div>
                 </div>
@@ -794,6 +927,26 @@ export function MobileStep3AppShell({
                 <ChevronRight className="w-3.5 h-3.5 text-stone-400 shrink-0" />
               </button>
             </div>
+          </div>
+
+          {/* Accesos visibles para cambiar foto o probar otro estilo sin perder creaciones */}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={onUploadNewPhotos}
+              className="py-2.5 px-3 rounded-xl bg-white hover:bg-cream-50 border border-cream-200 text-stone-700 text-[11px] font-bold inline-flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
+              <span>Cambiar foto</span>
+            </button>
+            <button
+              type="button"
+              onClick={onTryAnotherStyle}
+              className="py-2.5 px-3 rounded-xl bg-white hover:bg-cream-50 border border-[#D9C7AE] text-[#174B3D] text-[11px] font-bold inline-flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
+              <span>Probar otro estilo</span>
+            </button>
           </div>
 
           <WhatsappAssistButton
@@ -831,19 +984,23 @@ export function MobileStep3AppShell({
               {hasName ? ` · ${petInscriptionName.trim()}` : ""}
             </p>
             <div className="flex items-baseline gap-1.5 mt-0.5">
-              <span className="text-lg font-extrabold text-stone-900 leading-none">
+              <span className="text-lg font-extrabold text-stone-900 leading-none tabular-nums">
                 S/ {finalPrice.toFixed(2)}
               </span>
               {originalPrice && savingsPen > 0 ? (
-                <span className="text-[11px] text-stone-400 line-through leading-none">
+                <span className="text-[11px] text-stone-400 line-through leading-none tabular-nums">
                   S/ {originalPrice.toFixed(2)}
                 </span>
               ) : couponDiscountPen > 0 && appliedCoupon ? (
-                <span className="text-[11px] text-stone-400 line-through leading-none">
+                <span className="text-[11px] text-stone-400 line-through leading-none tabular-nums">
                   S/ {currentUnitPrice.toFixed(2)}
                 </span>
               ) : null}
             </div>
+            <p className="text-[9.5px] font-semibold text-emerald-700 flex items-center gap-1 mt-0.5">
+              <Truck className="w-2.5 h-2.5 shrink-0" />
+              <span>Delivery incluido Lima</span>
+            </p>
           </div>
 
           <button

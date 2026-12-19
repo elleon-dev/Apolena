@@ -1,13 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
+  ArrowUp,
   Check,
   ChevronRight,
   Frame,
   Home,
-  Maximize2,
   PenTool,
   RefreshCw,
   Ruler,
@@ -23,6 +23,7 @@ import type { FrameOption } from "@/lib/print-export";
 import type { ResolvedPrintPreset } from "@/lib/pricing-discounts";
 import {
   type CanvasOrientation,
+  evaluatePrintResolutionQuality,
   formatOrientedDimensions,
   getRoomFrameCoordsForSize,
   getVisualFramePresentation,
@@ -129,6 +130,27 @@ export function MobileFotolienzoAppShell({
   const [activeSheet, setActiveSheet] = useState<ActiveSheet>(null);
   const [isZoomOpen, setIsZoomOpen] = useState(false);
   const [mobileZoomScale, setMobileZoomScale] = useState<number>(1);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [showStickyPreview, setShowStickyPreview] = useState(false);
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setShowStickyPreview(
+          !entry.isIntersecting && entry.boundingClientRect.top < 0,
+        );
+      },
+      { threshold: 0.12 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const scrollToStage = () => {
+    stageRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const frameVisual = getVisualFramePresentation(selectedFrame);
   const oriented = formatOrientedDimensions(selectedSize, orientation);
@@ -170,10 +192,79 @@ export function MobileFotolienzoAppShell({
 
   return (
     <div className="lg:hidden -mx-4 sm:mx-0 pb-28 space-y-2.5 animate-in fade-in duration-200">
-      {/* 1. STAGE PRINCIPAL COMPACTO + CONTROLES RÁPIDOS (IDÉNTICO A ESTILOS PERSONALIZADOS) */}
+      {/* MINI-VISTA PREVIA VIVA STICKY AL SCROLLEAR A MEDIDAS / MARCOS */}
+      <div
+        aria-hidden={!showStickyPreview}
+        className={`fixed top-[64px] sm:top-[80px] inset-x-0 z-30 lg:hidden transition-all duration-200 ${
+          showStickyPreview && !activeSheet && !isZoomOpen
+            ? "translate-y-0 opacity-100"
+            : "-translate-y-3 opacity-0 pointer-events-none"
+        }`}
+      >
+        <div className="bg-[#FFFBF2]/95 backdrop-blur-md border-b border-[#E8DEC8] px-3 py-2 shadow-sm">
+          <div className="max-w-lg mx-auto flex items-center justify-between gap-2.5">
+            <button
+              type="button"
+              onClick={scrollToStage}
+              className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
+            >
+              <div
+                style={{
+                  ...frameVisual.roomOuterStyle,
+                  padding: frameVisual.isFramed ? "3px" : 0,
+                }}
+                className="w-10 h-12 rounded-[2px] overflow-hidden bg-stone-900 shadow-sm shrink-0 transition-all duration-200"
+              >
+                <img
+                  src={imageUrl}
+                  alt="Vista previa en vivo"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              <div className="min-w-0 leading-tight">
+                <p className="text-[11px] font-bold text-[#174B3D] truncate">
+                  {oriented.cmDimensions} · {getShortFrameName(selectedFrame)}
+                </p>
+                <p className="text-[10px] text-stone-500 truncate mt-0.5">
+                  {hasName
+                    ? `Nombre: ${petInscriptionName.trim()}`
+                    : "Vista previa actualizada en vivo"}
+                </p>
+              </div>
+            </button>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setViewMode(viewMode === "room" ? "canvas" : "room");
+                  scrollToStage();
+                }}
+                className="px-2.5 py-1 rounded-full bg-white border border-[#D9C7AE] text-[#174B3D] text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Home className="w-3 h-3 text-[#c6a26c]" />
+                <span>{viewMode === "room" ? "Cuadro" : "En Sala"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={scrollToStage}
+                aria-label="Volver arriba a ver el fotolienzo"
+                className="w-7 h-7 rounded-full bg-[#174B3D]/10 text-[#174B3D] flex items-center justify-center cursor-pointer"
+              >
+                <ArrowUp className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 1. STAGE PRINCIPAL COMPACTO + CONTROLES RÁPIDOS (UNIFICADO CON ESTILOS PERSONALIZADOS) */}
       <div className="rounded-none sm:rounded-3xl overflow-hidden bg-white border-y sm:border border-cream-200 shadow-card">
         {/* Barra superior de modos */}
-        <div className="px-3 pt-3 pb-2 flex items-center justify-between gap-2 bg-[#F8F3EA]">
+        <div
+          ref={stageRef}
+          className="px-3 pt-3 pb-2 flex items-center justify-between gap-2 bg-[#F8F3EA] scroll-mt-20"
+        >
           <div className="inline-flex items-center p-0.5 rounded-full bg-white border border-cream-200 shadow-2xs">
             <button
               type="button"
@@ -201,27 +292,14 @@ export function MobileFotolienzoAppShell({
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-              setMobileZoomScale(viewMode === "room" ? 1.75 : 1);
-              setIsZoomOpen(true);
-            }}
-              aria-label="Ampliar fotografía"
-              className="w-8 h-8 rounded-full bg-white border border-cream-200 text-[#174B3D] flex items-center justify-center shadow-2xs cursor-pointer"
-            >
-              <Maximize2 className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={onChangePhoto}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white border border-[#D9C7AE] text-[11px] font-semibold text-[#174B3D] shadow-2xs cursor-pointer"
-            >
-              <RefreshCw className="w-3 h-3 text-[#94713F]" />
-              <span>Cambiar</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onChangePhoto}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white hover:bg-cream-50 border border-[#D9C7AE] text-[11px] font-bold text-[#174B3D] shadow-2xs transition-colors cursor-pointer"
+          >
+            <RefreshCw className="w-3 h-3 text-[#94713F]" />
+            <span>Cambiar foto</span>
+          </button>
         </div>
 
         {/* Viewport Visual */}
@@ -340,6 +418,20 @@ export function MobileFotolienzoAppShell({
               </div>
             </div>
           )}
+
+          {/* Botón flotante de Zoom unificado con Estilos Personalizados */}
+          <button
+            type="button"
+            onClick={() => {
+              setMobileZoomScale(viewMode === "room" ? 1.75 : 1);
+              setIsZoomOpen(true);
+            }}
+            className="absolute bottom-3 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-900/85 hover:bg-stone-900 text-white text-[11px] font-bold shadow-lg backdrop-blur-sm border border-white/15 active:scale-95 transition-transform cursor-pointer"
+            aria-label="Hacer zoom al fotolienzo"
+          >
+            <ZoomIn className="w-3.5 h-3.5 text-[#c6a26c]" />
+            <span>Zoom</span>
+          </button>
         </div>
 
         {/* 2. CONFIGURADOR VISUAL POR PASOS (1. MEDIDA · 2. MARCO · 3. EXTRAS) */}
@@ -386,23 +478,55 @@ export function MobileFotolienzoAppShell({
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
-              {catalogSizes.map((preset) => {
+            <div className="grid grid-cols-6 gap-2">
+              {catalogSizes.map((preset, idx) => {
                 const isSelected = selectedSize.id === preset.id;
                 const dims = formatOrientedDimensions(preset, orientation);
-                const chipPrice =
-                  preset.pricePen + (selectedFrame?.priceModifierPen || 0);
+                const frameMod = selectedFrame?.priceModifierPen || 0;
+                const chipPrice = preset.pricePen + frameMod;
+                const hasComparePrice = Boolean(
+                  !couponReplacedPromo &&
+                    preset.compareAtPricePen &&
+                    preset.compareAtPricePen > preset.pricePen,
+                );
+                const compareChipPrice = hasComparePrice
+                  ? (preset.compareAtPricePen || 0) + frameMod
+                  : null;
+                const isPopularSize =
+                  preset.id === "size-40x60" ||
+                  (dims.cmDimensions.includes("40") &&
+                    dims.cmDimensions.includes("60"));
+                const dpiQuality =
+                  photoDimensions &&
+                  photoDimensions.width > 0 &&
+                  photoDimensions.height > 0
+                    ? evaluatePrintResolutionQuality(
+                        photoDimensions.width,
+                        photoDimensions.height,
+                        preset,
+                        orientation,
+                      )
+                    : null;
+                const spanCls =
+                  catalogSizes.length === 5 && idx >= 3
+                    ? "col-span-3"
+                    : "col-span-2";
                 return (
                   <button
                     key={preset.id}
                     type="button"
                     onClick={() => onSelectSize(preset)}
-                    className={`flex flex-col items-center justify-center px-1.5 py-2.5 rounded-xl text-center transition-all cursor-pointer active:scale-[0.98] ${
+                    className={`${spanCls} relative flex flex-col items-center justify-center px-1.5 py-2.5 rounded-xl text-center transition-all cursor-pointer active:scale-[0.98] ${
                       isSelected
-                        ? "border-2 border-[#174B3D] bg-[#174B3D]/[0.04] shadow-2xs"
+                        ? "border-2 border-[#174B3D] bg-[#174B3D]/[0.05] shadow-2xs"
                         : "border border-cream-200 bg-white hover:border-stone-300"
                     }`}
                   >
+                    {isPopularSize && (
+                      <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-[#174B3D] text-[#f4dcab] text-[8px] font-extrabold uppercase tracking-wider whitespace-nowrap shadow-2xs">
+                        Más elegido
+                      </span>
+                    )}
                     <span
                       className={`text-[11px] font-bold leading-tight whitespace-nowrap ${
                         isSelected ? "text-[#174B3D]" : "text-stone-900"
@@ -410,13 +534,44 @@ export function MobileFotolienzoAppShell({
                     >
                       {dims.cmDimensions}
                     </span>
-                    <span
-                      className={`text-[11px] font-semibold mt-1 leading-none whitespace-nowrap ${
-                        isSelected ? "text-[#174B3D]" : "text-stone-500"
-                      }`}
-                    >
-                      S/ {chipPrice.toFixed(0)}
-                    </span>
+                    <div className="flex items-baseline justify-center gap-1 mt-1 leading-none">
+                      {compareChipPrice && (
+                        <span className="text-[9.5px] text-stone-400 line-through tabular-nums whitespace-nowrap">
+                          S/ {compareChipPrice.toFixed(0)}
+                        </span>
+                      )}
+                      <span
+                        className={`text-[11.5px] font-extrabold tabular-nums whitespace-nowrap ${
+                          isSelected
+                            ? "text-[#174B3D]"
+                            : compareChipPrice
+                              ? "text-[#DC2626]"
+                              : "text-stone-600"
+                        }`}
+                      >
+                        S/ {chipPrice.toFixed(0)}
+                      </span>
+                    </div>
+                    {dpiQuality && (
+                      <span className="mt-1 inline-flex items-center gap-1 text-[9px] font-semibold text-stone-500 leading-none">
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            dpiQuality.tier === "excellent"
+                              ? "bg-emerald-500"
+                              : dpiQuality.tier === "good"
+                                ? "bg-teal-500"
+                                : "bg-amber-500"
+                          }`}
+                        />
+                        <span>
+                          {dpiQuality.tier === "excellent"
+                            ? "Óptima"
+                            : dpiQuality.tier === "good"
+                              ? "Buena"
+                              : "Justa"}
+                        </span>
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -441,7 +596,7 @@ export function MobileFotolienzoAppShell({
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="flex flex-wrap justify-center gap-2">
               {catalogFrames.map((frame) => {
                 const isSelected = selectedFrame.id === frame.id;
                 const frameImg = frame.imageUrl || frame.images?.[0] || null;
@@ -454,9 +609,9 @@ export function MobileFotolienzoAppShell({
                     key={frame.id}
                     type="button"
                     onClick={() => onSelectFrame(frame)}
-                    className={`flex flex-col items-center rounded-xl p-1.5 pb-2.5 text-center transition-all cursor-pointer active:scale-[0.98] ${
+                    className={`w-[calc(33.333%-6px)] flex flex-col items-center rounded-xl p-1.5 pb-2.5 text-center transition-all cursor-pointer active:scale-[0.98] ${
                       isSelected
-                        ? "border-2 border-[#174B3D] bg-[#174B3D]/[0.03] shadow-2xs"
+                        ? "border-2 border-[#174B3D] bg-[#174B3D]/[0.04] shadow-2xs"
                         : "border border-cream-200 bg-white hover:border-stone-300"
                     }`}
                   >
@@ -499,7 +654,7 @@ export function MobileFotolienzoAppShell({
                       {getShortFrameName(frame)}
                     </p>
                     <p className="text-[10px] text-stone-500 leading-tight mt-0.5">
-                      {isCanvas3D ? "Bastidor 3D" : "Marco madera"}
+                      {isCanvas3D ? "Sin marco · 3D" : "Marco madera"}
                     </p>
                   </button>
                 );
@@ -534,10 +689,10 @@ export function MobileFotolienzoAppShell({
                   <PenTool className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
                   <div className="min-w-0">
                     <p className="text-[11px] font-bold truncate">
-                      {hasName ? petInscriptionName.trim() : "Nombre"}
+                      {hasName ? petInscriptionName.trim() : "Graba su nombre"}
                     </p>
-                    <p className="text-[10px] text-stone-500 truncate">
-                      {hasName ? "Incluido" : "Gratis"}
+                    <p className="text-[10px] text-emerald-700 font-semibold truncate">
+                      {hasName ? "Incluido ✓" : "Gratis · 4 colores"}
                     </p>
                   </div>
                 </div>
@@ -609,19 +764,23 @@ export function MobileFotolienzoAppShell({
               {hasName ? ` · ${petInscriptionName.trim()}` : ""}
             </p>
             <div className="flex items-baseline gap-1.5 mt-0.5">
-              <span className="text-lg font-extrabold text-stone-900 leading-none">
+              <span className="text-lg font-extrabold text-stone-900 leading-none tabular-nums">
                 S/ {finalPrice.toFixed(2)}
               </span>
               {originalDisplayPrice && savingsPen > 0 ? (
-                <span className="text-[11px] text-stone-400 line-through leading-none">
+                <span className="text-[11px] text-stone-400 line-through leading-none tabular-nums">
                   S/ {originalDisplayPrice.toFixed(2)}
                 </span>
               ) : couponDiscountPen > 0 && appliedCoupon ? (
-                <span className="text-[11px] text-stone-400 line-through leading-none">
+                <span className="text-[11px] text-stone-400 line-through leading-none tabular-nums">
                   S/ {unitPrice.toFixed(2)}
                 </span>
               ) : null}
             </div>
+            <p className="text-[9.5px] font-semibold text-emerald-700 flex items-center gap-1 mt-0.5">
+              <Truck className="w-2.5 h-2.5 shrink-0" />
+              <span>Delivery incluido Lima</span>
+            </p>
           </div>
 
           <button
@@ -705,9 +864,9 @@ export function MobileFotolienzoAppShell({
             {activeSheet === "name" && (
               <div className="space-y-4">
                 <p className="text-xs text-stone-600 leading-relaxed">
-                  Graba el nombre de tu mascota en tipografía pincel blanca en
-                  la esquina inferior derecha del fotolienzo (opcional, sin
-                  costo adicional).
+                  Graba el nombre de tu mascota en tipografía pincel artística
+                  (elige entre 4 colores curados) en la esquina inferior derecha
+                  del fotolienzo (opcional, sin costo adicional).
                 </p>
 
                 <div className="flex items-center justify-between p-3.5 rounded-2xl bg-cream-50 border border-cream-200">

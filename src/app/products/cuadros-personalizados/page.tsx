@@ -90,8 +90,6 @@ import {
   AlertCircle,
   Plus,
   X,
-  Dog,
-  Cat,
   PawPrint,
   Camera,
   Sparkles,
@@ -309,6 +307,8 @@ export default function personalizedWallArt() {
   const [savedCreations, setSavedCreations] = useState<SavedStudioCreation[]>(
     [],
   );
+  const [isSavedCreationsOpenMobile, setIsSavedCreationsOpenMobile] =
+    useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   const [showAuthGateModal, setShowAuthGateModal] = useState<boolean>(false);
   const [authGateReason, setAuthGateReason] = useState<
@@ -1790,25 +1790,66 @@ export default function personalizedWallArt() {
       />
 
       {/* Main Container */}
-      <main className="flex-1 max-w-[1440px] xl:max-w-[1520px] 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 w-full">
-        {/* Barra Persistente de Creaciones Guardadas (Carrito de Retratos) */}
-        {!isGenerating && savedCreations.length > 0 && (
-          <div className="mb-6 bg-white/95 border border-cream-200 rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 shrink-0">
-              <div className="w-7 h-7 rounded-xl bg-[#174B3D]/10 text-[#174B3D] flex items-center justify-center shrink-0">
-                <ShoppingBag className="w-3.5 h-3.5" />
+      <main
+        className={`flex-1 max-w-[1440px] xl:max-w-[1520px] 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 w-full ${
+          step === 3 ? "py-3 sm:py-10" : "py-8 sm:py-12"
+        }`}
+      >
+        {/* Barra Persistente de Creaciones Guardadas (Compacta y plegable en móvil para lucir la obra above-the-fold) */}
+        {!isGenerating && savedCreations.length > 0 && (() => {
+          const activeSavedItem =
+            savedCreations.find((c) => c.jobId === activeGenerationJobId) ||
+            savedCreations[0];
+          return (
+          <div className="mb-3 sm:mb-6 bg-white/95 border border-cream-200 rounded-2xl px-3 py-2 sm:px-4 sm:py-3 shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
+            {/* Cabecera táctil compacta en móvil (1 sola línea) · Estática en sm+ */}
+            <button
+              type="button"
+              onClick={() => setIsSavedCreationsOpenMobile((prev) => !prev)}
+              aria-expanded={isSavedCreationsOpenMobile}
+              className="sm:pointer-events-none flex items-center justify-between gap-2.5 shrink-0 w-full sm:w-auto text-left cursor-pointer sm:cursor-default"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                {activeSavedItem?.fusedResultUrl ? (
+                  <img
+                    src={activeSavedItem.fusedResultUrl}
+                    alt={activeSavedItem.characterName}
+                    className="sm:hidden w-7 h-7 rounded-full object-cover border border-[#174B3D]/30 shrink-0"
+                  />
+                ) : null}
+                <div className="hidden sm:flex w-7 h-7 rounded-xl bg-[#174B3D]/10 text-[#174B3D] items-center justify-center shrink-0">
+                  <ShoppingBag className="w-3.5 h-3.5" />
+                </div>
+                <div className="leading-tight min-w-0">
+                  <span className="text-xs font-bold text-stone-900 flex items-center gap-1.5 truncate">
+                    <span>Mis creaciones ({savedCreations.length})</span>
+                    {activeSavedItem && (
+                      <span className="sm:hidden font-semibold text-[#174B3D] truncate">
+                        · {activeSavedItem.characterName}
+                      </span>
+                    )}
+                  </span>
+                  <span className="hidden sm:block text-[10px] text-stone-500">
+                    Tu avance se guarda automáticamente al refrescar
+                  </span>
+                </div>
               </div>
-              <div className="leading-tight">
-                <span className="text-xs font-bold text-stone-900 block">
-                  Mis creaciones guardadas ({savedCreations.length})
-                </span>
-                <span className="text-[10px] text-stone-500 block">
-                  Tu avance se guarda automáticamente al refrescar
-                </span>
-              </div>
-            </div>
 
-            <div className="min-w-0 flex-1 w-full">
+              <span className="sm:hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cream-50 border border-cream-200 text-[10px] font-bold text-[#174B3D] shrink-0">
+                <span>{isSavedCreationsOpenMobile ? "Ocultar" : "Cambiar"}</span>
+                <ChevronDown
+                  className={`w-3 h-3 transition-transform duration-200 ${
+                    isSavedCreationsOpenMobile ? "rotate-180" : ""
+                  }`}
+                />
+              </span>
+            </button>
+
+            <div
+              className={`min-w-0 flex-1 w-full ${
+                isSavedCreationsOpenMobile ? "block" : "hidden sm:block"
+              }`}
+            >
               <Swiper
                 modules={[FreeMode]}
                 slidesPerView="auto"
@@ -1896,7 +1937,8 @@ export default function personalizedWallArt() {
               </Swiper>
             </div>
           </div>
-        )}
+          );
+        })()}
         {/* ========================================================================= */}
         {/* PANTALLA DE REVELADO / CARGA (MINIMALIST STUDIO LIGHT VIEW) */}
         {/* ========================================================================= */}
@@ -2323,443 +2365,316 @@ export default function personalizedWallArt() {
         )}
 
         {/* ========================================================================= */}
-        {/* PASO 2: SUBIR FOTO DE TU MASCOTA Y GENERAR RETRATO (#73 + #90) */}
+        {/* PASO 2: SUBIR FOTO DE TU MASCOTA Y GENERAR RETRATO */}
         {/* ========================================================================= */}
         {!isGenerating && step === 2 && (
-          <div className="space-y-6 max-w-5xl xl:max-w-6xl mx-auto animate-in fade-in duration-300">
-            {/* Navigation & Step Indicator */}
-            <div className="flex items-center justify-between">
+          <div className="space-y-4 sm:space-y-6 max-w-5xl mx-auto animate-in fade-in duration-300">
+            {/* Barra superior limpia */}
+            <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => setStep(1)}
-                className="flex items-center gap-2 px-4 py-2 rounded-full bg-white border border-cream-200 text-stone-700 hover:text-stone-900 text-xs font-medium hover:border-stone-300 transition-colors shadow-soft"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white border border-cream-200 text-stone-700 hover:text-stone-900 text-xs font-semibold hover:border-stone-300 transition-colors shadow-2xs cursor-pointer shrink-0"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Volver a personajes</span>
+                <span>Volver</span>
               </button>
 
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cream-100 border border-cream-200 text-stone-600 text-xs font-medium">
-                <Camera className="w-3.5 h-3.5 text-terracotta-500" />
-                <span>Paso 2 de 3 · Fotografía de Referencia</span>
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-cream-100 border border-cream-200 text-stone-700 text-xs font-semibold min-w-0">
+                <Camera className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
+                <span className="truncate">
+                  Paso 2 de 3 · {activeThemeName}
+                </span>
               </div>
             </div>
 
-            {/* Header Compacto */}
-            <div className="text-center space-y-2 max-w-2xl mx-auto">
-              <h2 className="font-serif text-2xl sm:text-4xl font-semibold text-stone-900 tracking-tight">
+            {/* Título directo */}
+            <div className="text-center space-y-1 max-w-xl mx-auto">
+              <h2 className="font-serif text-2xl sm:text-4xl font-bold text-[#174B3D] tracking-tight">
                 Sube la foto de tu mascota
               </h2>
-              <p className="text-stone-600 text-xs sm:text-sm leading-relaxed">
-                Selecciona una fotografía clara donde se aprecie bien el rostro,
-                los ojos y los rasgos de tu mascota para el estilo{" "}
-                <strong className="text-stone-800 font-semibold">
-                  {activeThemeName}
-                </strong>
-                .
+              <p className="text-stone-600 text-xs sm:text-sm">
+                Usa una foto nítida donde se vea bien su carita.
               </p>
             </div>
 
-            {/* Grid 2 Columnas: Izquierda (Subida / Preview) - Derecha (Tipo, Nombre y CTA) */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch">
-              {/* Columna Izquierda: Dropzone de Fotografía */}
-              <div className="lg:col-span-6 bg-white border border-cream-200 rounded-3xl p-5 sm:p-6 shadow-soft flex flex-col justify-between space-y-3">
-                <div className="flex items-center justify-between px-1">
-                  <span className="text-xs font-semibold text-stone-800 flex items-center gap-2">
-                    <PawPrint className="w-3.5 h-3.5 text-terracotta-500" />
-                    <span>Fotografía de tu Mascota</span>
-                  </span>
-                  {petImage ? (
-                    <span className="text-xs text-sage-600 font-medium flex items-center gap-1">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Fotografía lista
-                    </span>
-                  ) : (
-                    <span className="text-[11px] text-stone-400">
-                      JPG, PNG o WEBP
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex-1 flex flex-col justify-between gap-3">
-                  {!petImage ? (
-                    <div
-                      onDragOver={(e) => e.preventDefault()}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        if (!isValidatingPetPhoto && e.dataTransfer.files?.[0]) {
-                          readAndCompressImage(
-                            e.dataTransfer.files[0],
-                            setPetImage,
-                          );
-                        }
+            {/* Grid 2 Columnas: Izquierda (Foto) · Derecha (Estilo elegido + CTA directo) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
+              {/* Columna Izquierda: Dropzone / Vista previa limpia */}
+              <div className="lg:col-span-6 bg-white border border-cream-200 rounded-3xl p-4 sm:p-5 shadow-soft flex flex-col gap-3">
+                {!petImage ? (
+                  <div
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (!isValidatingPetPhoto && e.dataTransfer.files?.[0]) {
+                        readAndCompressImage(
+                          e.dataTransfer.files[0],
+                          setPetImage,
+                        );
+                      }
+                    }}
+                    onClick={() => {
+                      if (!isValidatingPetPhoto) fileInput1Ref.current?.click();
+                    }}
+                    className="relative w-full min-h-[240px] sm:min-h-[290px] max-h-[350px] rounded-2xl border-2 border-dashed border-cream-300 hover:border-[#174B3D] bg-cream-50/70 hover:bg-[#174B3D]/[0.03] flex flex-col items-center justify-center p-6 text-center cursor-pointer transition-all group"
+                  >
+                    <input
+                      ref={fileInput1Ref}
+                      type="file"
+                      accept="image/*"
+                      disabled={isValidatingPetPhoto}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (file) readAndCompressImage(file, setPetImage);
                       }}
+                      className="hidden"
+                    />
+                    <div className="w-12 h-12 rounded-full bg-white border border-cream-200 flex items-center justify-center text-[#174B3D] mb-3 shadow-soft transition-transform group-hover:scale-105">
+                      <Upload className="w-5 h-5" />
+                    </div>
+                    <p className="text-sm sm:text-base font-bold text-stone-900 mb-1">
+                      Elegir foto desde tu galería
+                    </p>
+                    <p className="text-xs text-stone-500">
+                      JPG, PNG o WEBP
+                    </p>
+                    {isValidatingPetPhoto ? (
+                      <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-[#174B3D] px-4 py-2 text-xs font-semibold text-white">
+                        <Loader2 className="h-4 w-4 animate-spin text-[#c6a26c]" />
+                        Validando foto...
+                      </div>
+                    ) : fusionError ? (
+                      <div className="mt-3 max-w-sm rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium leading-relaxed text-red-700">
+                        {fusionError}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : (
+                  <div className="relative w-full min-h-[240px] sm:min-h-[290px] max-h-[350px] rounded-2xl overflow-hidden border border-cream-200 bg-[#f8f6f0] flex items-center justify-center">
+                    <img
+                      src={petImage}
+                      alt="Tu Mascota"
+                      className="w-full h-full object-contain object-center"
+                    />
+                    <span className="absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#174B3D]/90 text-white text-[10.5px] font-bold shadow-xs backdrop-blur-xs">
+                      <CheckCircle2 className="w-3 h-3 text-[#f0d59c]" />
+                      <span>Foto lista</span>
+                    </span>
+                    <button
+                      type="button"
                       onClick={() => {
                         if (!isValidatingPetPhoto) fileInput1Ref.current?.click();
                       }}
-                      className="relative w-full min-h-[250px] sm:min-h-[285px] max-h-[340px] rounded-2xl border-2 border-dashed border-cream-300 hover:border-terracotta-500 bg-cream-50/70 hover:bg-terracotta-50/30 flex flex-col items-center justify-center p-6 text-center cursor-pointer transition-all group"
+                      disabled={isValidatingPetPhoto}
+                      className="absolute bottom-3 right-3 px-3.5 py-2 rounded-full bg-white/95 backdrop-blur-xs border border-cream-200 text-stone-800 hover:text-[#174B3D] text-xs font-bold flex items-center gap-1.5 shadow-card transition-colors z-10 cursor-pointer"
                     >
-                      <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] text-[10px] font-bold">
-                        Foto 1 · Principal (obligatoria)
-                      </span>
-                      <input
-                        ref={fileInput1Ref}
-                        type="file"
-                        accept="image/*"
-                        disabled={isValidatingPetPhoto}
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = "";
-                          if (file) readAndCompressImage(file, setPetImage);
-                        }}
-                        className="hidden"
-                      />
-                      <div className="w-12 h-12 rounded-full bg-white border border-cream-200 flex items-center justify-center text-stone-600 group-hover:text-terracotta-600 mb-3 shadow-soft transition-colors">
-                        <Upload className="w-5 h-5" />
-                      </div>
-                      <p className="text-sm sm:text-base font-semibold text-stone-900 mb-1">
-                        Seleccionar o arrastrar fotografía
-                      </p>
-                      <p className="text-xs text-stone-500 max-w-xs leading-relaxed">
-                        Haz clic para buscar en tu dispositivo o arrastra el archivo aquí
-                      </p>
-                      {isValidatingPetPhoto ? (
-                        <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-[#174B3D] px-4 py-2 text-xs font-semibold text-white">
+                      <RefreshCw className="w-3.5 h-3.5 text-[#94713F]" />
+                      <span>Cambiar foto</span>
+                    </button>
+                    {isValidatingPetPhoto && (
+                      <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/85 backdrop-blur-sm">
+                        <div className="inline-flex items-center gap-2 rounded-full bg-[#174B3D] px-4 py-2 text-xs font-semibold text-white">
                           <Loader2 className="h-4 w-4 animate-spin text-[#c6a26c]" />
-                          Validando que sea una mascota...
+                          Validando foto...
                         </div>
-                      ) : fusionError ? (
-                        <div className="mt-3 max-w-sm rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium leading-relaxed text-red-700">
-                          {fusionError}
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : (
-                    <div className="relative w-full min-h-[250px] sm:min-h-[285px] max-h-[340px] rounded-2xl overflow-hidden border border-cream-200 bg-[#f8f6f0] flex items-center justify-center">
-                      <img
-                        src={petImage}
-                        alt="Tu Mascota"
-                        className="w-full h-full object-contain object-center"
-                      />
-                      <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-stone-900/75 text-white text-[10px] font-semibold">
-                        Foto 1 · Principal
-                      </span>
+                      </div>
+                    )}
+                    <input
+                      ref={fileInput1Ref}
+                      type="file"
+                      accept="image/*"
+                      disabled={isValidatingPetPhoto}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (file) readAndCompressImage(file, setPetImage);
+                      }}
+                      className="hidden"
+                    />
+                  </div>
+                )}
+
+                {/* Fotos adicionales opcionales (colapsadas por defecto) */}
+                {!secondPetImage && (
+                  <div className="space-y-2">
+                    {!showExtraPetPhotos && extraPetImages.length === 0 ? (
                       <button
-                        onClick={() => {
-                          if (!isValidatingPetPhoto) fileInput1Ref.current?.click();
-                        }}
-                        disabled={isValidatingPetPhoto}
-                        className="absolute bottom-3 right-3 px-4 py-2 rounded-full bg-white/95 backdrop-blur-xs border border-cream-200 text-stone-800 hover:text-terracotta-600 text-xs font-semibold flex items-center gap-1.5 shadow-card transition-colors z-10 cursor-pointer"
+                        type="button"
+                        onClick={() => setShowExtraPetPhotos(true)}
+                        className="w-full py-2.5 px-3.5 rounded-xl border border-dashed border-cream-300 hover:border-[#174B3D] bg-cream-50/70 hover:bg-[#174B3D]/5 text-[#174B3D] text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer"
                       >
-                        <RefreshCw className="w-3.5 h-3.5" />
-                        <span>Cambiar foto</span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <Plus className="w-3.5 h-3.5 shrink-0" />
+                          <span>Agregar más ángulos (opcional)</span>
+                        </span>
+                        <ChevronDown className="w-4 h-4 shrink-0 text-stone-400" />
                       </button>
-                      {isValidatingPetPhoto && (
-                        <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/85 backdrop-blur-sm">
-                          <div className="inline-flex items-center gap-2 rounded-full bg-[#174B3D] px-4 py-2 text-xs font-semibold text-white">
-                            <Loader2 className="h-4 w-4 animate-spin text-[#c6a26c]" />
-                            Validando fotografía...
-                          </div>
-                        </div>
-                      )}
-                      <input
-                        ref={fileInput1Ref}
-                        type="file"
-                        accept="image/*"
-                        disabled={isValidatingPetPhoto}
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = "";
-                          if (file) readAndCompressImage(file, setPetImage);
-                        }}
-                        className="hidden"
-                      />
-                    </div>
-                  )}
-
-                  {/* Fotos adicionales opcionales de la MISMA mascota (colapsadas por defecto en mobile para priorizar el CTA) */}
-                  {!secondPetImage && (
-                    <div className="pt-1 space-y-2">
-                      {!showExtraPetPhotos && extraPetImages.length === 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => setShowExtraPetPhotos(true)}
-                          className="w-full py-2.5 px-3.5 rounded-xl border border-dashed border-cream-300 hover:border-[#174B3D] bg-cream-50/70 hover:bg-[#174B3D]/5 text-[#174B3D] text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer"
-                        >
-                          <span className="inline-flex items-center gap-1.5">
-                            <Plus className="w-3.5 h-3.5 shrink-0" />
-                            <span>Agregar más ángulos (opcional · mejora el parecido)</span>
+                    ) : (
+                      <>
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="font-bold text-[#174B3D]">
+                            Ángulos extra (opcional ·{" "}
+                            {(petImage ? 1 : 0) + extraPetImages.length}/3)
                           </span>
-                          <ChevronDown className="w-4 h-4 shrink-0 text-stone-400" />
-                        </button>
-                      ) : (
-                        <>
-                          <div className="flex items-center justify-between gap-2 text-[11px]">
-                            <span className="font-bold text-[#174B3D]">
-                              Fotos extra de la misma mascota (opcional · {(petImage ? 1 : 0) + extraPetImages.length}/3)
-                            </span>
-                            {extraPetImages.length === 0 ? (
-                              <button
-                                type="button"
-                                onClick={() => setShowExtraPetPhotos(false)}
-                                className="text-stone-500 hover:text-stone-800 font-semibold cursor-pointer"
-                              >
-                                Ocultar
-                              </button>
-                            ) : (
-                              <span className="text-stone-500">
-                                Mejora el parecido facial
-                              </span>
-                            )}
-                          </div>
+                          {extraPetImages.length === 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setShowExtraPetPhotos(false)}
+                              className="text-stone-500 hover:text-stone-800 font-semibold cursor-pointer"
+                            >
+                              Ocultar
+                            </button>
+                          )}
+                        </div>
 
-                          <div className="grid grid-cols-2 gap-2.5">
-                            {[0, 1].map((slotIdx) => {
-                              const imgUrl = extraPetImages[slotIdx];
-                              if (imgUrl) {
-                                return (
-                                  <div
-                                    key={`extra-pet-${slotIdx}`}
-                                    className="relative h-24 rounded-xl overflow-hidden border border-emerald-200 bg-cream-50 group"
-                                  >
-                                    <img
-                                      src={imgUrl}
-                                      alt={`Ángulo adicional ${slotIdx + 2} de tu mascota`}
-                                      className="w-full h-full object-cover"
-                                    />
-                                    <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded-full bg-stone-900/75 text-white text-[10px] font-semibold">
-                                      Foto {slotIdx + 2}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setExtraPetImages((prev) =>
-                                          prev.filter((_, i) => i !== slotIdx),
-                                        )
-                                      }
-                                      aria-label={`Quitar foto adicional ${slotIdx + 2}`}
-                                      className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-stone-900/80 hover:bg-red-600 text-white flex items-center justify-center transition-colors cursor-pointer"
-                                    >
-                                      <X className="w-3.5 h-3.5" />
-                                    </button>
-                                  </div>
-                                );
-                              }
-
+                        <div className="grid grid-cols-2 gap-2.5">
+                          {[0, 1].map((slotIdx) => {
+                            const imgUrl = extraPetImages[slotIdx];
+                            if (imgUrl) {
                               return (
-                                <button
-                                  key={`extra-pet-empty-${slotIdx}`}
-                                  type="button"
-                                  disabled={isValidatingPetPhoto}
-                                  onClick={() =>
-                                    !petImage
-                                      ? fileInput1Ref.current?.click()
-                                      : extraPetInputRef.current?.click()
-                                  }
-                                  className="h-24 rounded-xl border-2 border-dashed border-cream-300 hover:border-[#174B3D] bg-cream-50/70 hover:bg-[#174B3D]/5 disabled:opacity-50 flex flex-col items-center justify-center gap-1 text-center px-2 transition-colors cursor-pointer"
+                                <div
+                                  key={`extra-pet-${slotIdx}`}
+                                  className="relative h-24 rounded-xl overflow-hidden border border-emerald-200 bg-cream-50 group"
                                 >
-                                  <Plus className="w-4 h-4 text-[#174B3D]" />
-                                  <span className="text-[11px] font-semibold text-stone-700">
-                                    + Foto {slotIdx + 2} (opcional)
-                                  </span>
-                                  <span className="text-[10px] text-stone-400">
-                                    Otro ángulo o luz
-                                  </span>
-                                </button>
+                                  <img
+                                    src={imgUrl}
+                                    alt={`Ángulo adicional ${slotIdx + 2} de tu mascota`}
+                                    className="w-full h-full object-cover"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExtraPetImages((prev) =>
+                                        prev.filter((_, i) => i !== slotIdx),
+                                      )
+                                    }
+                                    aria-label={`Quitar foto adicional ${slotIdx + 2}`}
+                                    className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-stone-900/80 hover:bg-red-600 text-white flex items-center justify-center transition-colors cursor-pointer"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
                               );
-                            })}
-                          </div>
+                            }
 
-                          <p className="text-[10px] text-stone-500 leading-snug">
-                            Puedes subir hasta 3 ángulos de la <strong>misma mascota</strong> para lograr un parecido aún más fiel. En el cuadro aparecerá 1 sola mascota.
-                          </p>
-                        </>
-                      )}
+                            return (
+                              <button
+                                key={`extra-pet-empty-${slotIdx}`}
+                                type="button"
+                                disabled={isValidatingPetPhoto}
+                                onClick={() =>
+                                  !petImage
+                                    ? fileInput1Ref.current?.click()
+                                    : extraPetInputRef.current?.click()
+                                }
+                                className="h-24 rounded-xl border-2 border-dashed border-cream-300 hover:border-[#174B3D] bg-cream-50/70 hover:bg-[#174B3D]/5 disabled:opacity-50 flex flex-col items-center justify-center gap-1 text-center px-2 transition-colors cursor-pointer"
+                              >
+                                <Plus className="w-4 h-4 text-[#174B3D]" />
+                                <span className="text-[11px] font-semibold text-stone-700">
+                                  + Otro ángulo
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
 
-                      <input
-                        ref={extraPetInputRef}
-                        type="file"
-                        accept="image/*"
-                        disabled={isValidatingPetPhoto}
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = "";
-                          if (file) {
-                            readAndCompressImage(file, (compressedUrl) => {
-                              if (!petImage) {
-                                setPetImage(compressedUrl);
-                              } else {
-                                setExtraPetImages((prev) =>
-                                  [...prev, compressedUrl].slice(0, 2),
-                                );
-                              }
-                            });
-                          }
-                        }}
-                        className="hidden"
-                      />
-                    </div>
-                  )}
-                </div>
+                    <input
+                      ref={extraPetInputRef}
+                      type="file"
+                      accept="image/*"
+                      disabled={isValidatingPetPhoto}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (file) {
+                          readAndCompressImage(file, (compressedUrl) => {
+                            if (!petImage) {
+                              setPetImage(compressedUrl);
+                            } else {
+                              setExtraPetImages((prev) =>
+                                [...prev, compressedUrl].slice(0, 2),
+                              );
+                            }
+                          });
+                        }
+                      }}
+                      className="hidden"
+                    />
+                  </div>
+                )}
               </div>
 
-              {/* Columna Derecha: Tipo de Mascota, Nombre en Lienzo y Botón Crear Retrato */}
-              <div className="lg:col-span-6 bg-white border border-cream-200 rounded-3xl p-5 sm:p-6 shadow-soft flex flex-col justify-between space-y-4">
-                <div className="space-y-4">
-                  {/* Selector de Tipo de Mascota */}
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-stone-800 flex items-center gap-1.5">
-                        <PawPrint className="w-3.5 h-3.5 text-terracotta-500" />
-                        <span>Tipo de mascota:</span>
-                      </span>
-                      <span className="text-[11px] text-stone-500">
-                        Garantiza fidelidad fisonómica
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2">
-                      {[
-                        { id: "dog", label: "Perro", Icon: Dog },
-                        { id: "cat", label: "Gato", Icon: Cat },
-                        { id: "other", label: "Otra Mascota", Icon: PawPrint },
-                      ].map((t) => {
-                        const Icon = t.Icon;
-                        const isSelected = petSpecies === t.id;
-                        return (
-                          <button
-                            key={t.id}
-                            type="button"
-                            onClick={() => setPetSpecies(t.id as any)}
-                            className={`py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
-                              isSelected
-                                ? "bg-[#174B3D] text-white border-[#174B3D] shadow-xs"
-                                : "bg-cream-50/70 hover:bg-cream-100 text-stone-700 border-cream-200"
-                            }`}
-                          >
-                            <Icon
-                              className={`w-3.5 h-3.5 ${
-                                isSelected ? "text-[#c6a26c]" : "text-stone-500"
-                              }`}
-                            />
-                            <span>{t.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Opción de Nombre de Mascota en el Lienzo */}
-                  <div className="pt-3 border-t border-cream-200 space-y-2.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-stone-800 flex items-center gap-1.5">
-                        <PenTool className="w-3.5 h-3.5 text-[#c6a26c]" />
-                        <span>Nombre de tu mascota en el lienzo:</span>
-                      </span>
-                      <span className="text-[11px] text-stone-500">
-                        Opcional · Pincel blanco
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => setIncludePetInscription(false)}
-                        className={`py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
-                          !includePetInscription
-                            ? "bg-[#174B3D] text-white border-[#174B3D] shadow-xs"
-                            : "bg-cream-50/70 hover:bg-cream-100 text-stone-700 border-cream-200"
-                        }`}
-                      >
-                        <Sparkles
-                          className={`w-3.5 h-3.5 ${
-                            !includePetInscription
-                              ? "text-[#c6a26c]"
-                              : "text-stone-400"
-                          }`}
-                        />
-                        <span>Solo Arte (Sin texto)</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setIncludePetInscription(true)}
-                        className={`py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
-                          includePetInscription
-                            ? "bg-[#174B3D] text-white border-[#174B3D] shadow-xs"
-                            : "bg-cream-50/70 hover:bg-cream-100 text-stone-700 border-cream-200"
-                        }`}
-                      >
-                        <PenTool
-                          className={`w-3.5 h-3.5 ${
-                            includePetInscription
-                              ? "text-[#c6a26c]"
-                              : "text-stone-400"
-                          }`}
-                        />
-                        <span>Con Nombre (Brush)</span>
-                      </button>
-                    </div>
-
-                    {includePetInscription && (
-                      <div className="pt-1 space-y-1 animate-in fade-in duration-200">
-                        <div className="relative">
-                          <input
-                            type="text"
-                            value={petInscriptionName}
-                            onChange={(e) =>
-                              setPetInscriptionName(e.target.value)
-                            }
-                            placeholder="Ej. Clattering, Max, Luna, Thor..."
-                            maxLength={35}
-                            className="w-full px-3.5 py-2 pl-9 rounded-xl bg-white border border-cream-200 text-xs text-stone-900 focus:outline-none focus:border-[#174B3D] focus:ring-1 focus:ring-[#174B3D]"
-                          />
-                          <PenTool className="w-3.5 h-3.5 text-[#c6a26c] absolute left-3 top-2.5" />
-                        </div>
-                        <p className="text-[10px] text-stone-400">
-                          Se inscribirá en color blanco con tipografía brush en la esquina inferior derecha.
-                        </p>
-                      </div>
+              {/* Columna Derecha: Resumen del estilo + CTA principal directo + Guía contextual */}
+              <div className="lg:col-span-6 bg-white border border-cream-200 rounded-3xl p-4 sm:p-6 shadow-soft flex flex-col gap-4">
+                {/* Tarjeta compacta del estilo seleccionado */}
+                <div className="flex items-center justify-between gap-3 p-2.5 rounded-2xl bg-[#FAF6EE] border border-cream-200">
+                  <div className="flex items-center gap-3 min-w-0">
+                    {(selectedCharacter.fusionSampleUrl ||
+                      selectedCharacter.characterImageUrl) && (
+                      <img
+                        src={
+                          selectedCharacter.fusionSampleUrl ||
+                          selectedCharacter.characterImageUrl
+                        }
+                        alt={activeThemeName}
+                        className="w-12 h-14 rounded-xl object-cover object-top border border-cream-200 shrink-0"
+                      />
                     )}
-                  </div>
-
-                  {/* Botón Principal Crear Retrato Ahora (antes de la guía visual para visibilidad inmediata en mobile) */}
-                  <div className="pt-2 space-y-2">
-                    <button
-                      ref={createPortraitBtnRef}
-                      type="button"
-                      onClick={handleStartFusion}
-                      disabled={!petImage || isValidatingPetPhoto}
-                      className={`w-full py-3.5 px-6 rounded-full text-xs sm:text-sm font-bold flex items-center justify-center gap-2.5 shadow-soft transition-all focus:outline-none focus:ring-4 focus:ring-[#174B3D]/30 ${
-                        petImage && !isValidatingPetPhoto
-                          ? "bg-[#174B3D] hover:bg-[#134034] text-white cursor-pointer shadow-md hover:shadow-lg hover:scale-[1.01] active:scale-[0.99]"
-                          : "bg-cream-200 text-stone-400 cursor-not-allowed"
-                      }`}
-                    >
-                      <span>
-                        {petImage
-                          ? "Ver Vista Previa GRATIS"
-                          : "Sube una foto para continuar"}
+                    <div className="min-w-0 leading-tight">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#94713F] block">
+                        Estilo elegido
                       </span>
-                      <ArrowRight className="w-4 h-4 text-[#c6a26c]" />
-                    </button>
-                    {petImage && (
-                      <p className="text-[11px] text-stone-500 text-center">
-                        Prepararemos{" "}
-                        <strong className="text-stone-800 font-medium">
-                          2 propuestas artísticas gratis
-                        </strong>{" "}
-                        en estilo{" "}
-                        <strong className="text-stone-800 font-medium">
-                          {activeThemeName}
-                        </strong>
-                        . Sin tarjeta ni registro.
+                      <p className="font-serif text-sm sm:text-base font-bold text-[#174B3D] truncate mt-0.5">
+                        {activeThemeName}
                       </p>
-                    )}
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setStep(1)}
+                    className="px-3 py-1.5 rounded-full bg-white border border-cream-200 text-[11px] font-bold text-[#174B3D] hover:bg-cream-50 transition-colors shrink-0 cursor-pointer"
+                  >
+                    Cambiar
+                  </button>
+                </div>
 
-                  {/* Guía de la foto correcta a subir */}
+                {/* Botón Principal Crear Retrato */}
+                <div className="space-y-2">
+                  <button
+                    ref={createPortraitBtnRef}
+                    type="button"
+                    onClick={handleStartFusion}
+                    disabled={!petImage || isValidatingPetPhoto}
+                    className={`w-full py-4 px-6 rounded-full text-sm font-bold flex items-center justify-center gap-2.5 shadow-soft transition-all focus:outline-none focus:ring-4 focus:ring-[#174B3D]/30 ${
+                      petImage && !isValidatingPetPhoto
+                        ? "bg-[#174B3D] hover:bg-[#134034] text-white cursor-pointer shadow-md hover:shadow-lg active:scale-[0.99]"
+                        : "bg-cream-200 text-stone-400 cursor-not-allowed"
+                    }`}
+                  >
+                    <Sparkles className="w-4 h-4 text-[#f0d59c] shrink-0" />
+                    <span>
+                      {petImage
+                        ? "Ver Vista Previa GRATIS"
+                        : "Sube una foto para continuar"}
+                    </span>
+                    <ArrowRight className="w-4 h-4 text-[#c6a26c] shrink-0" />
+                  </button>
+                  <p className="text-[11px] text-stone-500 text-center">
+                    2 propuestas gratis · Sin tarjeta ni registro. En el
+                    siguiente paso podrás agregar su nombre y elegir marco.
+                  </p>
+                </div>
+
+                {/* Guía de foto ideal: visible completa antes de subir; compacta como enlace cuando la foto ya está lista */}
+                {!petImage ? (
                   <div className="pt-3 border-t border-cream-200 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-stone-700">
-                        Ejemplo de foto ideal:
+                      <span className="text-xs font-bold text-stone-700">
+                        Ejemplo de foto ideal
                       </span>
                       <button
                         type="button"
@@ -2784,11 +2699,21 @@ export default function personalizedWallArt() {
                       <img
                         src="/images/ejemplo.jpg"
                         alt="Ejemplo de foto correcta de mascota"
-                        className="w-full h-auto max-h-[210px] object-contain mx-auto block"
+                        className="w-full h-auto max-h-[200px] object-contain mx-auto block"
                       />
                     </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="pt-2 border-t border-cream-200 text-center">
+                    <button
+                      type="button"
+                      onClick={() => setShowPhotoGuideModal(true)}
+                      className="text-[11px] font-semibold text-stone-500 hover:text-[#174B3D] underline underline-offset-2 cursor-pointer"
+                    >
+                      ¿Quieres revisar tips de fotografía? Ver guía
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -3055,8 +2980,8 @@ export default function personalizedWallArt() {
               onOrderClick={handleOrderButtonClick}
               ctaLabel={
                 editingCartItemId
-                  ? "Guardar cambios en el carrito"
-                  : "Continuar"
+                  ? "Guardar cambios"
+                  : "Agregar al carrito"
               }
               onUploadNewPhotos={handleReset}
               onTryAnotherStyle={() => {
