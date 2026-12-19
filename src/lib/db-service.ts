@@ -2647,6 +2647,18 @@ export async function syncLocalOrdersToDatabase(): Promise<void> {
   }
 }
 
+export class OrderValidationError extends Error {
+  status: number;
+  code: string;
+
+  constructor(message: string, code = "ORDER_VALIDATION_ERROR", status = 400) {
+    super(message);
+    this.name = "OrderValidationError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
 export interface CreateOrderItemInput {
   product_id?: string;
   generation_job_id?: string | null;
@@ -2716,6 +2728,45 @@ export async function createOrderWithSplitPayment(input: {
             customizations: (input.customizations || {}) as OrderItemCustomizations,
           },
         ];
+
+  // Validación TEMPRANA y autoritativa del cupón ANTES de subir archivos a Storage (evita latencia y archivos huérfanos)
+  let validatedCoupon: Awaited<ReturnType<typeof validateCouponCode>>["coupon"] | null =
+    null;
+  if (input.coupon_code && input.coupon_code.trim()) {
+    const earlyDiscountItems = rawItems.map((it) => ({
+      unitPriceWithPromo: Number(it.unit_price || 0),
+      quantity: Math.max(1, Number(it.quantity) || 1),
+      catalogDiscountUnitPen: Number(
+        it.customizations?.catalog_discount_pen || 0,
+      ),
+      allowCouponStacking: it.customizations?.allow_coupon_stacking !== false,
+    }));
+    const earlyPreCheck = resolveBestDiscountOrder(earlyDiscountItems, null);
+    const earlyCouponCheck = await validateCouponCode(
+      input.coupon_code,
+      earlyPreCheck.validationSubtotalForCoupon,
+    );
+    if (!earlyCouponCheck.valid || !earlyCouponCheck.coupon) {
+      throw new OrderValidationError(
+        earlyCouponCheck.error ||
+          "El cupón de descuento aplicado ya no es válido o fue eliminado.",
+        "INVALID_COUPON",
+        400,
+      );
+    }
+    const earlyResolution = resolveBestDiscountOrder(
+      earlyDiscountItems,
+      earlyCouponCheck.coupon,
+    );
+    if (earlyResolution.couponBeatenByPromo) {
+      throw new OrderValidationError(
+        `Tu descuento promocional actual (-S/ ${earlyResolution.beatenByPromoSavings.toFixed(2)}) ya te ofrece un ahorro mayor o igual al del cupón ${earlyCouponCheck.coupon.code} (-S/ ${earlyResolution.couponCandidateDiscountOnBase.toFixed(2)} sobre precio lista).`,
+        "INVALID_COUPON",
+        400,
+      );
+    }
+    validatedCoupon = earlyCouponCheck.coupon;
+  }
 
   const [settings, dbOrderCount, validBuyerId, cleanProofImageUrl, resolvedItems] =
     await Promise.all([
@@ -2823,10 +2874,10 @@ export async function createOrderWithSplitPayment(input: {
   );
   const shippingCost = Number(input.shipping_cost.toFixed(2));
 
-  // Validación autoritativa de cupón en servidor (Alcance 1 unidad por defecto + Mejor Beneficio sin acumulación)
+  // Aplicación del cupón previamente validado en servidor (Alcance 1 unidad por defecto + Mejor Beneficio sin acumulación)
   let appliedDiscountAmount = 0;
   let appliedCouponCode: string | null = null;
-  if (input.coupon_code && input.coupon_code.trim()) {
+  if (validatedCoupon) {
     const discountItemsInput = resolvedItems.map((it) => ({
       unitPriceWithPromo: Number(it.unit_price || 0),
       quantity: it.quantity,
@@ -2835,24 +2886,16 @@ export async function createOrderWithSplitPayment(input: {
       ),
       allowCouponStacking: it.customizations?.allow_coupon_stacking !== false,
     }));
-    const preCheck = resolveBestDiscountOrder(discountItemsInput, null);
-    const couponCheck = await validateCouponCode(
-      input.coupon_code,
-      preCheck.validationSubtotalForCoupon,
-    );
-    if (!couponCheck.valid || !couponCheck.coupon) {
-      throw new Error(
-        couponCheck.error || "El cupón de descuento ingresado no es válido.",
-      );
-    }
 
     const finalResolution = resolveBestDiscountOrder(
       discountItemsInput,
-      couponCheck.coupon,
+      validatedCoupon,
     );
     if (finalResolution.couponBeatenByPromo) {
-      throw new Error(
-        `Tu descuento promocional actual (-S/ ${finalResolution.beatenByPromoSavings.toFixed(2)}) ya te ofrece un ahorro mayor o igual al del cupón ${couponCheck.coupon.code} (-S/ ${finalResolution.couponCandidateDiscountOnBase.toFixed(2)} sobre precio lista).`,
+      throw new OrderValidationError(
+        `Tu descuento promocional actual (-S/ ${finalResolution.beatenByPromoSavings.toFixed(2)}) ya te ofrece un ahorro mayor o igual al del cupón ${validatedCoupon.code} (-S/ ${finalResolution.couponCandidateDiscountOnBase.toFixed(2)} sobre precio lista).`,
+        "INVALID_COUPON",
+        400,
       );
     }
 
@@ -2948,11 +2991,11 @@ export async function createOrderWithSplitPayment(input: {
     }
 
     appliedDiscountAmount = finalResolution.effectiveCouponDiscount;
-    appliedCouponCode = couponCheck.coupon.code;
+    appliedCouponCode = validatedCoupon.code;
     (finalCustomizations as Record<string, any>).coupon = {
-      code: couponCheck.coupon.code,
-      type: couponCheck.coupon.type,
-      value: couponCheck.coupon.value,
+      code: validatedCoupon.code,
+      type: validatedCoupon.type,
+      value: validatedCoupon.value,
       discount_amount: appliedDiscountAmount,
       apply_scope: finalResolution.appliedScope,
       applied_units: finalResolution.appliedUnits,

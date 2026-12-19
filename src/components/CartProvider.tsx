@@ -87,6 +87,68 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     };
   }, [hydrateFromStorage]);
 
+  // Revalidación automática contra servidor de cupones cacheados en localStorage
+  // (evita mantener cupones eliminados, desactivados o vencidos en el carrito)
+  useEffect(() => {
+    if (!isHydrated || !coupon?.code || items.length === 0) return;
+    let cancelled = false;
+
+    const rawSubtotal = items.reduce(
+      (sum, it) =>
+        sum +
+        (Number(it.unit_price || 0) +
+          (it.customizations?.allow_coupon_stacking === false
+            ? Math.max(0, Number(it.customizations?.catalog_discount_pen || 0))
+            : 0)) *
+          Math.max(1, it.quantity || 1),
+      0,
+    );
+
+    fetch("/api/coupons/validate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: coupon.code,
+        subtotal: Number(rawSubtotal.toFixed(2)),
+      }),
+    })
+      .then((r) => r.json().catch(() => null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        if (!data.valid || !data.coupon) {
+          const latest = loadStoredCart();
+          if (latest.coupon?.code === coupon.code) {
+            setCouponState(null);
+            saveStoredCart({
+              items: latest.items,
+              coupon: null,
+              updated_at: new Date().toISOString(),
+            });
+          }
+          try {
+            const rawDraft = localStorage.getItem("apolena_checkout_draft");
+            if (rawDraft) {
+              const parsed = JSON.parse(rawDraft);
+              if (parsed?.coupon?.code === coupon.code) {
+                delete parsed.coupon;
+                localStorage.setItem(
+                  "apolena_checkout_draft",
+                  JSON.stringify(parsed),
+                );
+              }
+            }
+          } catch {}
+        }
+      })
+      .catch(() => {
+        // Error de red puntual: no borrar el cupón silenciosamente
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isHydrated, coupon?.code, items.length, isDrawerOpen]);
+
   const persist = useCallback(
     (nextItems: CartItem[], nextCoupon: CartCouponSnapshot | null) => {
       setItems(nextItems);

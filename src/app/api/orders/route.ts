@@ -3,6 +3,7 @@ import {
   createOrderWithSplitPayment,
   getAuthoritativeSessionUser,
   getOrdersByBuyer,
+  OrderValidationError,
   PaymentMethod,
 } from "@/lib/db-service";
 import {
@@ -312,6 +313,15 @@ export async function POST(request: Request) {
       isGuestOrder: !sessionUser,
     });
   } catch (error: any) {
+    if (error instanceof OrderValidationError) {
+      return NextResponse.json(
+        {
+          error: error.message,
+          code: error.code,
+        },
+        { status: error.status },
+      );
+    }
     return NextResponse.json(
       { error: error?.message || "No se pudo generar la orden de compra." },
       { status: 500 },

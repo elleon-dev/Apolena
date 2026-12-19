@@ -161,6 +161,73 @@ const checkoutFormSchema = z
 
 type CheckoutFormValues = z.infer<typeof checkoutFormSchema>;
 
+/**
+ * Comprime la captura/foto del voucher en el navegador (máx. 1400 px, JPEG 82%)
+ * para evitar superar el límite de 4.5 MB de Vercel Serverless y acelerar el envío móvil.
+ */
+async function compressVoucherFile(file: File): Promise<string> {
+  const readRawDataUrl = () =>
+    new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("No se pudo leer el archivo."));
+      reader.readAsDataURL(file);
+    });
+
+  if (typeof window === "undefined" || !file.type.startsWith("image/")) {
+    return readRawDataUrl();
+  }
+
+  try {
+    const rawUrl = await readRawDataUrl();
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Imagen no decodificable"));
+      el.src = rawUrl;
+    });
+
+    const maxDim = 1400;
+    const natW = img.naturalWidth || img.width;
+    const natH = img.naturalHeight || img.height;
+    if (!natW || !natH) return rawUrl;
+
+    const scale = Math.min(1, maxDim / Math.max(natW, natH));
+    const targetW = Math.max(1, Math.round(natW * scale));
+    const targetH = Math.max(1, Math.round(natH * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return rawUrl;
+
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0, 0, targetW, targetH);
+    ctx.drawImage(img, 0, 0, targetW, targetH);
+
+    const compressed = canvas.toDataURL("image/jpeg", 0.82);
+    return compressed && compressed.length < rawUrl.length ? compressed : rawUrl;
+  } catch {
+    return readRawDataUrl();
+  }
+}
+
+function clearCouponFromStoredDraft(codeToClear?: string) {
+  try {
+    const rawDraft = localStorage.getItem("apolena_checkout_draft");
+    if (!rawDraft) return;
+    const parsed = JSON.parse(rawDraft);
+    if (
+      parsed?.coupon &&
+      (!codeToClear || parsed.coupon.code === codeToClear)
+    ) {
+      delete parsed.coupon;
+      localStorage.setItem("apolena_checkout_draft", JSON.stringify(parsed));
+    }
+  } catch {}
+}
+
 function CheckoutContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -253,6 +320,9 @@ function CheckoutContent() {
   const [showOperationNumberField, setShowOperationNumberField] = useState(false);
   const isRedirectingToSuccessRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const [couponRemovedNotice, setCouponRemovedNotice] = useState<string | null>(
+    null,
+  );
   const [createdOrder, setCreatedOrder] = useState<OrderRecord | null>(null);
   const [appliedCoupon, setAppliedCoupon] =
     useState<AppliedCouponClient | null>(null);
@@ -510,6 +580,7 @@ function CheckoutContent() {
         discountResolution.couponBelowMinOrder) &&
       appliedCoupon
     ) {
+      clearCouponFromStoredDraft(appliedCoupon.code);
       setAppliedCoupon(null);
       setCartCoupon(null);
     }
@@ -517,6 +588,73 @@ function CheckoutContent() {
     discountResolution.couponBeatenByPromo,
     discountResolution.couponBelowMinOrder,
     appliedCoupon,
+    setCartCoupon,
+  ]);
+
+  // Revalidación en vivo del cupón cargado en checkout contra el servidor
+  // (detecta cupones eliminados, desactivados, vencidos o agotados antes de que el usuario pague)
+  const appliedCouponCode = appliedCoupon?.code || null;
+  const validationSubtotalForCoupon =
+    discountResolution.validationSubtotalForCoupon;
+  useEffect(() => {
+    if (!isDraftReady || !appliedCouponCode) return;
+    let cancelled = false;
+
+    fetch("/api/coupons/validate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: appliedCouponCode,
+        subtotal: validationSubtotalForCoupon,
+      }),
+    })
+      .then((r) => r.json().catch(() => null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        if (!data.valid || !data.coupon) {
+          clearCouponFromStoredDraft(appliedCouponCode);
+          setAppliedCoupon(null);
+          setCartCoupon(null);
+          setCouponRemovedNotice(
+            `El cupón "${appliedCouponCode}" ya no está disponible (${data.error || "eliminado o vencido"}) y fue retirado automáticamente. Revisa el monto actualizado antes de pagar.`,
+          );
+          return;
+        }
+        // Sincronizar cambios si el admin actualizó valor/alcance del cupón
+        const live = data.coupon;
+        setAppliedCoupon((prev) => {
+          if (!prev || prev.code !== live.code) return prev;
+          if (
+            prev.value === live.value &&
+            prev.type === live.type &&
+            prev.applyScope === live.applyScope &&
+            prev.minOrderAmount === live.minOrderAmount
+          ) {
+            return prev;
+          }
+          const refreshed: AppliedCouponClient = {
+            ...prev,
+            type: live.type,
+            value: live.value,
+            minOrderAmount: live.minOrderAmount,
+            applyScope: live.applyScope,
+            discountAmount: Number(data.discountAmount || prev.discountAmount),
+          };
+          setCartCoupon(refreshed);
+          return refreshed;
+        });
+      })
+      .catch(() => {
+        // Error de red puntual: el servidor volverá a validar al enviar la orden
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isDraftReady,
+    appliedCouponCode,
+    validationSubtotalForCoupon,
     setCartCoupon,
   ]);
 
@@ -632,6 +770,7 @@ function CheckoutContent() {
   const onValidOrderSubmit = async (values: CheckoutFormValues) => {
     setError(null);
     setProofError(null);
+    setCouponRemovedNotice(null);
 
     if (!isCourtesyOrder && !proofImageUrl) {
       setProofError(
@@ -646,6 +785,9 @@ function CheckoutContent() {
     }
 
     setIsSubmitting(true);
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 45_000);
 
     try {
       const primaryItem = effectiveItems[0];
@@ -669,6 +811,7 @@ function CheckoutContent() {
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           product_id: primaryItem.product_id,
           generation_job_id: primaryItem.generation_job_id || null,
@@ -730,9 +873,42 @@ function CheckoutContent() {
         }),
       });
 
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: any = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        data = {};
+      }
+
       if (!res.ok) {
-        setError(data.error || "No se pudo procesar tu orden.");
+        if (res.status === 413) {
+          setError(
+            "La imagen del voucher es demasiado pesada. Intenta adjuntar una captura de pantalla más liviana.",
+          );
+        } else if (data?.code === "INVALID_COUPON") {
+          const invalidCode = effectiveAppliedCoupon?.code || "";
+          clearCouponFromStoredDraft(invalidCode);
+          setAppliedCoupon(null);
+          setCartCoupon(null);
+          setCouponRemovedNotice(
+            `El cupón${invalidCode ? ` "${invalidCode}"` : ""} ya no es válido y fue retirado. Verifica el nuevo total y vuelve a confirmar tu pedido.`,
+          );
+          setError(
+            data.error ||
+              "El cupón aplicado ya no es válido y fue retirado automáticamente. Revisa el monto actualizado y vuelve a intentar.",
+          );
+        } else {
+          setError(
+            data.error ||
+              "No se pudo procesar tu orden en este momento. Intenta nuevamente.",
+          );
+        }
+        setTimeout(() => {
+          document
+            .getElementById("checkout-submit-error")
+            ?.scrollIntoView({ behavior: "smooth", block: "center" });
+        }, 60);
         return;
       }
 
@@ -776,10 +952,22 @@ function CheckoutContent() {
 
       router.replace(`/checkout/success?order=${encodeURIComponent(orderCode)}`);
       return;
-    } catch {
+    } catch (err: any) {
       isRedirectingToSuccessRef.current = false;
-      setError("Error de conexión al generar la orden.");
+      if (err?.name === "AbortError") {
+        setError(
+          "La solicitud tardó demasiado en responder. Verifica tu conexión a internet e intenta nuevamente.",
+        );
+      } else {
+        setError("Error de conexión al generar la orden. Intenta nuevamente.");
+      }
+      setTimeout(() => {
+        document
+          .getElementById("checkout-submit-error")
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 60);
     } finally {
+      clearTimeout(timeoutId);
       if (!isRedirectingToSuccessRef.current) {
         setIsSubmitting(false);
       }
@@ -1438,6 +1626,7 @@ function CheckoutContent() {
                         : null
                     }
                     onApply={(coupon) => {
+                      setCouponRemovedNotice(null);
                       setAppliedCoupon(coupon);
                       setCartCoupon(coupon);
                     }}
@@ -1765,15 +1954,18 @@ function CheckoutContent() {
                       type="file"
                       accept="image/*"
                       aria-invalid={Boolean(proofError)}
-                      onChange={(e) => {
+                      onChange={async (e) => {
                         const file = e.target.files?.[0];
                         if (!file) return;
-                        const reader = new FileReader();
-                        reader.onload = (ev) => {
-                          setProofImageUrl(ev.target?.result as string);
+                        try {
+                          const compressedUrl = await compressVoucherFile(file);
+                          setProofImageUrl(compressedUrl);
                           setProofError(null);
-                        };
-                        reader.readAsDataURL(file);
+                        } catch {
+                          setProofError(
+                            "No se pudo leer la imagen del voucher. Intenta con otra captura.",
+                          );
+                        }
                       }}
                       className={`w-full px-3 py-2 rounded-xl border text-stone-700 text-[11px] file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-[#174B3D] file:text-white hover:file:bg-[#0f3229] file:cursor-pointer transition-all ${
                         proofError
@@ -1906,6 +2098,7 @@ function CheckoutContent() {
                           : null
                       }
                       onApply={(coupon) => {
+                        setCouponRemovedNotice(null);
                         setAppliedCoupon(coupon);
                         setCartCoupon(coupon);
                       }}
@@ -1943,6 +2136,27 @@ function CheckoutContent() {
                     </span>
                   </div>
                 </div>
+
+                {couponRemovedNotice && (
+                  <div
+                    role="status"
+                    className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2"
+                  >
+                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <span>{couponRemovedNotice}</span>
+                  </div>
+                )}
+
+                {error && (
+                  <div
+                    id="checkout-submit-error"
+                    role="alert"
+                    className="p-3 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-start gap-2"
+                  >
+                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                    <span>{error}</span>
+                  </div>
+                )}
 
                 <button
                   type="submit"
