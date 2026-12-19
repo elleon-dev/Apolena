@@ -24,6 +24,13 @@ import {
 import { OrderSummaryCard } from "@/components/canvas/OrderSummaryCard";
 import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import { PetInscriptionCard } from "@/components/canvas/PetInscriptionCard";
+import { LeadEmailGateModal } from "@/components/LeadEmailGateModal";
+import {
+  collectKnownStudioJobIds,
+  getKnownLeadEmail,
+  saveKnownLeadEmail,
+  syncLeadActivity,
+} from "@/lib/lead-capture";
 import {
   DEFAULT_PET_INSCRIPTION_COLOR,
   getPetInscriptionCssStyle,
@@ -246,6 +253,10 @@ export default function personalizedWallArt() {
     title: string;
     description: string;
   } | null>(null);
+  const [knownLeadEmail, setKnownLeadEmail] = useState<string | null>(null);
+  const [isLeadCheckReady, setIsLeadCheckReady] = useState(false);
+  const [bypassEmailGateFromRecovery, setBypassEmailGateFromRecovery] =
+    useState(false);
 
   // Result Viewer state
   const [viewMode, setViewMode] = useState<"fusion" | "compare" | "room">("fusion");
@@ -500,6 +511,25 @@ export default function personalizedWallArt() {
     }, 250);
   };
 
+  // Vincular automáticamente cada nuevo retrato generado si ya conocemos el correo del cliente
+  useEffect(() => {
+    if (
+      !knownLeadEmail ||
+      step !== 3 ||
+      !activeGenerationJobId ||
+      isSimulationJob
+    ) {
+      return;
+    }
+    syncLeadActivity({
+      email: knownLeadEmail,
+      source: "studio_auto",
+      jobIds: collectKnownStudioJobIds([activeGenerationJobId]),
+      lastProductType: "cuadros_personalizados",
+      lastJobId: activeGenerationJobId,
+    });
+  }, [knownLeadEmail, step, activeGenerationJobId, isSimulationJob]);
+
   // Restauración inteligente: ?resumeGenerate=1, ?job=<id>, ?character=<slug>, ?step=3 o borrador persistente
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -509,6 +539,12 @@ export default function personalizedWallArt() {
     const jobParam = params.get("job");
     const charParam = params.get("character");
     const stepParam = params.get("step");
+    if (
+      params.get("utm_medium") === "abandoned_portrait" ||
+      params.get("utm_campaign") === "recovery"
+    ) {
+      setBypassEmailGateFromRecovery(true);
+    }
 
     // Verificar estado de sesión actual y aislar creaciones por usuario
     fetch("/api/auth/me", { cache: "no-store" })
@@ -516,6 +552,7 @@ export default function personalizedWallArt() {
       .then((data) => {
         const uid = data?.user?.id || null;
         setIsAuthenticated(Boolean(uid));
+        setKnownLeadEmail(getKnownLeadEmail(data?.user?.email || null));
         const wipedForeignCache = syncStudioStorageOwner(uid);
         if (wipedForeignCache) {
           setSavedCreations([]);
@@ -523,6 +560,10 @@ export default function personalizedWallArt() {
       })
       .catch(() => {
         setIsAuthenticated(false);
+        setKnownLeadEmail(getKnownLeadEmail(null));
+      })
+      .finally(() => {
+        setIsLeadCheckReady(true);
       });
 
     const localCreations = loadSavedCreations();
@@ -1311,6 +1352,7 @@ export default function personalizedWallArt() {
             useCustomTheme && customThemeImage
               ? "custom-reference"
               : selectedCharacter.id,
+          guestEmail: knownLeadEmail || getKnownLeadEmail() || undefined,
           petImageUrl: petImage,
           extraPetImageUrls: secondPetImage ? [] : extraPetImages,
           secondPetImageUrl: secondPetImage,
@@ -3998,6 +4040,32 @@ export default function personalizedWallArt() {
             </div>
           </div>
         )}
+
+        {/* Desbloqueo de primera vez (Opción A): solo requerido si aún no existe correo conocido */}
+        <LeadEmailGateModal
+          isOpen={
+            step === 3 &&
+            !isGenerating &&
+            Boolean(fusedResultUrl) &&
+            isLeadCheckReady &&
+            !knownLeadEmail &&
+            !bypassEmailGateFromRecovery
+          }
+          previewImageUrl={fusedResultUrl}
+          themeName={activeThemeName}
+          variantCount={Math.max(1, generatedVariants.length)}
+          onSubmitEmail={async (email) => {
+            const clean = saveKnownLeadEmail(email) || email;
+            setKnownLeadEmail(clean);
+            await syncLeadActivity({
+              email: clean,
+              source: "studio_gate",
+              jobIds: collectKnownStudioJobIds([activeGenerationJobId]),
+              lastProductType: "cuadros_personalizados",
+              lastJobId: activeGenerationJobId,
+            });
+          }}
+        />
       </main>
     </div>
   );

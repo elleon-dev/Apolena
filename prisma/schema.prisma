@@ -123,6 +123,7 @@ model CharacterTemplate {
 model GenerationJob {
   id                     String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   user_id                String?  @db.Uuid
+  guest_email            String?
   template_id            String
   pet_name               String   @default("Mi Mascota")
   species                String   @default("dog")
@@ -148,6 +149,7 @@ model GenerationJob {
   orderItems OrderItem[]
 
   @@index([user_id])
+  @@index([guest_email])
   @@index([status])
   @@map("generation_jobs")
 }
@@ -443,4 +445,25 @@ model ApiIntegration {
   @@index([is_enabled])
   @@index([priority])
   @@map("api_integrations")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// LEAD RECOVERY CART — Vinculación de correo y recuperación de creaciones / carritos
+// ═══════════════════════════════════════════════════════════════════════
+
+model LeadRecoveryCart {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email             String    @unique
+  name              String?
+  items             Json      @default("[]")
+  last_product_type String    @default("cuadros_personalizados")
+  last_job_id       String?
+  source            String    @default("studio_gate")
+  converted_at      DateTime? @db.Timestamptz
+  created_at        DateTime  @default(now()) @db.Timestamptz
+  updated_at        DateTime  @default(now()) @updatedAt @db.Timestamptz
+
+  @@index([updated_at])
+  @@index([converted_at])
+  @@map("lead_recovery_carts")
 }

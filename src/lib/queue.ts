@@ -13,6 +13,7 @@ import { protectAndStoreJobVariants } from "./server-watermark";
 export interface EnqueueJobParams {
   jobId: string;
   userId?: string | null;
+  guestEmail?: string | null;
   characterId: string;
   petImageUrl: string;
   extraPetImageUrls?: string[];
@@ -157,6 +158,7 @@ export async function enqueueJob(
   const newJob: GenerationJob = {
     id: params.jobId,
     userId: params.userId || null,
+    guestEmail: params.guestEmail || null,
     templateId: params.characterId,
     petName: params.petName || "Mi Mascota",
     species: params.species || "cat",

@@ -3521,6 +3521,25 @@ export async function createOrderWithSplitPayment(input: {
     dedication_note: it.customizations?.dedication_note || null,
   }));
 
+  // Marcar sesión de recuperación de carrito como convertida para detener futuros recordatorios
+  const convertedBuyerEmail = (input.shipping.email || "").trim().toLowerCase();
+  if (isDatabaseConfigured() && convertedBuyerEmail) {
+    prisma.leadRecoveryCart
+      .updateMany({
+        where: { email: convertedBuyerEmail, converted_at: null },
+        data: { converted_at: new Date() },
+      })
+      .catch(() =>
+        prisma
+          .$executeRaw`
+            UPDATE lead_recovery_carts
+            SET converted_at = NOW(), updated_at = NOW()
+            WHERE email = ${convertedBuyerEmail} AND converted_at IS NULL
+          `
+          .catch(() => {}),
+      );
+  }
+
   try {
     await Promise.all([
       enqueueEmail({

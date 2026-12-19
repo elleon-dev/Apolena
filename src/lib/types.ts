@@ -101,6 +101,7 @@ export interface GenerationJobSettings {
 export interface GenerationJob {
   id: string;
   userId?: string | null;
+  guestEmail?: string | null;
   templateId: string;
   petName: string;
   species: "dog" | "cat" | "both" | "other";

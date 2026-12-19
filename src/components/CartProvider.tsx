@@ -23,6 +23,7 @@ import {
   type CartCouponSnapshot,
   type CartItem,
 } from "@/lib/cart";
+import { getKnownLeadEmail, syncLeadActivity } from "@/lib/lead-capture";
 
 const CartDrawer = dynamic(
   () => import("@/components/CartDrawer").then((mod) => mod.CartDrawer),
@@ -86,6 +87,34 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener(CART_UPDATED_EVENT, handleSync);
     };
   }, [hydrateFromStorage]);
+
+  // Sincronización silenciosa del carrito con lead_recovery_carts si ya existe un correo conocido
+  useEffect(() => {
+    if (!isHydrated || items.length === 0) return;
+    const email = getKnownLeadEmail();
+    if (!email) return;
+
+    const timer = window.setTimeout(() => {
+      const jobIds = items
+        .map((it) => it.generation_job_id)
+        .filter((id): id is string => Boolean(id));
+      const hasFotolienzo = items.some(
+        (it) => it.customizations?.product_type === "fotolienzo",
+      );
+      syncLeadActivity({
+        email,
+        source: hasFotolienzo ? "fotolienzo" : "studio_auto",
+        jobIds,
+        cartItems: items,
+        lastProductType: hasFotolienzo
+          ? "fotolienzo"
+          : "cuadros_personalizados",
+        lastJobId: jobIds[0] || null,
+      });
+    }, 1200);
+
+    return () => window.clearTimeout(timer);
+  }, [isHydrated, items]);
 
   // Revalidación automática contra servidor de cupones cacheados en localStorage
   // (evita mantener cupones eliminados, desactivados o vencidos en el carrito)

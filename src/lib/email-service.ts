@@ -10,6 +10,10 @@ import {
   recordIntegrationSuccess,
   resolveIntegrationCredential,
 } from "@/lib/integrations-service";
+import {
+  buildUnsubscribeUrl,
+  injectUnsubscribeFooter,
+} from "@/lib/email-unsubscribe";
 import OrderCreatedBuyerEmail from "@/emails/OrderCreatedBuyerEmail";
 import OrderCreatedAdminEmail from "@/emails/OrderCreatedAdminEmail";
 import OrderStatusUpdatedEmail from "@/emails/OrderStatusUpdatedEmail";
@@ -470,7 +474,14 @@ export async function dispatchEmailWithResend(
   }
 
   try {
-    const html = await renderEmailHtml(payload.template, payload.data);
+    const rawHtml = await renderEmailHtml(payload.template, payload.data);
+    const unsubscribeUrl = buildUnsubscribeUrl(payload.to);
+    const html = injectUnsubscribeFooter(rawHtml, unsubscribeUrl);
+    const unsubscribeHeaders = {
+      "List-Unsubscribe": `<${unsubscribeUrl}>`,
+      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+    };
+
     let response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
@@ -483,6 +494,7 @@ export async function dispatchEmailWithResend(
         cc: payload.cc && payload.cc.length > 0 ? payload.cc : undefined,
         subject: payload.subject,
         html,
+        headers: unsubscribeHeaders,
         attachments:
           payload.attachments && payload.attachments.length > 0
             ? payload.attachments
@@ -507,6 +519,7 @@ export async function dispatchEmailWithResend(
             cc: payload.cc && payload.cc.length > 0 ? payload.cc : undefined,
             subject: payload.subject,
             html,
+            headers: unsubscribeHeaders,
             attachments:
               payload.attachments && payload.attachments.length > 0
                 ? payload.attachments

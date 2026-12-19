@@ -53,6 +53,12 @@ import { DeliveryMapPicker } from "@/components/DeliveryMapPicker";
 import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import { useCart } from "@/components/CartProvider";
 import {
+  collectKnownStudioJobIds,
+  normalizeLeadEmail,
+  saveKnownLeadEmail,
+  syncLeadActivity,
+} from "@/lib/lead-capture";
+import {
   CART_MAX_ITEM_QUANTITY,
   getCartItemDisplayTitle,
   getCartItemEditHref,
@@ -237,6 +243,7 @@ function CheckoutContent() {
     isHydrated: isCartHydrated,
     updateQuantity: updateCartQuantity,
     removeItem: removeCartItem,
+    addItem: addCartItem,
     setCoupon: setCartCoupon,
     clearCart,
   } = useCart();
@@ -286,6 +293,7 @@ function CheckoutContent() {
   const department = watch("department") || "";
   const district = watch("district") || "";
   const address = watch("address") || "";
+  const emailField = watch("email") || "";
   const docType = watch("docType");
 
   const [deliveryPin, setDeliveryPin] = useState<DeliveryPinLocation | null>(
@@ -361,6 +369,67 @@ function CheckoutContent() {
           }
           hasValidDraft = true;
         }
+      }
+
+      const recoverCartId = searchParams.get("recover");
+      if (!hasValidDraft && recoverCartId) {
+        fetch(`/api/lead-capture/recover?id=${encodeURIComponent(recoverCartId)}`, {
+          cache: "no-store",
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((rec) => {
+            if (!rec) {
+              router.replace("/");
+              return;
+            }
+            if (rec.email) {
+              saveKnownLeadEmail(rec.email);
+              setValue("email", rec.email);
+            }
+            if (rec.name) {
+              setValue("name", rec.name);
+            }
+            const recoveredItems = Array.isArray(rec.items) ? rec.items : [];
+            if (recoveredItems.length > 0) {
+              for (const it of recoveredItems) {
+                if (it?.generated_art_url && it?.customizations) {
+                  addCartItem(
+                    {
+                      product_id: it.product_id || DEFAULT_DRAFT.product_id,
+                      generation_job_id: it.generation_job_id ?? null,
+                      selected_variant_id: it.selected_variant_id ?? null,
+                      pet_photo_url: it.pet_photo_url ?? null,
+                      generated_art_url: it.generated_art_url,
+                      unit_price: Number(it.unit_price || 0),
+                      quantity: Math.max(1, Number(it.quantity || 1)),
+                      customizations: it.customizations,
+                    },
+                    { openDrawer: false },
+                  );
+                }
+              }
+              const first = recoveredItems[0];
+              setDraft({
+                product_id: first.product_id || DEFAULT_DRAFT.product_id,
+                generation_job_id: first.generation_job_id ?? null,
+                selected_variant_id: first.selected_variant_id ?? null,
+                pet_photo_url: first.pet_photo_url ?? null,
+                generated_art_url: first.generated_art_url,
+                unit_price: Number(first.unit_price || 0),
+                customizations: first.customizations as OrderItemCustomizations,
+              });
+              setIsDraftReady(true);
+              setIsRestoredNotice(true);
+            } else if (rec.lastJobId) {
+              router.replace(
+                `/products/cuadros-personalizados?job=${encodeURIComponent(rec.lastJobId)}&step=3`,
+              );
+            } else {
+              router.replace("/");
+            }
+          })
+          .catch(() => router.replace("/"));
+        return;
       }
 
       if (!hasValidDraft) {
@@ -499,6 +568,46 @@ function CheckoutContent() {
     if (!isDraftReady) return;
     persistPendingCheckoutForm();
   }, [isDraftReady, deliveryPin, paymentMethod, proofImageUrl, persistPendingCheckoutForm]);
+
+  // Captura silenciosa del correo ingresado en Checkout para recuperar carritos abandonados (incl. Fotolienzo)
+  useEffect(() => {
+    if (!isDraftReady || isRedirectingToSuccessRef.current) return;
+    const cleanEmail = normalizeLeadEmail(emailField);
+    if (!cleanEmail) return;
+    const timer = window.setTimeout(() => {
+      const itemsToSync = cartItems.length > 0 ? cartItems : [
+        {
+          id: "checkout-draft",
+          signature: "checkout-draft",
+          added_at: "",
+          quantity: 1,
+          product_id: draft.product_id,
+          generation_job_id: draft.generation_job_id ?? null,
+          selected_variant_id: draft.selected_variant_id ?? null,
+          pet_photo_url: draft.pet_photo_url ?? null,
+          generated_art_url: draft.generated_art_url,
+          unit_price: draft.unit_price,
+          customizations: draft.customizations as any,
+        },
+      ];
+      const jobIds = collectKnownStudioJobIds(
+        itemsToSync.map((i) => i.generation_job_id),
+      );
+      const hasFotolienzo = itemsToSync.some(
+        (i) => i.customizations?.product_type === "fotolienzo",
+      );
+      syncLeadActivity({
+        email: cleanEmail,
+        name: getValues("name") || undefined,
+        source: "checkout",
+        jobIds,
+        cartItems: itemsToSync,
+        lastProductType: hasFotolienzo ? "fotolienzo" : "cuadros_personalizados",
+        lastJobId: jobIds[0] || null,
+      });
+    }, 1400);
+    return () => window.clearTimeout(timer);
+  }, [isDraftReady, emailField, cartItems, draft, getValues]);
 
   const handleOptionalSignIn = () => {
     const values = getValues();

@@ -55,6 +55,7 @@ export async function POST(req: NextRequest) {
     let secondPetImageUrl: string | null = null;
     let customThemeImageUrl: string | null = null;
     let customPrompt: string | null = null;
+    let guestEmail: string | null = null;
     let provider: AIProviderId = "openai";
     let apiKeys: ApiKeysOverride | undefined;
 
@@ -117,6 +118,10 @@ export async function POST(req: NextRequest) {
       }
       customThemeImageUrl = body.customThemeImageUrl || null;
       customPrompt = body.customPrompt || null;
+      guestEmail =
+        typeof body.guestEmail === "string" && body.guestEmail.includes("@")
+          ? body.guestEmail.trim().toLowerCase()
+          : null;
       provider = body.provider || "openai";
       apiKeys = body.apiKeys;
     }
@@ -193,6 +198,7 @@ export async function POST(req: NextRequest) {
     const job = await enqueueJob({
       jobId,
       userId: sessionUser?.id || null,
+      guestEmail: !sessionUser ? guestEmail : null,
       characterId,
       petImageUrl,
       extraPetImageUrls,
