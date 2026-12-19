@@ -185,7 +185,7 @@ export function FrameSelectorList({
         </button>
       </div>
 
-      <div className="grid grid-cols-3 gap-2.5">
+      <div className="flex flex-wrap justify-center gap-2.5">
         {availableFrames.map((frame) => {
           const isSelected = selectedFrame.id === frame.id;
           const allFrameImages =
@@ -213,9 +213,9 @@ export function FrameSelectorList({
                   onSelect(frame);
                 }
               }}
-              className={`group flex flex-col items-center rounded-xl p-1.5 pb-2.5 text-center transition-all cursor-pointer ${
+              className={`w-[calc(33.333%-7px)] group flex flex-col items-center rounded-xl p-1.5 pb-2.5 text-center transition-all cursor-pointer ${
                 isSelected
-                  ? "border-2 border-[#174B3D] bg-[#174B3D]/[0.03] shadow-2xs"
+                  ? "border-2 border-[#174B3D] bg-[#174B3D]/[0.04] shadow-2xs"
                   : "border border-cream-200 bg-white hover:border-stone-300"
               }`}
             >
@@ -270,7 +270,7 @@ export function FrameSelectorList({
                 {shortName}
               </p>
               <p className="text-[10px] text-stone-500 leading-tight mt-0.5">
-                {isCanvas3D ? "Bastidor 3D" : "Marco madera"}
+                {isCanvas3D ? "Sin marco · 3D" : "Marco madera"}
               </p>
             </div>
           );

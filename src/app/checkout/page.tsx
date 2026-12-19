@@ -319,6 +319,7 @@ function CheckoutContent() {
   const [showReferenceField, setShowReferenceField] = useState(false);
   const [showOperationNumberField, setShowOperationNumberField] = useState(false);
   const isRedirectingToSuccessRef = useRef(false);
+  const hasHydratedPendingFormRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [couponRemovedNotice, setCouponRemovedNotice] = useState<string | null>(
     null,
@@ -403,6 +404,7 @@ function CheckoutContent() {
         if (p.proofImageUrl) setProofImageUrl(p.proofImageUrl);
       }
     } catch {}
+    hasHydratedPendingFormRef.current = true;
 
     const isPending = searchParams.get("pendingOrder") === "true";
     if (isPending) {
@@ -451,20 +453,56 @@ function CheckoutContent() {
       .finally(() => setIsLoadingUser(false));
   }, [searchParams, getValues, setValue, router]);
 
-  const handleOptionalSignIn = () => {
-    const values = getValues();
-    try {
+  const persistPendingCheckoutForm = React.useCallback(
+    (overrideValues?: Partial<CheckoutFormValues>) => {
+      if (
+        !hasHydratedPendingFormRef.current ||
+        isRedirectingToSuccessRef.current
+      ) {
+        return;
+      }
+      const values = { ...getValues(), ...(overrideValues || {}) };
       const pendingData = {
         ...values,
         deliveryPin,
         paymentMethod,
         proofImageUrl,
       };
-      localStorage.setItem(
-        "apolena_pending_checkout",
-        JSON.stringify(pendingData),
-      );
-    } catch {}
+      try {
+        localStorage.setItem(
+          "apolena_pending_checkout",
+          JSON.stringify(pendingData),
+        );
+      } catch {
+        // Si el voucher base64 excede la cuota de localStorage, guardar al menos los datos del formulario
+        try {
+          const { proofImageUrl: _omit, ...withoutProof } = pendingData;
+          localStorage.setItem(
+            "apolena_pending_checkout",
+            JSON.stringify(withoutProof),
+          );
+        } catch {}
+      }
+    },
+    [getValues, deliveryPin, paymentMethod, proofImageUrl],
+  );
+
+  // Auto-guardar datos del formulario de checkout en tiempo real para no perderlos al editar un producto o volver atrás
+  useEffect(() => {
+    const subscription = watch((values) => {
+      persistPendingCheckoutForm(values as Partial<CheckoutFormValues>);
+    });
+    return () => subscription.unsubscribe();
+  }, [watch, persistPendingCheckoutForm]);
+
+  useEffect(() => {
+    if (!isDraftReady) return;
+    persistPendingCheckoutForm();
+  }, [isDraftReady, deliveryPin, paymentMethod, proofImageUrl, persistPendingCheckoutForm]);
+
+  const handleOptionalSignIn = () => {
+    const values = getValues();
+    persistPendingCheckoutForm(values);
     const q = new URLSearchParams({
       callbackUrl: "/checkout?pendingOrder=true",
       ...(values.email ? { email: values.email } : {}),

@@ -219,7 +219,7 @@ export default function BannerCarousel({
                 ) : ENABLE_HOLIDAY_THEME ? (
                   <div className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-[#9B1C24] text-[#FFFBF2] border border-[#e2c287]/70 shadow-xs text-[10px] sm:text-[11px] font-bold tracking-[0.09em] uppercase">
                     <Gift className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#f0d59c] shrink-0" />
-                    <span>Especial Navidad</span>
+                    <span>Promo de Lanzamiento</span>
                   </div>
                 ) : (
                   <span className="text-[11px] sm:text-xs font-bold tracking-[0.14em] text-[#174B3D] uppercase">
@@ -234,7 +234,7 @@ export default function BannerCarousel({
                   <Star className="w-3 h-3 fill-[#FBBC05] text-[#FBBC05] shrink-0" />
                   <span className="tabular-nums">5.0</span>
                   <span className="text-stone-500 font-semibold">
-                    en Google
+                    en Google · +100 clientes felices
                   </span>
                 </a>
               </div>
@@ -243,9 +243,8 @@ export default function BannerCarousel({
               <h1 className="font-serif text-[27px] sm:text-4xl xl:text-[46px] font-bold text-[#174B3D] leading-[1.08] tracking-tight">
                 {ENABLE_HOLIDAY_THEME ? (
                   <>
-                    Tu mascota, el{" "}
-                    <span className="text-[#9B1C24]">mejor regalo</span> de
-                    Navidad.
+                    Tu mascota, en una{" "}
+                    <span className="text-[#9B1C24]">obra de arte.</span>
                   </>
                 ) : (
                   "Tu mascota, en una obra de arte."
@@ -364,7 +363,7 @@ export default function BannerCarousel({
 
               <div className="flex items-center justify-center lg:justify-start gap-1.5 text-[11.5px] sm:text-xs font-semibold text-stone-600 lg:text-stone-700">
                 <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#174B3D] shrink-0" />
-                <span>Sin tarjeta · Apruebas el diseño gratis</span>
+                <span>Sin tarjeta · Sin registro · Apruebas el diseño gratis</span>
               </div>
             </div>
           </div>

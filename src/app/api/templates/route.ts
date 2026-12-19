@@ -11,14 +11,32 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   if (isDatabaseConfigured()) {
     try {
-      const [rows, engagementMap, pinnedSlugs] = await Promise.all([
-        prisma.characterTemplate.findMany({
-          where: { is_available: true },
-          orderBy: [{ created_at: "desc" }],
-        }),
-        getCharacterEngagementStats(),
-        getCharacterManualOrder(),
-      ]);
+      const [rows, engagementMap, pinnedSlugs, lifestyleRows] =
+        await Promise.all([
+          prisma.characterTemplate.findMany({
+            where: { is_available: true },
+            orderBy: [{ created_at: "desc" }],
+          }),
+          getCharacterEngagementStats(),
+          getCharacterManualOrder(),
+          prisma
+            .$queryRaw<
+              Array<{ slug: string; lifestyle_preview_url: string | null }>
+            >`SELECT slug, lifestyle_preview_url FROM character_templates`
+            .catch(
+              () =>
+                [] as Array<{
+                  slug: string;
+                  lifestyle_preview_url: string | null;
+                }>,
+            ),
+        ]);
+      const lifestyleMap = new Map(
+        lifestyleRows.map((row) => [
+          row.slug,
+          row.lifestyle_preview_url || "",
+        ]),
+      );
       const sortedRows = sortCharactersByPriority(
         rows.map((c) => ({ ...c, id: c.slug, createdAt: c.created_at })),
         engagementMap,
@@ -37,6 +55,8 @@ export async function GET() {
           characterImageUrl: c.character_image_url,
           maskUrl: c.mask_url || "",
           fusionSampleUrl: c.fusion_sample_url || c.character_image_url || "",
+          lifestylePreviewUrl:
+            c.lifestyle_preview_url || lifestyleMap.get(c.slug) || "",
           accentColor: c.accent_color || "bg-terracotta-500",
           tagColor:
             c.tag_color || "bg-white/90 text-stone-800 border-stone-200/80",

@@ -78,6 +78,11 @@ interface MobileFotolienzoAppShellProps {
 
 type ActiveSheet = "size" | "frame" | "name" | "details" | null;
 
+function formatPenChip(amount: number): string {
+  const rounded = Number(amount.toFixed(2));
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
+}
+
 function getShortFrameName(frame: FrameOption): string {
   const n = frame.name.toLowerCase();
   if (n.includes("canvas") || n.includes("bastidor") || n.includes("3d")) {
@@ -537,7 +542,7 @@ export function MobileFotolienzoAppShell({
                     <div className="flex items-baseline justify-center gap-1 mt-1 leading-none">
                       {compareChipPrice && (
                         <span className="text-[9.5px] text-stone-400 line-through tabular-nums whitespace-nowrap">
-                          S/ {compareChipPrice.toFixed(0)}
+                          S/ {formatPenChip(compareChipPrice)}
                         </span>
                       )}
                       <span
@@ -549,7 +554,7 @@ export function MobileFotolienzoAppShell({
                               : "text-stone-600"
                         }`}
                       >
-                        S/ {chipPrice.toFixed(0)}
+                        S/ {formatPenChip(chipPrice)}
                       </span>
                     </div>
                     {dpiQuality && (

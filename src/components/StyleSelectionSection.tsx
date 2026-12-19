@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useRef, useState, useEffect } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -18,6 +18,7 @@ import {
   resolveCatalogCategories,
 } from "@/lib/character-categories";
 import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
+import { useInfiniteHorizontalTrack } from "@/lib/useInfiniteHorizontalTrack";
 
 interface StyleSelectionSectionProps {
   initialCharacters?: FamousCharacter[];
@@ -74,8 +75,6 @@ export default function StyleSelectionSection({
   fromPricePen = 160,
   originalFromPricePen = null,
 }: StyleSelectionSectionProps) {
-  const trackRef = useRef<HTMLDivElement | null>(null);
-
   const initialFiltered =
     initialCharacters && initialCharacters.length > 0
       ? initialCharacters.filter((c) => matchesCategoryFilter(c, filterCategory))
@@ -212,18 +211,14 @@ export default function StyleSelectionSection({
     );
   }, [showCategoryFilters, activeTab, characters, resolvedCategoryMap]);
 
-  // Reiniciar scroll al inicio cuando cambia la pestaña de categoría
-  useEffect(() => {
-    if (trackRef.current) {
-      trackRef.current.scrollTo({ left: 0, behavior: "smooth" });
-    }
-  }, [activeTab]);
+  const { trackRef, copies, handleInfiniteScroll, scrollByDirection } =
+    useInfiniteHorizontalTrack({
+      itemCount: visibleCharacters.length,
+      resetKey: activeTab,
+    });
 
   const scrollTrackBy = (direction: -1 | 1) => {
-    const el = trackRef.current;
-    if (!el) return;
-    const step = Math.max(260, Math.floor(el.clientWidth * 0.72));
-    el.scrollBy({ left: direction * step, behavior: "smooth" });
+    scrollByDirection(direction, 0.72, 260);
   };
 
   if (hideIfEmpty && characters.length === 0) {
@@ -388,22 +383,26 @@ export default function StyleSelectionSection({
         ) : (
           <div
             ref={trackRef}
-            className="flex gap-3 sm:gap-4 lg:gap-5 overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-4 pt-2"
+            onScroll={handleInfiniteScroll}
+            className="flex gap-3 sm:gap-4 lg:gap-5 overflow-x-auto snap-x snap-mandatory no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-4 pt-2"
           >
-            {visibleCharacters.map((char, idx) => {
-              const displayImage =
-                char.fusionSampleUrl || char.characterImageUrl;
-              const displayName = char.name;
-              const isDataImage = displayImage.startsWith("data:");
-              const sharedSizes =
-                "(min-width: 1024px) 264px, (min-width: 640px) 232px, 182px";
-              const isTopPopular = idx < 3 && activeTab === "Todos";
+            {copies.flatMap((copyIdx) =>
+              visibleCharacters.map((char, idx) => {
+                const displayImage =
+                  char.fusionSampleUrl || char.characterImageUrl;
+                const hoverLifestyleImage = char.lifestylePreviewUrl || "";
+                const displayName = char.name;
+                const isDataImage = displayImage.startsWith("data:");
+                const isHoverDataImage = hoverLifestyleImage.startsWith("data:");
+                const sharedSizes =
+                  "(min-width: 1024px) 264px, (min-width: 640px) 232px, 182px";
+                const isTopPopular = idx < 3 && activeTab === "Todos";
 
-              return (
-                <div
-                  key={`${char.id}-${idx}`}
-                  className="flex-none snap-start w-[192px] sm:w-[240px] md:w-[260px] lg:w-[274px]"
-                >
+                return (
+                  <div
+                    key={`${copyIdx}-${char.id}-${idx}`}
+                    className="flex-none snap-start w-[192px] sm:w-[240px] md:w-[260px] lg:w-[274px]"
+                  >
                   <Link
                     href={`/products/cuadros-personalizados?character=${char.id}&step=2`}
                     className="group relative block w-full focus:outline-none"
@@ -425,8 +424,25 @@ export default function StyleSelectionSection({
                           loading="lazy"
                           unoptimized={isDataImage}
                           sizes={sharedSizes}
-                          className="object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                          className={`object-cover object-top transition-all duration-500 ease-out ${
+                            hoverLifestyleImage
+                              ? "group-hover:opacity-0 group-hover:scale-[1.03]"
+                              : "group-hover:scale-[1.03]"
+                          }`}
                         />
+
+                        {hoverLifestyleImage && (
+                          <Image
+                            src={hoverLifestyleImage}
+                            alt={`Resultado final del cuadro ${displayName} en pared`}
+                            fill
+                            quality={80}
+                            loading="lazy"
+                            unoptimized={isHoverDataImage}
+                            sizes={sharedSizes}
+                            className="object-cover object-center opacity-0 scale-[1.02] group-hover:opacity-100 group-hover:scale-100 transition-all duration-500 ease-out"
+                          />
+                        )}
 
                         {/* Brillo direccional sutil en borde superior-izquierdo */}
                         <div
@@ -462,7 +478,8 @@ export default function StyleSelectionSection({
                   </Link>
                 </div>
               );
-            })}
+              }),
+            )}
           </div>
         )}
 

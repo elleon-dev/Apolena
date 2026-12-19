@@ -291,7 +291,7 @@ export default function ProfilePage() {
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#174B3D] hover:bg-[#123B30] text-xs font-bold text-white transition-colors"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#c6a26c]" />
-              <span>Estudio IA</span>
+              <span>Estudio</span>
             </Link>
           </div>
         </div>

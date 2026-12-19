@@ -104,7 +104,7 @@ export default function OrderCreatedAdminEmail({
     ? `CARRITO MULTI-PRODUCTO (${totalUnits} UNIDADES)`
     : isFotolienzo
       ? "FOTOLIENZO PERSONALIZADO"
-      : "ESTILOS PERSONALIZADOS IA";
+      : "ESTILOS PERSONALIZADOS";
 
   return (
     <Html lang="es">
@@ -150,7 +150,7 @@ export default function OrderCreatedAdminEmail({
                 ? `Productos del Carrito (${totalUnits} unidades · Envío consolidado)`
                 : isFotolienzo
                   ? "Especificaciones del Fotolienzo"
-                  : "Especificaciones del Cuadro IA"}
+                  : "Especificaciones del Cuadro Personalizado"}
             </Heading>
             <Hr style={divider} />
             {hasMultipleItems ? (

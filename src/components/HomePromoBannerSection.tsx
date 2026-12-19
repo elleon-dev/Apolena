@@ -277,7 +277,13 @@ export default function HomePromoBannerSection({
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-[#174B3D] hover:underline underline-offset-4 decoration-[#c6a26c]"
                   >
                     <span>
-                      También en {secondaryPromo.shortTitle} ({secondaryPromo.badgeLabel})
+                      También en {secondaryPromo.shortTitle} (
+                      {secondaryPromo.campaignLabel &&
+                      secondaryPromo.campaignLabel.toLowerCase() !==
+                        (primaryPromo.campaignLabel || "").toLowerCase()
+                        ? `${secondaryPromo.campaignLabel} · ${secondaryPromo.badgeLabel}`
+                        : secondaryPromo.badgeLabel}
+                      )
                     </span>
                     <ArrowRight className="w-3.5 h-3.5 text-[#c6a26c]" />
                   </Link>

@@ -56,6 +56,7 @@ interface ServiceMenuItem {
   description: string;
   imageSrc: string;
   imageAlt: string;
+  imageObjectPosition?: string;
   href: string | null;
   badge: string;
   footerLabel: string;
@@ -68,23 +69,26 @@ const SERVICE_MENU_ITEMS: ServiceMenuItem[] = [
     title: "Estilos personalizados",
     description:
       "Convertimos a tu mascota en un personaje icónico sobre lienzo canvas.",
-    imageSrc: "/images/services/estilos-personalizados.jpg?v=2",
+    imageSrc: "/images/quienes-somos/perro-policia.jpg",
     imageAlt:
-      "Cuadros personalizados de gato y perro convertidos en personajes junto a las mascotas reales",
+      "Cuadro canvas 3D de perrito en estilo policía junto a la mascota real",
+    imageObjectPosition: "object-[center_20%]",
     href: "/products/cuadros-personalizados",
     badge: "Disponible",
-    footerLabel: "Desde S/ 160 · Explorar estilos",
+    footerLabel: "Ver vista previa gratis · Explorar estilos",
   },
   {
     id: "fotolienzo",
     title: "Fotolienzo",
     description:
       "Imprimimos tu fotografía favorita de tu mascota directamente en canvas.",
-    imageSrc: "/images/services/fotolienzo.jpg",
-    imageAlt: "Fotografía real de mascota impresa directamente en cuadro fotolienzo",
+    imageSrc: "/images/fotolienzo/fotolienzo-home.webp",
+    imageAlt:
+      "Fotolienzo enmarcado de dueño abrazando a su mascota listo para decorar",
+    imageObjectPosition: "object-[center_35%]",
     href: "/products/fotolienzo",
     badge: "Disponible",
-    footerLabel: "Desde S/ 160 · Subir mi foto",
+    footerLabel: "Tu foto original · Subir mi foto",
     isComingSoon: false,
   },
 ];
@@ -241,15 +245,6 @@ export function Header({ promoBannerText = null }: HeaderProps = {}) {
                 <span>Delivery incluido en Lima Metropolitana</span>
               </span>
             )}
-            {ENABLE_HOLIDAY_THEME && (
-              <>
-                <span className="hidden sm:inline text-[#c6a26c]/60">·</span>
-                <span className="hidden sm:inline-flex items-center gap-1 text-[#e8cf9b] whitespace-nowrap">
-                  <Sparkles className="w-3 h-3 text-[#d9b673] shrink-0" />
-                  <span>Edición Navidad &amp; Año Nuevo</span>
-                </span>
-              </>
-            )}
           </div>
         </div>
       )}
@@ -324,13 +319,13 @@ export function Header({ promoBannerText = null }: HeaderProps = {}) {
                         {SERVICE_MENU_ITEMS.map((service) => {
                           const cardContent = (
                             <>
-                              <div className="relative w-full aspect-[16/10] overflow-hidden bg-[#EFE6D5]">
+                              <div className="relative w-full aspect-[4/3] overflow-hidden bg-[#EFE6D5]">
                                 <Image
                                   src={service.imageSrc}
                                   alt={service.imageAlt}
                                   fill
                                   sizes="270px"
-                                  className={`object-cover transition-transform duration-500 ${
+                                  className={`object-cover ${service.imageObjectPosition || "object-center"} transition-transform duration-500 ${
                                     service.isComingSoon
                                       ? "opacity-90 group-hover:scale-[1.03]"
                                       : "group-hover:scale-105"
@@ -738,13 +733,13 @@ export function Header({ promoBannerText = null }: HeaderProps = {}) {
                       {SERVICE_MENU_ITEMS.map((service) => {
                         const mobileCard = (
                           <>
-                            <div className="relative w-full aspect-[16/9] overflow-hidden bg-[#EFE6D5]">
+                            <div className="relative w-full aspect-[4/3] overflow-hidden bg-[#EFE6D5]">
                               <Image
                                 src={service.imageSrc}
                                 alt={service.imageAlt}
                                 fill
                                 sizes="260px"
-                                className="object-cover"
+                                className={`object-cover ${service.imageObjectPosition || "object-center"}`}
                               />
                               <span
                                 className={`absolute top-2 right-2 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider backdrop-blur-md ${

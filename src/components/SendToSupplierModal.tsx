@@ -844,7 +844,7 @@ export function SendToSupplierModal({
                             #{idx + 1} · {it.quantity}x{" "}
                             {pt === "fotolienzo"
                               ? "Fotolienzo"
-                              : it.customizations?.theme_name || "Cuadro IA"}
+                              : it.customizations?.theme_name || "Cuadro Personalizado"}
                           </span>
                           <span
                             className={`px-2 py-0.5 rounded-full text-[9px] font-bold border ${meta.badgeClassName}`}

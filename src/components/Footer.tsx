@@ -124,7 +124,7 @@ export function Footer() {
                     href="/products/cuadros-personalizados?step=1"
                     className="hover:text-[#c6a26c] transition-colors"
                   >
-                    Estilos IA
+                    Estilos Personalizados
                   </Link>
                 </li>
                 <li>

@@ -11,6 +11,7 @@ import { AdminSubscribersTab } from "@/components/AdminSubscribersTab";
 import { AdminProductDiscountPanel } from "@/components/AdminProductDiscountPanel";
 import { AdminAbandonedRecoveryPanel } from "@/components/AdminAbandonedRecoveryPanel";
 import { AdminIntegrationsPanel } from "@/components/AdminIntegrationsPanel";
+import { AdminCatalogInsightsModal } from "@/components/AdminCatalogInsightsModal";
 import {
   formatBudgetMoney,
   type AiProviderBudgetSnapshot,
@@ -93,6 +94,7 @@ import {
   ImagePlus,
   Layers,
   Save,
+  BarChart3,
   Upload,
   RefreshCw,
   SlidersHorizontal,
@@ -309,6 +311,8 @@ export default function AdminDashboardPage() {
 
   // Character Modal State
   const [showCharacterModal, setShowCharacterModal] = useState(false);
+  const [showCatalogInsightsModal, setShowCatalogInsightsModal] =
+    useState(false);
   const [previewCharacterImage, setPreviewCharacterImage] = useState<{
     url: string;
     title: string;
@@ -334,6 +338,7 @@ export default function AdminDashboardPage() {
     maskUrl: "/masks/default-mask.png",
     characterImageUrl: "",
     fusionSampleUrl: "",
+    lifestylePreviewUrl: "",
     prompt: "",
     negativePrompt:
       "human face, human hands, cartoon, illustration, low quality, blurry, deformed eyes",
@@ -1669,6 +1674,7 @@ export default function AdminDashboardPage() {
       maskUrl: "/masks/default-mask.png",
       characterImageUrl: "",
       fusionSampleUrl: "",
+      lifestylePreviewUrl: "",
       prompt: "",
       negativePrompt:
         "human face, human hands, cartoon, illustration, low quality, blurry, deformed eyes",
@@ -1684,6 +1690,7 @@ export default function AdminDashboardPage() {
     setShowAdvancedSample(false);
     setCharForm({
       ...char,
+      lifestylePreviewUrl: char.lifestylePreviewUrl || "",
       isAvailable: char.isAvailable !== false,
     });
     setShowCharacterModal(true);
@@ -1726,6 +1733,7 @@ export default function AdminDashboardPage() {
         charForm.characterTitle || charForm.name || "Colección Apolena",
       universe: charForm.universe || "Colección Apolena",
       fusionSampleUrl: charForm.fusionSampleUrl || charForm.characterImageUrl,
+      lifestylePreviewUrl: charForm.lifestylePreviewUrl || "",
       maskUrl: charForm.maskUrl || "/masks/default-mask.png",
       tagColor:
         charForm.tagColor || "bg-white/90 text-stone-800 border-stone-200/80",
@@ -1735,22 +1743,57 @@ export default function AdminDashboardPage() {
         "human face, human hands, cartoon, illustration, low quality, blurry, deformed eyes",
     };
 
-    const nextCharacters = editingCharacterId
-      ? currentChars.map((c) =>
-          c.id === editingCharacterId ? characterRecord : c,
-        )
-      : [characterRecord, ...currentChars.filter((c) => c.id !== cleanId)];
-
-    setShowCharacterModal(false);
-    await persistWallArtConfig(
-      {
-        ...wallArtConfig,
-        characters: nextCharacters,
-      },
-      editingCharacterId
-        ? `Personaje "${characterRecord.name}" actualizado.`
-        : `Personaje "${characterRecord.name}" agregado al Estudio IA.`,
-    );
+    setIsSavingCuadros(true);
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          characterUpsert: {
+            character: characterRecord,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.character) {
+        const savedChar: FamousCharacter = data.character;
+        const targetId = activeCatalogProduct?.id;
+        setProducts((prev) =>
+          prev.map((p) => {
+            if (p.id !== targetId) return p;
+            const prevChars = p.customization_config?.characters || [];
+            const nextChars = editingCharacterId
+              ? prevChars.map((c) =>
+                  c.id === editingCharacterId ? savedChar : c,
+                )
+              : [savedChar, ...prevChars.filter((c) => c.id !== savedChar.id)];
+            return {
+              ...p,
+              customization_config: {
+                ...p.customization_config,
+                characters: nextChars,
+              },
+            };
+          }),
+        );
+        showToast(
+          "success",
+          editingCharacterId
+            ? `Personaje "${savedChar.name}" actualizado.`
+            : `Personaje "${savedChar.name}" agregado al Estudio.`,
+        );
+        setShowCharacterModal(false);
+      } else {
+        showToast(
+          "error",
+          data.error || "No se pudo guardar el personaje.",
+        );
+      }
+    } catch {
+      showToast("error", "Error de conexión al guardar el personaje.");
+    } finally {
+      setIsSavingCuadros(false);
+    }
   };
 
   const [draggedCharId, setDraggedCharId] = useState<string | null>(null);
@@ -4091,8 +4134,21 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                   <Layers className="w-3.5 h-3.5 text-terracotta-400" />
                   <span>Acabados ({wallArtConfig.finishes?.length || 0})</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCatalogInsightsModal(true)}
+                  className="px-3.5 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all bg-[#174B3D]/10 text-[#174B3D] hover:bg-[#174B3D] hover:text-white border border-[#174B3D]/25 cursor-pointer"
+                >
+                  <BarChart3 className="w-3.5 h-3.5" />
+                  <span>Insights</span>
+                </button>
               </div>
             </div>
+
+            <AdminCatalogInsightsModal
+              isOpen={showCatalogInsightsModal}
+              onClose={() => setShowCatalogInsightsModal(false)}
+            />
 
             {/* SUB-SECTION 1B: GESTOR DINÁMICO DE CATEGORÍAS (solo en Cuadros Personalizados) */}
             {!isFotolienzoTab && cuadrosSection === "categories" && (
@@ -5607,11 +5663,141 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                       )}
                     </div>
 
+                    {/* PASO 1B: IMAGEN DE RESULTADO EN PARED / ENTORNO (HOVER EN LANDING) */}
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-xs font-bold text-stone-800 flex items-center gap-1.5">
+                          <span>2. Imagen en Pared / Resultado Final</span>
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-cream-100 text-stone-600 border border-cream-200">
+                            Opcional · Hover en landing
+                          </span>
+                        </label>
+                      </div>
+
+                      {!charForm.lifestylePreviewUrl ? (
+                        <label className="flex items-center gap-3.5 p-3.5 rounded-2xl border border-dashed border-cream-300 bg-cream-50/40 hover:bg-cream-50 hover:border-[#174B3D]/50 transition-all cursor-pointer">
+                          <div className="w-11 h-11 rounded-xl bg-white border border-cream-200 flex items-center justify-center shrink-0 text-[#174B3D]">
+                            <ImagePlus className="w-5 h-5" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <span className="text-xs font-bold text-stone-800 block">
+                              Subir foto del cuadro en pared o junto a la mascota
+                            </span>
+                            <span className="text-[11px] text-stone-500 block mt-0.5">
+                              Se mostrará suavemente cuando el cliente pase el cursor sobre este estilo en la landing page.
+                            </span>
+                          </div>
+                          <span className="px-3 py-1.5 rounded-full bg-white border border-cream-200 text-[11px] font-semibold text-stone-700 shrink-0">
+                            Subir imagen
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => {
+                              if (e.target.files?.[0]) {
+                                handleImageFileToDataUrl(
+                                  e.target.files[0],
+                                  (dataUrl) => {
+                                    setCharForm((prev) => ({
+                                      ...prev,
+                                      lifestylePreviewUrl: dataUrl,
+                                    }));
+                                  },
+                                );
+                              }
+                            }}
+                            className="hidden"
+                          />
+                        </label>
+                      ) : (
+                        <div className="p-3.5 rounded-2xl border border-cream-200 bg-cream-50/50 flex flex-col sm:flex-row items-center gap-3.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreviewCharacterImage({
+                                url: charForm.lifestylePreviewUrl || "",
+                                title: `${charForm.name || "Estilo"} · Vista en pared`,
+                                subtitle: "Imagen de resultado final al hacer hover en la landing",
+                              })
+                            }
+                            className="group/life relative w-20 h-20 rounded-xl overflow-hidden border border-cream-200 bg-white shrink-0 cursor-zoom-in"
+                          >
+                            <img
+                              src={charForm.lifestylePreviewUrl}
+                              alt="Vista en pared / resultado final"
+                              className="w-full h-full object-cover group-hover/life:scale-105 transition-transform duration-300"
+                            />
+                          </button>
+                          <div className="flex-1 min-w-0 space-y-2 text-left w-full">
+                            <div>
+                              <span className="text-xs font-semibold text-stone-900 block">
+                                Imagen de resultado en pared cargada
+                              </span>
+                              <span className="text-[11px] text-stone-500">
+                                Visible al pasar el cursor sobre el estilo en la landing page.
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPreviewCharacterImage({
+                                    url: charForm.lifestylePreviewUrl || "",
+                                    title: `${charForm.name || "Estilo"} · Vista en pared`,
+                                    subtitle: "Imagen de resultado final al hacer hover en la landing",
+                                  })
+                                }
+                                className="px-3 py-1 rounded-full bg-white hover:bg-cream-100 text-stone-800 font-semibold text-[11px] inline-flex items-center gap-1.5 border border-cream-200 cursor-pointer"
+                              >
+                                <Maximize2 className="w-3 h-3 text-terracotta-600" />
+                                <span>Ver completa</span>
+                              </button>
+                              <label className="px-3 py-1 rounded-full bg-white hover:bg-cream-100 text-stone-700 font-semibold text-[11px] inline-flex items-center gap-1.5 border border-cream-200 cursor-pointer">
+                                <ImagePlus className="w-3 h-3" />
+                                <span>Cambiar</span>
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  onChange={(e) => {
+                                    if (e.target.files?.[0]) {
+                                      handleImageFileToDataUrl(
+                                        e.target.files[0],
+                                        (dataUrl) => {
+                                          setCharForm((prev) => ({
+                                            ...prev,
+                                            lifestylePreviewUrl: dataUrl,
+                                          }));
+                                        },
+                                      );
+                                    }
+                                  }}
+                                  className="hidden"
+                                />
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setCharForm((prev) => ({
+                                    ...prev,
+                                    lifestylePreviewUrl: "",
+                                  }))
+                                }
+                                className="px-3 py-1 rounded-full bg-white hover:bg-red-50 text-red-600 font-semibold text-[11px] inline-flex items-center gap-1 border border-red-200 cursor-pointer"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                <span>Quitar</span>
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
                     {/* PASO 2: CAMPOS ESENCIALES DEL PERSONAJE */}
                     <div className="pt-2 border-t border-cream-200 space-y-3.5">
                       <div className="flex items-center justify-between">
                         <label className="font-semibold text-stone-900 block text-sm">
-                          2. Datos del Personaje
+                          3. Datos del Personaje
                         </label>
                         <label className="inline-flex items-center gap-2 font-medium text-stone-700 cursor-pointer text-xs">
                           <input
@@ -5680,44 +5866,28 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                           </select>
                         </div>
                       </div>
-
-                      <div className="space-y-1">
-                        <label className="font-semibold text-stone-800 block">
-                          Descripción visible para el cliente
-                        </label>
-                        <textarea
-                          rows={2}
-                          required
-                          value={charForm.description}
-                          onChange={(e) =>
-                            setCharForm({
-                              ...charForm,
-                              description: e.target.value,
-                            })
-                          }
-                          placeholder="Describe el vestuario, iluminación y atmósfera para el cliente..."
-                          className="w-full px-3.5 py-2 rounded-xl bg-cream-50 border border-cream-200 focus:outline-none focus:border-terracotta-500 text-xs"
-                        />
-                      </div>
                     </div>
 
                     <div className="flex items-center justify-end gap-2 pt-3 border-t border-cream-200">
                       <button
                         type="button"
+                        disabled={isSavingCuadros}
                         onClick={() => setShowCharacterModal(false)}
-                        className="px-4 py-2.5 rounded-full bg-cream-100 hover:bg-cream-200 text-stone-700 font-semibold"
+                        className="px-4 py-2.5 rounded-full bg-cream-100 hover:bg-cream-200 disabled:opacity-50 text-stone-700 font-semibold cursor-pointer disabled:cursor-not-allowed"
                       >
                         Cancelar
                       </button>
                       <button
                         type="submit"
                         disabled={isSavingCuadros}
-                        className="px-5 py-2.5 rounded-full bg-stone-900 hover:bg-stone-800 text-white font-semibold shadow-soft flex items-center gap-1.5"
+                        className="px-5 py-2.5 rounded-full bg-stone-900 hover:bg-stone-800 disabled:opacity-75 text-white font-semibold shadow-soft flex items-center gap-1.5 cursor-pointer disabled:cursor-wait"
                       >
                         {isSavingCuadros && (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         )}
-                        <span>Guardar Personaje</span>
+                        <span>
+                          {isSavingCuadros ? "Guardando..." : "Guardar Personaje"}
+                        </span>
                       </button>
                     </div>
                   </form>

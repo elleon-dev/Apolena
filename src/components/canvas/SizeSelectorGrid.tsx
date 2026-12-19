@@ -21,6 +21,11 @@ interface SizeSelectorGridProps {
   onActionClick?: () => void;
 }
 
+function formatPenChip(amount: number): string {
+  const rounded = Number(amount.toFixed(2));
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
+}
+
 export function SizeSelectorGrid({
   sizes,
   selectedSize,
@@ -182,14 +187,26 @@ export function SizeSelectorGrid({
         )}
       </div>
 
-      <div className="grid grid-cols-3 gap-2.5">
-        {availableSizes.map((preset) => {
+      <div className="grid grid-cols-6 gap-2.5">
+        {availableSizes.map((preset, idx) => {
           const isSelected = selectedSize.id === preset.id;
           const oriented = formatOrientedDimensions(preset, orientation);
           const displayPrice = preset.pricePen + frameModifierPen;
-          const hasDiscount =
+          const hasDiscount = Boolean(
             preset.compareAtPricePen &&
-            preset.compareAtPricePen > preset.pricePen;
+              preset.compareAtPricePen > preset.pricePen,
+          );
+          const compareDisplayPrice = hasDiscount
+            ? (preset.compareAtPricePen || 0) + frameModifierPen
+            : null;
+          const isPopularSize =
+            preset.id === "size-40x60" ||
+            (oriented.cmDimensions.includes("40") &&
+              oriented.cmDimensions.includes("60"));
+          const spanCls =
+            availableSizes.length === 5 && idx >= 3
+              ? "col-span-3"
+              : "col-span-2";
           const quality =
             photoDimensions &&
             photoDimensions.width > 0 &&
@@ -207,15 +224,15 @@ export function SizeSelectorGrid({
               key={preset.id}
               type="button"
               onClick={() => onSelect(preset)}
-              className={`relative flex flex-col items-center justify-center px-2 py-3 rounded-xl text-center transition-all cursor-pointer ${
+              className={`${spanCls} relative flex flex-col items-center justify-center px-2 py-3 rounded-xl text-center transition-all cursor-pointer ${
                 isSelected
-                  ? "border-2 border-[#174B3D] bg-[#174B3D]/[0.04] shadow-2xs"
+                  ? "border-2 border-[#174B3D] bg-[#174B3D]/[0.05] shadow-2xs"
                   : "border border-cream-200 bg-white hover:border-stone-300 hover:bg-cream-50/40"
               }`}
             >
-              {hasDiscount && preset.promoBadgeLabel && (
-                <span className="absolute -top-2 right-2 px-1.5 py-0.5 rounded-full bg-red-50 text-[#DC2626] border border-red-200 text-[9px] font-extrabold leading-none">
-                  {preset.promoBadgeLabel}
+              {isPopularSize && (
+                <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#174B3D] text-[#f4dcab] text-[8.5px] font-extrabold uppercase tracking-wider whitespace-nowrap shadow-2xs">
+                  Más elegido
                 </span>
               )}
 
@@ -226,17 +243,28 @@ export function SizeSelectorGrid({
               >
                 {oriented.cmDimensions}
               </span>
-              <span
-                className={`text-xs font-semibold mt-1 leading-none whitespace-nowrap ${
-                  isSelected ? "text-[#174B3D]" : "text-stone-500"
-                }`}
-              >
-                S/ {displayPrice.toFixed(0)}
-              </span>
+              <div className="flex items-baseline justify-center gap-1.5 mt-1 leading-none">
+                {compareDisplayPrice && (
+                  <span className="text-[10.5px] text-stone-400 line-through tabular-nums whitespace-nowrap">
+                    S/ {formatPenChip(compareDisplayPrice)}
+                  </span>
+                )}
+                <span
+                  className={`text-xs font-extrabold tabular-nums whitespace-nowrap ${
+                    isSelected
+                      ? "text-[#174B3D]"
+                      : compareDisplayPrice
+                        ? "text-[#DC2626]"
+                        : "text-stone-600"
+                  }`}
+                >
+                  S/ {formatPenChip(displayPrice)}
+                </span>
+              </div>
 
               {quality && (
                 <span
-                  className={`mt-1.5 inline-flex items-center gap-1 text-[9px] font-bold ${
+                  className={`mt-1.5 inline-flex items-center gap-1 text-[9.5px] font-bold ${
                     quality.tier === "excellent"
                       ? "text-emerald-700"
                       : quality.tier === "good"

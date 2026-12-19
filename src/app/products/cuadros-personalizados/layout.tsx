@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Estilos Personalizados — Cuadros Artísticos de Mascotas con IA",
+  title: "Estilos Personalizados — Cuadros Artísticos de Mascotas",
   description:
-    "Crea y personaliza el retrato artístico de tu perro o gato con inteligencia artificial en estilos de Realeza, Culturas, Personajes, Profesiones y Navidad. Impresión 300 DPI en bastidor 3D o marco de galería. Envío a todo el Perú.",
+    "Crea y personaliza el retrato artístico de tu perro o gato en estilos de Realeza, Culturas, Personajes, Profesiones y Navidad. Impresión 300 DPI en bastidor 3D o marco de galería. Envío a todo el Perú.",
   keywords: [
     "cuadros personalizados de mascotas",
-    "retratos de mascotas con ia",
+    "retratos artísticos de mascotas",
     "cuadro de perro rey",
     "cuadro de gato personalizado",
     "estilos personalizados apolena",

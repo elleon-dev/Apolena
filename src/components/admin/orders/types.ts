@@ -48,8 +48,8 @@ export const ORDER_PRODUCT_META: Record<ProductType, OrderProductVisualMeta> = {
   cuadros_personalizados: {
     type: "cuadros_personalizados",
     label: "Estilos Personalizados",
-    shortLabel: "Cuadros IA",
-    supplierProductLabel: "Cuadro Personalizado IA",
+    shortLabel: "Cuadros",
+    supplierProductLabel: "Cuadro Personalizado",
     badgeClassName:
       "bg-amber-50 text-amber-900 border-amber-200/90",
     dotClassName: "bg-terracotta-500",

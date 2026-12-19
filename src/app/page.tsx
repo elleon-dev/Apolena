@@ -5,6 +5,7 @@ import StyleSelectionSection from "@/components/StyleSelectionSection";
 import HomeFinalCtaSection from "@/components/HomeFinalCtaSection";
 import Footer from "@/components/Footer";
 import MobileStickyHomeCta from "@/components/MobileStickyHomeCta";
+import FloatingWhatsappSupport from "@/components/FloatingWhatsappSupport";
 import type { HomeActivePromoProduct } from "@/components/HomePromoBannerSection";
 import type { FaqSizePriceItem } from "@/components/FaqSection";
 import {
@@ -35,10 +36,6 @@ const HolidayCampaignBanner = dynamic(
   () => import("@/components/HolidayCampaignBanner"),
 );
 const FaqSection = dynamic(() => import("@/components/FaqSection"));
-const HolidayGrinchWidget = dynamic(
-  () => import("@/components/HolidayGrinchWidget"),
-  { ssr: false },
-);
 
 // ISR cada 60s: sirve el Home desde el Edge CDN en ~50 ms (mejora directa en tasa de carga Meta Ads)
 export const revalidate = 60;
@@ -240,6 +237,7 @@ function toLeanHomeCharacter(char: FamousCharacter): FamousCharacter {
     characterImageUrl: char.characterImageUrl,
     maskUrl: "",
     fusionSampleUrl: char.fusionSampleUrl,
+    lifestylePreviewUrl: char.lifestylePreviewUrl || "",
     accentColor: "",
     tagColor: "",
     prompt: "",
@@ -367,6 +365,7 @@ export default async function Home() {
         fromPricePen={fotolienzoEffectiveFromPrice}
         originalFromPricePen={fotolienzoOriginalFromPrice}
         promoBadgeLabel={fotolienzoPromo?.badgeLabel || null}
+        promoCampaignLabel={fotolienzoPromo?.campaignLabel || null}
       />
 
       {/* 8. Preguntas Frecuentes Orientadas a Objeciones (con precios reales por medida y WA dinámico) */}
@@ -381,6 +380,7 @@ export default async function Home() {
         fromPricePen={wallArtEffectiveFromPrice}
         originalFromPricePen={wallArtOriginalFromPrice}
         promoBadgeLabel={wallArtPromo?.badgeLabel || null}
+        promoCampaignLabel={wallArtPromo?.campaignLabel || null}
       />
 
       {/* 10. Footer Institucional con Métodos de Pago Locales y Newsletter Diferido */}
@@ -389,8 +389,8 @@ export default async function Home() {
       {/* Barra CTA flotante en móvil (se oculta en Hero y al llegar al Cierre Final / Footer) */}
       <MobileStickyHomeCta promoBadge={heroPromo?.badgeLabel || null} />
 
-      {/* Widget navideño solo en desktop (0 descarga JS/PNG en móviles) */}
-      {ENABLE_HOLIDAY_THEME && <HolidayGrinchWidget />}
+      {/* Botón flotante de soporte por WhatsApp (número dinámico desde platform_settings) */}
+      <FloatingWhatsappSupport supportWhatsapp={supportWhatsapp} />
     </main>
   );
 }

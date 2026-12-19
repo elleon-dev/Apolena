@@ -47,7 +47,7 @@ export function OrderSummaryCard({
   onApplyCoupon,
   onRemoveCoupon,
   onContinue,
-  continueLabel = "Continuar",
+  continueLabel = "Agregar al carrito",
   extraActions,
 }: OrderSummaryCardProps) {
   const effectiveBase = basePricePen ?? Math.max(0, unitPrice - frameModifierPen);
@@ -74,28 +74,16 @@ export function OrderSummaryCard({
         </h3>
       </div>
 
-      {/* Tiempos de Entrega */}
-      <div className="p-3.5 rounded-2xl border border-[#c6a26c]/35 bg-[#FFFBF2] text-xs space-y-1.5 shadow-2xs">
-        <div className="flex items-center gap-2 font-bold text-[#174B3D]">
-          <Truck className="w-4 h-4 text-[#c6a26c] shrink-0" />
-          <span>Tiempos de Entrega</span>
+      {/* Tiempos de Entrega (compacto) */}
+      <div className="p-3 rounded-2xl border border-[#c6a26c]/35 bg-[#FFFBF2] text-[11px] text-stone-700 space-y-1 shadow-2xs">
+        <div className="flex items-center gap-1.5 font-bold text-[#174B3D] text-xs">
+          <Truck className="w-3.5 h-3.5 text-[#c6a26c] shrink-0" />
+          <span>Delivery incluido en Lima Metropolitana</span>
         </div>
-        <ul className="text-[11px] text-stone-700 space-y-1 pl-1">
-          <li className="flex items-start gap-1.5">
-            <span className="text-[#c6a26c] font-bold">•</span>
-            <span>
-              <strong>Envíos a Lima Metropolitana:</strong> Tu pedido llegará en
-              3 a 5 días hábiles luego de realizada la compra.
-            </span>
-          </li>
-          <li className="flex items-start gap-1.5">
-            <span className="text-[#c6a26c] font-bold">•</span>
-            <span>
-              <strong>Envíos a provincia y otros distritos:</strong> Tu pedido
-              llegará en 5 a 7 días hábiles luego de realizada la compra.
-            </span>
-          </li>
-        </ul>
+        <p className="leading-snug">
+          <strong>Lima:</strong> 3 a 5 días hábiles ·{" "}
+          <strong>Provincias:</strong> 5 a 7 días hábiles.
+        </p>
       </div>
 
       {/* Price & 100% Payment Summary Box */}

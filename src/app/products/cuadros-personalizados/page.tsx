@@ -23,7 +23,7 @@ import {
 } from "@/components/canvas/PostAddToCartModal";
 import { OrderSummaryCard } from "@/components/canvas/OrderSummaryCard";
 import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
-import { PetInscriptionColorPicker } from "@/components/canvas/PetInscriptionColorPicker";
+import { PetInscriptionCard } from "@/components/canvas/PetInscriptionCard";
 import {
   DEFAULT_PET_INSCRIPTION_COLOR,
   getPetInscriptionCssStyle,
@@ -2009,23 +2009,21 @@ export default function personalizedWallArt() {
         {/* PASO 1: ELEGIR PERSONAJE / VESTUARIO Y ESCENARIO (#73) */}
         {/* ========================================================================= */}
         {!isGenerating && step === 1 && (
-          <div className="space-y-8 pb-28 animate-in fade-in duration-300">
-            {/* Step Indicator */}
-            <div className="flex justify-center">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-cream-100 border border-cream-200 text-stone-600 text-xs font-medium">
-                <Sparkles className="w-3.5 h-3.5 text-terracotta-500" />
-                <span>Paso 1 de 3 · Dirección de Arte</span>
-              </div>
-            </div>
-
-            {/* SECTION A: SELECT COLLECTION THEME */}
-            <div className="space-y-6">
-              <div className="text-center space-y-2 max-w-2xl mx-auto">
-                <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-stone-900">
-                  Elige el vestuario y escenario
-                </h1>
-                <p className="text-xs sm:text-sm text-stone-600">
-                  Selecciona una obra de nuestra colección para convertir a tu mascota en protagonista.
+          <div className="space-y-4 pb-28 animate-in fade-in duration-300">
+            {/* SECTION A: SELECT COLLECTION THEME (Encabezado compacto above-the-fold) */}
+            <div className="space-y-3.5">
+              <div className="text-center space-y-1 max-w-2xl mx-auto">
+                <div className="inline-flex flex-wrap items-center justify-center gap-2">
+                  <h1 className="font-serif text-2xl sm:text-3xl font-bold text-stone-900 leading-tight">
+                    Elige el vestuario y escenario
+                  </h1>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cream-100 border border-cream-200 text-stone-600 text-[11px] font-semibold">
+                    <Sparkles className="w-3 h-3 text-terracotta-500" />
+                    <span>Paso 1 de 3</span>
+                  </span>
+                </div>
+                <p className="text-xs text-stone-500">
+                  Toca una obra para subir la foto de tu mascota y ver el resultado gratis.
                 </p>
               </div>
 
@@ -2228,7 +2226,7 @@ export default function personalizedWallArt() {
                               window.scrollTo({ top: 0, behavior: "smooth" });
                             }
                           }}
-                          title={char.description || char.name}
+                          aria-label={`Elegir estilo ${char.name}`}
                           className="group relative block w-full cursor-pointer focus:outline-none"
                         >
                           {/* Cuadro Canvas recto con sombra realista proyectada sobre pared */}
@@ -2248,8 +2246,21 @@ export default function personalizedWallArt() {
                                 src={char.characterImageUrl}
                                 alt={`Cuadro canvas personalizado estilo ${char.name}`}
                                 loading="lazy"
-                                className="w-full h-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                                className={`w-full h-full object-cover object-top transition-all duration-500 ease-out ${
+                                  char.lifestylePreviewUrl
+                                    ? "group-hover:opacity-0 group-hover:scale-[1.03]"
+                                    : "group-hover:scale-[1.03]"
+                                }`}
                               />
+
+                              {char.lifestylePreviewUrl && (
+                                <img
+                                  src={char.lifestylePreviewUrl}
+                                  alt={`Resultado final del cuadro ${char.name} en pared`}
+                                  loading="lazy"
+                                  className="absolute inset-0 w-full h-full object-cover object-center opacity-0 scale-[1.02] group-hover:opacity-100 group-hover:scale-100 transition-all duration-500 ease-out"
+                                />
+                              )}
 
                               {/* Brillo direccional sutil en borde superior-izquierdo */}
                               <div
@@ -2995,22 +3006,41 @@ export default function personalizedWallArt() {
               onSendQuotaAlert={handleSendQuotaAlert}
             />
 
-            {/* EXPERIENCIA DESKTOP STUDIO (2 COLUMNAS CON RETRATO SIEMPRE VISIBLE) */}
-            <div className="hidden lg:block space-y-8 animate-in fade-in duration-300">
-            {/* Top Bar Header */}
-            <div className="pb-6 border-b border-cream-200">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sage-50 border border-sage-100 text-sage-700 text-xs font-medium mb-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-sage-600" />
-                <span>
-                  {generatedVariants.length > 1
-                    ? `${generatedVariants.length} propuestas artísticas listas para tu elección`
-                    : "Tu retrato artístico está listo"}
+            {/* EXPERIENCIA DESKTOP STUDIO (2 COLUMNAS LIMPIAS CON RETRATO SIEMPRE VISIBLE) */}
+            <div className="hidden lg:block space-y-5 animate-in fade-in duration-300">
+            {/* Cabecera compacta de 1 sola línea */}
+            <div className="pb-4 border-b border-cream-200 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <h2 className="font-serif text-3xl font-bold text-[#174B3D] truncate">
+                  {secondPetImage ? "Retrato Doble" : "Retrato"} ·{" "}
+                  <span className="text-[#94713F]">{activeThemeName}</span>
+                </h2>
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold shrink-0">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Impresión limpia 300 DPI sin marca</span>
                 </span>
               </div>
-              <h2 className="font-serif text-2xl sm:text-4xl font-semibold text-stone-900">
-                {secondPetImage ? "Retrato Doble" : "Retrato"} ·{" "}
-                <span className="text-terracotta-600">{activeThemeName}</span>
-              </h2>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  className="px-3.5 py-1.5 rounded-full bg-white hover:bg-cream-50 border border-cream-200 text-stone-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5 text-[#94713F]" />
+                  <span>Cambiar foto</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStep(1);
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                  className="px-3.5 py-1.5 rounded-full bg-white hover:bg-cream-50 border border-[#D9C7AE] text-[#174B3D] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 text-[#94713F]" />
+                  <span>Probar otro estilo</span>
+                </button>
+              </div>
             </div>
 
             {/* Simulation Warning Banner when APIs exceed quota (429) */}
@@ -3025,7 +3055,7 @@ export default function personalizedWallArt() {
                   </p>
                   <p className="text-red-800 leading-relaxed text-xs">
                     {simulationNotice ||
-                      "Las claves de API de los motores de IA (OpenAI / Google Gemini) alcanzaron su cuota o saldo disponible (Error 429 Quota Exceeded). Por ello, el sistema desplegó una muestra ilustrativa del atelier en lugar de la transformación en vivo de tu foto. Para fusionar en tiempo real conservando al 100% las facciones exactas de tu mascota, por favor recarga los créditos de tu cuenta de OpenAI o habilita facturación en Google Cloud / AI Studio."}
+                      "Nuestro estudio alcanzó temporalmente su límite de generación en vivo. Por ello, se muestra una referencia ilustrativa en lugar de la transformación directa de tu foto. Por favor avisa al equipo de Apolena para restablecerlo de inmediato."}
                   </p>
                   <div className="pt-2">
                     <button
@@ -3057,246 +3087,165 @@ export default function personalizedWallArt() {
               </div>
             )}
 
-            {/* Reference Summary Strip: [Pet 1] + [Pet 2] + [Theme] = [Portrait] */}
-            <div className="px-3 py-2.5 sm:p-4 rounded-2xl bg-white border border-cream-200 shadow-soft flex items-center justify-center gap-2.5 sm:gap-6 text-[11px] sm:text-xs text-stone-600">
-              <div className="flex items-center gap-2">
-                <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl overflow-hidden border border-cream-200 bg-cream-100 flex-shrink-0">
-                  {petImage && (
-                    <img
-                      src={petImage}
-                      alt="Mascota 1"
-                      className="w-full h-full object-cover"
-                    />
-                  )}
-                </div>
-                <span className="font-medium text-stone-800 hidden sm:inline">
-                  Mascota 1
-                </span>
-              </div>
-
-              {secondPetImage && (
-                <>
-                  <Plus className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-stone-400 shrink-0" />
-                  <div className="flex items-center gap-2">
-                    <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl overflow-hidden border border-cream-200 bg-cream-100 flex-shrink-0">
-                      <img
-                        src={secondPetImage}
-                        alt="Mascota 2"
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                    <span className="font-medium text-stone-800 hidden sm:inline">
-                      Mascota 2
-                    </span>
-                  </div>
-                </>
-              )}
-
-              <Plus className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-stone-400 shrink-0" />
-
-              <div className="flex items-center gap-2">
-                <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl overflow-hidden border border-cream-200 bg-cream-100 flex-shrink-0">
-                  <img
-                    src={activeThemeImageUrl}
-                    alt={activeThemeName}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-                <span className="font-medium text-stone-800 hidden sm:inline">
-                  {activeThemeName}
-                </span>
-              </div>
-
-              <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-stone-400 shrink-0" />
-
-              <div className="flex items-center gap-1 sm:gap-1.5 text-terracotta-600 font-semibold whitespace-nowrap">
-                <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                <span>Composición Final</span>
-              </div>
-            </div>
-
             {/* Main Stage: Gallery Frame & Print Formats Sidebar */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start">
-              {/* Left 7 Columns: Dual Option Selector + Artwork Viewer (Sticky en Desktop) */}
-              <div className="lg:col-span-7 xl:col-span-7 lg:sticky lg:top-24 space-y-4 sm:space-y-5">
-                {/* DUAL PROPOSAL ARTWORK SELECTOR */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-stretch">
+              {/* Left 7 Columns: Selector Compacto de Propuestas (scroll normal) + Visor del Cuadro (Sticky) */}
+              <div className="lg:col-span-7 xl:col-span-7 space-y-3.5">
+                {/* SELECTOR COMPACTO DE PROPUESTAS (1 FILA LIMPIA PARA VER EL CUADRO ABOVE-THE-FOLD) */}
                 {generatedVariants.length > 1 && (
-                  <div className="bg-white border border-cream-200 rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 shadow-soft space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <h3 className="text-xs sm:text-sm font-semibold text-stone-900 flex items-center gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-terracotta-500 shrink-0" />
-                          <span>Elige tu propuesta favorita</span>
-                        </h3>
-                        <p className="text-[11px] sm:text-xs text-stone-500 hidden sm:block mt-0.5">
-                          Hemos preparado 2 propuestas de retrato para tu
-                          mascota. Selecciona la que más te guste para tu
-                          cuadro:
-                        </p>
+                  <div className="bg-white border border-cream-200 rounded-2xl px-4 py-3 shadow-2xs space-y-2.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Sparkles className="w-4 h-4 text-[#c6a26c]" />
+                        <span className="text-xs font-bold text-stone-900">
+                          Propuestas:
+                        </span>
                       </div>
-                      <span className="text-[10px] sm:text-[11px] font-medium px-2.5 py-0.5 sm:py-1 rounded-full bg-cream-100 text-stone-700 shrink-0">
-                        1 de 2 elegida
-                      </span>
-                    </div>
 
-                    <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
-                      {generatedVariants.map((variant, idx) => {
-                        const isActiveVariant =
-                          selectedVariantId === variant.id ||
-                          (!selectedVariantId && idx === 0);
-                        const proposalTitle =
-                          variant.providerTitle ||
-                          (idx === 0
-                            ? "Propuesta 1 · Óleo Fine Art"
-                            : "Propuesta 2 · Detalle y Luminosidad");
-                        const shortTitle =
-                          idx === 0 ? "Propuesta 1 · Óleo" : "Propuesta 2 · Estudio";
-                        const proposalDesc =
-                          idx === 0
-                            ? "Pinceladas ricas en textura y calidez clásica"
-                            : "Máximo detalle en mirada, pelaje y luz fiel al personaje";
-
-                        return (
-                          <div
-                            key={variant.id || `prop-${idx}`}
-                            onClick={() => {
-                              setSelectedVariantId(variant.id);
-                              setFusedResultUrl(variant.imageUrl);
-                              setModelUsedLabel(proposalTitle);
-                            }}
-                            className={`relative p-2 sm:p-3.5 rounded-2xl border cursor-pointer transition-all flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-4 ${
-                              isActiveVariant
-                                ? "bg-terracotta-50/40 border-[#174B3D] ring-2 ring-[#174B3D]/15 shadow-card"
-                                : "bg-white border-cream-200 hover:border-stone-300 hover:bg-cream-50/40 shadow-soft"
-                            }`}
-                          >
-                            <div
-                              onContextMenu={(e) => e.preventDefault()}
-                              className="relative w-full aspect-[4/3] sm:aspect-square sm:w-24 sm:h-24 rounded-xl sm:rounded-2xl overflow-hidden border border-cream-200 bg-cream-100 flex-shrink-0 select-none shadow-xs"
+                      <div className="flex items-center gap-2.5 flex-1">
+                        {generatedVariants.map((variant, idx) => {
+                          const isActiveVariant =
+                            selectedVariantId === variant.id ||
+                            (!selectedVariantId && idx === 0);
+                          const proposalTitle =
+                            variant.providerTitle ||
+                            (idx === 0
+                              ? "Propuesta 1 · Óleo"
+                              : "Propuesta 2 · Estudio");
+                          return (
+                            <button
+                              key={variant.id || `prop-${idx}`}
+                              type="button"
+                              onClick={() => {
+                                setSelectedVariantId(variant.id);
+                                setFusedResultUrl(variant.imageUrl);
+                                setModelUsedLabel(proposalTitle);
+                              }}
+                              className={`flex-1 flex items-center gap-2.5 p-1.5 pr-3 rounded-xl border text-left transition-all cursor-pointer ${
+                                isActiveVariant
+                                  ? "border-[#174B3D] bg-[#174B3D]/[0.05] ring-1 ring-[#174B3D]/20 shadow-2xs"
+                                  : "border-cream-200 bg-cream-50/60 hover:border-stone-300"
+                              }`}
                             >
-                              <img
-                                src={variant.imageUrl}
-                                alt={proposalTitle}
-                                draggable={false}
-                                onContextMenu={(e) => e.preventDefault()}
-                                className="w-full h-full object-cover object-center pointer-events-none select-none transition-transform duration-300"
-                              />
-                              {isActiveVariant && (
-                                <div className="absolute inset-0 bg-[#174B3D]/15 flex items-center justify-center">
-                                  <span className="w-7 h-7 rounded-full bg-[#174B3D] text-white flex items-center justify-center shadow-soft ring-2 ring-white/80">
-                                    <Check className="w-4 h-4 stroke-[3] text-[#c6a26c]" />
+                              <div className="relative w-10 h-10 rounded-lg overflow-hidden bg-cream-100 shrink-0 border border-cream-200">
+                                <img
+                                  src={variant.imageUrl}
+                                  alt={proposalTitle}
+                                  draggable={false}
+                                  className="w-full h-full object-cover object-top"
+                                />
+                                {isActiveVariant && (
+                                  <span className="absolute inset-0 bg-[#174B3D]/35 flex items-center justify-center">
+                                    <Check className="w-3.5 h-3.5 text-white stroke-[3]" />
                                   </span>
-                                </div>
-                              )}
-                            </div>
-
-                            <div className="flex-1 min-w-0 flex flex-col justify-between">
-                              <div>
-                                <div className="flex items-center justify-between gap-1">
-                                  <span className="text-[11px] sm:text-xs font-bold text-[#174B3D] leading-tight sm:hidden">
-                                    {shortTitle}
-                                  </span>
-                                  <span className="text-xs font-bold text-[#174B3D] hidden sm:inline">
-                                    {proposalTitle}
-                                  </span>
-                                  {isActiveVariant && (
-                                    <span className="hidden sm:inline-block text-[10px] uppercase tracking-wider font-bold text-[#174B3D] bg-[#c6a26c]/25 px-2 py-0.5 rounded-full border border-[#c6a26c]/50 shrink-0">
-                                      Elegida
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="hidden sm:block text-[11px] text-stone-500 mt-1 leading-snug line-clamp-2">
-                                  {proposalDesc}
-                                </p>
+                                )}
                               </div>
-                              <div className="mt-1.5 sm:mt-2.5 flex items-center">
+                              <div className="min-w-0 leading-tight">
                                 <span
-                                  className={`w-full sm:w-auto text-center text-[10px] sm:text-[11px] font-semibold px-2 sm:px-2.5 py-1 rounded-full transition-colors ${
+                                  className={`text-xs font-bold block truncate ${
                                     isActiveVariant
-                                      ? "bg-[#174B3D] text-white shadow-xs"
-                                      : "bg-cream-100 text-stone-700 hover:bg-cream-200"
+                                      ? "text-[#174B3D]"
+                                      : "text-stone-800"
                                   }`}
                                 >
-                                  {isActiveVariant ? (
-                                    <span className="inline-flex items-center justify-center gap-1">
-                                      <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-                                      <span>Elegida</span>
-                                    </span>
-                                  ) : (
-                                    "Elegir esta"
-                                  )}
+                                  Opción {idx + 1}
+                                </span>
+                                <span className="text-[10px] text-stone-500 block truncate">
+                                  {idx === 0 ? "Óleo clásico" : "Máximo detalle"}
                                 </span>
                               </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
+                            </button>
+                          );
+                        })}
+                      </div>
 
-                    {/* Feedback discreto para mejora continua del atelier */}
-                    {activeGenerationJobId && !isSimulationJob && (
-                      <div className="pt-2 border-t border-cream-200/80 flex flex-col gap-2">
-                        {feedbackSentJobId === activeGenerationJobId ? (
-                          <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1.5">
-                            <Check className="w-3.5 h-3.5 shrink-0" />
-                            <span>
-                              Gracias por tu aporte. Lo usaremos para perfeccionar futuros retratos.
-                            </span>
-                          </p>
-                        ) : !showFeedbackOptions ? (
+                      {activeGenerationJobId &&
+                        !isSimulationJob &&
+                        feedbackSentJobId !== activeGenerationJobId &&
+                        !showFeedbackOptions && (
                           <button
                             type="button"
                             onClick={() => setShowFeedbackOptions(true)}
-                            className="self-start text-[11px] text-stone-500 hover:text-[#174B3D] underline underline-offset-2 transition-colors cursor-pointer"
+                            className="text-[11px] text-stone-400 hover:text-[#174B3D] underline underline-offset-2 shrink-0 cursor-pointer"
                           >
-                            ¿Algo no salió como esperabas? Ayúdanos a mejorar
+                            ¿Algo a mejorar?
                           </button>
-                        ) : (
-                          <div className="space-y-1.5">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-[11px] font-semibold text-stone-700">
-                                ¿Qué deberíamos mejorar en la propuesta que estás viendo?
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => setShowFeedbackOptions(false)}
-                                className="text-[10px] text-stone-400 hover:text-stone-700 cursor-pointer"
-                              >
-                                Cerrar
-                              </button>
-                            </div>
-                            <div className="flex flex-wrap gap-1.5">
-                              {[
-                                { id: "no_match_pet", label: "No se parece a mi mascota" },
-                                { id: "bad_proportions", label: "Proporción cabeza/cuerpo rara" },
-                                { id: "too_dark", label: "Muy oscuro / cambió el fondo" },
-                                { id: "cropped_ears", label: "Recortó orejas o cabeza" },
-                              ].map((opt) => (
-                                <button
-                                  key={opt.id}
-                                  type="button"
-                                  onClick={() =>
-                                    handleSubmitPortraitFeedback(
-                                      opt.id as
-                                        | "no_match_pet"
-                                        | "bad_proportions"
-                                        | "too_dark"
-                                        | "cropped_ears",
-                                    )
-                                  }
-                                  className="px-2.5 py-1 rounded-full bg-cream-50 hover:bg-[#174B3D] hover:text-white border border-cream-300 text-[11px] font-medium text-stone-700 transition-colors cursor-pointer"
-                                >
-                                  {opt.label}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
                         )}
-                      </div>
-                    )}
+                    </div>
+
+                    {activeGenerationJobId &&
+                      !isSimulationJob &&
+                      (feedbackSentJobId === activeGenerationJobId ||
+                        showFeedbackOptions) && (
+                        <div className="pt-2 border-t border-cream-200/80 flex flex-col gap-1.5">
+                          {feedbackSentJobId === activeGenerationJobId ? (
+                            <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1.5">
+                              <Check className="w-3.5 h-3.5 shrink-0" />
+                              <span>
+                                Gracias por tu aporte. Lo usaremos para
+                                perfeccionar futuros retratos.
+                              </span>
+                            </p>
+                          ) : (
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-semibold text-stone-700">
+                                  ¿Qué deberíamos mejorar?
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setShowFeedbackOptions(false)}
+                                  className="text-[10px] text-stone-400 hover:text-stone-700 cursor-pointer"
+                                >
+                                  Cerrar
+                                </button>
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {[
+                                  {
+                                    id: "no_match_pet",
+                                    label: "No se parece a mi mascota",
+                                  },
+                                  {
+                                    id: "bad_proportions",
+                                    label: "Proporción cabeza/cuerpo rara",
+                                  },
+                                  {
+                                    id: "too_dark",
+                                    label: "Muy oscuro / cambió el fondo",
+                                  },
+                                  {
+                                    id: "cropped_ears",
+                                    label: "Recortó orejas o cabeza",
+                                  },
+                                ].map((opt) => (
+                                  <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() =>
+                                      handleSubmitPortraitFeedback(
+                                        opt.id as
+                                          | "no_match_pet"
+                                          | "bad_proportions"
+                                          | "too_dark"
+                                          | "cropped_ears",
+                                      )
+                                    }
+                                    className="px-2.5 py-1 rounded-full bg-cream-50 hover:bg-[#174B3D] hover:text-white border border-cream-300 text-[11px] font-medium text-stone-700 transition-colors cursor-pointer"
+                                  >
+                                    {opt.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
                   </div>
                 )}
 
+                {/* Sticky Stage: Solo el visor y sus controles acompañan al configurar */}
+                <div className="lg:sticky lg:top-24 space-y-3.5">
                 {/* Viewer Controls Bar (Segmented Control en Mobile · Pill en Desktop) */}
                 <div className="flex items-center justify-between gap-2 p-1 sm:p-1.5 rounded-2xl sm:rounded-full bg-white border border-cream-200 shadow-soft">
                   <div className="grid grid-cols-2 sm:flex sm:items-center gap-1 w-full sm:w-auto">
@@ -3683,169 +3632,10 @@ export default function personalizedWallArt() {
                     </div>
                   )}
                 </div>
-
-                {/* Customizations: Nombre Brush (Dedicatoria oculta temporalmente) */}
-                <div
-                  ref={customizationsSectionRef}
-                  className="grid grid-cols-1 gap-4"
-                >
-                  {/* Nombre de Mascota en Tipografía Brush (Firma de Atelier) */}
-                  <div className="bg-white border border-cream-200 rounded-3xl p-4 sm:p-5 shadow-soft flex flex-col justify-between gap-3 text-xs">
-                    <div className="flex items-start gap-3">
-                      <div className="w-10 h-10 rounded-2xl bg-amber-50 border border-amber-200 text-[#c6a26c] flex items-center justify-center shrink-0">
-                        <PenTool className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <h4 className="font-semibold text-stone-900 flex flex-wrap items-center gap-1.5">
-                          <span>Nombre de Mascota (Brush)</span>
-                          {includePetInscription &&
-                            petInscriptionName.trim() && (
-                              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#174B3D] bg-sage-50 px-2 py-0.5 rounded-full border border-sage-200">
-                                Activo
-                              </span>
-                            )}
-                        </h4>
-                        <p className="text-stone-500 text-[11px] mt-0.5 leading-relaxed">
-                          {includePetInscription && petInscriptionName.trim()
-                            ? `Inscribiendo: "${petInscriptionName.trim()}" en pincel ${resolvePetInscriptionColor(petInscriptionColor).label.toLowerCase()}.`
-                            : "Lienzo artístico sin texto. Puedes activar el nombre."}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-cream-100">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setIncludePetInscription(!includePetInscription)
-                        }
-                        className={`px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-all ${
-                          includePetInscription
-                            ? "bg-[#174B3D] text-white border-[#174B3D] shadow-xs"
-                            : "bg-cream-50 text-stone-700 border-cream-200 hover:bg-cream-100"
-                        }`}
-                      >
-                        <PenTool
-                          className={`w-3.5 h-3.5 ${
-                            includePetInscription
-                              ? "text-[#c6a26c]"
-                              : "text-stone-400"
-                          }`}
-                        />
-                        <span>
-                          {includePetInscription
-                            ? "Con Nombre"
-                            : "Activar Nombre"}
-                        </span>
-                      </button>
-                      {includePetInscription && (
-                        <input
-                          type="text"
-                          value={petInscriptionName}
-                          onChange={(e) =>
-                            setPetInscriptionName(e.target.value)
-                          }
-                          placeholder="Nombre de mascota"
-                          maxLength={35}
-                          className="px-3 py-1.5 rounded-xl bg-cream-50 border border-cream-200 text-xs text-stone-900 focus:outline-none focus:border-[#174B3D] flex-1 min-w-[120px]"
-                        />
-                      )}
-                    </div>
-                    {includePetInscription && (
-                      <div className="pt-2 border-t border-cream-100">
-                        <PetInscriptionColorPicker
-                          value={petInscriptionColor}
-                          onChange={setPetInscriptionColor}
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Tarjeta Viral: Compartir creación en redes sociales */}
-                  <div className="relative overflow-hidden bg-gradient-to-br from-[#174B3D] to-[#0E2F26] border border-[#c6a26c]/60 rounded-3xl p-4 sm:p-5 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 text-white">
-                    {/* Brillo dorado diagonal continuo (loop suave) */}
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-[#DFC18D]/18 to-transparent ap-shimmer-sweep"
-                    />
-                    <div className="relative z-10 flex items-start gap-3">
-                      <div className="relative w-9 h-9 rounded-2xl bg-white/10 border border-[#c6a26c]/50 flex items-center justify-center shrink-0 mt-0.5">
-                        <Share2 className="w-4 h-4 text-[#DFC18D]" />
-                        <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#DFC18D] opacity-75" />
-                          <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#DFC18D]" />
-                        </span>
-                      </div>
-                      <div className="space-y-0.5">
-                        <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#DFC18D]">
-                          <span>Invita a tus amigos a probar</span>
-                        </span>
-                        <h4 className="text-xs sm:text-sm font-bold text-[#FFFBF2]">
-                          Presume el retrato de tu engreído
-                        </h4>
-                        <p className="text-[11px] text-[#FFFBF2]/85 leading-relaxed">
-                          Comparte tu tarjeta Antes y Después en Instagram
-                          Stories, WhatsApp o TikTok e invita a otros a crear el
-                          suyo.
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowSocialShareModal(true)}
-                      className="relative z-10 ap-share-pulse w-full sm:w-auto shrink-0 py-2.5 px-5 rounded-full bg-[#FFFBF2] hover:bg-[#F5EBD7] text-[#174B3D] text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
-                    >
-                      <Share2 className="w-3.5 h-3.5 text-[#94713F]" />
-                      <span>Compartir en redes</span>
-                    </button>
-                  </div>
-
-                  {/* Dedicatoria para Regalo (Opcional) 
-                  <div className="bg-white border border-cream-200 rounded-3xl p-4 sm:p-5 shadow-soft flex flex-col justify-between space-y-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-xl bg-terracotta-50 text-terracotta-600 flex items-center justify-center flex-shrink-0 border border-terracotta-200/50">
-                          <Gift className="w-4 h-4 text-terracotta-600" />
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <h4 className="text-xs sm:text-sm font-bold text-stone-900">
-                              Nota de Dedicatoria
-                            </h4>
-                            <span className="text-[10px] font-semibold text-terracotta-700 bg-terracotta-50 px-2 py-0.5 rounded-full border border-terracotta-200/60">
-                              Opcional
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-stone-500 mt-0.5">
-                            ¿Es un regalo? Escribe un mensaje o dedicatoria.
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="relative">
-                      <textarea
-                        value={dedicationNote}
-                        onChange={(e) =>
-                          setDedicationNote(e.target.value.slice(0, 300))
-                        }
-                        placeholder="Ej: Con todo el amor para mamá en su cumpleaños..."
-                        rows={2}
-                        maxLength={300}
-                        className="w-full rounded-2xl border border-cream-200 bg-cream-50/50 p-2.5 text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-terracotta-500 focus:bg-white focus:ring-1 focus:ring-terracotta-500/20 transition-all resize-none shadow-xs"
-                      />
-                      <div className="flex items-center justify-between pt-1 px-1 text-[10px] text-stone-400">
-                        <span>Tarjeta física adjunta</span>
-                        <span className={dedicationNote.length >= 280 ? "text-terracotta-600 font-semibold" : ""}>
-                          {dedicationNote.length}/300
-                        </span>
-                      </div>
-                    </div>
-                  </div>*/}
                 </div>
               </div>
 
-              {/* Right 5 Columns: Configurador por Pasos (1. Medida · 2. Marco · Resumen) */}
+              {/* Right 5 Columns: Configurador por Pasos (1. Medida · 2. Marco · 3. Nombre · Resumen) */}
               <div className="lg:col-span-5 xl:col-span-5 space-y-4">
                 <div className="flex items-center justify-between gap-2 px-0.5">
                   <h2 className="font-serif text-2xl font-bold text-stone-900 leading-tight">
@@ -3873,6 +3663,19 @@ export default function personalizedWallArt() {
                   onSelect={(frame) => setSelectedFrame(frame)}
                   onPreviewFrame={(frame) => setPreviewFrame(frame)}
                 />
+
+                {/* Card 3: Nombre en el lienzo (Opcional · Componente genérico compartido) */}
+                <div ref={customizationsSectionRef}>
+                  <PetInscriptionCard
+                    enabled={includePetInscription}
+                    name={petInscriptionName}
+                    color={petInscriptionColor}
+                    onToggle={setIncludePetInscription}
+                    onChangeName={setPetInscriptionName}
+                    onChangeColor={setPetInscriptionColor}
+                    maxLength={35}
+                  />
+                </div>
 
                 {/* Card 2: Detalles de la orden Genérico */}
                 <OrderSummaryCard
@@ -3908,7 +3711,7 @@ export default function personalizedWallArt() {
                   continueLabel={
                     editingCartItemId
                       ? "Guardar cambios en el carrito"
-                      : "Continuar"
+                      : "Agregar al carrito"
                   }
                   extraActions={
                     <>
@@ -3968,6 +3771,31 @@ export default function personalizedWallArt() {
                     </>
                   }
                 />
+
+                {/* Tarjeta secundaria limpia: Compartir creación */}
+                <div className="bg-white border border-cream-200 rounded-2xl px-4 py-3 shadow-2xs flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-xl bg-[#FAF5EB] border border-[#E8DEC8] flex items-center justify-center shrink-0">
+                      <Share2 className="w-3.5 h-3.5 text-[#94713F]" />
+                    </div>
+                    <div className="min-w-0 leading-tight">
+                      <h4 className="text-xs font-bold text-stone-900 truncate">
+                        ¿Quieres mostrarlo antes?
+                      </h4>
+                      <p className="text-[11px] text-stone-500 truncate mt-0.5">
+                        Comparte el Antes y Después
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowSocialShareModal(true)}
+                    className="shrink-0 py-1.5 px-3.5 rounded-full bg-[#FAF5EB] hover:bg-[#F2E7D3] border border-[#D9C7AE] text-[#174B3D] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Share2 className="w-3.5 h-3.5 text-[#94713F]" />
+                    <span>Compartir</span>
+                  </button>
+                </div>
               </div>
             </div>
 

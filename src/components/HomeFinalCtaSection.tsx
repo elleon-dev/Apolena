@@ -6,6 +6,7 @@ interface HomeFinalCtaSectionProps {
   fromPricePen?: number;
   originalFromPricePen?: number | null;
   promoBadgeLabel?: string | null;
+  promoCampaignLabel?: string | null;
 }
 
 function formatPenShort(amount: number): string {
@@ -20,6 +21,7 @@ export default function HomeFinalCtaSection({
   fromPricePen = 160,
   originalFromPricePen = null,
   promoBadgeLabel = null,
+  promoCampaignLabel = null,
 }: HomeFinalCtaSectionProps) {
   const hasPromo = Boolean(
     originalFromPricePen && originalFromPricePen > fromPricePen,
@@ -44,7 +46,7 @@ export default function HomeFinalCtaSection({
               <Sparkles className="w-3.5 h-3.5 text-[#f0d59c] shrink-0" />
               <span>
                 {promoBadgeLabel
-                  ? `Oferta activa ${promoBadgeLabel} · Vista previa gratis`
+                  ? `${promoCampaignLabel || "Oferta activa"} (${promoBadgeLabel}) · Vista previa gratis`
                   : "Sin riesgo · Vista previa gratis en segundos"}
               </span>
             </div>

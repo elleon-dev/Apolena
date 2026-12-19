@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   Star,
 } from "lucide-react";
+import { useInfiniteHorizontalTrack } from "@/lib/useInfiniteHorizontalTrack";
 
 interface GoogleReviewItem {
   id: string;
@@ -98,11 +99,20 @@ function GoogleLogoIcon({ className = "w-5 h-5" }: { className?: string }) {
 }
 
 export default function GoogleReviewsSection() {
-  const trackRef = useRef<HTMLDivElement | null>(null);
+  const {
+    trackRef,
+    shouldLoop,
+    copies,
+    handleInfiniteScroll,
+    scrollByDirection,
+  } = useInfiniteHorizontalTrack({
+    itemCount: GOOGLE_REVIEWS.length,
+  });
   const cardRefs = useRef<Array<HTMLElement | null>>([]);
   const [activeIndex, setActiveIndex] = useState(0);
 
   const handleTrackScroll = () => {
+    handleInfiniteScroll();
     const el = trackRef.current;
     if (!el) return;
     const focusPoint = el.scrollLeft + el.clientWidth * 0.35;
@@ -117,19 +127,17 @@ export default function GoogleReviewsSection() {
         closestIdx = idx;
       }
     });
-    setActiveIndex(closestIdx);
+    setActiveIndex(closestIdx % GOOGLE_REVIEWS.length);
   };
 
   const scrollTrackBy = (direction: -1 | 1) => {
-    const el = trackRef.current;
-    if (!el) return;
-    const step = Math.max(280, Math.floor(el.clientWidth * 0.72));
-    el.scrollBy({ left: direction * step, behavior: "smooth" });
+    scrollByDirection(direction, 0.72, 280);
   };
 
   const scrollToReview = (idx: number) => {
     setActiveIndex(idx);
-    const card = cardRefs.current[idx];
+    const targetRefIdx = shouldLoop ? GOOGLE_REVIEWS.length + idx : idx;
+    const card = cardRefs.current[targetRefIdx];
     if (card) {
       card.scrollIntoView({
         behavior: "smooth",
@@ -166,7 +174,7 @@ export default function GoogleReviewsSection() {
                 ))}
               </span>
               <span className="text-[11px] font-semibold text-stone-500">
-                Reseñas verificadas en Google
+                Reseñas en Google · +100 clientes felices
               </span>
             </div>
 
@@ -195,20 +203,23 @@ export default function GoogleReviewsSection() {
           </div>
         </div>
 
-        {/* Carrusel Nativo CSS Scroll-Snap (0 KB Swiper · 0 CLS) */}
+        {/* Carrusel Infinito CSS Scroll-Snap (0 KB Swiper · 0 CLS) */}
         <div
           ref={trackRef}
           onScroll={handleTrackScroll}
-          className="flex gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-3 pt-1"
+          className="flex gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-3 pt-1"
         >
-          {GOOGLE_REVIEWS.map((review, idx) => (
-            <article
-              key={review.id}
-              ref={(el) => {
-                cardRefs.current[idx] = el;
-              }}
-              className="flex-none snap-start w-[82vw] max-w-[320px] sm:w-[300px] lg:w-[310px] rounded-2xl bg-white border border-[#E8DEC8] shadow-soft p-4 sm:p-5 flex flex-col justify-between gap-3.5"
-            >
+          {copies.flatMap((copyIdx) =>
+            GOOGLE_REVIEWS.map((review, idx) => {
+              const flatIdx = copyIdx * GOOGLE_REVIEWS.length + idx;
+              return (
+                <article
+                  key={`${copyIdx}-${review.id}`}
+                  ref={(el) => {
+                    cardRefs.current[flatIdx] = el;
+                  }}
+                  className="flex-none snap-start w-[82vw] max-w-[320px] sm:w-[300px] lg:w-[310px] rounded-2xl bg-white border border-[#E8DEC8] shadow-soft p-4 sm:p-5 flex flex-col justify-between gap-3.5"
+                >
               <div className="space-y-3">
                 {/* Autor + sello Google */}
                 <div className="flex items-center justify-between gap-2.5">
@@ -267,7 +278,9 @@ export default function GoogleReviewsSection() {
                 </div>
               )}
             </article>
-          ))}
+              );
+            }),
+          )}
         </div>
 
         {/* Indicadores compactos en móvil */}

@@ -225,9 +225,10 @@ export default function TestimonialsSection() {
   };
 
   const scrollToVideo = (idx: number) => {
-    const clamped = Math.max(0, Math.min(TESTIMONIAL_VIDEOS.length - 1, idx));
-    setActiveIndex(clamped);
-    const card = cardRefs.current[clamped];
+    const total = TESTIMONIAL_VIDEOS.length;
+    const wrapped = ((idx % total) + total) % total;
+    setActiveIndex(wrapped);
+    const card = cardRefs.current[wrapped];
     if (card) {
       card.scrollIntoView({
         behavior: "smooth",
@@ -283,18 +284,16 @@ export default function TestimonialsSection() {
           <div className="hidden sm:flex items-center justify-center gap-2.5 shrink-0">
             <button
               type="button"
-              disabled={activeIndex <= 0}
               onClick={() => scrollToVideo(activeIndex - 1)}
-              className="w-10 h-10 rounded-full bg-white border border-[#D9C7AE] text-[#174B3D] hover:bg-[#174B3D] hover:text-white disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-[#174B3D] flex items-center justify-center transition-all shadow-xs active:scale-95 cursor-pointer disabled:cursor-not-allowed"
+              className="w-10 h-10 rounded-full bg-white border border-[#D9C7AE] text-[#174B3D] hover:bg-[#174B3D] hover:text-white flex items-center justify-center transition-all shadow-xs active:scale-95 cursor-pointer"
               aria-label="Video anterior"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
             <button
               type="button"
-              disabled={activeIndex >= TESTIMONIAL_VIDEOS.length - 1}
               onClick={() => scrollToVideo(activeIndex + 1)}
-              className="w-10 h-10 rounded-full bg-white border border-[#D9C7AE] text-[#174B3D] hover:bg-[#174B3D] hover:text-white disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-[#174B3D] flex items-center justify-center transition-all shadow-xs active:scale-95 cursor-pointer disabled:cursor-not-allowed"
+              className="w-10 h-10 rounded-full bg-white border border-[#D9C7AE] text-[#174B3D] hover:bg-[#174B3D] hover:text-white flex items-center justify-center transition-all shadow-xs active:scale-95 cursor-pointer"
               aria-label="Siguiente video"
             >
               <ChevronRight className="w-4 h-4" />

@@ -13,7 +13,7 @@ export function JsonLd() {
     logo: `${baseUrl}/logo.png`,
     image: `${baseUrl}/og-image.jpg`,
     description:
-      "Estudio peruano de cuadros personalizados para mascotas con inteligencia artificial (Estilos Personalizados) y Fotolienzos Fine Art a 300 DPI sobre lienzo de algodón en bastidor 3D o marcos de galería.",
+      "Estudio peruano de cuadros personalizados para mascotas (Estilos Personalizados) y Fotolienzos Fine Art a 300 DPI sobre lienzo de algodón en bastidor 3D o marcos de galería.",
     address: {
       "@type": "PostalAddress",
       addressLocality: "Lima",
@@ -41,7 +41,7 @@ export function JsonLd() {
     url: baseUrl,
     name: "Apolena — Cuadros Personalizados y Fotolienzos para Mascotas",
     description:
-      "Transforma la foto de tu mascota en un cuadro artístico con IA o imprime tu fotografía favorita en Fotolienzo Fine Art 300 DPI. Delivery incluido en Lima Metropolitana y envíos a todo el Perú.",
+      "Transforma la foto de tu mascota en un cuadro artístico personalizado o imprime tu fotografía favorita en Fotolienzo Fine Art 300 DPI. Delivery incluido en Lima Metropolitana y envíos a todo el Perú.",
     publisher: {
       "@id": `${baseUrl}/#organization`,
     },
@@ -95,13 +95,13 @@ export function JsonLd() {
     "@context": "https://schema.org",
     "@type": "Product",
     "@id": `${baseUrl}/products/cuadros-personalizados#product`,
-    name: "Estilos Personalizados — Cuadro Artístico de Mascota con IA en Lienzo",
+    name: "Estilos Personalizados — Cuadro Artístico de Mascota en Lienzo",
     image: [
       `${baseUrl}/og-image.jpg`,
       `${baseUrl}/images/services/estilos-personalizados.jpg`,
     ],
     description:
-      "Retrato personalizado de tu perro o gato creado con IA en estilos de Realeza, Culturas, Personajes, Profesiones y Navidad. Impresión Fine Art a 300 DPI en lienzo 100% algodón con bastidor 3D o marcos de galería.",
+      "Retrato personalizado de tu perro o gato en estilos de Realeza, Culturas, Personajes, Profesiones y Navidad. Impresión Fine Art a 300 DPI en lienzo 100% algodón con bastidor 3D o marcos de galería.",
     brand: {
       "@type": "Brand",
       name: "Apolena",
@@ -135,7 +135,7 @@ export function JsonLd() {
       `${baseUrl}/images/services/fotolienzo.jpg`,
     ],
     description:
-      "Imprime la fotografía real favorita de tu mascota en lienzo de algodón Fine Art a 300 DPI sin fusión IA. Adaptación automática vertical, horizontal o cuadrada, bastidor 3D o marcos de galería y nombre opcional.",
+      "Imprime la fotografía real favorita de tu mascota en lienzo de algodón Fine Art a 300 DPI tal cual. Adaptación automática vertical, horizontal o cuadrada, bastidor 3D o marcos de galería y nombre opcional.",
     brand: {
       "@type": "Brand",
       name: "Apolena",
@@ -161,7 +161,7 @@ export function JsonLd() {
         "@type": "ListItem",
         position: 1,
         url: `${baseUrl}/products/cuadros-personalizados`,
-        name: "Estilos Personalizados (Cuadros con IA)",
+        name: "Estilos Personalizados (Cuadros Artísticos)",
       },
       {
         "@type": "ListItem",

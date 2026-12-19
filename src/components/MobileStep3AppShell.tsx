@@ -104,6 +104,11 @@ const SHOW_MOBILE_DEDICATION = false;
 // Activar en true en el futuro para volver a mostrar el comparador Antes/Después
 const SHOW_BEFORE_AFTER_COMPARATOR = false;
 
+function formatPenChip(amount: number): string {
+  const rounded = Number(amount.toFixed(2));
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
+}
+
 function getShortSizeLabel(preset: PrintPreset): string {
   const cleanCm = preset.cmDimensions.replace(/\s*\(.*?\)\s*/g, "").trim();
   return cleanCm || preset.tier;
@@ -328,7 +333,7 @@ export function MobileStep3AppShell({
             <p className="font-bold text-red-950">Modo Demostración</p>
             <p className="mt-0.5 text-red-800">
               {simulationNotice ||
-                "Mostrando vista ilustrativa por cuota temporal del motor IA."}
+                "Mostrando vista ilustrativa temporal del estudio."}
             </p>
           </div>
           {onSendQuotaAlert && (
@@ -758,7 +763,7 @@ export function MobileStep3AppShell({
                     <div className="flex items-baseline justify-center gap-1 mt-1 leading-none">
                       {compareChipPrice && (
                         <span className="text-[9.5px] text-stone-400 line-through tabular-nums whitespace-nowrap">
-                          S/ {compareChipPrice.toFixed(0)}
+                          S/ {formatPenChip(compareChipPrice)}
                         </span>
                       )}
                       <span
@@ -770,7 +775,7 @@ export function MobileStep3AppShell({
                               : "text-stone-600"
                         }`}
                       >
-                        S/ {chipPrice.toFixed(0)}
+                        S/ {formatPenChip(chipPrice)}
                       </span>
                     </div>
                   </button>
