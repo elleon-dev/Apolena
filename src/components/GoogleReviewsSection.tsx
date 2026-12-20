@@ -115,7 +115,8 @@ export default function GoogleReviewsSection() {
     handleInfiniteScroll();
     const el = trackRef.current;
     if (!el) return;
-    const focusPoint = el.scrollLeft + el.clientWidth * 0.35;
+    const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
+    const focusPoint = el.scrollLeft + el.clientWidth * (isMobile ? 0.5 : 0.35);
     let closestIdx = 0;
     let minDistance = Number.POSITIVE_INFINITY;
     cardRefs.current.forEach((card, idx) => {
@@ -139,10 +140,11 @@ export default function GoogleReviewsSection() {
     const targetRefIdx = shouldLoop ? GOOGLE_REVIEWS.length + idx : idx;
     const card = cardRefs.current[targetRefIdx];
     if (card) {
+      const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
       card.scrollIntoView({
         behavior: "smooth",
         block: "nearest",
-        inline: "start",
+        inline: isMobile ? "center" : "start",
       });
     }
   };
@@ -207,7 +209,7 @@ export default function GoogleReviewsSection() {
         <div
           ref={trackRef}
           onScroll={handleTrackScroll}
-          className="flex gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-3 pt-1"
+          className="flex gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory no-scrollbar -mx-4 px-[calc((100vw-min(82vw,320px))/2)] sm:mx-0 sm:px-0 pb-3 pt-1"
         >
           {copies.flatMap((copyIdx) =>
             GOOGLE_REVIEWS.map((review, idx) => {
@@ -218,7 +220,7 @@ export default function GoogleReviewsSection() {
                   ref={(el) => {
                     cardRefs.current[flatIdx] = el;
                   }}
-                  className="flex-none snap-start w-[82vw] max-w-[320px] sm:w-[300px] lg:w-[310px] rounded-2xl bg-white border border-[#E8DEC8] shadow-soft p-4 sm:p-5 flex flex-col justify-between gap-3.5"
+                  className="flex-none snap-center snap-always sm:snap-start w-[82vw] max-w-[320px] sm:w-[300px] lg:w-[310px] rounded-2xl bg-white border border-[#E8DEC8] shadow-soft p-4 sm:p-5 flex flex-col justify-between gap-3.5"
                 >
               <div className="space-y-3">
                 {/* Autor + sello Google */}

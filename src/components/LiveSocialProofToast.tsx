@@ -98,8 +98,8 @@ export function LiveSocialProofToast() {
       }, delayMs);
     };
 
-    // Primera aparición aleatoria natural entre 5 s y 9 s
-    scheduleCycle(randomBetween(5000, 9000), 0);
+    // Primera aparición aleatoria natural entre 3 s y 5.5 s
+    scheduleCycle(randomBetween(3000, 5500), 0);
 
     return () => {
       cancelled = true;
@@ -128,46 +128,48 @@ export function LiveSocialProofToast() {
       role="status"
       aria-live="polite"
       aria-atomic="true"
-      className={`fixed top-[104px] sm:top-[118px] left-3 sm:left-5 z-30 w-[calc(100vw-24px)] max-w-[310px] sm:max-w-[340px] transition-all duration-400 ease-out ${
+      className={`fixed top-1.5 left-2 sm:top-2 sm:left-4 z-[80] w-[calc(100vw-138px)] max-w-[265px] sm:w-[320px] sm:max-w-[320px] transition-all duration-300 ease-out ${
         isVisible
           ? "opacity-100 translate-y-0 pointer-events-auto"
           : "opacity-0 -translate-y-3 pointer-events-none"
       }`}
     >
-      <div className="relative flex items-start gap-3 p-3 sm:p-3.5 rounded-2xl bg-[#FFFBF2]/95 backdrop-blur-md border border-[#D9C7AE] shadow-[0_14px_34px_rgba(23,75,61,0.16)]">
+      <div className="relative flex items-center gap-2 sm:gap-2.5 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-[#FFFBF2] border border-[#D9C7AE] shadow-[0_8px_24px_rgba(23,75,61,0.18)]">
         <span
-          className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs ${
+          className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 shadow-xs ${
             isPurchase
               ? "bg-gradient-to-br from-[#DC2626] to-[#B91C1C] text-white"
               : "bg-gradient-to-br from-[#174B3D] to-[#0E2F26] text-[#f4dcab]"
           }`}
         >
           {isPurchase ? (
-            <Flame className="w-4 h-4 fill-current" />
+            <Flame className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current" />
           ) : (
-            <Sparkles className="w-4 h-4" />
+            <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           )}
         </span>
 
-        <div className="flex-1 min-w-0 pr-4 space-y-0.5">
-          <p className="text-xs font-extrabold text-[#174B3D] leading-tight truncate">
-            {current.headline}
-          </p>
-          <p className="text-[11px] text-stone-700 leading-snug line-clamp-2">
+        <div className="flex-1 min-w-0 pr-5 space-y-0.5">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <p className="text-[11px] sm:text-xs font-extrabold text-[#174B3D] leading-tight truncate">
+              {current.headline}
+            </p>
+            <span className="text-[9px] sm:text-[10px] font-semibold text-stone-400 shrink-0">
+              · {current.timeAgo}
+            </span>
+          </div>
+          <p className="text-[10px] sm:text-[11px] text-stone-700 leading-tight line-clamp-2">
             {current.body}
           </p>
-          <span className="block text-[10px] font-semibold text-stone-400 pt-0.5">
-            {current.timeAgo}
-          </span>
         </div>
 
         <button
           type="button"
           onClick={handleDismiss}
           aria-label="Cerrar notificación"
-          className="absolute top-2.5 right-2.5 w-6 h-6 rounded-full text-stone-400 hover:text-stone-700 hover:bg-cream-200/70 flex items-center justify-center transition-colors cursor-pointer"
+          className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full text-stone-400 hover:text-stone-700 hover:bg-cream-200/70 flex items-center justify-center transition-colors cursor-pointer"
         >
-          <X className="w-3.5 h-3.5" />
+          <X className="w-3 h-3" />
         </button>
       </div>
     </div>

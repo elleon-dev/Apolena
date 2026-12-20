@@ -203,7 +203,8 @@ export default function TestimonialsSection() {
   const handleTrackScroll = () => {
     const el = trackRef.current;
     if (!el) return;
-    const focusPoint = el.scrollLeft + el.clientWidth * 0.35;
+    const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
+    const focusPoint = el.scrollLeft + el.clientWidth * (isMobile ? 0.5 : 0.35);
     let closestIdx = 0;
     let minDistance = Number.POSITIVE_INFINITY;
     cardRefs.current.forEach((card, idx) => {
@@ -230,10 +231,11 @@ export default function TestimonialsSection() {
     setActiveIndex(wrapped);
     const card = cardRefs.current[wrapped];
     if (card) {
+      const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
       card.scrollIntoView({
         behavior: "smooth",
         block: "nearest",
-        inline: "start",
+        inline: isMobile ? "center" : "start",
       });
     }
   };
@@ -305,7 +307,7 @@ export default function TestimonialsSection() {
         <div
           ref={trackRef}
           onScroll={handleTrackScroll}
-          className="flex gap-3 sm:gap-4 lg:gap-5 overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-3 pt-1"
+          className="flex gap-3 sm:gap-4 lg:gap-5 overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar -mx-4 px-[calc((100vw-min(66vw,260px))/2)] sm:mx-0 sm:px-0 pb-3 pt-1"
         >
           {TESTIMONIAL_VIDEOS.map((item, idx) => {
             const isUnmuted = unmutedId === item.id;
@@ -328,7 +330,7 @@ export default function TestimonialsSection() {
                     setActiveIndex(idx);
                   }
                 }}
-                className="flex-none snap-start w-[66vw] max-w-[260px] sm:w-[250px] md:w-[268px] lg:w-[278px]"
+                className="flex-none snap-center snap-always sm:snap-start w-[66vw] max-w-[260px] sm:w-[250px] md:w-[268px] lg:w-[278px]"
               >
                 <div
                   onClick={() => handleCardTap(item.id, idx)}
