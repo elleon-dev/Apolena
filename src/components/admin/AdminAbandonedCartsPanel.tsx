@@ -27,6 +27,7 @@ import type {
 
 export interface AdminAbandonedCartsPanelProps {
   onRecoverableCountChange?: (count: number) => void;
+  onOpenOrder?: (orderCode: string) => void;
 }
 
 const RANGE_OPTIONS: Array<{ key: FunnelRangeKey; label: string }> = [
@@ -84,6 +85,7 @@ function formatRelativeTime(iso: string): string {
 
 export function AdminAbandonedCartsPanel({
   onRecoverableCountChange,
+  onOpenOrder,
 }: AdminAbandonedCartsPanelProps) {
   const [range, setRange] = useState<FunnelRangeKey>("30d");
   const [data, setData] = useState<AbandonedCartsFunnelResponse | null>(null);
@@ -519,12 +521,25 @@ export function AdminAbandonedCartsPanel({
                   {/* Derecha: acciones de recuperación */}
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     {lead.stage === "converted" ? (
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        {lead.orderCode
-                          ? `Venta cerrada · ${lead.orderCode}`
-                          : "Venta cerrada"}
-                      </span>
+                      lead.orderCode && onOpenOrder ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenOrder(lead.orderCode!)}
+                          title="Ver esta orden en Gestión de Órdenes"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold border border-emerald-200 hover:border-emerald-300 transition-colors cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>Venta cerrada · {lead.orderCode}</span>
+                          <ExternalLink className="w-3 h-3 opacity-75 shrink-0" />
+                        </button>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          {lead.orderCode
+                            ? `Venta cerrada · ${lead.orderCode}`
+                            : "Venta cerrada"}
+                        </span>
+                      )
                     ) : (
                       <>
                         <button

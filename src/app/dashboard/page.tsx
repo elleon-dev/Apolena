@@ -3574,6 +3574,14 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
           /* ================================================================= */
           <AdminAbandonedCartsPanel
             onRecoverableCountChange={setAbandonedCartsCount}
+            onOpenOrder={(orderCode) => {
+              setOrderStatusFilter("priority_all");
+              setOrderProductTypeFilter("all");
+              setOrderSearch(orderCode);
+              setOrdersPage(1);
+              setActiveTab("orders");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
           />
         ) : activeTab === "users" ? (
           /* ================================================================= */
