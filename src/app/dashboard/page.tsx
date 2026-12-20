@@ -624,10 +624,6 @@ export default function AdminDashboardPage() {
         CANVAS_WRAP_BLEED_CM,
         inscriptionPetName,
         inscriptionPetColor,
-        {
-          cropPosition: item.customizations?.crop_position || null,
-          orientation: item.customizations?.orientation || null,
-        },
       );
 
       const productSlug =
