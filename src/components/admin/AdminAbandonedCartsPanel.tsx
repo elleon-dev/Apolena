@@ -24,10 +24,12 @@ import type {
   LeadJourneyItem,
   LeadJourneyStage,
 } from "@/app/api/admin/abandoned-carts/route";
+import { AdminAbandonedRecoveryPanel } from "@/components/AdminAbandonedRecoveryPanel";
 
 export interface AdminAbandonedCartsPanelProps {
   onRecoverableCountChange?: (count: number) => void;
   onOpenOrder?: (orderCode: string) => void;
+  onEmailDispatched?: () => void;
 }
 
 const RANGE_OPTIONS: Array<{ key: FunnelRangeKey; label: string }> = [
@@ -86,6 +88,7 @@ function formatRelativeTime(iso: string): string {
 export function AdminAbandonedCartsPanel({
   onRecoverableCountChange,
   onOpenOrder,
+  onEmailDispatched,
 }: AdminAbandonedCartsPanelProps) {
   const [range, setRange] = useState<FunnelRangeKey>("30d");
   const [data, setData] = useState<AbandonedCartsFunnelResponse | null>(null);
@@ -97,6 +100,7 @@ export function AdminAbandonedCartsPanel({
   const [searchQuery, setSearchQuery] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [sendingId, setSendingId] = useState<string | null>(null);
+  const [cronRefreshKey, setCronRefreshKey] = useState(0);
   const [toast, setToast] = useState<{
     type: "success" | "error";
     text: string;
@@ -205,6 +209,8 @@ export function AdminAbandonedCartsPanel({
           ),
         };
       });
+      setCronRefreshKey((k) => k + 1);
+      onEmailDispatched?.();
     } catch (err: any) {
       setToast({
         type: "error",
@@ -240,7 +246,10 @@ export function AdminAbandonedCartsPanel({
 
         <button
           type="button"
-          onClick={() => void loadData(range)}
+          onClick={() => {
+            void loadData(range);
+            setCronRefreshKey((k) => k + 1);
+          }}
           disabled={isLoading}
           className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white border border-[#E8DEC8] text-xs font-semibold text-stone-700 hover:bg-stone-50 transition-colors cursor-pointer disabled:opacity-60"
         >
@@ -598,6 +607,15 @@ export function AdminAbandonedCartsPanel({
           </div>
         )}
       </div>
+
+      {/* Recuperación Automática en lote (Cron diario 6:00 p.m. Perú) sincronizada en vivo */}
+      <AdminAbandonedRecoveryPanel
+        refreshKey={cronRefreshKey}
+        onDispatched={() => {
+          void loadData(range);
+          onEmailDispatched?.();
+        }}
+      />
     </div>
   );
 }

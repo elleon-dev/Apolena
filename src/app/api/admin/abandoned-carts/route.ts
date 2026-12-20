@@ -201,8 +201,15 @@ export async function GET(request: Request) {
     const dateFilter = sinceDate ? { gte: sinceDate } : undefined;
     const appUrl = resolveAppBaseUrl(request);
 
-    const [jobs, carts, orders, recoveryEmails, templates, unsubscribedRows] =
-      await Promise.all([
+    const [
+      jobs,
+      carts,
+      orders,
+      recoveryEmails,
+      templates,
+      unsubscribedRows,
+      adminProfiles,
+    ] = await Promise.all([
         prisma.generationJob.findMany({
           where: {
             status: "completed",
@@ -296,7 +303,17 @@ export async function GET(request: Request) {
           where: { is_active: false },
           select: { email: true },
         }),
+        prisma.profile.findMany({
+          where: { role: { in: ["admin", "super_admin"] } },
+          select: { email: true },
+        }),
       ]);
+
+    const adminEmailSet = new Set<string>(
+      adminProfiles
+        .map((p) => (p.email || "").trim().toLowerCase())
+        .filter(Boolean),
+    );
 
     const templateNameByKey = new Map<string, string>();
     for (const t of templates) {
@@ -458,10 +475,16 @@ export async function GET(request: Request) {
       }
     >();
 
+    let nonAdminPortraitsCount = 0;
+
     for (const job of jobs) {
       const email = (job.user?.email || job.guest_email || "")
         .trim()
         .toLowerCase();
+      if (email && adminEmailSet.has(email)) {
+        continue;
+      }
+      nonAdminPortraitsCount++;
       if (!email) {
         anonymousPortraits++;
         continue;
@@ -480,21 +503,24 @@ export async function GET(request: Request) {
       }
     }
 
-    // Mapear carritos por email
+    // Mapear carritos por email (excluyendo cuentas admin / super_admin)
     const cartByEmail = new Map<string, (typeof carts)[number]>();
     for (const c of carts) {
       const em = c.email.trim().toLowerCase();
+      if (adminEmailSet.has(em)) continue;
       if (!cartByEmail.has(em)) {
         cartByEmail.set(em, c);
       }
     }
 
-    // Unión de todos los emails con actividad (carrito, retrato generado u orden completada)
-    const allEmails = new Set<string>([
-      ...Array.from(jobsByEmail.keys()),
-      ...Array.from(cartByEmail.keys()),
-      ...Array.from(latestOrderByEmail.keys()),
-    ]);
+    // Unión de todos los emails de clientes reales (excluyendo admin y super_admin)
+    const allEmails = new Set<string>(
+      [
+        ...Array.from(jobsByEmail.keys()),
+        ...Array.from(cartByEmail.keys()),
+        ...Array.from(latestOrderByEmail.keys()),
+      ].filter((em) => !adminEmailSet.has(em)),
+    );
 
     const leads: LeadJourneyItem[] = [];
     let previewOnlyCount = 0;
@@ -671,7 +697,7 @@ export async function GET(request: Request) {
     return NextResponse.json<AbandonedCartsFunnelResponse>({
       range,
       funnel: {
-        totalPortraitsGenerated: jobs.length,
+        totalPortraitsGenerated: nonAdminPortraitsCount,
         identifiedCreators,
         anonymousPortraits,
         previewOnlyCount,

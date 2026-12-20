@@ -9,7 +9,6 @@ import { SendToSupplierModal } from "@/components/SendToSupplierModal";
 import { AdminCouponsTab } from "@/components/AdminCouponsTab";
 import { AdminSubscribersTab } from "@/components/AdminSubscribersTab";
 import { AdminProductDiscountPanel } from "@/components/AdminProductDiscountPanel";
-import { AdminAbandonedRecoveryPanel } from "@/components/AdminAbandonedRecoveryPanel";
 import { AdminAbandonedCartsPanel } from "@/components/admin/AdminAbandonedCartsPanel";
 import { AdminIntegrationsPanel } from "@/components/AdminIntegrationsPanel";
 import { AdminCatalogInsightsModal } from "@/components/AdminCatalogInsightsModal";
@@ -625,6 +624,10 @@ export default function AdminDashboardPage() {
         CANVAS_WRAP_BLEED_CM,
         inscriptionPetName,
         inscriptionPetColor,
+        {
+          cropPosition: item.customizations?.crop_position || null,
+          orientation: item.customizations?.orientation || null,
+        },
       );
 
       const productSlug =
@@ -3581,6 +3584,13 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
               setOrdersPage(1);
               setActiveTab("orders");
               window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            onEmailDispatched={() => {
+              if (emailPage !== 1) {
+                setEmailPage(1);
+              } else {
+                void loadEmailsPage({ page: 1 });
+              }
             }}
           />
         ) : activeTab === "users" ? (
@@ -7139,15 +7149,6 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
           /* TAB 4: COLA DE CORREOS TRANSACCIONALES (email_queue)              */
           /* ================================================================= */
           <div className="space-y-6">
-            <AdminAbandonedRecoveryPanel
-              onDispatched={() => {
-                if (emailPage !== 1) {
-                  setEmailPage(1);
-                } else {
-                  void loadEmailsPage({ page: 1 });
-                }
-              }}
-            />
           <div className="bg-white border border-cream-200 rounded-3xl p-6 sm:p-8 shadow-soft space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-cream-200">
               <div className="space-y-1">
