@@ -58,7 +58,13 @@ export interface CharacterShowcaseEntry {
   id: string;
   orderCode: string;
   imageUrl: string;
+  petName?: string | null;
+  themeName?: string | null;
   addedAt: string;
+}
+
+export interface FlattenedShowcaseItem extends CharacterShowcaseEntry {
+  characterSlug: string;
 }
 
 export type CharacterShowcaseMap = Record<string, CharacterShowcaseEntry[]>;
@@ -103,6 +109,14 @@ function normalizeMap(raw: unknown): CharacterShowcaseMap {
         id: e.id.trim(),
         orderCode: String(e.orderCode || ""),
         imageUrl: e.imageUrl.trim(),
+        petName:
+          typeof e.petName === "string" && e.petName.trim()
+            ? e.petName.trim()
+            : null,
+        themeName:
+          typeof e.themeName === "string" && e.themeName.trim()
+            ? e.themeName.trim()
+            : null,
         addedAt: String(e.addedAt || new Date().toISOString()),
       }));
     if (valid.length > 0) {
@@ -133,11 +147,34 @@ export async function getCharacterShowcaseMap(): Promise<CharacterShowcaseMap> {
   }
 }
 
+export async function getFlattenedShowcaseGallery(
+  limit = 16,
+): Promise<FlattenedShowcaseItem[]> {
+  const map = await getCharacterShowcaseMap();
+  const seenUrls = new Set<string>();
+  const flat: FlattenedShowcaseItem[] = [];
+
+  for (const [slug, entries] of Object.entries(map)) {
+    for (const entry of entries) {
+      if (!entry.imageUrl || seenUrls.has(entry.imageUrl)) continue;
+      seenUrls.add(entry.imageUrl);
+      flat.push({ ...entry, characterSlug: slug });
+    }
+  }
+
+  flat.sort(
+    (a, b) => new Date(b.addedAt).getTime() - new Date(a.addedAt).getTime(),
+  );
+  return flat.slice(0, Math.max(1, limit));
+}
+
 export async function toggleCharacterShowcaseItem(params: {
   characterSlug: string;
   itemKey: string;
   orderCode: string;
   imageUrl: string;
+  petName?: string | null;
+  themeName?: string | null;
   updatedBy?: string | null;
 }): Promise<{
   isFeatured: boolean;
@@ -177,6 +214,8 @@ export async function toggleCharacterShowcaseItem(params: {
       id: cleanKey,
       orderCode: params.orderCode.trim(),
       imageUrl: cleanWebUrl,
+      petName: params.petName?.trim() || null,
+      themeName: params.themeName?.trim() || null,
       addedAt: new Date().toISOString(),
     };
     nextList = [newEntry, ...currentList].slice(0, MAX_SHOWCASE_PER_CHARACTER);

@@ -96,6 +96,8 @@ export function OrderMultiItemPanel({
     characterSlug: string;
     itemKey: string;
     imageUrl: string;
+    petName?: string | null;
+    themeName?: string | null;
   }) => {
     if (togglingShowcaseKey) return;
     setTogglingShowcaseKey(params.itemKey);
@@ -108,6 +110,8 @@ export function OrderMultiItemPanel({
           itemKey: params.itemKey,
           orderCode: order.order_code,
           imageUrl: params.imageUrl,
+          petName: params.petName || null,
+          themeName: params.themeName || null,
         }),
       });
       const data = await res.json().catch(() => null);
@@ -454,6 +458,10 @@ export function OrderMultiItemPanel({
                             characterSlug,
                             itemKey,
                             imageUrl: cleanSourceUrl,
+                            petName: hasPetInscription
+                              ? cust.pet_inscription?.pet_name?.trim() || null
+                              : null,
+                            themeName: cust.theme_name || null,
                           })
                         }
                         title={

@@ -116,6 +116,8 @@ export function CuadroOrderSpecCard({
           itemKey: showcaseItemKey,
           orderCode: order.order_code,
           imageUrl: safeShowcaseUrl,
+          petName: inscriptionName || null,
+          themeName: item?.customizations?.theme_name || null,
         }),
       });
       const data = await res.json().catch(() => null);

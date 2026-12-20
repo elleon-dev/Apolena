@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import dynamic from "next/dynamic";
 import Script from "next/script";
 import {
   Plus_Jakarta_Sans,
@@ -9,6 +10,14 @@ import "./globals.css";
 import { AuthHashListener } from "@/components/AuthHashListener";
 import { CouponUrlListener } from "@/components/CouponUrlListener";
 import { CartProvider } from "@/components/CartProvider";
+
+const LiveSocialProofToast = dynamic(
+  () =>
+    import("@/components/LiveSocialProofToast").then(
+      (mod) => mod.LiveSocialProofToast,
+    ),
+  { ssr: false },
+);
 import { GoogleAnalytics } from "@/components/GoogleAnalytics";
 import { MetaPixel } from "@/components/MetaPixel";
 import { JsonLd } from "@/components/JsonLd";
@@ -163,6 +172,7 @@ export default async function RootLayout({
         <AuthHashListener />
         <CouponUrlListener />
         <CartProvider>{children}</CartProvider>
+        <LiveSocialProofToast />
         <SpeedInsights />
         {cfBeaconToken && (
           <Script

@@ -18,6 +18,8 @@ const toggleSchema = z.object({
   itemKey: z.string().trim().min(1),
   orderCode: z.string().trim().optional().default(""),
   imageUrl: z.string().trim().min(1),
+  petName: z.string().trim().max(40).nullable().optional(),
+  themeName: z.string().trim().max(80).nullable().optional(),
 });
 
 export async function GET(request: Request) {

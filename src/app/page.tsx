@@ -6,6 +6,7 @@ import HomeFinalCtaSection from "@/components/HomeFinalCtaSection";
 import Footer from "@/components/Footer";
 import MobileStickyHomeCta from "@/components/MobileStickyHomeCta";
 import FloatingWhatsappSupport from "@/components/FloatingWhatsappSupport";
+import CommunityGallerySection from "@/components/CommunityGallerySection";
 import type { HomeActivePromoProduct } from "@/components/HomePromoBannerSection";
 import type { FaqSizePriceItem } from "@/components/FaqSection";
 import {
@@ -15,6 +16,7 @@ import {
 } from "@/lib/db-service";
 import { applyPricingDiscountToSizes } from "@/lib/pricing-discounts";
 import { resolveCatalogCategories } from "@/lib/character-categories";
+import { getFlattenedShowcaseGallery } from "@/lib/character-showcase";
 import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
 import type { FamousCharacter } from "@/data/characters";
 
@@ -251,9 +253,10 @@ function toLeanHomeCharacter(char: FamousCharacter): FamousCharacter {
 
 export default async function Home() {
   // Una sola carga deduplicada: getProducts(true) ya incluye personajes ordenados y categorías en caché
-  const [products, settings] = await Promise.all([
+  const [products, settings, communityGallery] = await Promise.all([
     getProducts(true),
     getPlatformSettings(),
+    getFlattenedShowcaseGallery(16),
   ]);
 
   const wallArtProduct = products.find(
@@ -352,6 +355,11 @@ export default async function Home() {
 
       {/* 5. Cómo Funciona en 3 Pasos (100% Español) + Calidad Física Real de Galería */}
       <StepsSection />
+
+      {/* 5B. Galería Real "Hechos en Apolena" (se activa automáticamente al tener >= 8 creaciones curadas, máx. 16) */}
+      {communityGallery.length >= 8 && (
+        <CommunityGallerySection items={communityGallery} />
+      )}
 
       {/* 6. Oferta Activa con Countdown y Precios Tachados (máxima urgencia tras enamorar y demostrar calidad) */}
       {activePromos.length > 0 && (
