@@ -725,7 +725,16 @@ export default function personalizedWallArt() {
     if (jobParam) {
       fetch(`/api/jobs/${encodeURIComponent(jobParam)}`, { cache: "no-store" })
         .then(async (res) => {
-          if (res.status === 401 || res.status === 403) {
+          if (res.status === 401) {
+            // El retrato pertenece a una cuenta registrada y el usuario borró cookies o abrió desde otro dispositivo:
+            // redirigir al login con callbackUrl para volver directo al Paso 3 con su retrato.
+            const callbackPath = `${window.location.pathname}${window.location.search}`;
+            router.replace(
+              `/auth/login?callbackUrl=${encodeURIComponent(callbackPath)}`,
+            );
+            return null;
+          }
+          if (res.status === 403) {
             removeSavedCreation(jobParam);
             setSavedCreations((prev) => prev.filter((c) => c.jobId !== jobParam));
             try {

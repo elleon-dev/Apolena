@@ -36,18 +36,6 @@ const TESTIMONIAL_VIDEOS: TestimonialVideoItem[] = [
     label: "Reacción real · Regalo sorpresa",
   },
   {
-    id: 4,
-    src: "/videos/testimonials/testimonial-4.mp4",
-    poster: "/videos/testimonials/poster-4.webp",
-    label: "Cuadro canvas 300 DPI · Perú",
-  },
-  {
-    id: 6,
-    src: "/videos/testimonials/testimonial-6.mp4",
-    poster: "/videos/testimonials/poster-6.webp",
-    label: "Listo para colgar · Lima",
-  },
-  {
     id: 3,
     src: "/videos/testimonials/testimonial-3.mp4",
     poster: "/videos/testimonials/poster-3.webp",
@@ -58,6 +46,18 @@ const TESTIMONIAL_VIDEOS: TestimonialVideoItem[] = [
     src: "/videos/testimonials/testimonial-5.mp4",
     poster: "/videos/testimonials/poster-5.webp",
     label: "Entrega verificada · Perú",
+  },
+  {
+    id: 4,
+    src: "/videos/testimonials/testimonial-4.mp4",
+    poster: "/videos/testimonials/poster-4.webp",
+    label: "Cuadro canvas 300 DPI · Perú",
+  },
+  {
+    id: 6,
+    src: "/videos/testimonials/testimonial-6.mp4",
+    poster: "/videos/testimonials/poster-6.webp",
+    label: "Listo para colgar · Lima",
   },
 ];
 

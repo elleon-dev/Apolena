@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getJobById, updateJobSettings } from "@/lib/supabase";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, isAdminRole } from "@/lib/auth";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
 import type { GenerationJobSettings } from "@/lib/types";
 
@@ -32,7 +32,7 @@ export async function GET(
         { status: 401 },
       );
     }
-    if (sessionUser.id !== job.userId) {
+    if (sessionUser.id !== job.userId && !isAdminRole(sessionUser.role)) {
       return NextResponse.json(
         {
           success: false,

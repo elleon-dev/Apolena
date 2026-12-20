@@ -54,6 +54,7 @@ import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import { useCart } from "@/components/CartProvider";
 import {
   collectKnownStudioJobIds,
+  getKnownLeadEmail,
   normalizeLeadEmail,
   saveKnownLeadEmail,
   syncLeadActivity,
@@ -569,10 +570,10 @@ function CheckoutContent() {
     persistPendingCheckoutForm();
   }, [isDraftReady, deliveryPin, paymentMethod, proofImageUrl, persistPendingCheckoutForm]);
 
-  // Captura silenciosa del correo ingresado en Checkout para recuperar carritos abandonados (incl. Fotolienzo)
+  // Captura silenciosa del correo ingresado (o ya conocido del Estudio) en Checkout para distinguir etapa "En checkout"
   useEffect(() => {
     if (!isDraftReady || isRedirectingToSuccessRef.current) return;
-    const cleanEmail = normalizeLeadEmail(emailField);
+    const cleanEmail = normalizeLeadEmail(emailField) || getKnownLeadEmail();
     if (!cleanEmail) return;
     const timer = window.setTimeout(() => {
       const itemsToSync = cartItems.length > 0 ? cartItems : [

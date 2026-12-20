@@ -10,6 +10,7 @@ import { AdminCouponsTab } from "@/components/AdminCouponsTab";
 import { AdminSubscribersTab } from "@/components/AdminSubscribersTab";
 import { AdminProductDiscountPanel } from "@/components/AdminProductDiscountPanel";
 import { AdminAbandonedRecoveryPanel } from "@/components/AdminAbandonedRecoveryPanel";
+import { AdminAbandonedCartsPanel } from "@/components/admin/AdminAbandonedCartsPanel";
 import { AdminIntegrationsPanel } from "@/components/AdminIntegrationsPanel";
 import { AdminCatalogInsightsModal } from "@/components/AdminCatalogInsightsModal";
 import {
@@ -247,6 +248,8 @@ export default function AdminDashboardPage() {
   const ORDERS_PAGE_SIZE = 12;
   const USERS_PAGE_SIZE = 12;
   const CHARS_GRID_PAGE_SIZE = 12;
+
+  const [abandonedCartsCount, setAbandonedCartsCount] = useState<number>(0);
 
   // Contadores rápidos de sidebar y estado de carga lazy por módulo
   const [sidebarCounts, setSidebarCounts] = useState<{
@@ -744,6 +747,23 @@ export default function AdminDashboardPage() {
       }
     },
   });
+
+  // Cargar contador inicial de carritos y retratos recuperables (30 días) para el badge del sidebar
+  useEffect(() => {
+    if (!currentUser || !isAdminRole(currentUser.role)) return;
+    let cancelled = false;
+    fetch("/api/admin/abandoned-carts?range=30d", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!cancelled && typeof json?.funnel?.recoverableCount === "number") {
+          setAbandonedCartsCount(json.funnel.recoverableCount);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser]);
 
   const loadEmailsPage = useCallback(
     async (opts?: {
@@ -2542,6 +2562,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
           badges={{
             orders: orders.length,
             pendingOrders: totalPending,
+            abandonedCarts: abandonedCartsCount,
             cuadros: loadedModules.products
               ? cuadrosBadgeCount
               : sidebarCounts.cuadros,
@@ -3547,6 +3568,13 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
               </div>
             )}
           </div>
+        ) : activeTab === "abandoned" ? (
+          /* ================================================================= */
+          /* TAB: CARRITOS PENDIENTES / ABANDONADOS Y EMBUDO                   */
+          /* ================================================================= */
+          <AdminAbandonedCartsPanel
+            onRecoverableCountChange={setAbandonedCartsCount}
+          />
         ) : activeTab === "users" ? (
           /* ================================================================= */
           /* TAB 2: GESTIÓN DE USUARIOS Y ROLES (RBAC)                         */
