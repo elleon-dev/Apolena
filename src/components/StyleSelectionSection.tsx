@@ -390,7 +390,7 @@ export default function StyleSelectionSection({
           <div
             ref={trackRef}
             onScroll={handleInfiniteScroll}
-            className="flex gap-3 sm:gap-4 lg:gap-5 overflow-x-auto snap-x snap-mandatory no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-4 pt-2"
+            className="flex items-center gap-2 sm:gap-4 lg:gap-5 overflow-x-auto snap-x snap-mandatory no-scrollbar -mx-4 px-10 sm:mx-0 sm:px-0 py-6 sm:pb-4 sm:pt-2"
           >
             {copies.flatMap((copyIdx) =>
               visibleCharacters.map((char, idx) => {
@@ -421,8 +421,28 @@ export default function StyleSelectionSection({
                 const isTopPopular = idx < 3 && activeTab === "Todos";
                 const targetHref = `/products/cuadros-personalizados?character=${char.id}&step=2`;
 
-                const handleSelectAndCycleImage = () => {
+                const handleSelectAndCycleImage = (
+                  cardContainer?: HTMLElement | null,
+                ) => {
                   setSelectedCardKey(cardKey);
+
+                  // Solo en mobile: centrar horizontalmente la tarjeta seleccionada sin mover el scroll vertical
+                  if (
+                    typeof window !== "undefined" &&
+                    window.innerWidth < 640 &&
+                    trackRef.current &&
+                    cardContainer
+                  ) {
+                    const track = trackRef.current;
+                    const targetLeft =
+                      cardContainer.offsetLeft -
+                      (track.clientWidth - cardContainer.offsetWidth) / 2;
+                    track.scrollTo({
+                      left: Math.max(0, targetLeft),
+                      behavior: "smooth",
+                    });
+                  }
+
                   if (!hasHoverGallery) return;
                   const totalSlides = extraGalleryCount + 1;
                   setSlideIndexByCard((prev) => {
@@ -433,6 +453,8 @@ export default function StyleSelectionSection({
                     };
                   });
                 };
+
+                const hasAnySelected = selectedCardKey !== null;
 
                 return (
                   <div
@@ -445,7 +467,13 @@ export default function StyleSelectionSection({
                         prev === cardKey ? null : prev,
                       )
                     }
-                    className="group flex-none snap-start w-[192px] sm:w-[240px] md:w-[260px] lg:w-[274px]"
+                    className={`group flex-none snap-center sm:snap-start w-[224px] sm:w-[240px] md:w-[260px] lg:w-[274px] transition-all duration-300 ease-out ${
+                      isCardSelected
+                        ? "scale-[1.12] z-10 sm:scale-100 sm:z-auto"
+                        : hasAnySelected
+                          ? "scale-[0.84] sm:scale-100"
+                          : ""
+                    }`}
                   >
                     {/* Nombre del personaje ARRIBA de la imagen */}
                     <div className="mb-1.5 sm:mb-2 pr-3 sm:pr-3.5 text-center">
@@ -464,11 +492,17 @@ export default function StyleSelectionSection({
                     <div
                       role="button"
                       tabIndex={0}
-                      onClick={handleSelectAndCycleImage}
+                      onClick={(e) =>
+                        handleSelectAndCycleImage(
+                          e.currentTarget.parentElement,
+                        )
+                      }
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {
                           e.preventDefault();
-                          handleSelectAndCycleImage();
+                          handleSelectAndCycleImage(
+                            e.currentTarget.parentElement,
+                          );
                         }
                       }}
                       aria-label={`Seleccionar estilo ${displayName}`}
@@ -557,25 +591,10 @@ export default function StyleSelectionSection({
           </div>
         )}
 
-        {/* Footer de Sección con Ancla de Precio + Enlace al Estudio Completo */}
-        <div className="mt-5 sm:mt-7 flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-4 text-center">
+        {/* Footer de Sección con Enlace al Estudio Completo */}
+        <div className="mt-4 sm:mt-6 flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-3 text-center">
           <span className="text-xs font-semibold text-stone-600">
-            Lienzo 300 DPI desde{" "}
-            {hasDiscount && originalFromPricePen ? (
-              <>
-                <span className="line-through text-stone-400 tabular-nums">
-                  S/ {formatPenShort(originalFromPricePen)}
-                </span>{" "}
-                <strong className="text-[#DC2626] font-extrabold tabular-nums">
-                  S/ {formatPenShort(fromPricePen)}
-                </strong>
-              </>
-            ) : (
-              <strong className="text-[#174B3D] font-extrabold tabular-nums">
-                S/ {formatPenShort(fromPricePen)}
-              </strong>
-            )}{" "}
-            · Vista previa 100% gratis
+            Vista previa 100% gratis
           </span>
           <span className="hidden sm:inline text-[#c6a26c]">·</span>
           <Link
