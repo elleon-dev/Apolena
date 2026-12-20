@@ -20,6 +20,7 @@ import {
   inferCharacterCategory,
   resolveCatalogCategories,
 } from "@/lib/character-categories";
+import { getCharacterShowcaseMap } from "@/lib/character-showcase";
 import { dispatchEmailWithResend } from "@/lib/email-service";
 import { resolveAppUrl } from "@/lib/app-url";
 import { broadcastAdminOrderEvent } from "@/lib/realtime-broadcast";
@@ -1290,26 +1291,32 @@ export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
       // 1. Cargar personajes relacionales desde la tabla character_templates
       let dbCharacters: FamousCharacter[] | null = null;
       try {
-        const [charRows, engagementMap, pinnedSlugs, lifestyleRows] =
-          await Promise.all([
-            prisma.characterTemplate.findMany({
-              where: onlyActive ? { is_available: true } : undefined,
-              orderBy: [{ created_at: "desc" }],
-            }),
-            getCharacterEngagementStats(),
-            getCharacterManualOrder(),
-            prisma
-              .$queryRaw<
-                Array<{ slug: string; lifestyle_preview_url: string | null }>
-              >`SELECT slug, lifestyle_preview_url FROM character_templates`
-              .catch(
-                () =>
-                  [] as Array<{
-                    slug: string;
-                    lifestyle_preview_url: string | null;
-                  }>,
-              ),
-          ]);
+        const [
+          charRows,
+          engagementMap,
+          pinnedSlugs,
+          lifestyleRows,
+          showcaseMap,
+        ] = await Promise.all([
+          prisma.characterTemplate.findMany({
+            where: onlyActive ? { is_available: true } : undefined,
+            orderBy: [{ created_at: "desc" }],
+          }),
+          getCharacterEngagementStats(),
+          getCharacterManualOrder(),
+          prisma
+            .$queryRaw<
+              Array<{ slug: string; lifestyle_preview_url: string | null }>
+            >`SELECT slug, lifestyle_preview_url FROM character_templates`
+            .catch(
+              () =>
+                [] as Array<{
+                  slug: string;
+                  lifestyle_preview_url: string | null;
+                }>,
+            ),
+          getCharacterShowcaseMap(),
+        ]);
         const lifestyleMap = new Map(
           lifestyleRows.map((row) => [
             row.slug,
@@ -1339,6 +1346,9 @@ export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
             fusionSampleUrl: c.fusion_sample_url || "",
             lifestylePreviewUrl:
               c.lifestyle_preview_url || lifestyleMap.get(c.slug) || "",
+            showcaseImages: (
+              showcaseMap[c.slug.trim().toLowerCase()] || []
+            ).map((e) => e.imageUrl),
             accentColor: c.accent_color || "bg-terracotta-500",
             tagColor: c.tag_color || "bg-white/90 text-stone-800 border-stone-200/80",
             prompt: c.prompt || "",

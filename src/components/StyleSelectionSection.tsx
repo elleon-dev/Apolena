@@ -19,6 +19,7 @@ import {
 } from "@/lib/character-categories";
 import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
 import { useInfiniteHorizontalTrack } from "@/lib/useInfiniteHorizontalTrack";
+import { CharacterHoverGalleryOverlay } from "@/components/CharacterHoverGalleryOverlay";
 
 interface StyleSelectionSectionProps {
   initialCharacters?: FamousCharacter[];
@@ -83,6 +84,11 @@ export default function StyleSelectionSection({
   const [characters, setCharacters] =
     useState<FamousCharacter[]>(initialFiltered);
   const [activeTab, setActiveTab] = useState<string>("Todos");
+  const [hoveredCardKey, setHoveredCardKey] = useState<string | null>(null);
+  const [selectedCardKey, setSelectedCardKey] = useState<string | null>(null);
+  const [slideIndexByCard, setSlideIndexByCard] = useState<
+    Record<string, number>
+  >({});
 
   // Solo hace fetch como fallback si SSR no envió personajes
   const hasServerInitialCharacters = initialCharacters !== undefined;
@@ -391,93 +397,161 @@ export default function StyleSelectionSection({
                 const displayImage =
                   char.fusionSampleUrl || char.characterImageUrl;
                 const hoverLifestyleImage = char.lifestylePreviewUrl || "";
+                const showcaseImages = char.showcaseImages || [];
+                const extraGallerySet = new Set<string>();
+                if (hoverLifestyleImage.trim()) {
+                  extraGallerySet.add(hoverLifestyleImage.trim());
+                }
+                for (const u of showcaseImages) {
+                  if (u?.trim()) extraGallerySet.add(u.trim());
+                }
+                const extraGalleryCount = extraGallerySet.size;
+                const hasHoverGallery = extraGalleryCount > 0;
+                const cardKey = `${copyIdx}-${char.id}-${idx}`;
+                const isCardHovered = hoveredCardKey === cardKey;
+                const isCardSelected = selectedCardKey === cardKey;
+                const manualSlideIdx =
+                  isCardSelected && cardKey in slideIndexByCard
+                    ? slideIndexByCard[cardKey]
+                    : null;
                 const displayName = char.name;
                 const isDataImage = displayImage.startsWith("data:");
-                const isHoverDataImage = hoverLifestyleImage.startsWith("data:");
                 const sharedSizes =
                   "(min-width: 1024px) 264px, (min-width: 640px) 232px, 182px";
                 const isTopPopular = idx < 3 && activeTab === "Todos";
+                const targetHref = `/products/cuadros-personalizados?character=${char.id}&step=2`;
+
+                const handleSelectAndCycleImage = () => {
+                  setSelectedCardKey(cardKey);
+                  if (!hasHoverGallery) return;
+                  const totalSlides = extraGalleryCount + 1;
+                  setSlideIndexByCard((prev) => {
+                    const current = isCardSelected ? (prev[cardKey] ?? 0) : 0;
+                    return {
+                      ...prev,
+                      [cardKey]: (current + 1) % totalSlides,
+                    };
+                  });
+                };
 
                 return (
                   <div
-                    key={`${copyIdx}-${char.id}-${idx}`}
-                    className="flex-none snap-start w-[192px] sm:w-[240px] md:w-[260px] lg:w-[274px]"
+                    key={cardKey}
+                    onMouseEnter={() =>
+                      hasHoverGallery && setHoveredCardKey(cardKey)
+                    }
+                    onMouseLeave={() =>
+                      setHoveredCardKey((prev) =>
+                        prev === cardKey ? null : prev,
+                      )
+                    }
+                    className="group flex-none snap-start w-[192px] sm:w-[240px] md:w-[260px] lg:w-[274px]"
                   >
-                  <Link
-                    href={`/products/cuadros-personalizados?character=${char.id}&step=2`}
-                    className="group relative block w-full focus:outline-none"
-                  >
-                    {/* Cuadro Canvas recto con sombra realista proyectada sobre pared */}
-                    <div className="pr-3 pb-3 sm:pr-3.5 sm:pb-3.5 transition-transform duration-300 ease-out group-hover:-translate-y-1">
-                      <div
-                        className="relative aspect-[2/3] w-full overflow-hidden rounded-[1px] bg-[#EFE6D5] transition-shadow duration-300 group-focus-visible:ring-2 group-focus-visible:ring-[#174B3D]"
-                        style={{
-                          boxShadow:
-                            "3px 5px 8px -1px rgba(24, 18, 12, 0.36), 9px 13px 20px -4px rgba(24, 18, 12, 0.28), 0 3px 10px rgba(24, 18, 12, 0.14)",
-                        }}
+                    {/* Nombre del personaje ARRIBA de la imagen */}
+                    <div className="mb-1.5 sm:mb-2 pr-3 sm:pr-3.5 text-center">
+                      <span
+                        className={`block font-serif font-bold text-xs sm:text-sm truncate transition-colors ${
+                          isCardSelected
+                            ? "text-[#174B3D]"
+                            : "text-stone-800 group-hover:text-[#174B3D]"
+                        }`}
                       >
-                        <Image
-                          src={displayImage}
-                          alt={`Cuadro canvas personalizado de mascota estilo ${displayName}`}
-                          fill
-                          quality={76}
-                          loading="lazy"
-                          unoptimized={isDataImage}
-                          sizes={sharedSizes}
-                          className={`object-cover object-top transition-all duration-500 ease-out ${
-                            hoverLifestyleImage
-                              ? "group-hover:opacity-0 group-hover:scale-[1.03]"
-                              : "group-hover:scale-[1.03]"
-                          }`}
-                        />
+                        {displayName}
+                      </span>
+                    </div>
 
-                        {hoverLifestyleImage && (
-                          <Image
-                            src={hoverLifestyleImage}
-                            alt={`Resultado final del cuadro ${displayName} en pared`}
-                            fill
-                            quality={80}
-                            loading="lazy"
-                            unoptimized={isHoverDataImage}
-                            sizes={sharedSizes}
-                            className="object-cover object-center opacity-0 scale-[1.02] group-hover:opacity-100 group-hover:scale-100 transition-all duration-500 ease-out"
-                          />
-                        )}
-
-                        {/* Brillo direccional sutil en borde superior-izquierdo */}
+                    {/* Imagen interactiva: selecciona + cambia fotos al tocar/clicar */}
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={handleSelectAndCycleImage}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          handleSelectAndCycleImage();
+                        }
+                      }}
+                      aria-label={`Seleccionar estilo ${displayName}`}
+                      aria-pressed={isCardSelected}
+                      className="relative block w-full cursor-pointer focus:outline-none"
+                    >
+                      <div className="pr-3 pb-3 sm:pr-3.5 sm:pb-3.5 transition-transform duration-300 ease-out group-hover:-translate-y-1">
                         <div
-                          aria-hidden="true"
-                          className="absolute inset-0 pointer-events-none shadow-[inset_1px_1px_0_rgba(255,255,255,0.28),inset_-1px_-1px_0_rgba(0,0,0,0.18)]"
-                        />
+                          className={`relative aspect-[2/3] w-full overflow-hidden rounded-[1px] bg-[#EFE6D5] transition-shadow duration-300 ${
+                            isCardSelected
+                              ? "ring-2 ring-[#174B3D]"
+                              : "group-focus-visible:ring-2 group-focus-visible:ring-[#174B3D]"
+                          }`}
+                          style={{
+                            boxShadow:
+                              "3px 5px 8px -1px rgba(24, 18, 12, 0.36), 9px 13px 20px -4px rgba(24, 18, 12, 0.28), 0 3px 10px rgba(24, 18, 12, 0.14)",
+                          }}
+                        >
+                          <Image
+                            src={displayImage}
+                            alt={`Cuadro canvas personalizado de mascota estilo ${displayName}`}
+                            fill
+                            quality={76}
+                            loading="lazy"
+                            unoptimized={isDataImage}
+                            sizes={sharedSizes}
+                            className={`object-cover object-top transition-all duration-500 ease-out ${
+                              hasHoverGallery && manualSlideIdx === null
+                                ? "group-hover:opacity-0 group-hover:scale-[1.03]"
+                                : "group-hover:scale-[1.03]"
+                            }`}
+                          />
 
-                        {/* Badge de popularidad limpio en los 3 estilos más pedidos (sin robar clics) */}
-                        {isTopPopular && (
-                          <span className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#174B3D]/90 text-[#f4dcab] border border-[#e6c88e]/60 text-[10px] font-bold tracking-wide backdrop-blur-xs shadow-xs">
-                            <Flame className="w-2.5 h-2.5 text-[#f0d59c] shrink-0" />
-                            <span>Más pedido</span>
-                          </span>
-                        )}
+                          {hasHoverGallery && (
+                            <CharacterHoverGalleryOverlay
+                              lifestylePreviewUrl={hoverLifestyleImage}
+                              showcaseImages={showcaseImages}
+                              altPrefix={displayName}
+                              isHovered={isCardHovered}
+                              forcedSlideIndex={manualSlideIdx}
+                              isSelected={isCardSelected}
+                            />
+                          )}
 
-                        {/* Indicador hover sutil en desktop */}
-                        <div className="hidden sm:flex absolute inset-x-2.5 bottom-2.5 z-10 opacity-0 group-hover:opacity-100 transition-opacity duration-200 justify-center pointer-events-none">
-                          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#174B3D]/95 text-white text-[11px] font-bold shadow-md border border-[#e6c88e]/50">
-                            <Sparkles className="w-3 h-3 text-[#f0d59c]" />
-                            <span>Probar gratis</span>
-                          </span>
+                          {/* Brillo direccional sutil en borde superior-izquierdo */}
+                          <div
+                            aria-hidden="true"
+                            className="absolute inset-0 pointer-events-none shadow-[inset_1px_1px_0_rgba(255,255,255,0.28),inset_-1px_-1px_0_rgba(0,0,0,0.18)]"
+                          />
+
+                          {/* Badge de popularidad limpio en los 3 estilos más pedidos */}
+                          {isTopPopular && (
+                            <span className="absolute top-2.5 left-2 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#174B3D]/90 text-[#f4dcab] border border-[#e6c88e]/60 text-[10px] font-bold tracking-wide backdrop-blur-xs shadow-xs">
+                              <Flame className="w-2.5 h-2.5 text-[#f0d59c] shrink-0" />
+                              <span>Más pedido</span>
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
 
-                    {/* Placa limpia debajo del cuadro */}
-                    <div className="mt-1.5 sm:mt-2 pr-3 sm:pr-3.5 flex justify-center">
-                      <div className="max-w-full inline-flex items-center justify-center gap-1.5 bg-white group-hover:bg-[#174B3D] text-[#174B3D] group-hover:text-white font-serif font-bold text-xs sm:text-sm px-3.5 py-1.5 rounded-full shadow-xs border border-[#E8DEC8] group-hover:border-[#174B3D] transition-all duration-200">
-                        <span className="truncate">{displayName}</span>
-                        <ArrowRight className="w-3.5 h-3.5 shrink-0 text-[#c6a26c] group-hover:text-[#f0d59c] transition-transform group-hover:translate-x-0.5" />
-                      </div>
+                    {/* Botón Continuar ABAJO: visible únicamente en el personaje seleccionado (y en hover desktop) */}
+                    <div className="mt-1 sm:mt-1.5 pr-3 sm:pr-3.5 min-h-[36px] flex items-center justify-center">
+                      {isCardSelected ? (
+                        <Link
+                          href={targetHref}
+                          className="w-full inline-flex items-center justify-center gap-1.5 bg-[#174B3D] hover:bg-[#0E2F26] active:scale-[0.98] text-white font-bold text-xs sm:text-[13px] px-4 py-2 rounded-full shadow-md border border-[#e6c88e]/50 transition-all animate-in fade-in zoom-in-95 duration-150"
+                        >
+                          <span>Continuar</span>
+                          <ArrowRight className="w-3.5 h-3.5 shrink-0 text-[#f0d59c]" />
+                        </Link>
+                      ) : (
+                        <Link
+                          href={targetHref}
+                          className="hidden sm:inline-flex items-center justify-center gap-1.5 opacity-0 group-hover:opacity-100 bg-[#174B3D] hover:bg-[#0E2F26] text-white font-bold text-xs px-4 py-1.5 rounded-full shadow-sm transition-all duration-200"
+                        >
+                          <span>Continuar</span>
+                          <ArrowRight className="w-3.5 h-3.5 shrink-0 text-[#f0d59c]" />
+                        </Link>
+                      )}
                     </div>
-                  </Link>
-                </div>
-              );
+                  </div>
+                );
               }),
             )}
           </div>

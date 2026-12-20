@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useCallback, useEffect } from "react";
+import NextImage from "next/image";
 import { useRouter } from "next/navigation";
 import { Swiper, SwiperSlide } from "swiper/react";
 import { FreeMode } from "swiper/modules";
@@ -25,6 +26,7 @@ import { OrderSummaryCard } from "@/components/canvas/OrderSummaryCard";
 import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import { PetInscriptionCard } from "@/components/canvas/PetInscriptionCard";
 import { LeadEmailGateModal } from "@/components/LeadEmailGateModal";
+import { CharacterHoverGalleryOverlay } from "@/components/CharacterHoverGalleryOverlay";
 import {
   collectKnownStudioJobIds,
   getKnownLeadEmail,
@@ -257,6 +259,12 @@ export default function personalizedWallArt() {
   const [isLeadCheckReady, setIsLeadCheckReady] = useState(false);
   const [bypassEmailGateFromRecovery, setBypassEmailGateFromRecovery] =
     useState(false);
+  const [hoveredStep1CharId, setHoveredStep1CharId] = useState<string | null>(
+    null,
+  );
+  const [step1SlideIndexByChar, setStep1SlideIndexByChar] = useState<
+    Record<string, number>
+  >({});
 
   // Result Viewer state
   const [viewMode, setViewMode] = useState<"fusion" | "compare" | "room">("fusion");
@@ -2065,7 +2073,7 @@ export default function personalizedWallArt() {
                   </span>
                 </div>
                 <p className="text-xs text-stone-500">
-                  Toca una obra para subir la foto de tu mascota y ver el resultado gratis.
+                  Toca una obra para seleccionarla y ver ejemplos reales. Luego presiona Continuar.
                 </p>
               </div>
 
@@ -2241,34 +2249,62 @@ export default function personalizedWallArt() {
                         selectedCharacter.id === char.id;
                       const isTopPopular =
                         idx < 3 && selectedCategory === "Todos";
+                      const extraGallerySet = new Set<string>();
+                      if (char.lifestylePreviewUrl?.trim()) {
+                        extraGallerySet.add(char.lifestylePreviewUrl.trim());
+                      }
+                      if (Array.isArray(char.showcaseImages)) {
+                        for (const url of char.showcaseImages) {
+                          if (url?.trim()) extraGallerySet.add(url.trim());
+                        }
+                      }
+                      const extraGalleryCount = extraGallerySet.size;
+                      const manualSlideIdx =
+                        char.id in step1SlideIndexByChar
+                          ? step1SlideIndexByChar[char.id]
+                          : null;
+
+                      const handleSelectAndCycleCard = () => {
+                        setSelectedCharacter(char);
+                        setHasSelectedCharacter(true);
+                        setUseCustomTheme(false);
+                        setErrorNotification(null);
+                        setFusionError(null);
+                        if (extraGalleryCount > 0) {
+                          const totalSlides = extraGalleryCount + 1;
+                          setStep1SlideIndexByChar((prev) => {
+                            const current = prev[char.id] ?? 0;
+                            return {
+                              ...prev,
+                              [char.id]: (current + 1) % totalSlides,
+                            };
+                          });
+                        }
+                      };
 
                       return (
                         <div
                           key={char.id}
                           role="button"
                           tabIndex={0}
-                          onClick={() => {
-                            setSelectedCharacter(char);
-                            setHasSelectedCharacter(true);
-                            setUseCustomTheme(false);
-                            setErrorNotification(null);
-                            setFusionError(null);
-                            setStep(2);
-                            window.scrollTo({ top: 0, behavior: "smooth" });
-                          }}
+                          onClick={handleSelectAndCycleCard}
                           onKeyDown={(e) => {
                             if (e.key === "Enter" || e.key === " ") {
                               e.preventDefault();
-                              setSelectedCharacter(char);
-                              setHasSelectedCharacter(true);
-                              setUseCustomTheme(false);
-                              setErrorNotification(null);
-                              setFusionError(null);
-                              setStep(2);
-                              window.scrollTo({ top: 0, behavior: "smooth" });
+                              handleSelectAndCycleCard();
                             }
                           }}
                           aria-label={`Elegir estilo ${char.name}`}
+                          onMouseEnter={() => {
+                            if (extraGalleryCount > 0) {
+                              setHoveredStep1CharId(char.id);
+                            }
+                          }}
+                          onMouseLeave={() => {
+                            setHoveredStep1CharId((prev) =>
+                              prev === char.id ? null : prev,
+                            );
+                          }}
                           className="group relative block w-full cursor-pointer focus:outline-none"
                         >
                           {/* Cuadro Canvas recto con sombra realista proyectada sobre pared */}
@@ -2284,23 +2320,33 @@ export default function personalizedWallArt() {
                                   "3px 5px 8px -1px rgba(24, 18, 12, 0.36), 9px 13px 20px -4px rgba(24, 18, 12, 0.28), 0 3px 10px rgba(24, 18, 12, 0.14)",
                               }}
                             >
-                              <img
+                              <NextImage
                                 src={char.characterImageUrl}
                                 alt={`Cuadro canvas personalizado estilo ${char.name}`}
-                                loading="lazy"
-                                className={`w-full h-full object-cover object-top transition-all duration-500 ease-out ${
-                                  char.lifestylePreviewUrl
+                                fill
+                                quality={76}
+                                priority={idx < 5}
+                                loading={idx < 5 ? "eager" : "lazy"}
+                                unoptimized={char.characterImageUrl.startsWith(
+                                  "data:",
+                                )}
+                                sizes="(min-width: 1024px) 220px, (min-width: 640px) 190px, 46vw"
+                                className={`object-cover object-top transition-all duration-500 ease-out ${
+                                  extraGalleryCount > 0 &&
+                                  manualSlideIdx === null
                                     ? "group-hover:opacity-0 group-hover:scale-[1.03]"
                                     : "group-hover:scale-[1.03]"
                                 }`}
                               />
 
-                              {char.lifestylePreviewUrl && (
-                                <img
-                                  src={char.lifestylePreviewUrl}
-                                  alt={`Resultado final del cuadro ${char.name} en pared`}
-                                  loading="lazy"
-                                  className="absolute inset-0 w-full h-full object-cover object-center opacity-0 scale-[1.02] group-hover:opacity-100 group-hover:scale-100 transition-all duration-500 ease-out"
+                              {extraGalleryCount > 0 && (
+                                <CharacterHoverGalleryOverlay
+                                  lifestylePreviewUrl={char.lifestylePreviewUrl}
+                                  showcaseImages={char.showcaseImages}
+                                  altPrefix={char.name}
+                                  isHovered={hoveredStep1CharId === char.id}
+                                  forcedSlideIndex={manualSlideIdx}
+                                  isSelected={isSelected}
                                 />
                               )}
 
@@ -2328,7 +2374,13 @@ export default function personalizedWallArt() {
                               <div className="hidden sm:flex absolute inset-x-2.5 bottom-2.5 z-10 opacity-0 group-hover:opacity-100 transition-opacity duration-200 justify-center pointer-events-none">
                                 <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#174B3D]/95 text-white text-[11px] font-bold shadow-md border border-[#e6c88e]/50">
                                   <Sparkles className="w-3 h-3 text-[#f0d59c]" />
-                                  <span>Probar gratis</span>
+                                  <span>
+                                    {extraGalleryCount > 0
+                                      ? "Clic para ver fotos"
+                                      : isSelected
+                                        ? "Seleccionado"
+                                        : "Seleccionar"}
+                                  </span>
                                 </span>
                               </div>
                             </div>

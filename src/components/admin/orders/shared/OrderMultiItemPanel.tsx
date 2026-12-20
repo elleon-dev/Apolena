@@ -1,8 +1,9 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   Building2,
+  Check,
   CheckCircle2,
   Copy,
   Download,
@@ -13,8 +14,10 @@ import {
   Mail,
   Package,
   PenTool,
+  Sparkles,
 } from "lucide-react";
 import type { OrderRecord } from "@/lib/db-service";
+import type { CharacterShowcaseMap } from "@/lib/character-showcase";
 import {
   CANVAS_WRAP_BLEED_CM,
   resolvePrintBleedSpec,
@@ -69,6 +72,52 @@ export function OrderMultiItemPanel({
   onOpenSupplierModalForItem,
   onUpdateItemStatus,
 }: OrderMultiItemPanelProps) {
+  const [showcaseMap, setShowcaseMap] = useState<CharacterShowcaseMap>({});
+  const [togglingShowcaseKey, setTogglingShowcaseKey] = useState<string | null>(
+    null,
+  );
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/admin/characters/showcase", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (active && data?.map) {
+          setShowcaseMap(data.map as CharacterShowcaseMap);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [order.id]);
+
+  const handleToggleShowcase = async (params: {
+    characterSlug: string;
+    itemKey: string;
+    imageUrl: string;
+  }) => {
+    if (togglingShowcaseKey) return;
+    setTogglingShowcaseKey(params.itemKey);
+    try {
+      const res = await fetch("/api/admin/characters/showcase", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          characterSlug: params.characterSlug,
+          itemKey: params.itemKey,
+          orderCode: order.order_code,
+          imageUrl: params.imageUrl,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.map) {
+        setShowcaseMap(data.map as CharacterShowcaseMap);
+      }
+    } finally {
+      setTogglingShowcaseKey(null);
+    }
+  };
   const allItems = getAllOrderItems(order);
   const progress = getOrderConsolidationProgress(order);
   const isPaidFull = order.payment_status === "paid_full";
@@ -372,6 +421,65 @@ export function OrderMultiItemPanel({
                   )}
                   <span>HD ({bleedSpec.totalCmLabel})</span>
                 </button>
+
+                {!isFotolienzo &&
+                  order.status !== "cancelled" &&
+                  (() => {
+                    const characterSlug = (cust.theme_id || "")
+                      .trim()
+                      .toLowerCase();
+                    const cleanSourceUrl =
+                      artPreviewUrl &&
+                      !artPreviewUrl.startsWith("data:") &&
+                      artPreviewUrl !== "/samples/cat-suit.jpg"
+                        ? artPreviewUrl.trim()
+                        : null;
+                    if (
+                      !characterSlug ||
+                      characterSlug === "custom-reference" ||
+                      !cleanSourceUrl
+                    ) {
+                      return null;
+                    }
+                    const itemKey = `${order.id}:${item.id || idx}`;
+                    const entries = showcaseMap[characterSlug] || [];
+                    const isFeatured = entries.some((e) => e.id === itemKey);
+                    const isToggling = togglingShowcaseKey === itemKey;
+                    return (
+                      <button
+                        type="button"
+                        disabled={isToggling}
+                        onClick={() =>
+                          handleToggleShowcase({
+                            characterSlug,
+                            itemKey,
+                            imageUrl: cleanSourceUrl,
+                          })
+                        }
+                        title={
+                          isFeatured
+                            ? "Quitar de la galería hover de este estilo"
+                            : "Mostrar este retrato real en el hover de este estilo"
+                        }
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[10px] font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
+                          isFeatured
+                            ? "bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-800"
+                            : "bg-white hover:bg-[#FAF5EB] border-[#D9C7AE] text-[#174B3D]"
+                        }`}
+                      >
+                        {isToggling ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : isFeatured ? (
+                          <Check className="w-3 h-3 text-emerald-700" />
+                        ) : (
+                          <Sparkles className="w-3 h-3 text-[#c6a26c]" />
+                        )}
+                        <span>
+                          {isFeatured ? "En galería ✓" : "Mostrar en galería"}
+                        </span>
+                      </button>
+                    );
+                  })()}
 
                 {!isLockedForHub && (
                   <>

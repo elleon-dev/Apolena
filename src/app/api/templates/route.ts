@@ -5,13 +5,14 @@ import {
   getCharacterManualOrder,
   sortCharactersByPriority,
 } from "@/lib/character-engagement";
+import { getCharacterShowcaseMap } from "@/lib/character-showcase";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   if (isDatabaseConfigured()) {
     try {
-      const [rows, engagementMap, pinnedSlugs, lifestyleRows] =
+      const [rows, engagementMap, pinnedSlugs, lifestyleRows, showcaseMap] =
         await Promise.all([
           prisma.characterTemplate.findMany({
             where: { is_available: true },
@@ -30,6 +31,7 @@ export async function GET() {
                   lifestyle_preview_url: string | null;
                 }>,
             ),
+          getCharacterShowcaseMap(),
         ]);
       const lifestyleMap = new Map(
         lifestyleRows.map((row) => [
@@ -57,6 +59,9 @@ export async function GET() {
           fusionSampleUrl: c.fusion_sample_url || c.character_image_url || "",
           lifestylePreviewUrl:
             c.lifestyle_preview_url || lifestyleMap.get(c.slug) || "",
+          showcaseImages: (
+            showcaseMap[c.slug.trim().toLowerCase()] || []
+          ).map((e) => e.imageUrl),
           accentColor: c.accent_color || "bg-terracotta-500",
           tagColor:
             c.tag_color || "bg-white/90 text-stone-800 border-stone-200/80",

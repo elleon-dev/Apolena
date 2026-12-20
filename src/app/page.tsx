@@ -238,6 +238,9 @@ function toLeanHomeCharacter(char: FamousCharacter): FamousCharacter {
     maskUrl: "",
     fusionSampleUrl: char.fusionSampleUrl,
     lifestylePreviewUrl: char.lifestylePreviewUrl || "",
+    showcaseImages: Array.isArray(char.showcaseImages)
+      ? char.showcaseImages
+      : [],
     accentColor: "",
     tagColor: "",
     prompt: "",
