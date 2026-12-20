@@ -936,7 +936,7 @@ function FotolienzoStudioContent() {
                 </div>
               )}
 
-              {!uploadedPhoto ? (
+              {!uploadedPhoto || isUploading ? (
                 <div
                   role="button"
                   tabIndex={0}

@@ -2647,7 +2647,20 @@ export default function personalizedWallArt() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
               {/* Columna Izquierda: Dropzone / Vista previa limpia */}
               <div className="lg:col-span-6 bg-white border border-cream-200 rounded-3xl p-4 sm:p-5 shadow-soft flex flex-col gap-3">
-                {!petImage ? (
+                <input
+                  ref={fileInput1Ref}
+                  type="file"
+                  accept="image/*"
+                  disabled={isValidatingPetPhoto}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (file) readAndCompressImage(file, setPetImage);
+                  }}
+                  className="hidden"
+                />
+
+                {!petImage || isValidatingPetPhoto ? (
                   <div
                     onDragOver={(e) => e.preventDefault()}
                     onDrop={(e) => {
@@ -2662,39 +2675,43 @@ export default function personalizedWallArt() {
                     onClick={() => {
                       if (!isValidatingPetPhoto) fileInput1Ref.current?.click();
                     }}
-                    className="relative w-full min-h-[240px] sm:min-h-[290px] max-h-[350px] rounded-2xl border-2 border-dashed border-cream-300 hover:border-[#174B3D] bg-cream-50/70 hover:bg-[#174B3D]/[0.03] flex flex-col items-center justify-center p-6 text-center cursor-pointer transition-all group"
+                    className={`relative w-full min-h-[240px] sm:min-h-[290px] max-h-[350px] rounded-2xl border-2 border-dashed border-cream-300 bg-cream-50/70 flex flex-col items-center justify-center p-6 text-center transition-all group ${
+                      isValidatingPetPhoto
+                        ? "cursor-wait"
+                        : "hover:border-[#174B3D] hover:bg-[#174B3D]/[0.03] cursor-pointer"
+                    }`}
                   >
-                    <input
-                      ref={fileInput1Ref}
-                      type="file"
-                      accept="image/*"
-                      disabled={isValidatingPetPhoto}
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = "";
-                        if (file) readAndCompressImage(file, setPetImage);
-                      }}
-                      className="hidden"
-                    />
-                    <div className="w-12 h-12 rounded-full bg-white border border-cream-200 flex items-center justify-center text-[#174B3D] mb-3 shadow-soft transition-transform group-hover:scale-105">
-                      <Upload className="w-5 h-5" />
-                    </div>
-                    <p className="text-sm sm:text-base font-bold text-stone-900 mb-1">
-                      Elegir foto desde tu galería
-                    </p>
-                    <p className="text-xs text-stone-500">
-                      JPG, PNG o WEBP
-                    </p>
                     {isValidatingPetPhoto ? (
-                      <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-[#174B3D] px-4 py-2 text-xs font-semibold text-white">
-                        <Loader2 className="h-4 w-4 animate-spin text-[#c6a26c]" />
-                        Validando foto...
-                      </div>
-                    ) : fusionError ? (
-                      <div className="mt-3 max-w-sm rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium leading-relaxed text-red-700">
-                        {fusionError}
-                      </div>
-                    ) : null}
+                      <>
+                        <div className="w-16 h-16 rounded-2xl bg-[#174B3D]/10 text-[#174B3D] flex items-center justify-center mb-3">
+                          <Loader2 className="w-8 h-8 animate-spin" />
+                        </div>
+                        <p className="font-serif text-lg sm:text-xl font-bold text-[#174B3D] mb-1">
+                          Subiendo y validando fotografía...
+                        </p>
+                        <p className="text-xs text-stone-500 max-w-xs">
+                          Verificando nitidez y rostro de tu mascota para lograr
+                          el mejor resultado.
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <div className="w-12 h-12 rounded-full bg-white border border-cream-200 flex items-center justify-center text-[#174B3D] mb-3 shadow-soft transition-transform group-hover:scale-105">
+                          <Upload className="w-5 h-5" />
+                        </div>
+                        <p className="text-sm sm:text-base font-bold text-stone-900 mb-1">
+                          Elegir foto desde tu galería
+                        </p>
+                        <p className="text-xs text-stone-500">
+                          JPG, PNG o WEBP
+                        </p>
+                        {fusionError && (
+                          <div className="mt-3 max-w-sm rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium leading-relaxed text-red-700">
+                            {fusionError}
+                          </div>
+                        )}
+                      </>
+                    )}
                   </div>
                 ) : (
                   <div className="relative w-full min-h-[240px] sm:min-h-[290px] max-h-[350px] rounded-2xl overflow-hidden border border-cream-200 bg-[#f8f6f0] flex items-center justify-center">
@@ -2718,26 +2735,6 @@ export default function personalizedWallArt() {
                       <RefreshCw className="w-3.5 h-3.5 text-[#94713F]" />
                       <span>Cambiar foto</span>
                     </button>
-                    {isValidatingPetPhoto && (
-                      <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/85 backdrop-blur-sm">
-                        <div className="inline-flex items-center gap-2 rounded-full bg-[#174B3D] px-4 py-2 text-xs font-semibold text-white">
-                          <Loader2 className="h-4 w-4 animate-spin text-[#c6a26c]" />
-                          Validando foto...
-                        </div>
-                      </div>
-                    )}
-                    <input
-                      ref={fileInput1Ref}
-                      type="file"
-                      accept="image/*"
-                      disabled={isValidatingPetPhoto}
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = "";
-                        if (file) readAndCompressImage(file, setPetImage);
-                      }}
-                      className="hidden"
-                    />
                   </div>
                 )}
 
