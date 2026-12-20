@@ -155,6 +155,10 @@ export default function CommonUserOrdersPage() {
         0,
         inscriptionName,
         inscriptionColor,
+        {
+          cropPosition: item.customizations?.crop_position || null,
+          orientation: item.customizations?.orientation || null,
+        },
       );
       const link = document.createElement("a");
       link.href = exported.blob

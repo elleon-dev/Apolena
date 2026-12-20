@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowRight,
   ArrowUp,
@@ -13,9 +14,11 @@ import {
   Gift,
   Home,
   Loader2,
+  Move,
   MoveHorizontal,
   PenTool,
   RefreshCw,
+  RotateCcw,
   Ruler,
   Share2,
   ShieldCheck,
@@ -37,12 +40,24 @@ import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import { PetInscriptionColorPicker } from "@/components/canvas/PetInscriptionColorPicker";
 import {
   getPetInscriptionCssStyle,
+  resolvePetInscriptionColor,
   type PetInscriptionColorId,
 } from "@/lib/pet-inscription";
 import type { FrameOption, PrintPreset } from "@/lib/print-export";
 import type { ResolvedPrintPreset } from "@/lib/pricing-discounts";
 import type { GeneratedVariant } from "@/lib/types";
-import type { VisualFramePresentation } from "@/lib/canvas-visuals";
+import {
+  type CanvasOrientation,
+  type CropPosition,
+  clamp01,
+  computeCropOverflowInfo,
+  formatCropObjectPosition,
+  formatOrientedDimensions,
+  getResponsiveInscriptionFontSize,
+  type VisualFramePresentation,
+} from "@/lib/canvas-visuals";
+
+const DEFAULT_PORTRAIT_CROP: CropPosition = { x: 0.5, y: 0.22 };
 
 export type { VisualFramePresentation };
 
@@ -50,6 +65,11 @@ interface MobileStep3AppShellProps {
   activeThemeName: string;
   isDoublePet: boolean;
   artworkUrl: string;
+  artworkDimensions?: { width: number; height: number } | null;
+  orientation?: CanvasOrientation;
+  cropPosition?: CropPosition;
+  onChangeCropPosition?: (next: CropPosition) => void;
+  onArtworkDimensionsChange?: (dims: { width: number; height: number }) => void;
   petImage: string | null;
   generatedVariants: GeneratedVariant[];
   selectedVariantId: string | null;
@@ -132,6 +152,11 @@ export function MobileStep3AppShell({
   activeThemeName,
   isDoublePet,
   artworkUrl,
+  artworkDimensions = null,
+  orientation = "portrait",
+  cropPosition,
+  onChangeCropPosition,
+  onArtworkDimensionsChange,
   petImage,
   generatedVariants,
   selectedVariantId,
@@ -186,7 +211,19 @@ export function MobileStep3AppShell({
   const [isDraggingSlider, setIsDraggingSlider] = useState(false);
   const [showMobileZoomModal, setShowMobileZoomModal] = useState(false);
   const [mobileZoomScale, setMobileZoomScale] = useState<number>(1.75);
+  const [isFramingMode, setIsFramingMode] = useState(false);
+  const [isDraggingCrop, setIsDraggingCrop] = useState(false);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const faceRef = useRef<HTMLDivElement | null>(null);
+  const suppressNextClickRef = useRef(false);
+  const dragRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    startX: number;
+    startY: number;
+    didDrag: boolean;
+  } | null>(null);
   const [showStickyPreview, setShowStickyPreview] = useState(false);
 
   // Mostrar mini-vista previa viva cuando el usuario baja a elegir Medida o Marco
@@ -235,9 +272,119 @@ export function MobileStep3AppShell({
       : selectedPrintPreset.promoCampaignLabel ||
         selectedPrintPreset.promoBadgeLabel ||
         null;
-  const shortSize = getShortSizeLabel(selectedPrintPreset);
+  const oriented = formatOrientedDimensions(selectedPrintPreset, orientation);
+  const shortSize = oriented.cmDimensions || getShortSizeLabel(selectedPrintPreset);
   const hasName = includePetInscription && Boolean(petInscriptionName.trim());
   const hasDedication = Boolean(dedicationNote.trim());
+  const petNameTrimmed = petInscriptionName.trim();
+
+  const normalizedCrop = {
+    x:
+      cropPosition && Number.isFinite(cropPosition.x)
+        ? clamp01(cropPosition.x)
+        : DEFAULT_PORTRAIT_CROP.x,
+    y:
+      cropPosition && Number.isFinite(cropPosition.y)
+        ? clamp01(cropPosition.y)
+        : DEFAULT_PORTRAIT_CROP.y,
+  };
+  const cropObjectPosition = formatCropObjectPosition(normalizedCrop);
+  const overflow = computeCropOverflowInfo(
+    artworkDimensions,
+    oriented.widthCm,
+    oriented.heightCm,
+  );
+  const canInteractivePan = Boolean(overflow.canPan && onChangeCropPosition);
+  const isMovedFromDefault =
+    Math.abs(normalizedCrop.x - DEFAULT_PORTRAIT_CROP.x) > 0.015 ||
+    Math.abs(normalizedCrop.y - DEFAULT_PORTRAIT_CROP.y) > 0.015;
+  const aspectRatioValue = oriented.widthCm / Math.max(1, oriented.heightCm);
+  const framePadPx = visualFrame.isFramed ? 14 : 0;
+
+  useEffect(() => {
+    if (!canInteractivePan && isFramingMode) {
+      setIsFramingMode(false);
+    }
+  }, [canInteractivePan, isFramingMode]);
+
+  const handleFacePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!canInteractivePan) return;
+    if (e.pointerType !== "mouse" && !isFramingMode) return;
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    e.preventDefault();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startX: normalizedCrop.x,
+      startY: normalizedCrop.y,
+      didDrag: false,
+    };
+    setIsDraggingCrop(true);
+  };
+
+  const handleFacePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (
+      !drag ||
+      drag.pointerId !== e.pointerId ||
+      !faceRef.current ||
+      !onChangeCropPosition
+    ) {
+      return;
+    }
+    const dx = e.clientX - drag.startClientX;
+    const dy = e.clientY - drag.startClientY;
+    if (!drag.didDrag && Math.hypot(dx, dy) > 4) {
+      drag.didDrag = true;
+    }
+    const rect = faceRef.current.getBoundingClientRect();
+    const boxW = Math.max(1, rect.width);
+    const boxH = Math.max(1, rect.height);
+    const renderedW = overflow.canPanX ? boxH * overflow.photoAspect : boxW;
+    const renderedH = overflow.canPanY ? boxW / overflow.photoAspect : boxH;
+    const overflowX = Math.max(0, renderedW - boxW);
+    const overflowY = Math.max(0, renderedH - boxH);
+
+    const nextX =
+      overflowX > 1 ? clamp01(drag.startX - dx / overflowX) : normalizedCrop.x;
+    const nextY =
+      overflowY > 1 ? clamp01(drag.startY - dy / overflowY) : normalizedCrop.y;
+
+    onChangeCropPosition({
+      x: Number(nextX.toFixed(4)),
+      y: Number(nextY.toFixed(4)),
+    });
+  };
+
+  const finishPointerDrag = (
+    e: React.PointerEvent<HTMLDivElement>,
+    allowOpenZoom: boolean,
+  ) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {}
+    const wasDrag = drag.didDrag;
+    dragRef.current = null;
+    setIsDraggingCrop(false);
+    if (wasDrag) {
+      suppressNextClickRef.current = true;
+      window.setTimeout(() => {
+        suppressNextClickRef.current = false;
+      }, 60);
+    }
+    if (allowOpenZoom && !wasDrag && !isFramingMode) {
+      setMobileZoomScale(1);
+      setShowMobileZoomModal(true);
+    }
+  };
 
   // Bloquear scroll del body mientras un bottom sheet o modal de zoom está abierto
   useEffect(() => {
@@ -286,7 +433,8 @@ export function MobileStep3AppShell({
                 <img
                   src={artworkUrl}
                   alt="Vista previa en vivo"
-                  className="w-full h-full object-cover object-top"
+                  style={{ objectPosition: cropObjectPosition }}
+                  className="w-full h-full object-cover"
                 />
               </div>
               <div className="min-w-0 leading-tight">
@@ -441,30 +589,53 @@ export function MobileStep3AppShell({
           </div>
         </div>
 
-        {/* Lienzo / Sala (Altura generosa en mobile para lucir la obra y la vista en sala) */}
+        {/* Lienzo / Sala (Proporción física exacta igual que Fotolienzo) */}
         <div
-          className={`relative flex items-center justify-center overflow-hidden select-none ${
+          className={`relative flex flex-col items-center justify-center overflow-hidden select-none ${
             viewMode === "room"
               ? "px-1.5 pt-1.5 pb-2 bg-[#ece9e2]/70"
-              : "px-2 pt-2.5 pb-3.5 min-h-[380px] bg-[#F8F3EA]"
+              : "px-3 pt-4 pb-12 min-h-[370px] bg-[#F8F3EA]"
           }`}
         >
-          {/* MODO 1: OBRA CON MARCO EN VIVO (Marco refinado y proporcionado en mobile) */}
+          {/* MODO 1: OBRA CON MARCO EN VIVO (Proporción real dinámica por medida) */}
           {viewMode === "fusion" && (
             <div
               onContextMenu={(e) => e.preventDefault()}
-              className="relative transition-all duration-300 select-none"
+              className={`relative transition-[width,padding,box-shadow] duration-300 select-none ${
+                isFramingMode
+                  ? "ring-2 ring-[#174B3D] ring-offset-2 ring-offset-[#F8F3EA]"
+                  : ""
+              }`}
               style={{
                 ...visualFrame.outerStyle,
                 padding: visualFrame.isFramed ? "7px" : 0,
                 borderRadius: visualFrame.isFramed ? "4px" : "0.5rem",
+                width: `min(100%, calc(365px * ${aspectRatioValue.toFixed(6)} + ${framePadPx}px))`,
                 WebkitTouchCallout: "none",
               }}
             >
               <div
-                className="relative overflow-hidden bg-stone-900 transition-all duration-300"
+                ref={faceRef}
+                role="button"
+                tabIndex={0}
+                onPointerDown={handleFacePointerDown}
+                onPointerMove={handleFacePointerMove}
+                onPointerUp={(e) => finishPointerDrag(e, true)}
+                onPointerCancel={(e) => finishPointerDrag(e, false)}
+                onClick={() => {
+                  if (suppressNextClickRef.current || isFramingMode) return;
+                  setMobileZoomScale(1);
+                  setShowMobileZoomModal(true);
+                }}
+                className={`relative w-full overflow-hidden bg-stone-900 transition-[aspect-ratio] duration-300 ${
+                  isFramingMode
+                    ? "touch-none cursor-grab active:cursor-grabbing"
+                    : "cursor-pointer"
+                }`}
                 style={{
                   ...visualFrame.innerStyle,
+                  aspectRatio: `${oriented.widthCm} / ${oriented.heightCm}`,
+                  containerType: "inline-size",
                   boxShadow: visualFrame.isFramed
                     ? "0 0 0 1.5px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.45)"
                     : visualFrame.innerStyle.boxShadow,
@@ -473,30 +644,47 @@ export function MobileStep3AppShell({
                 <ProtectedArtworkCanvas
                   src={artworkUrl}
                   alt="Retrato finalizado"
-                  maxHeightPx={440}
-                  className="rounded-none block max-w-[84vw] h-auto"
+                  cover
+                  objectPosition={cropObjectPosition}
+                  onDimensionsChange={onArtworkDimensionsChange}
+                  className="rounded-none block"
                 />
 
+                {/* Guías de tercios al encuadrar */}
+                {(isFramingMode || isDraggingCrop) && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 z-30"
+                  >
+                    <div className="absolute inset-x-0 top-1/3 border-t border-white/50" />
+                    <div className="absolute inset-x-0 top-2/3 border-t border-white/50" />
+                    <div className="absolute inset-y-0 left-1/3 border-l border-white/50" />
+                    <div className="absolute inset-y-0 left-2/3 border-l border-white/50" />
+                  </div>
+                )}
+
                 {hasName && (
-                  <div className="absolute bottom-9 right-7 z-20 pointer-events-none select-none max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
+                  <div
+                    style={{ bottom: "8%", right: "8%" }}
+                    className="absolute z-20 pointer-events-none select-none max-w-[78%] text-right transform -rotate-[6deg] origin-bottom-right"
+                  >
                     <span
-                      style={getPetInscriptionCssStyle(petInscriptionColor)}
-                      className={`font-brush ${
-                        petInscriptionName.trim().length > 14
-                          ? "text-base"
-                          : petInscriptionName.trim().length > 9
-                            ? "text-xl"
-                            : "text-2xl"
-                      } tracking-wide font-normal leading-none whitespace-nowrap block`}
+                      style={getPetInscriptionCssStyle(petInscriptionColor, {
+                        fontSize: getResponsiveInscriptionFontSize(
+                          petNameTrimmed,
+                          { minPx: 12, maxPx: 38 },
+                        ),
+                      })}
+                      className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
                     >
-                      {petInscriptionName.trim()}
+                      {petNameTrimmed}
                     </span>
                   </div>
                 )}
 
                 <div
                   onContextMenu={(e) => e.preventDefault()}
-                  className="absolute inset-0 z-10 pointer-events-auto select-none"
+                  className="absolute inset-0 z-10 pointer-events-none select-none"
                 />
               </div>
             </div>
@@ -566,8 +754,14 @@ export function MobileStep3AppShell({
           {/* MODO 3: EN SALA (Ancho completo en mobile para apreciar claramente el cuadro en la pared) */}
           {viewMode === "room" && (
             <div
+              role="button"
+              tabIndex={0}
               onContextMenu={(e) => e.preventDefault()}
-              className="relative w-full max-w-[460px] rounded-xl overflow-hidden border border-cream-200 bg-[#EFEFEF] shadow-card select-none mx-auto"
+              onClick={() => {
+                setMobileZoomScale(1.75);
+                setShowMobileZoomModal(true);
+              }}
+              className="relative w-full max-w-[460px] rounded-xl overflow-hidden border border-cream-200 bg-[#EFEFEF] shadow-card select-none mx-auto cursor-pointer"
             >
               <img
                 src="/images/room-sizes-reference-2.png"
@@ -585,37 +779,141 @@ export function MobileStep3AppShell({
                 }}
                 className="absolute transition-all duration-300 z-10"
               >
+                <div className="pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 bg-stone-900/85 text-white text-[8px] font-semibold px-1.5 py-0.5 rounded-full shadow-xs border border-white/15 whitespace-nowrap">
+                  {oriented.cmDimensions}
+                </div>
                 <div
                   style={{
                     ...visualFrame.roomOuterStyle,
-                    padding: visualFrame.isFramed ? "2px" : 0,
+                    padding: visualFrame.isFramed
+                      ? `${Math.max(1.5, Math.min(4, Number((currentRoomCoords.width * 0.1).toFixed(1))))}px`
+                      : 0,
                   }}
                   className="relative w-full h-full rounded-[1px] shadow-lg ring-1 ring-black/20 overflow-hidden bg-stone-900"
                 >
-                  <img
-                    src={artworkUrl}
-                    alt="Cuadro en sala"
-                    draggable={false}
-                    className="w-full h-full object-cover pointer-events-none"
-                  />
+                  <div
+                    style={{ containerType: "inline-size" }}
+                    className="relative w-full h-full overflow-hidden"
+                  >
+                    <img
+                      src={artworkUrl}
+                      alt="Cuadro en sala"
+                      draggable={false}
+                      style={{ objectPosition: cropObjectPosition }}
+                      className="w-full h-full object-cover pointer-events-none"
+                    />
+                    {hasName && (
+                      <div
+                        style={{ bottom: "8%", right: "8%" }}
+                        className="absolute z-20 pointer-events-none select-none max-w-[82%] text-right transform -rotate-[6deg] origin-bottom-right"
+                      >
+                        <span
+                          style={getPetInscriptionCssStyle(
+                            petInscriptionColor,
+                            {
+                              fontSize: getResponsiveInscriptionFontSize(
+                                petInscriptionName.trim(),
+                                { minPx: 2.5, maxPx: 18 },
+                              ),
+                              WebkitTextStroke: `0.25px ${resolvePetInscriptionColor(petInscriptionColor).strokeRgba}`,
+                            },
+                          )}
+                          className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
+                        >
+                          {petInscriptionName.trim()}
+                        </span>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* Botón flotante de Zoom en Mobile (Obra y Sala) */}
-          <button
-            type="button"
-            onClick={() => {
-              setMobileZoomScale(viewMode === "room" ? 1.75 : 1);
-              setShowMobileZoomModal(true);
-            }}
-            className="absolute bottom-3 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-900/85 hover:bg-stone-900 text-white text-[11px] font-bold shadow-lg backdrop-blur-sm border border-white/15 active:scale-95 transition-transform"
-            aria-label="Hacer zoom al cuadro"
-          >
-            <ZoomIn className="w-3.5 h-3.5 text-[#c6a26c]" />
-            <span>Zoom</span>
-          </button>
+          {/* Barra inferior del viewport: Encuadrar + Medida real (izq.) + Zoom (der.) */}
+          {viewMode === "fusion" ? (
+            <div className="absolute bottom-2.5 inset-x-3 z-20 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                {canInteractivePan ? (
+                  isFramingMode ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setIsFramingMode(false)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#174B3D] text-white text-[11px] font-bold shadow-md cursor-pointer"
+                      >
+                        <Check className="w-3.5 h-3.5 text-[#c6a26c]" />
+                        <span>Listo</span>
+                      </button>
+                      {isMovedFromDefault && onChangeCropPosition && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onChangeCropPosition({ ...DEFAULT_PORTRAIT_CROP })
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/95 border border-[#D9C7AE] text-stone-700 text-[11px] font-semibold shadow-sm cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Centrar</span>
+                        </button>
+                      )}
+                      <span className="text-[10px] font-medium text-stone-600 truncate">
+                        Arrastra la obra
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setIsFramingMode(true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 hover:bg-white border border-[#D9C7AE] text-[#174B3D] text-[11px] font-bold shadow-sm active:scale-95 transition-transform cursor-pointer"
+                      >
+                        <Move className="w-3.5 h-3.5 text-[#94713F]" />
+                        <span>Encuadrar</span>
+                      </button>
+                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white/80 border border-cream-200 text-[10px] font-semibold text-stone-600">
+                        <Ruler className="w-3 h-3 text-[#174B3D]" />
+                        <span>{oriented.cmDimensions}</span>
+                      </span>
+                    </>
+                  )
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/85 border border-cream-200 text-[10px] font-semibold text-stone-700">
+                    <Ruler className="w-3 h-3 text-[#174B3D]" />
+                    <span>Proporción real · {oriented.cmDimensions}</span>
+                  </span>
+                )}
+              </div>
+
+              {!isFramingMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileZoomScale(1);
+                    setShowMobileZoomModal(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-900/85 hover:bg-stone-900 text-white text-[11px] font-bold shadow-lg backdrop-blur-sm border border-white/15 active:scale-95 transition-transform cursor-pointer shrink-0"
+                  aria-label="Hacer zoom al cuadro"
+                >
+                  <ZoomIn className="w-3.5 h-3.5 text-[#c6a26c]" />
+                  <span>Zoom</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileZoomScale(viewMode === "room" ? 1.75 : 1);
+                setShowMobileZoomModal(true);
+              }}
+              className="absolute bottom-3 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-900/85 hover:bg-stone-900 text-white text-[11px] font-bold shadow-lg backdrop-blur-sm border border-white/15 active:scale-95 transition-transform cursor-pointer"
+              aria-label="Hacer zoom al cuadro"
+            >
+              <ZoomIn className="w-3.5 h-3.5 text-[#c6a26c]" />
+              <span>Zoom</span>
+            </button>
+          )}
         </div>
 
         {/* Tira de Propuestas IA (Estilo miniaturas Nike justo debajo de la obra) */}
@@ -1022,13 +1320,15 @@ export function MobileStep3AppShell({
       {/* =================================================================== */}
       {/* 4. BOTTOM SHEETS NATIVOS (TAMAÑO / MARCO / PERSONALIZAR / DETALLES)  */}
       {/* =================================================================== */}
-      {activeSheet && (
-        <div
-          className="fixed inset-0 z-50 lg:hidden bg-black/55 backdrop-blur-[1px] flex flex-col justify-end animate-in fade-in duration-150"
-          onClick={() => setActiveSheet(null)}
-          role="dialog"
-          aria-modal="true"
-        >
+      {activeSheet &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[110] lg:hidden bg-black/55 backdrop-blur-[1px] flex flex-col justify-end animate-in fade-in duration-150"
+            onClick={() => setActiveSheet(null)}
+            role="dialog"
+            aria-modal="true"
+          >
           <div
             className="bg-white rounded-t-3xl shadow-2xl border-t border-cream-200 max-h-[78dvh] flex flex-col animate-in slide-in-from-bottom duration-200"
             onClick={(e) => e.stopPropagation()}
@@ -1362,13 +1662,14 @@ export function MobileStep3AppShell({
               </button>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
 
       {/* =================================================================== */}
       {/* 5. LIGHTBOX PREVIEW DE IMAGEN DEL MARCO                             */}
       {/* =================================================================== */}
-      {previewFrameModal && (() => {
+      {previewFrameModal && typeof document !== "undefined" && (() => {
         const { frame, activeIndex } = previewFrameModal;
         const gallery = Array.from(
           new Set(
@@ -1379,9 +1680,9 @@ export function MobileStep3AppShell({
         );
         const currentImg = gallery[activeIndex] || gallery[0] || "";
 
-        return (
+        return createPortal(
           <div
-            className="fixed inset-0 z-[60] lg:hidden bg-black/80 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
+            className="fixed inset-0 z-[115] lg:hidden bg-black/80 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
             onClick={() => setPreviewFrameModal(null)}
             role="dialog"
             aria-modal="true"
@@ -1464,20 +1765,23 @@ export function MobileStep3AppShell({
                 </button>
               </div>
             </div>
-          </div>
+          </div>,
+          document.body,
         );
       })()}
 
       {/* =================================================================== */}
       {/* MODAL FULLSCREEN DE ZOOM EN MOBILE (OBRA PROTEGIDA Y SALA A ESCALA) */}
       {/* =================================================================== */}
-      {showMobileZoomModal && (
-        <div
-          className="fixed inset-0 !mt-0 h-[100dvh] z-[90] bg-stone-950 flex flex-col"
-          onContextMenu={(e) => e.preventDefault()}
-          role="dialog"
-          aria-modal="true"
-        >
+      {showMobileZoomModal &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="fixed inset-0 !mt-0 h-[100dvh] z-[120] bg-stone-950 flex flex-col"
+            onContextMenu={(e) => e.preventDefault()}
+            role="dialog"
+            aria-modal="true"
+          >
           {/* Barra superior */}
           <div className="px-4 py-3 flex items-center justify-between gap-2 border-b border-white/10 shrink-0">
             <div className="min-w-0">
@@ -1546,16 +1850,46 @@ export function MobileStep3AppShell({
                   <div
                     style={{
                       ...visualFrame.roomOuterStyle,
-                      padding: visualFrame.isFramed ? "2.5px" : 0,
+                      padding: visualFrame.isFramed
+                        ? `${Math.max(1.5, Math.min(4, Number((currentRoomCoords.width * 0.1).toFixed(1))))}px`
+                        : 0,
                     }}
                     className="relative w-full h-full rounded-[1px] shadow-xl ring-1 ring-black/25 overflow-hidden bg-stone-900"
                   >
-                    <img
-                      src={artworkUrl}
-                      alt="Cuadro ampliado en sala"
-                      draggable={false}
-                      className="w-full h-full object-cover pointer-events-none"
-                    />
+                    <div
+                      style={{ containerType: "inline-size" }}
+                      className="relative w-full h-full overflow-hidden"
+                    >
+                      <img
+                        src={artworkUrl}
+                        alt="Cuadro ampliado en sala"
+                        draggable={false}
+                        style={{ objectPosition: cropObjectPosition }}
+                        className="w-full h-full object-cover pointer-events-none"
+                      />
+                      {hasName && (
+                        <div
+                          style={{ bottom: "8%", right: "8%" }}
+                          className="absolute z-20 pointer-events-none select-none max-w-[82%] text-right transform -rotate-[6deg] origin-bottom-right"
+                        >
+                          <span
+                            style={getPetInscriptionCssStyle(
+                              petInscriptionColor,
+                              {
+                                fontSize: getResponsiveInscriptionFontSize(
+                                  petInscriptionName.trim(),
+                                  { minPx: 3, maxPx: 22 },
+                                ),
+                                WebkitTextStroke: `0.3px ${resolvePetInscriptionColor(petInscriptionColor).strokeRgba}`,
+                              },
+                            )}
+                            className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
+                          >
+                            {petInscriptionName.trim()}
+                          </span>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1580,6 +1914,8 @@ export function MobileStep3AppShell({
                     className="relative w-full overflow-hidden bg-stone-900"
                     style={{
                       ...visualFrame.innerStyle,
+                      aspectRatio: `${oriented.widthCm} / ${oriented.heightCm}`,
+                      containerType: "inline-size",
                       boxShadow: visualFrame.isFramed
                         ? "0 0 0 1.5px rgba(0, 0, 0, 0.6), 0 4px 12px rgba(0, 0, 0, 0.5)"
                         : visualFrame.innerStyle.boxShadow,
@@ -1588,26 +1924,28 @@ export function MobileStep3AppShell({
                     <ProtectedArtworkCanvas
                       src={artworkUrl}
                       alt="Retrato ampliado"
-                      maxHeightPx={
-                        mobileZoomScale <= 1.05
-                          ? 760
-                          : Math.round(760 * mobileZoomScale)
-                      }
-                      className="rounded-none block !w-full !h-auto"
+                      cover
+                      objectPosition={cropObjectPosition}
+                      className="rounded-none block"
                     />
                     {hasName && (
-                      <div className="absolute bottom-10 right-9 z-20 pointer-events-none select-none max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
+                      <div
+                        style={{ bottom: "8%", right: "8%" }}
+                        className="absolute z-20 pointer-events-none select-none max-w-[78%] text-right transform -rotate-[6deg] origin-bottom-right"
+                      >
                         <span
-                          style={getPetInscriptionCssStyle(petInscriptionColor)}
-                          className={`font-brush ${
-                            petInscriptionName.trim().length > 14
-                              ? "text-lg"
-                              : petInscriptionName.trim().length > 9
-                                ? "text-2xl"
-                                : "text-3xl"
-                          } tracking-wide font-normal leading-none whitespace-nowrap block`}
+                          style={getPetInscriptionCssStyle(
+                            petInscriptionColor,
+                            {
+                              fontSize: getResponsiveInscriptionFontSize(
+                                petNameTrimmed,
+                                { minPx: 14, maxPx: 44 },
+                              ),
+                            },
+                          )}
+                          className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
                         >
-                          {petInscriptionName.trim()}
+                          {petNameTrimmed}
                         </span>
                       </div>
                     )}
@@ -1664,8 +2002,9 @@ export function MobileStep3AppShell({
               </div>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
     </div>
   );
 }

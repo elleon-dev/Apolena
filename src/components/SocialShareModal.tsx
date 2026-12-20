@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useCallback } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   Share2,
@@ -32,6 +33,10 @@ interface SocialShareModalProps {
   petName?: string | null;
   petNameColor?: PetInscriptionColorId | null;
   selectedFrame?: FrameOption | null;
+  productType?: "cuadros_personalizados" | "fotolienzo";
+  cropPosition?: { x: number; y: number } | null;
+  canvasAspectRatio?: number | null;
+  sizeLabel?: string | null;
 }
 
 export default function SocialShareModal({
@@ -44,7 +49,12 @@ export default function SocialShareModal({
   petName,
   petNameColor = "white",
   selectedFrame,
+  productType = "cuadros_personalizados",
+  cropPosition = null,
+  canvasAspectRatio = null,
+  sizeLabel = null,
 }: SocialShareModalProps) {
+  const isFotolienzo = productType === "fotolienzo";
   const [format, setFormat] = useState<SocialCardFormat>("story");
   const [includeBefore, setIncludeBefore] = useState<boolean>(
     Boolean(petImageUrl),
@@ -70,15 +80,25 @@ export default function SocialShareModal({
 
   const fallbackShareUrl =
     typeof window !== "undefined"
-      ? `${window.location.origin}/products/cuadros-personalizados?character=${encodeURIComponent(characterId)}&step=2`
-      : `https://www.apolena.shop/products/cuadros-personalizados?character=${encodeURIComponent(characterId)}&step=2`;
+      ? isFotolienzo
+        ? `${window.location.origin}/products/fotolienzo`
+        : `${window.location.origin}/products/cuadros-personalizados?character=${encodeURIComponent(characterId)}&step=2`
+      : isFotolienzo
+        ? "https://www.apolena.shop/products/fotolienzo"
+        : `https://www.apolena.shop/products/cuadros-personalizados?character=${encodeURIComponent(characterId)}&step=2`;
 
   const buildShareText = useCallback(
-    (targetUrl: string) =>
-      petName?.trim()
+    (targetUrl: string) => {
+      if (isFotolienzo) {
+        return petName?.trim()
+          ? `Mira cómo quedaría mi fotolienzo de ${petName.trim()} en Apolena: ${targetUrl}`
+          : `Mira cómo quedaría mi fotolienzo personalizado en Apolena: ${targetUrl}`;
+      }
+      return petName?.trim()
         ? `Mira el retrato estilo ${themeName} que creé para ${petName.trim()} en Apolena: ${targetUrl}`
-        : `Mira el retrato estilo ${themeName} que creé para mi mascota en Apolena: ${targetUrl}`,
-    [petName, themeName],
+        : `Mira el retrato estilo ${themeName} que creé para mi mascota en Apolena: ${targetUrl}`;
+    },
+    [isFotolienzo, petName, themeName],
   );
 
   const publishCardToShareUrl = useCallback(
@@ -131,14 +151,18 @@ export default function SocialShareModal({
     try {
       const result = await generateSocialShareCard({
         artworkUrl,
-        petImageUrl: includeBefore ? petImageUrl : null,
+        petImageUrl: !isFotolienzo && includeBefore ? petImageUrl : null,
         themeName,
         petName,
         petNameColor,
         frame: selectedFrame,
-        includeBeforeBadge: includeBefore,
+        includeBeforeBadge: !isFotolienzo && includeBefore,
         format,
-        fileSlug: characterId,
+        fileSlug: isFotolienzo ? "fotolienzo" : characterId,
+        productType,
+        cropPosition,
+        canvasAspectRatio,
+        sizeLabel,
       });
       setCard(result);
 
@@ -173,9 +197,15 @@ export default function SocialShareModal({
     includeBefore,
     themeName,
     petName,
+    petNameColor,
     selectedFrame,
     format,
     characterId,
+    productType,
+    isFotolienzo,
+    cropPosition,
+    canvasAspectRatio,
+    sizeLabel,
     publishCardToShareUrl,
   ]);
 
@@ -192,7 +222,7 @@ export default function SocialShareModal({
     }
   }, [isOpen, buildCard]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === "undefined") return null;
 
   const resolveActiveShareUrl = async (): Promise<string> => {
     if (publishedShareUrl) return publishedShareUrl;
@@ -222,7 +252,9 @@ export default function SocialShareModal({
       try {
         await navigator.share({
           files: [card.file],
-          title: `Retrato ${themeName} · Apolena`,
+          title: isFotolienzo
+            ? "Mi Fotolienzo · Apolena"
+            : `Retrato ${themeName} · Apolena`,
           text: buildShareText(targetUrl),
         });
         trackSocialShare({ method: "native_share", characterId, format });
@@ -258,9 +290,9 @@ export default function SocialShareModal({
     window.open(waUrl, "_blank", "noopener,noreferrer");
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-3 sm:p-5 animate-in fade-in duration-200"
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 backdrop-blur-xs p-3 sm:p-5 animate-in fade-in duration-200"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -281,11 +313,12 @@ export default function SocialShareModal({
               id="social-share-modal-title"
               className="font-serif text-xl sm:text-2xl font-semibold text-[#174B3D] leading-tight"
             >
-              Comparte tu creación
+              {isFotolienzo ? "Comparte tu fotolienzo" : "Comparte tu creación"}
             </h3>
             <p className="text-xs text-stone-600">
-              Diseñada en formato editorial con enlace directo para que tus
-              amigos prueben con sus mascotas.
+              {isFotolienzo
+                ? "Diseñada en formato editorial con tu marco y encuadre exacto para mostrar cómo quedaría tu cuadro."
+                : "Diseñada en formato editorial con enlace directo para que tus amigos prueben con sus mascotas."}
             </p>
           </div>
           <button
@@ -474,6 +507,7 @@ export default function SocialShareModal({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

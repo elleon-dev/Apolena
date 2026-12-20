@@ -25,6 +25,10 @@ export interface SocialShareCardOptions {
   format?: SocialCardFormat;
   siteHost?: string;
   fileSlug?: string;
+  productType?: "cuadros_personalizados" | "fotolienzo";
+  cropPosition?: { x: number; y: number } | null;
+  canvasAspectRatio?: number | null;
+  sizeLabel?: string | null;
 }
 
 export interface SocialShareCardResult {
@@ -99,6 +103,7 @@ function drawCoverImage(
   w: number,
   h: number,
   focalY: number = 0.35,
+  focalX: number = 0.5,
 ) {
   const imgW = img.naturalWidth || img.width || 1;
   const imgH = img.naturalHeight || img.height || 1;
@@ -112,7 +117,7 @@ function drawCoverImage(
 
   if (imgRatio > targetRatio) {
     sw = imgH * targetRatio;
-    sx = (imgW - sw) / 2;
+    sx = (imgW - sw) * focalX;
   } else {
     sh = imgW / targetRatio;
     sy = (imgH - sh) * focalY;
@@ -134,7 +139,12 @@ export async function generateSocialShareCard(
     format = "story",
     siteHost,
     fileSlug = "retrato",
+    productType = "cuadros_personalizados",
+    cropPosition = null,
+    canvasAspectRatio = null,
+    sizeLabel = null,
   } = options;
+  const isFotolienzo = productType === "fotolienzo";
 
   // Esperar carga explícita de Kaushan Script / Playfair Display antes de pintar en canvas
   await ensurePetInscriptionFontLoaded();
@@ -239,14 +249,28 @@ export async function generateSocialShareCard(
   ctx.font = `700 ${isStory ? 21 : 18}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("APOLENA STUDIO · RETRATOS DE MASCOTAS", width / 2, eyebrowY);
+  ctx.fillText(
+    isFotolienzo
+      ? "APOLENA STUDIO · FOTOLIENZO PERSONALIZADO"
+      : "APOLENA STUDIO · RETRATOS DE MASCOTAS",
+    width / 2,
+    eyebrowY,
+  );
 
-  // Título principal (Nombre de mascota + Estilo o solo Estilo)
+  // Título principal (Nombre de mascota + Estilo o Medida en Fotolienzo)
   const cleanPetName = petName?.trim() || "";
   const cleanTheme = themeName?.trim() || "Retrato de Galería";
-  const headlineText = cleanPetName
-    ? `${cleanPetName} · ${cleanTheme}`
-    : cleanTheme;
+  const headlineText = isFotolienzo
+    ? cleanPetName
+      ? sizeLabel
+        ? `${cleanPetName} · ${sizeLabel}`
+        : cleanPetName
+      : sizeLabel
+        ? `Fotolienzo · ${sizeLabel}`
+        : "Fotolienzo Personalizado"
+    : cleanPetName
+      ? `${cleanPetName} · ${cleanTheme}`
+      : cleanTheme;
 
   const titleY = eyebrowY + (isStory ? 64 : 48);
   ctx.fillStyle = "#FFFBF2";
@@ -263,10 +287,27 @@ export async function generateSocialShareCard(
   ctx.fillText(headlineText, width / 2, titleY);
 
   // 3. Cuadro Principal según el Marco Seleccionado por el Usuario
-  const frameOuterW = isStory ? 820 : 660;
-  const frameOuterH = isStory ? 1110 : 815;
+  const slotMaxW = isStory ? 840 : 720;
+  const slotMaxH = isStory ? 1110 : 815;
+  const slotTopY = titleY + (isStory ? 62 : 42);
+  let frameOuterW = isStory ? 820 : 660;
+  let frameOuterH = isStory ? 1110 : 815;
+  if (
+    canvasAspectRatio &&
+    Number.isFinite(canvasAspectRatio) &&
+    canvasAspectRatio > 0.25 &&
+    canvasAspectRatio < 4
+  ) {
+    if (slotMaxW / slotMaxH > canvasAspectRatio) {
+      frameOuterH = slotMaxH;
+      frameOuterW = Math.round(slotMaxH * canvasAspectRatio);
+    } else {
+      frameOuterW = slotMaxW;
+      frameOuterH = Math.round(slotMaxW / canvasAspectRatio);
+    }
+  }
   const frameX = Math.round((width - frameOuterW) / 2);
-  const frameY = titleY + (isStory ? 62 : 42);
+  const frameY = Math.round(slotTopY + (slotMaxH - frameOuterH) / 2);
 
   const frameId = (frame?.id || "").toLowerCase();
   const frameNameLower = (frame?.name || "").toLowerCase();
@@ -425,7 +466,15 @@ export async function generateSocialShareCard(
   drawRoundedRectPath(ctx, artX, artY, artW, artH, artRadius);
   ctx.clip();
 
-  drawCoverImage(ctx, artImg, artX, artY, artW, artH, 0.25);
+  const artFocalX =
+    cropPosition && Number.isFinite(cropPosition.x)
+      ? Math.min(1, Math.max(0, cropPosition.x))
+      : 0.5;
+  const artFocalY =
+    cropPosition && Number.isFinite(cropPosition.y)
+      ? Math.min(1, Math.max(0, cropPosition.y))
+      : 0.25;
+  drawCoverImage(ctx, artImg, artX, artY, artW, artH, artFocalY, artFocalX);
 
   // Inscripción brush del nombre de la mascota en la MISMA posición proporcional que en el resultado
   if (cleanPetName) {
@@ -525,9 +574,10 @@ export async function generateSocialShareCard(
     (typeof window !== "undefined" ? window.location.host : "www.apolena.shop")
   ).replace(/^www\./, "");
 
+  const slotBottomY = slotTopY + slotMaxH;
   const footerCenterY = isStory
-    ? frameY + frameOuterH + (height - (frameY + frameOuterH) - outerPad) / 2 + 16
-    : frameY + frameOuterH + (height - (frameY + frameOuterH) - outerPad) / 2 + 4;
+    ? slotBottomY + (height - slotBottomY - outerPad) / 2 + 16
+    : slotBottomY + (height - slotBottomY - outerPad) / 2 + 4;
 
   // Píldora CTA principal
   const ctaW = isStory ? 780 : 720;
@@ -552,7 +602,9 @@ export async function generateSocialShareCard(
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(
-    "Crea el retrato de tu mascota en",
+    isFotolienzo
+      ? "Crea tu fotolienzo personalizado en"
+      : "Crea el retrato de tu mascota en",
     width / 2,
     ctaY + ctaH * 0.32,
   );
@@ -565,7 +617,9 @@ export async function generateSocialShareCard(
   ctx.fillStyle = "rgba(255, 251, 242, 0.78)";
   ctx.font = `500 ${isStory ? 22 : 18}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
   ctx.fillText(
-    "Sube una foto y descubre su obra en segundos",
+    isFotolienzo
+      ? "Impresión HD en lienzo canvas 300 DPI"
+      : "Sube una foto y descubre su obra en segundos",
     width / 2,
     ctaY + ctaH + (isStory ? 44 : 32),
   );

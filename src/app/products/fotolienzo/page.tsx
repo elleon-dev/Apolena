@@ -12,6 +12,7 @@ import {
   PenTool,
   Printer,
   RefreshCw,
+  Share2,
   ShoppingBag,
   Sparkles,
   Upload,
@@ -33,6 +34,7 @@ import { OrderSummaryCard } from "@/components/canvas/OrderSummaryCard";
 import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import { CanvasStagePreview } from "@/components/canvas/CanvasStagePreview";
 import { MobileFotolienzoAppShell } from "@/components/canvas/MobileFotolienzoAppShell";
+import SocialShareModal from "@/components/SocialShareModal";
 import { PetInscriptionCard } from "@/components/canvas/PetInscriptionCard";
 import { LeadEmailGateModal } from "@/components/LeadEmailGateModal";
 import {
@@ -47,7 +49,10 @@ import {
 } from "@/lib/pet-inscription";
 import {
   type CanvasOrientation,
+  type CropPosition,
+  DEFAULT_CROP_POSITION,
   formatOrientedDimensions,
+  normalizeCropPosition,
 } from "@/lib/canvas-visuals";
 import {
   FRAME_OPTIONS,
@@ -244,6 +249,7 @@ function FotolienzoStudioContent() {
     FRAME_OPTIONS[0],
   );
   const [previewFrame, setPreviewFrame] = useState<FrameOption | null>(null);
+  const [showSocialShareModal, setShowSocialShareModal] = useState(false);
   const [postAddModalItem, setPostAddModalItem] =
     useState<PostAddToCartSummary | null>(null);
 
@@ -252,6 +258,9 @@ function FotolienzoStudioContent() {
   const [petInscriptionName, setPetInscriptionName] = useState("");
   const [petInscriptionColor, setPetInscriptionColor] =
     useState<PetInscriptionColorId>(DEFAULT_PET_INSCRIPTION_COLOR);
+  const [cropPosition, setCropPosition] = useState<CropPosition>(
+    DEFAULT_CROP_POSITION,
+  );
 
   // Cupón & Auth
   const [appliedCoupon, setAppliedCoupon] =
@@ -297,6 +306,7 @@ function FotolienzoStudioContent() {
       setIncludePetInscription(false);
       setPetInscriptionName("");
     }
+    setCropPosition(normalizeCropPosition(c.crop_position));
     setStep(2);
   }, []);
 
@@ -308,6 +318,7 @@ function FotolienzoStudioContent() {
     setIncludePetInscription(false);
     setPetInscriptionName("");
     setPetInscriptionColor(DEFAULT_PET_INSCRIPTION_COLOR);
+    setCropPosition(DEFAULT_CROP_POSITION);
     try {
       sessionStorage.removeItem(FOTOLIENZO_STATE_STORAGE_KEY);
       if (
@@ -458,6 +469,9 @@ function FotolienzoStudioContent() {
             resolvePetInscriptionColor(parsed.petInscriptionColor).id,
           );
         }
+        if (parsed.cropPosition) {
+          setCropPosition(normalizeCropPosition(parsed.cropPosition));
+        }
         if (searchParams.get("step") === "2" || parsed.step === 2) {
           setStep(2);
         }
@@ -482,6 +496,7 @@ function FotolienzoStudioContent() {
           includePetInscription,
           petInscriptionName,
           petInscriptionColor,
+          cropPosition,
         }),
       );
     } catch {
@@ -495,6 +510,7 @@ function FotolienzoStudioContent() {
     includePetInscription,
     petInscriptionName,
     petInscriptionColor,
+    cropPosition,
   ]);
 
   const handleFileSelected = async (file?: File | null) => {
@@ -563,6 +579,7 @@ function FotolienzoStudioContent() {
         height: Number(data.height) || dims.height,
         orientation: (data.orientation || "portrait") as CanvasOrientation,
       });
+      setCropPosition(DEFAULT_CROP_POSITION);
     } catch (err: unknown) {
       const msg =
         err instanceof Error
@@ -646,6 +663,14 @@ function FotolienzoStudioContent() {
       customizations: {
         product_type: "fotolienzo" as const,
         orientation: uploadedPhoto.orientation,
+        source_dimensions: {
+          width: uploadedPhoto.width,
+          height: uploadedPhoto.height,
+        },
+        crop_position: {
+          x: Number(cropPosition.x.toFixed(4)),
+          y: Number(cropPosition.y.toFixed(4)),
+        },
         theme_id: "fotolienzo",
         theme_name: "Fotolienzo Personalizado",
         size_id: selectedSize.id,
@@ -699,6 +724,7 @@ function FotolienzoStudioContent() {
     selectedFrame,
     includePetInscription,
     petInscriptionName,
+    cropPosition,
     currentUnitPrice,
   ]);
 
@@ -725,6 +751,10 @@ function FotolienzoStudioContent() {
         source_dimensions: {
           width: uploadedPhoto.width,
           height: uploadedPhoto.height,
+        },
+        crop_position: {
+          x: Number(cropPosition.x.toFixed(4)),
+          y: Number(cropPosition.y.toFixed(4)),
         },
         theme_id: "fotolienzo",
         theme_name: "Fotolienzo Personalizado",
@@ -1118,6 +1148,12 @@ function FotolienzoStudioContent() {
               imageUrl={uploadedPhoto.previewUrl}
               alt="Vista previa de tu Fotolienzo personalizado"
               orientation={uploadedPhoto.orientation}
+              photoDimensions={{
+                width: uploadedPhoto.width,
+                height: uploadedPhoto.height,
+              }}
+              cropPosition={cropPosition}
+              onChangeCropPosition={setCropPosition}
               catalogSizes={catalogSizes}
               selectedSize={selectedSize}
               onSelectSize={(preset) => setSelectedSize(preset)}
@@ -1152,6 +1188,7 @@ function FotolienzoStudioContent() {
                 setStep(1);
                 window.scrollTo({ top: 0, behavior: "smooth" });
               }}
+              onOpenShareModal={() => setShowSocialShareModal(true)}
               onContinue={handleProceedToCheckout}
               ctaLabel={
                 editingCartItemId
@@ -1168,6 +1205,12 @@ function FotolienzoStudioContent() {
                   imageUrl={uploadedPhoto.previewUrl}
                   alt="Vista previa de tu Fotolienzo personalizado"
                   orientation={uploadedPhoto.orientation}
+                  photoDimensions={{
+                    width: uploadedPhoto.width,
+                    height: uploadedPhoto.height,
+                  }}
+                  cropPosition={cropPosition}
+                  onChangeCropPosition={setCropPosition}
                   selectedSize={selectedSize}
                   allSizes={catalogSizes}
                   onSelectSize={(preset) => setSelectedSize(preset)}
@@ -1285,6 +1328,31 @@ function FotolienzoStudioContent() {
                     />
                   }
                 />
+
+                {/* Tarjeta secundaria limpia: Compartir fotolienzo */}
+                <div className="bg-white border border-cream-200 rounded-2xl px-4 py-3 shadow-2xs flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-xl bg-[#FAF5EB] border border-[#E8DEC8] flex items-center justify-center shrink-0">
+                      <Share2 className="w-3.5 h-3.5 text-[#94713F]" />
+                    </div>
+                    <div className="min-w-0 leading-tight">
+                      <h4 className="text-xs font-bold text-stone-900 truncate">
+                        ¿Quieres mostrarlo antes?
+                      </h4>
+                      <p className="text-[11px] text-stone-500 truncate mt-0.5">
+                        Comparte cómo quedaría tu cuadro
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowSocialShareModal(true)}
+                    className="shrink-0 py-1.5 px-3.5 rounded-full bg-[#FAF5EB] hover:bg-[#F2E7D3] border border-[#D9C7AE] text-[#174B3D] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Share2 className="w-3.5 h-3.5 text-[#94713F]" />
+                    <span>Compartir</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -1297,6 +1365,38 @@ function FotolienzoStudioContent() {
           onSelect={(frame) => setSelectedFrame(frame)}
           onClose={() => setPreviewFrame(null)}
         />
+
+        {/* Modal de Tarjeta Editorial Compartible para Redes Sociales */}
+        {uploadedPhoto && (
+          <SocialShareModal
+            isOpen={showSocialShareModal}
+            onClose={() => setShowSocialShareModal(false)}
+            artworkUrl={uploadedPhoto.previewUrl}
+            petImageUrl={null}
+            themeName="Fotolienzo Personalizado"
+            characterId="fotolienzo"
+            productType="fotolienzo"
+            petName={
+              includePetInscription && petInscriptionName.trim()
+                ? petInscriptionName.trim()
+                : null
+            }
+            petNameColor={petInscriptionColor}
+            selectedFrame={selectedFrame}
+            cropPosition={cropPosition}
+            canvasAspectRatio={(() => {
+              const o = formatOrientedDimensions(
+                selectedSize,
+                uploadedPhoto.orientation,
+              );
+              return o.widthCm / Math.max(1, o.heightCm);
+            })()}
+            sizeLabel={
+              formatOrientedDimensions(selectedSize, uploadedPhoto.orientation)
+                .cmDimensions
+            }
+          />
+        )}
 
         {/* Modal de Decisión Rápida tras continuar: Ir a pagar ahora o seguir agregando */}
         <PostAddToCartModal

@@ -3,6 +3,118 @@ import type { FrameOption, PrintPreset } from "@/lib/print-export";
 
 export type CanvasOrientation = "portrait" | "landscape" | "square";
 
+export interface CropPosition {
+  /** Posición horizontal normalizada en [0, 1] (0 = izquierda, 0.5 = centro, 1 = derecha) */
+  x: number;
+  /** Posición vertical normalizada en [0, 1] (0 = arriba, 0.5 = centro, 1 = abajo) */
+  y: number;
+}
+
+export const DEFAULT_CROP_POSITION: CropPosition = { x: 0.5, y: 0.5 };
+
+export function clamp01(value: number): number {
+  if (!Number.isFinite(value)) return 0.5;
+  return Math.min(1, Math.max(0, value));
+}
+
+export function normalizeCropPosition(
+  pos?: Partial<CropPosition> | null,
+  fallback: CropPosition = DEFAULT_CROP_POSITION,
+): CropPosition {
+  if (!pos || typeof pos !== "object") {
+    return { x: clamp01(fallback.x), y: clamp01(fallback.y) };
+  }
+  return {
+    x: typeof pos.x === "number" && Number.isFinite(pos.x) ? clamp01(pos.x) : clamp01(fallback.x),
+    y: typeof pos.y === "number" && Number.isFinite(pos.y) ? clamp01(pos.y) : clamp01(fallback.y),
+  };
+}
+
+export function formatCropObjectPosition(pos?: Partial<CropPosition> | null): string {
+  const { x, y } = normalizeCropPosition(pos);
+  return `${(x * 100).toFixed(2)}% ${(y * 100).toFixed(2)}%`;
+}
+
+/**
+ * Calcula un `font-size` CSS proporcional al ancho real del cuadro (`cqw`),
+ * replicando la proporción de `drawPetInscriptionOnCanvas` para que el nombre
+ * se adapte limpiamente desde `20 × 30 cm` en Vista en Sala hasta Zoom completo.
+ */
+export function getResponsiveInscriptionFontSize(
+  text: string,
+  options?: { minPx?: number; maxPx?: number },
+): string {
+  const len = Math.max(1, text.trim().length);
+  const cqw =
+    len > 16
+      ? Math.max(4.6, Number((118 / len).toFixed(2)))
+      : len > 11
+        ? 7.8
+        : len > 6
+          ? 9.8
+          : 12.8;
+  const minPx = options?.minPx ?? 3;
+  const maxPx = options?.maxPx ?? 56;
+  return `clamp(${minPx}px, ${cqw}cqw, ${maxPx}px)`;
+}
+
+export interface CropOverflowInfo {
+  canPanX: boolean;
+  canPanY: boolean;
+  canPan: boolean;
+  photoAspect: number;
+  canvasAspect: number;
+}
+
+/**
+ * Determina en qué eje existe excedente de recorte al encajar la foto original
+ * dentro de la proporción física exacta del cuadro (`widthCm / heightCm`).
+ */
+export function computeCropOverflowInfo(
+  photoDimensions: { width: number; height: number } | null | undefined,
+  widthCm: number,
+  heightCm: number,
+): CropOverflowInfo {
+  const canvasAspect = Math.max(0.1, widthCm) / Math.max(0.1, heightCm);
+  if (
+    !photoDimensions ||
+    !Number.isFinite(photoDimensions.width) ||
+    !Number.isFinite(photoDimensions.height) ||
+    photoDimensions.width <= 0 ||
+    photoDimensions.height <= 0
+  ) {
+    return {
+      canPanX: false,
+      canPanY: false,
+      canPan: false,
+      photoAspect: canvasAspect,
+      canvasAspect,
+    };
+  }
+
+  const photoAspect = photoDimensions.width / photoDimensions.height;
+  const ratioDiff = Math.abs(photoAspect - canvasAspect) / canvasAspect;
+  if (ratioDiff <= 0.02) {
+    return {
+      canPanX: false,
+      canPanY: false,
+      canPan: false,
+      photoAspect,
+      canvasAspect,
+    };
+  }
+
+  const canPanX = photoAspect > canvasAspect;
+  const canPanY = photoAspect < canvasAspect;
+  return {
+    canPanX,
+    canPanY,
+    canPan: canPanX || canPanY,
+    photoAspect,
+    canvasAspect,
+  };
+}
+
 export interface VisualFramePresentation {
   isFramed: boolean;
   outerStyle: React.CSSProperties;
@@ -309,14 +421,13 @@ export function getRoomFrameCoordsForSize(
     ] ||
     ROOM_SCALE_COORDINATES["size-40x60"];
 
-  if (orientation === "portrait") {
+  if (orientation !== "landscape") {
     return base;
   }
 
   const IMG_ASPECT = 1296 / 1616; // 0.802
   const { widthCm, heightCm } = formatOrientedDimensions(preset, orientation);
-  const targetRatio =
-    orientation === "square" ? 1 : widthCm / Math.max(1, heightCm);
+  const targetRatio = widthCm / Math.max(1, heightCm);
 
   const area = base.width * base.height;
   let nextH = Math.sqrt((area * IMG_ASPECT) / targetRatio);

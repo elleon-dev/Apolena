@@ -23,12 +23,19 @@ export async function generateMetadata({
     };
   }
 
-  const title = record.petName
-    ? `${record.petName} · ${record.themeName} | Apolena`
-    : `Retrato estilo ${record.themeName} | Apolena`;
-  const description = record.petName
-    ? `Mira el retrato estilo ${record.themeName} creado para ${record.petName} en Apolena. Sube una foto de tu mascota y crea el tuyo en segundos.`
-    : `Mira este retrato estilo ${record.themeName} creado en Apolena. Sube una foto de tu mascota y descubre su obra en segundos.`;
+  const isFotolienzo = record.characterId === "fotolienzo";
+  const title = isFotolienzo
+    ? record.petName
+      ? `${record.petName} · Fotolienzo Personalizado | Apolena`
+      : "Fotolienzo Personalizado | Apolena"
+    : record.petName
+      ? `${record.petName} · ${record.themeName} | Apolena`
+      : `Retrato estilo ${record.themeName} | Apolena`;
+  const description = isFotolienzo
+    ? "Mira este fotolienzo personalizado en lienzo canvas 300 DPI creado en Apolena. Sube tu foto favorita y visualízalo con marco en segundos."
+    : record.petName
+      ? `Mira el retrato estilo ${record.themeName} creado para ${record.petName} en Apolena. Sube una foto de tu mascota y crea el tuyo en segundos.`
+      : `Mira este retrato estilo ${record.themeName} creado en Apolena. Sube una foto de tu mascota y descubre su obra en segundos.`;
 
   const isAbsoluteImage =
     record.imageUrl.startsWith("http://") ||
@@ -102,9 +109,12 @@ export default async function SharedCreationPage({
     );
   }
 
-  const createSameStyleUrl = record.characterId
-    ? `/products/cuadros-personalizados?character=${encodeURIComponent(record.characterId)}&step=2`
-    : "/products/cuadros-personalizados";
+  const isFotolienzo = record.characterId === "fotolienzo";
+  const createSameStyleUrl = isFotolienzo
+    ? "/products/fotolienzo"
+    : record.characterId
+      ? `/products/cuadros-personalizados?character=${encodeURIComponent(record.characterId)}&step=2`
+      : "/products/cuadros-personalizados";
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FFFBF2] text-[#141414]">
@@ -136,15 +146,31 @@ export default async function SharedCreationPage({
 
             <div className="space-y-2">
               <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#174B3D] leading-tight">
-                {record.petName
-                  ? `${record.petName} · ${record.themeName}`
-                  : `Retrato · ${record.themeName}`}
+                {isFotolienzo
+                  ? record.petName
+                    ? `${record.petName} · Fotolienzo`
+                    : "Fotolienzo Personalizado"
+                  : record.petName
+                    ? `${record.petName} · ${record.themeName}`
+                    : `Retrato · ${record.themeName}`}
               </h1>
               <p className="text-sm text-stone-600 leading-relaxed">
-                ¿Te encantó este retrato? Sube una foto de tu mascota y descubre
-                en segundos cómo luciría como{" "}
-                <strong className="text-stone-900">{record.themeName}</strong>{" "}
-                en lienzo de tela canvas de galería.
+                {isFotolienzo ? (
+                  <>
+                    ¿Te gustó cómo luce este fotolienzo? Sube tu foto favorita y
+                    visualízala en lienzo canvas 300 DPI con tu medida y marco
+                    ideal en segundos.
+                  </>
+                ) : (
+                  <>
+                    ¿Te encantó este retrato? Sube una foto de tu mascota y
+                    descubre en segundos cómo luciría como{" "}
+                    <strong className="text-stone-900">
+                      {record.themeName}
+                    </strong>{" "}
+                    en lienzo de tela canvas de galería.
+                  </>
+                )}
               </p>
             </div>
 
@@ -164,7 +190,11 @@ export default async function SharedCreationPage({
                 className="w-full py-4 px-6 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all"
               >
                 <Sparkles className="w-4 h-4 text-[#c6a26c]" />
-                <span>Probar estilo {record.themeName} con mi mascota</span>
+                <span>
+                  {isFotolienzo
+                    ? "Crear mi Fotolienzo personalizado"
+                    : `Probar estilo ${record.themeName} con mi mascota`}
+                </span>
                 <ArrowRight className="w-4 h-4 text-[#c6a26c]" />
               </Link>
 
@@ -172,7 +202,11 @@ export default async function SharedCreationPage({
                 href="/products/cuadros-personalizados"
                 className="w-full py-3.5 px-6 rounded-full bg-white hover:bg-cream-100 border border-[#E8DEC8] text-[#174B3D] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
               >
-                <span>Ver todos los estilos disponibles</span>
+                <span>
+                  {isFotolienzo
+                    ? "Conocer también nuestros Estilos con IA"
+                    : "Ver todos los estilos disponibles"}
+                </span>
               </Link>
             </div>
           </div>

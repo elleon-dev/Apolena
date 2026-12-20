@@ -368,6 +368,8 @@ export async function exportPrintReadyImage(
     format?: "png" | "jpeg";
     quality?: number;
     skipDataUrl?: boolean;
+    cropPosition?: { x: number; y: number } | null;
+    orientation?: "portrait" | "landscape" | "square" | null;
   },
 ): Promise<{
   dataUrl: string;
@@ -395,7 +397,9 @@ export async function exportPrintReadyImage(
 
       const srcW = img.naturalWidth || img.width || 1024;
       const srcH = img.naturalHeight || img.height || 1024;
-      const isLandscape = srcW > srcH * 1.05;
+      const isLandscape = options?.orientation
+        ? options.orientation === "landscape"
+        : srcW > srcH * 1.08;
 
       const spec = resolvePrintBleedSpec({ preset }, bleedCm);
       const faceWidthCm =
@@ -446,8 +450,20 @@ export async function exportPrintReadyImage(
         const scale = Math.max(faceW / srcW, faceH / srcH);
         const drawW = Math.round(srcW * scale);
         const drawH = Math.round(srcH * scale);
-        const offsetX = Math.round((faceW - drawW) / 2);
-        const offsetY = Math.round((faceH - drawH) * 0.22);
+        const hasCustomCrop =
+          Boolean(options?.cropPosition) &&
+          typeof options?.cropPosition?.x === "number" &&
+          typeof options?.cropPosition?.y === "number" &&
+          Number.isFinite(options.cropPosition.x) &&
+          Number.isFinite(options.cropPosition.y);
+        const focalX = hasCustomCrop
+          ? Math.min(1, Math.max(0, options!.cropPosition!.x))
+          : 0.5;
+        const focalY = hasCustomCrop
+          ? Math.min(1, Math.max(0, options!.cropPosition!.y))
+          : 0.22;
+        const offsetX = Math.round((faceW - drawW) * focalX);
+        const offsetY = Math.round((faceH - drawH) * focalY);
         faceCtx.drawImage(img, offsetX, offsetY, drawW, drawH);
       }
 

@@ -141,6 +141,7 @@ export interface OrderItemCustomizations {
   product_type?: ProductType;
   orientation?: "portrait" | "landscape" | "square";
   source_dimensions?: { width: number; height: number } | null;
+  crop_position?: { x: number; y: number } | null;
   theme_id: string;
   theme_name: string;
   size_id: string;

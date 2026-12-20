@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowRight,
   ArrowUp,
@@ -8,9 +9,12 @@ import {
   ChevronRight,
   Frame,
   Home,
+  Move,
   PenTool,
   RefreshCw,
+  RotateCcw,
   Ruler,
+  Share2,
   ShoppingBag,
   Sparkles,
   Tag,
@@ -23,10 +27,16 @@ import type { FrameOption } from "@/lib/print-export";
 import type { ResolvedPrintPreset } from "@/lib/pricing-discounts";
 import {
   type CanvasOrientation,
-  evaluatePrintResolutionQuality,
+  type CropPosition,
+  DEFAULT_CROP_POSITION,
+  clamp01,
+  computeCropOverflowInfo,
+  formatCropObjectPosition,
   formatOrientedDimensions,
+  getResponsiveInscriptionFontSize,
   getRoomFrameCoordsForSize,
   getVisualFramePresentation,
+  normalizeCropPosition,
 } from "@/lib/canvas-visuals";
 import { SizeSelectorGrid } from "@/components/canvas/SizeSelectorGrid";
 import { FrameSelectorList } from "@/components/canvas/FrameSelectorList";
@@ -38,6 +48,7 @@ import { PetInscriptionColorPicker } from "@/components/canvas/PetInscriptionCol
 import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import {
   getPetInscriptionCssStyle,
+  resolvePetInscriptionColor,
   type PetInscriptionColorId,
 } from "@/lib/pet-inscription";
 
@@ -46,6 +57,8 @@ interface MobileFotolienzoAppShellProps {
   alt: string;
   orientation: CanvasOrientation;
   photoDimensions?: { width: number; height: number } | null;
+  cropPosition?: CropPosition;
+  onChangeCropPosition?: (next: CropPosition) => void;
   catalogSizes: ResolvedPrintPreset[];
   selectedSize: ResolvedPrintPreset;
   onSelectSize: (preset: ResolvedPrintPreset) => void;
@@ -72,6 +85,7 @@ interface MobileFotolienzoAppShellProps {
   onApplyCoupon: (coupon: AppliedCouponClient) => void;
   onRemoveCoupon: () => void;
   onChangePhoto: () => void;
+  onOpenShareModal?: () => void;
   onContinue: () => void;
   ctaLabel?: string;
 }
@@ -102,6 +116,8 @@ export function MobileFotolienzoAppShell({
   alt,
   orientation,
   photoDimensions,
+  cropPosition,
+  onChangeCropPosition,
   catalogSizes,
   selectedSize,
   onSelectSize,
@@ -128,6 +144,7 @@ export function MobileFotolienzoAppShell({
   onApplyCoupon,
   onRemoveCoupon,
   onChangePhoto,
+  onOpenShareModal,
   onContinue,
   ctaLabel = "Continuar",
 }: MobileFotolienzoAppShellProps) {
@@ -135,7 +152,19 @@ export function MobileFotolienzoAppShell({
   const [activeSheet, setActiveSheet] = useState<ActiveSheet>(null);
   const [isZoomOpen, setIsZoomOpen] = useState(false);
   const [mobileZoomScale, setMobileZoomScale] = useState<number>(1);
+  const [isFramingMode, setIsFramingMode] = useState(false);
+  const [isDraggingCrop, setIsDraggingCrop] = useState(false);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const faceRef = useRef<HTMLDivElement | null>(null);
+  const suppressNextClickRef = useRef(false);
+  const dragRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    startX: number;
+    startY: number;
+    didDrag: boolean;
+  } | null>(null);
   const [showStickyPreview, setShowStickyPreview] = useState(false);
 
   useEffect(() => {
@@ -161,6 +190,110 @@ export function MobileFotolienzoAppShell({
   const oriented = formatOrientedDimensions(selectedSize, orientation);
   const roomCoords = getRoomFrameCoordsForSize(selectedSize, orientation);
   const hasName = includePetInscription && Boolean(petInscriptionName.trim());
+
+  const normalizedCrop = normalizeCropPosition(cropPosition);
+  const cropObjectPosition = formatCropObjectPosition(normalizedCrop);
+  const overflow = computeCropOverflowInfo(
+    photoDimensions,
+    oriented.widthCm,
+    oriented.heightCm,
+  );
+  const canInteractivePan = Boolean(overflow.canPan && onChangeCropPosition);
+  const isMovedFromCenter =
+    Math.abs(normalizedCrop.x - DEFAULT_CROP_POSITION.x) > 0.015 ||
+    Math.abs(normalizedCrop.y - DEFAULT_CROP_POSITION.y) > 0.015;
+  const aspectRatioValue = oriented.widthCm / Math.max(1, oriented.heightCm);
+  const framePadPx = frameVisual.isFramed ? 22 : 0;
+  const roomFramePadPx = frameVisual.isFramed
+    ? Math.max(1.5, Math.min(4, Number((roomCoords.width * 0.1).toFixed(1))))
+    : 0;
+  const petNameTrimmed = petInscriptionName.trim();
+
+  useEffect(() => {
+    if (!canInteractivePan && isFramingMode) {
+      setIsFramingMode(false);
+    }
+  }, [canInteractivePan, isFramingMode]);
+
+  const handleFacePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!canInteractivePan) return;
+    // En touch solo capturamos arrastre cuando el modo Encuadrar está activo (no secuestrar scroll)
+    if (e.pointerType !== "mouse" && !isFramingMode) return;
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    e.preventDefault();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startX: normalizedCrop.x,
+      startY: normalizedCrop.y,
+      didDrag: false,
+    };
+    setIsDraggingCrop(true);
+  };
+
+  const handleFacePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (
+      !drag ||
+      drag.pointerId !== e.pointerId ||
+      !faceRef.current ||
+      !onChangeCropPosition
+    ) {
+      return;
+    }
+    const dx = e.clientX - drag.startClientX;
+    const dy = e.clientY - drag.startClientY;
+    if (!drag.didDrag && Math.hypot(dx, dy) > 4) {
+      drag.didDrag = true;
+    }
+    const rect = faceRef.current.getBoundingClientRect();
+    const boxW = Math.max(1, rect.width);
+    const boxH = Math.max(1, rect.height);
+    const renderedW = overflow.canPanX ? boxH * overflow.photoAspect : boxW;
+    const renderedH = overflow.canPanY ? boxW / overflow.photoAspect : boxH;
+    const overflowX = Math.max(0, renderedW - boxW);
+    const overflowY = Math.max(0, renderedH - boxH);
+
+    const nextX =
+      overflowX > 1 ? clamp01(drag.startX - dx / overflowX) : normalizedCrop.x;
+    const nextY =
+      overflowY > 1 ? clamp01(drag.startY - dy / overflowY) : normalizedCrop.y;
+
+    onChangeCropPosition({
+      x: Number(nextX.toFixed(4)),
+      y: Number(nextY.toFixed(4)),
+    });
+  };
+
+  const finishPointerDrag = (
+    e: React.PointerEvent<HTMLDivElement>,
+    allowOpenZoom: boolean,
+  ) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {}
+    const wasDrag = drag.didDrag;
+    dragRef.current = null;
+    setIsDraggingCrop(false);
+    if (wasDrag) {
+      suppressNextClickRef.current = true;
+      window.setTimeout(() => {
+        suppressNextClickRef.current = false;
+      }, 60);
+    }
+    if (allowOpenZoom && !wasDrag && !isFramingMode) {
+      setMobileZoomScale(1);
+      setIsZoomOpen(true);
+    }
+  };
 
   const finalPrice = Math.max(0, Number((unitPrice - couponDiscountPen).toFixed(2)));
   const savingsPen =
@@ -223,6 +356,7 @@ export function MobileFotolienzoAppShell({
                 <img
                   src={imageUrl}
                   alt="Vista previa en vivo"
+                  style={{ objectPosition: cropObjectPosition }}
                   className="w-full h-full object-cover"
                 />
               </div>
@@ -297,32 +431,48 @@ export function MobileFotolienzoAppShell({
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={onChangePhoto}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white hover:bg-cream-50 border border-[#D9C7AE] text-[11px] font-bold text-[#174B3D] shadow-2xs transition-colors cursor-pointer"
-          >
-            <RefreshCw className="w-3 h-3 text-[#94713F]" />
-            <span>Cambiar foto</span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenShareModal && (
+              <button
+                type="button"
+                onClick={onOpenShareModal}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white hover:bg-cream-50 border border-[#D9C7AE] text-[11px] font-bold text-[#174B3D] shadow-2xs transition-colors cursor-pointer"
+                aria-label="Compartir tu fotolienzo"
+              >
+                <Share2 className="w-3 h-3 text-[#94713F]" />
+                <span>Compartir</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onChangePhoto}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white hover:bg-cream-50 border border-[#D9C7AE] text-[11px] font-bold text-[#174B3D] shadow-2xs transition-colors cursor-pointer"
+            >
+              <RefreshCw className="w-3 h-3 text-[#94713F]" />
+              <span>Cambiar</span>
+            </button>
+          </div>
         </div>
 
         {/* Viewport Visual */}
         <div
-          className={`relative flex items-center justify-center overflow-hidden select-none ${
+          className={`relative flex flex-col items-center justify-center overflow-hidden select-none ${
             viewMode === "room"
               ? "px-1.5 pt-1.5 pb-2 bg-[#ece9e2]/60"
-              : "px-2.5 py-3.5 min-h-[360px] bg-[#F8F3EA]"
+              : "px-3 pt-4 pb-12 min-h-[370px] bg-[#F8F3EA]"
           }`}
         >
           {viewMode === "canvas" ? (
             <div
-              onClick={() => {
-                setMobileZoomScale(1);
-                setIsZoomOpen(true);
+              style={{
+                ...frameVisual.outerStyle,
+                width: `min(100%, calc(365px * ${aspectRatioValue.toFixed(6)} + ${framePadPx}px))`,
               }}
-              style={frameVisual.outerStyle}
-              className="relative transition-all duration-300 cursor-zoom-in select-none"
+              className={`relative transition-[width,padding,box-shadow] duration-300 select-none ${
+                isFramingMode
+                  ? "ring-2 ring-[#174B3D] ring-offset-2 ring-offset-[#F8F3EA]"
+                  : ""
+              }`}
             >
               {frameVisual.isFramed && (
                 <>
@@ -358,85 +508,229 @@ export function MobileFotolienzoAppShell({
               )}
 
               <div
-                style={frameVisual.innerStyle}
-                className="relative overflow-hidden bg-stone-900"
+                ref={faceRef}
+                role="button"
+                tabIndex={0}
+                onPointerDown={handleFacePointerDown}
+                onPointerMove={handleFacePointerMove}
+                onPointerUp={(e) => finishPointerDrag(e, true)}
+                onPointerCancel={(e) => finishPointerDrag(e, false)}
+                onClick={() => {
+                  if (suppressNextClickRef.current || isFramingMode) return;
+                  setMobileZoomScale(1);
+                  setIsZoomOpen(true);
+                }}
+                style={{
+                  ...frameVisual.innerStyle,
+                  aspectRatio: `${oriented.widthCm} / ${oriented.heightCm}`,
+                  containerType: "inline-size",
+                }}
+                className={`relative w-full overflow-hidden bg-stone-900 transition-[aspect-ratio] duration-300 ${
+                  isFramingMode
+                    ? "touch-none cursor-grab active:cursor-grabbing"
+                    : "cursor-pointer"
+                }`}
               >
                 <img
                   src={imageUrl}
                   alt={alt}
-                  className="block w-auto max-w-[86vw] max-h-[420px] object-contain select-none"
+                  draggable={false}
+                  style={{ objectPosition: cropObjectPosition }}
+                  className="block w-full h-full object-cover select-none pointer-events-none"
                 />
+
+                {/* Guías de tercios al ajustar encuadre */}
+                {(isFramingMode || isDraggingCrop) && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 z-30"
+                  >
+                    <div className="absolute inset-x-0 top-1/3 border-t border-white/50" />
+                    <div className="absolute inset-x-0 top-2/3 border-t border-white/50" />
+                    <div className="absolute inset-y-0 left-1/3 border-l border-white/50" />
+                    <div className="absolute inset-y-0 left-2/3 border-l border-white/50" />
+                  </div>
+                )}
+
                 {hasName && (
-                  <div className="pointer-events-none select-none absolute bottom-5 right-5 z-20 max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
+                  <div
+                    style={{ bottom: "8%", right: "8%" }}
+                    className="pointer-events-none select-none absolute z-20 max-w-[78%] text-right transform -rotate-[6deg] origin-bottom-right"
+                  >
                     <span
-                      style={getPetInscriptionCssStyle(petInscriptionColor)}
-                      className={`font-brush ${
-                        petInscriptionName.trim().length > 14
-                          ? "text-base"
-                          : petInscriptionName.trim().length > 8
-                            ? "text-xl"
-                            : "text-2xl"
-                      } tracking-wide font-normal leading-none whitespace-nowrap block`}
+                      style={getPetInscriptionCssStyle(petInscriptionColor, {
+                        fontSize: getResponsiveInscriptionFontSize(
+                          petNameTrimmed,
+                          { minPx: 12, maxPx: 38 },
+                        ),
+                      })}
+                      className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
                     >
-                      {petInscriptionName.trim()}
+                      {petNameTrimmed}
                     </span>
                   </div>
                 )}
               </div>
             </div>
           ) : (
-            <div className="relative w-full max-w-[460px] rounded-xl overflow-hidden border border-cream-200 bg-[#EFEFEF] shadow-sm mx-auto">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                setMobileZoomScale(1.75);
+                setIsZoomOpen(true);
+              }}
+              className="relative w-full max-w-[460px] rounded-xl overflow-hidden border border-cream-200 bg-[#EFEFEF] shadow-sm mx-auto cursor-pointer"
+            >
               <img
                 src="/images/room-sizes-reference-2.png"
                 alt="Escala de tamaños en sala"
                 draggable={false}
                 className="block w-full h-auto pointer-events-none select-none mx-auto"
               />
-              <div
-                onClick={() => {
-                  setMobileZoomScale(1.75);
-                  setIsZoomOpen(true);
-                }}
-                style={{
-                  left: "50%",
-                  transform: "translateX(-50%)",
-                  bottom: `${roomCoords.bottom}%`,
-                  width: `${roomCoords.width}%`,
-                  height: `${roomCoords.height}%`,
-                }}
-                className="absolute transition-all duration-500 ease-out z-10"
-              >
                 <div
-                  style={frameVisual.roomOuterStyle}
-                  className="relative w-full h-full rounded-xs shadow-[0_10px_24px_rgba(0,0,0,0.45)] ring-1 ring-black/20 overflow-hidden bg-stone-900"
+                  style={{
+                    left: "50%",
+                    transform: "translateX(-50%)",
+                    bottom: `${roomCoords.bottom}%`,
+                    width: `${roomCoords.width}%`,
+                    height: `${roomCoords.height}%`,
+                  }}
+                  className="absolute transition-all duration-500 ease-out z-10"
                 >
-                  <img
-                    src={imageUrl}
-                    alt={alt}
-                    draggable={false}
-                    className="w-full h-full object-cover pointer-events-none select-none"
-                  />
-                  <div className="absolute top-0.5 left-0.5 bg-stone-900/85 text-white text-[7px] font-semibold px-1 py-0.5 rounded-xs whitespace-nowrap">
+                  <div className="pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 bg-stone-900/85 text-white text-[8px] font-semibold px-1.5 py-0.5 rounded-full shadow-xs border border-white/15 whitespace-nowrap">
                     {oriented.cmDimensions}
                   </div>
+                  <div
+                    style={{
+                      ...frameVisual.roomOuterStyle,
+                      padding: frameVisual.isFramed ? `${roomFramePadPx}px` : 0,
+                    }}
+                    className="relative w-full h-full rounded-xs shadow-[0_10px_24px_rgba(0,0,0,0.45)] ring-1 ring-black/20 overflow-hidden bg-stone-900"
+                  >
+                    <div
+                      style={{ containerType: "inline-size" }}
+                      className="relative w-full h-full overflow-hidden"
+                    >
+                      <img
+                        src={imageUrl}
+                        alt={alt}
+                        draggable={false}
+                        style={{ objectPosition: cropObjectPosition }}
+                        className="w-full h-full object-cover pointer-events-none select-none"
+                      />
+                      {hasName && (
+                        <div
+                          style={{ bottom: "8%", right: "8%" }}
+                          className="absolute z-20 pointer-events-none select-none max-w-[82%] text-right transform -rotate-[6deg] origin-bottom-right"
+                        >
+                          <span
+                            style={getPetInscriptionCssStyle(
+                              petInscriptionColor,
+                              {
+                                fontSize: getResponsiveInscriptionFontSize(
+                                  petNameTrimmed,
+                                  { minPx: 2.5, maxPx: 18 },
+                                ),
+                                WebkitTextStroke: `0.25px ${resolvePetInscriptionColor(petInscriptionColor).strokeRgba}`,
+                              },
+                            )}
+                            className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
+                          >
+                            {petNameTrimmed}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              </div>
             </div>
           )}
 
-          {/* Botón flotante de Zoom unificado con Estilos Personalizados */}
-          <button
-            type="button"
-            onClick={() => {
-              setMobileZoomScale(viewMode === "room" ? 1.75 : 1);
-              setIsZoomOpen(true);
-            }}
-            className="absolute bottom-3 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-900/85 hover:bg-stone-900 text-white text-[11px] font-bold shadow-lg backdrop-blur-sm border border-white/15 active:scale-95 transition-transform cursor-pointer"
-            aria-label="Hacer zoom al fotolienzo"
-          >
-            <ZoomIn className="w-3.5 h-3.5 text-[#c6a26c]" />
-            <span>Zoom</span>
-          </button>
+          {/* Barra inferior del viewport: Proporción real / Encuadrar (izq.) + Zoom (der.) */}
+          {viewMode === "canvas" ? (
+            <div className="absolute bottom-2.5 inset-x-3 z-20 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                {canInteractivePan ? (
+                  isFramingMode ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setIsFramingMode(false)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#174B3D] text-white text-[11px] font-bold shadow-md cursor-pointer"
+                      >
+                        <Check className="w-3.5 h-3.5 text-[#c6a26c]" />
+                        <span>Listo</span>
+                      </button>
+                      {isMovedFromCenter && onChangeCropPosition && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onChangeCropPosition({ ...DEFAULT_CROP_POSITION })
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/95 border border-[#D9C7AE] text-stone-700 text-[11px] font-semibold shadow-sm cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Centrar</span>
+                        </button>
+                      )}
+                      <span className="text-[10px] font-medium text-stone-600 truncate">
+                        Arrastra la foto
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setIsFramingMode(true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 hover:bg-white border border-[#D9C7AE] text-[#174B3D] text-[11px] font-bold shadow-sm active:scale-95 transition-transform cursor-pointer"
+                      >
+                        <Move className="w-3.5 h-3.5 text-[#94713F]" />
+                        <span>Encuadrar</span>
+                      </button>
+                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white/80 border border-cream-200 text-[10px] font-semibold text-stone-600">
+                        <Ruler className="w-3 h-3 text-[#174B3D]" />
+                        <span>{oriented.cmDimensions}</span>
+                      </span>
+                    </>
+                  )
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/85 border border-cream-200 text-[10px] font-semibold text-stone-700">
+                    <Ruler className="w-3 h-3 text-[#174B3D]" />
+                    <span>Proporción real · {oriented.cmDimensions}</span>
+                  </span>
+                )}
+              </div>
+
+              {!isFramingMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileZoomScale(1);
+                    setIsZoomOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-900/85 hover:bg-stone-900 text-white text-[11px] font-bold shadow-lg backdrop-blur-sm border border-white/15 active:scale-95 transition-transform cursor-pointer shrink-0"
+                  aria-label="Hacer zoom al fotolienzo"
+                >
+                  <ZoomIn className="w-3.5 h-3.5 text-[#c6a26c]" />
+                  <span>Zoom</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileZoomScale(1.75);
+                setIsZoomOpen(true);
+              }}
+              className="absolute bottom-3 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-900/85 hover:bg-stone-900 text-white text-[11px] font-bold shadow-lg backdrop-blur-sm border border-white/15 active:scale-95 transition-transform cursor-pointer"
+              aria-label="Hacer zoom al fotolienzo"
+            >
+              <ZoomIn className="w-3.5 h-3.5 text-[#c6a26c]" />
+              <span>Zoom</span>
+            </button>
+          )}
         </div>
 
         {/* 2. CONFIGURADOR VISUAL POR PASOS (1. MEDIDA · 2. MARCO · 3. EXTRAS) */}
@@ -501,17 +795,6 @@ export function MobileFotolienzoAppShell({
                   preset.id === "size-40x60" ||
                   (dims.cmDimensions.includes("40") &&
                     dims.cmDimensions.includes("60"));
-                const dpiQuality =
-                  photoDimensions &&
-                  photoDimensions.width > 0 &&
-                  photoDimensions.height > 0
-                    ? evaluatePrintResolutionQuality(
-                        photoDimensions.width,
-                        photoDimensions.height,
-                        preset,
-                        orientation,
-                      )
-                    : null;
                 const spanCls =
                   catalogSizes.length === 5 && idx >= 3
                     ? "col-span-3"
@@ -557,26 +840,6 @@ export function MobileFotolienzoAppShell({
                         S/ {formatPenChip(chipPrice)}
                       </span>
                     </div>
-                    {dpiQuality && (
-                      <span className="mt-1 inline-flex items-center gap-1 text-[9px] font-semibold text-stone-500 leading-none">
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            dpiQuality.tier === "excellent"
-                              ? "bg-emerald-500"
-                              : dpiQuality.tier === "good"
-                                ? "bg-teal-500"
-                                : "bg-amber-500"
-                          }`}
-                        />
-                        <span>
-                          {dpiQuality.tier === "excellent"
-                            ? "Óptima"
-                            : dpiQuality.tier === "good"
-                              ? "Buena"
-                              : "Justa"}
-                        </span>
-                      </span>
-                    )}
                   </button>
                 );
               })}
@@ -800,11 +1063,13 @@ export function MobileFotolienzoAppShell({
       </div>
 
       {/* BOTTOM SHEETS */}
-      {activeSheet && (
-        <div
-          className="fixed inset-0 z-50 flex flex-col justify-end bg-stone-950/60 backdrop-blur-[1px] animate-in fade-in duration-150"
-          onClick={() => setActiveSheet(null)}
-        >
+      {activeSheet &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[110] flex flex-col justify-end bg-stone-950/60 backdrop-blur-[1px] animate-in fade-in duration-150"
+            onClick={() => setActiveSheet(null)}
+          >
           <div
             className="bg-white rounded-t-3xl max-h-[84vh] overflow-y-auto p-5 space-y-4 shadow-2xl border-t border-cream-200 animate-in slide-in-from-bottom duration-200"
             onClick={(e) => e.stopPropagation()}
@@ -965,18 +1230,21 @@ export function MobileFotolienzoAppShell({
               </div>
             )}
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
 
       {/* MODAL ZOOM FULLSCREEN (IDÉNTICO A ESTILOS PERSONALIZADOS: CUADRO Y SALA A ESCALA) */}
-      {isZoomOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Vista ampliada de tu Fotolienzo"
-          className="fixed inset-0 !mt-0 h-[100dvh] z-[90] bg-stone-950 flex flex-col"
-          onContextMenu={(e) => e.preventDefault()}
-        >
+      {isZoomOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Vista ampliada de tu Fotolienzo"
+            className="fixed inset-0 !mt-0 h-[100dvh] z-[120] bg-stone-950 flex flex-col"
+            onContextMenu={(e) => e.preventDefault()}
+          >
           {/* Barra superior */}
           <div className="px-4 py-3 flex items-center justify-between gap-2 border-b border-white/10 shrink-0">
             <div className="min-w-0">
@@ -1045,16 +1313,44 @@ export function MobileFotolienzoAppShell({
                   <div
                     style={{
                       ...frameVisual.roomOuterStyle,
-                      padding: frameVisual.isFramed ? "2.5px" : 0,
+                      padding: frameVisual.isFramed ? `${roomFramePadPx}px` : 0,
                     }}
                     className="relative w-full h-full rounded-[1px] shadow-xl ring-1 ring-black/25 overflow-hidden bg-stone-900"
                   >
-                    <img
-                      src={imageUrl}
-                      alt="Fotolienzo ampliado en sala"
-                      draggable={false}
-                      className="w-full h-full object-cover pointer-events-none"
-                    />
+                    <div
+                      style={{ containerType: "inline-size" }}
+                      className="relative w-full h-full overflow-hidden"
+                    >
+                      <img
+                        src={imageUrl}
+                        alt="Fotolienzo ampliado en sala"
+                        draggable={false}
+                        style={{ objectPosition: cropObjectPosition }}
+                        className="w-full h-full object-cover pointer-events-none"
+                      />
+                      {hasName && (
+                        <div
+                          style={{ bottom: "8%", right: "8%" }}
+                          className="absolute z-20 pointer-events-none select-none max-w-[82%] text-right transform -rotate-[6deg] origin-bottom-right"
+                        >
+                          <span
+                            style={getPetInscriptionCssStyle(
+                              petInscriptionColor,
+                              {
+                                fontSize: getResponsiveInscriptionFontSize(
+                                  petNameTrimmed,
+                                  { minPx: 3, maxPx: 22 },
+                                ),
+                                WebkitTextStroke: `0.3px ${resolvePetInscriptionColor(petInscriptionColor).strokeRgba}`,
+                              },
+                            )}
+                            className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
+                          >
+                            {petNameTrimmed}
+                          </span>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1079,6 +1375,8 @@ export function MobileFotolienzoAppShell({
                     className="relative w-full overflow-hidden bg-stone-900"
                     style={{
                       ...frameVisual.innerStyle,
+                      aspectRatio: `${oriented.widthCm} / ${oriented.heightCm}`,
+                      containerType: "inline-size",
                       boxShadow: frameVisual.isFramed
                         ? "0 0 0 1.5px rgba(0, 0, 0, 0.6), 0 4px 12px rgba(0, 0, 0, 0.5)"
                         : frameVisual.innerStyle.boxShadow,
@@ -1087,21 +1385,27 @@ export function MobileFotolienzoAppShell({
                     <img
                       src={imageUrl}
                       alt={alt}
-                      className="block w-full h-auto object-contain"
+                      style={{ objectPosition: cropObjectPosition }}
+                      className="block w-full h-full object-cover"
                     />
                     {hasName && (
-                      <div className="pointer-events-none select-none absolute bottom-6 right-6 z-20 max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
+                      <div
+                        style={{ bottom: "8%", right: "8%" }}
+                        className="pointer-events-none select-none absolute z-20 max-w-[78%] text-right transform -rotate-[6deg] origin-bottom-right"
+                      >
                         <span
-                          style={getPetInscriptionCssStyle(petInscriptionColor)}
-                          className={`font-brush ${
-                            petInscriptionName.trim().length > 14
-                              ? "text-lg"
-                              : petInscriptionName.trim().length > 9
-                                ? "text-2xl"
-                                : "text-3xl"
-                          } tracking-wide font-normal leading-none whitespace-nowrap block`}
+                          style={getPetInscriptionCssStyle(
+                            petInscriptionColor,
+                            {
+                              fontSize: getResponsiveInscriptionFontSize(
+                                petNameTrimmed,
+                                { minPx: 14, maxPx: 44 },
+                              ),
+                            },
+                          )}
+                          className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
                         >
-                          {petInscriptionName.trim()}
+                          {petNameTrimmed}
                         </span>
                       </div>
                     )}
@@ -1158,8 +1462,9 @@ export function MobileFotolienzoAppShell({
               </div>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
     </div>
   );
 }

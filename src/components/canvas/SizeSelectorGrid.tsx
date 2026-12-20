@@ -5,7 +5,6 @@ import { Frame } from "lucide-react";
 import type { ResolvedPrintPreset } from "@/lib/pricing-discounts";
 import {
   type CanvasOrientation,
-  evaluatePrintResolutionQuality,
   formatOrientedDimensions,
 } from "@/lib/canvas-visuals";
 
@@ -53,17 +52,6 @@ export function SizeSelectorGrid({
             ? preset.compareAtPricePen! - preset.pricePen
             : 0;
           const oriented = formatOrientedDimensions(preset, orientation);
-          const quality =
-            photoDimensions &&
-            photoDimensions.width > 0 &&
-            photoDimensions.height > 0
-              ? evaluatePrintResolutionQuality(
-                  photoDimensions.width,
-                  photoDimensions.height,
-                  preset,
-                  orientation,
-                )
-              : null;
 
           return (
             <div
@@ -126,35 +114,10 @@ export function SizeSelectorGrid({
                 </div>
               </div>
 
-              <div className="mt-2 space-y-1.5">
+              <div className="mt-2">
                 <p className="text-[11px] text-stone-600 leading-relaxed">
                   {preset.recommendedUse}
                 </p>
-
-                {quality && (
-                  <div className="pt-0.5">
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                        quality.tier === "excellent"
-                          ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                          : quality.tier === "good"
-                            ? "bg-[#174B3D]/8 text-[#174B3D] border-[#174B3D]/20"
-                            : "bg-amber-50 text-amber-800 border-amber-200"
-                      }`}
-                    >
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          quality.tier === "excellent"
-                            ? "bg-emerald-600"
-                            : quality.tier === "good"
-                              ? "bg-[#174B3D]"
-                              : "bg-amber-500"
-                        }`}
-                      />
-                      <span>{quality.label}</span>
-                    </span>
-                  </div>
-                )}
               </div>
             </div>
           );
@@ -207,17 +170,6 @@ export function SizeSelectorGrid({
             availableSizes.length === 5 && idx >= 3
               ? "col-span-3"
               : "col-span-2";
-          const quality =
-            photoDimensions &&
-            photoDimensions.width > 0 &&
-            photoDimensions.height > 0
-              ? evaluatePrintResolutionQuality(
-                  photoDimensions.width,
-                  photoDimensions.height,
-                  preset,
-                  orientation,
-                )
-              : null;
 
           return (
             <button
@@ -261,29 +213,6 @@ export function SizeSelectorGrid({
                   S/ {formatPenChip(displayPrice)}
                 </span>
               </div>
-
-              {quality && (
-                <span
-                  className={`mt-1.5 inline-flex items-center gap-1 text-[9.5px] font-bold ${
-                    quality.tier === "excellent"
-                      ? "text-emerald-700"
-                      : quality.tier === "good"
-                        ? "text-[#174B3D]"
-                        : "text-amber-700"
-                  }`}
-                >
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      quality.tier === "excellent"
-                        ? "bg-emerald-600"
-                        : quality.tier === "good"
-                          ? "bg-[#174B3D]"
-                          : "bg-amber-500"
-                    }`}
-                  />
-                  <span>{quality.label}</span>
-                </span>
-              )}
             </button>
           );
         })}

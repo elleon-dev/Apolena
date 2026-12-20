@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState, useEffect } from "react";
+import React, { useMemo, useState, useEffect, useCallback, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -86,9 +86,11 @@ export default function StyleSelectionSection({
   const [activeTab, setActiveTab] = useState<string>("Todos");
   const [hoveredCardKey, setHoveredCardKey] = useState<string | null>(null);
   const [selectedCardKey, setSelectedCardKey] = useState<string | null>(null);
+  const [centeredCardKey, setCenteredCardKey] = useState<string | null>(null);
   const [slideIndexByCard, setSlideIndexByCard] = useState<
     Record<string, number>
   >({});
+  const centerRafRef = useRef<number | null>(null);
 
   // Solo hace fetch como fallback si SSR no envió personajes
   const hasServerInitialCharacters = initialCharacters !== undefined;
@@ -222,6 +224,86 @@ export default function StyleSelectionSection({
       itemCount: visibleCharacters.length,
       resetKey: activeTab,
     });
+
+  const defaultCenterKey =
+    visibleCharacters.length > 0
+      ? `${copies.length > 1 ? 1 : 0}-${visibleCharacters[0].id}-0`
+      : null;
+
+  const syncMobileCenteredCard = useCallback(() => {
+    const track = trackRef.current;
+    if (!track || track.clientWidth <= 0) return;
+    const trackCenter = track.scrollLeft + track.clientWidth / 2;
+    let closestKey: string | null = null;
+    let closestDist = Infinity;
+    const children = track.children;
+    for (let i = 0; i < children.length; i++) {
+      const el = children[i] as HTMLElement;
+      const key = el.dataset.cardKey;
+      if (!key) continue;
+      const elCenter = el.offsetLeft + el.offsetWidth / 2;
+      const dist = Math.abs(elCenter - trackCenter);
+      if (dist < closestDist) {
+        closestDist = dist;
+        closestKey = key;
+      }
+    }
+    if (closestKey) {
+      setCenteredCardKey((prev) => (prev === closestKey ? prev : closestKey));
+    }
+  }, [trackRef]);
+
+  // En mobile (< 640px), centrar el primer estilo de la copia media al montar o cambiar de categoría
+  useEffect(() => {
+    setSelectedCardKey(null);
+    setCenteredCardKey(defaultCenterKey);
+    if (typeof window === "undefined" || visibleCharacters.length === 0) return;
+
+    const raf1 = requestAnimationFrame(() => {
+      const raf2 = requestAnimationFrame(() => {
+        const track = trackRef.current;
+        if (!track) return;
+        if (window.innerWidth < 640 && defaultCenterKey) {
+          const targetEl = track.querySelector<HTMLElement>(
+            `[data-card-key="${CSS.escape(defaultCenterKey)}"]`,
+          );
+          if (targetEl) {
+            const targetLeft =
+              targetEl.offsetLeft -
+              (track.clientWidth - targetEl.offsetWidth) / 2;
+            track.scrollLeft = Math.max(0, targetLeft);
+          }
+        }
+        syncMobileCenteredCard();
+      });
+      centerRafRef.current = raf2;
+    });
+
+    return () => {
+      cancelAnimationFrame(raf1);
+      if (centerRafRef.current !== null) {
+        cancelAnimationFrame(centerRafRef.current);
+        centerRafRef.current = null;
+      }
+    };
+  }, [
+    activeTab,
+    visibleCharacters.length,
+    defaultCenterKey,
+    trackRef,
+    syncMobileCenteredCard,
+  ]);
+
+  const handleTrackScroll = useCallback(() => {
+    handleInfiniteScroll();
+    if (centerRafRef.current !== null) {
+      cancelAnimationFrame(centerRafRef.current);
+    }
+    centerRafRef.current = requestAnimationFrame(() => {
+      centerRafRef.current = null;
+      syncMobileCenteredCard();
+    });
+  }, [handleInfiniteScroll, syncMobileCenteredCard]);
 
   const scrollTrackBy = (direction: -1 | 1) => {
     scrollByDirection(direction, 0.72, 260);
@@ -389,8 +471,8 @@ export default function StyleSelectionSection({
         ) : (
           <div
             ref={trackRef}
-            onScroll={handleInfiniteScroll}
-            className="flex items-center gap-2 sm:gap-4 lg:gap-5 overflow-x-auto snap-x snap-mandatory no-scrollbar -mx-4 px-10 sm:mx-0 sm:px-0 py-6 sm:pb-4 sm:pt-2"
+            onScroll={handleTrackScroll}
+            className="flex items-center gap-2 sm:gap-4 lg:gap-5 overflow-x-auto snap-x snap-mandatory no-scrollbar -mx-4 px-[calc(50%-112px)] sm:mx-0 sm:px-0 py-7 sm:pb-4 sm:pt-2"
           >
             {copies.flatMap((copyIdx) =>
               visibleCharacters.map((char, idx) => {
@@ -410,43 +492,51 @@ export default function StyleSelectionSection({
                 const cardKey = `${copyIdx}-${char.id}-${idx}`;
                 const isCardHovered = hoveredCardKey === cardKey;
                 const isCardSelected = selectedCardKey === cardKey;
+                const isMobileFocused =
+                  (centeredCardKey ?? defaultCenterKey) === cardKey;
                 const manualSlideIdx =
-                  isCardSelected && cardKey in slideIndexByCard
+                  (isCardSelected || isMobileFocused) &&
+                  cardKey in slideIndexByCard
                     ? slideIndexByCard[cardKey]
                     : null;
                 const displayName = char.name;
                 const isDataImage = displayImage.startsWith("data:");
                 const sharedSizes =
-                  "(min-width: 1024px) 264px, (min-width: 640px) 232px, 182px";
+                  "(min-width: 1024px) 264px, (min-width: 640px) 232px, 240px";
                 const isTopPopular = idx < 3 && activeTab === "Todos";
                 const targetHref = `/products/cuadros-personalizados?character=${char.id}&step=2`;
 
                 const handleSelectAndCycleImage = (
                   cardContainer?: HTMLElement | null,
                 ) => {
-                  setSelectedCardKey(cardKey);
+                  const isMobileViewport =
+                    typeof window !== "undefined" && window.innerWidth < 640;
 
-                  // Solo en mobile: centrar horizontalmente la tarjeta seleccionada sin mover el scroll vertical
-                  if (
-                    typeof window !== "undefined" &&
-                    window.innerWidth < 640 &&
-                    trackRef.current &&
-                    cardContainer
-                  ) {
-                    const track = trackRef.current;
-                    const targetLeft =
-                      cardContainer.offsetLeft -
-                      (track.clientWidth - cardContainer.offsetWidth) / 2;
-                    track.scrollTo({
-                      left: Math.max(0, targetLeft),
-                      behavior: "smooth",
-                    });
+                  // En mobile: si toca una tarjeta lateral, primero la centra suavemente
+                  if (isMobileViewport && trackRef.current && cardContainer) {
+                    if (!isMobileFocused) {
+                      const track = trackRef.current;
+                      const targetLeft =
+                        cardContainer.offsetLeft -
+                        (track.clientWidth - cardContainer.offsetWidth) / 2;
+                      track.scrollTo({
+                        left: Math.max(0, targetLeft),
+                        behavior: "smooth",
+                      });
+                      setCenteredCardKey(cardKey);
+                      return;
+                    }
+                  } else {
+                    setSelectedCardKey(cardKey);
                   }
 
                   if (!hasHoverGallery) return;
                   const totalSlides = extraGalleryCount + 1;
                   setSlideIndexByCard((prev) => {
-                    const current = isCardSelected ? (prev[cardKey] ?? 0) : 0;
+                    const current =
+                      isCardSelected || isMobileFocused
+                        ? (prev[cardKey] ?? 0)
+                        : 0;
                     return {
                       ...prev,
                       [cardKey]: (current + 1) % totalSlides,
@@ -454,11 +544,10 @@ export default function StyleSelectionSection({
                   });
                 };
 
-                const hasAnySelected = selectedCardKey !== null;
-
                 return (
                   <div
                     key={cardKey}
+                    data-card-key={cardKey}
                     onMouseEnter={() =>
                       hasHoverGallery && setHoveredCardKey(cardKey)
                     }
@@ -468,18 +557,16 @@ export default function StyleSelectionSection({
                       )
                     }
                     className={`group flex-none snap-center sm:snap-start w-[224px] sm:w-[240px] md:w-[260px] lg:w-[274px] transition-all duration-300 ease-out ${
-                      isCardSelected
-                        ? "scale-[1.12] z-10 sm:scale-100 sm:z-auto"
-                        : hasAnySelected
-                          ? "scale-[0.84] sm:scale-100"
-                          : ""
+                      isMobileFocused
+                        ? "scale-[1.12] z-10 opacity-100 sm:scale-100 sm:z-auto sm:opacity-100"
+                        : "scale-[0.84] opacity-85 sm:scale-100 sm:opacity-100"
                     }`}
                   >
                     {/* Nombre del personaje ARRIBA de la imagen */}
                     <div className="mb-1.5 sm:mb-2 pr-3 sm:pr-3.5 text-center">
                       <span
                         className={`block font-serif font-bold text-xs sm:text-sm truncate transition-colors ${
-                          isCardSelected
+                          isMobileFocused || isCardSelected
                             ? "text-[#174B3D]"
                             : "text-stone-800 group-hover:text-[#174B3D]"
                         }`}
@@ -488,7 +575,7 @@ export default function StyleSelectionSection({
                       </span>
                     </div>
 
-                    {/* Imagen interactiva: selecciona + cambia fotos al tocar/clicar */}
+                    {/* Imagen interactiva: centra si es lateral, o cicla fotos si está enfocada */}
                     <div
                       role="button"
                       tabIndex={0}
@@ -506,14 +593,14 @@ export default function StyleSelectionSection({
                         }
                       }}
                       aria-label={`Seleccionar estilo ${displayName}`}
-                      aria-pressed={isCardSelected}
+                      aria-pressed={isCardSelected || isMobileFocused}
                       className="relative block w-full cursor-pointer focus:outline-none"
                     >
                       <div className="pr-3 pb-3 sm:pr-3.5 sm:pb-3.5 transition-transform duration-300 ease-out group-hover:-translate-y-1">
                         <div
                           className={`relative aspect-[2/3] w-full overflow-hidden rounded-[1px] bg-[#EFE6D5] transition-shadow duration-300 ${
                             isCardSelected
-                              ? "ring-2 ring-[#174B3D]"
+                              ? "sm:ring-2 sm:ring-[#174B3D]"
                               : "group-focus-visible:ring-2 group-focus-visible:ring-[#174B3D]"
                           }`}
                           style={{
@@ -564,25 +651,23 @@ export default function StyleSelectionSection({
                       </div>
                     </div>
 
-                    {/* Botón Continuar ABAJO: visible únicamente en el personaje seleccionado (y en hover desktop) */}
+                    {/* Botón Continuar ABAJO: siempre visible en la tarjeta centrada en mobile (y en seleccionada/hover en desktop) */}
                     <div className="mt-1 sm:mt-1.5 pr-3 sm:pr-3.5 min-h-[36px] flex items-center justify-center">
-                      {isCardSelected ? (
-                        <Link
-                          href={targetHref}
-                          className="w-full inline-flex items-center justify-center gap-1.5 bg-[#174B3D] hover:bg-[#0E2F26] active:scale-[0.98] text-white font-bold text-xs sm:text-[13px] px-4 py-2 rounded-full shadow-md border border-[#e6c88e]/50 transition-all animate-in fade-in zoom-in-95 duration-150"
-                        >
-                          <span>Continuar</span>
-                          <ArrowRight className="w-3.5 h-3.5 shrink-0 text-[#f0d59c]" />
-                        </Link>
-                      ) : (
-                        <Link
-                          href={targetHref}
-                          className="hidden sm:inline-flex items-center justify-center gap-1.5 opacity-0 group-hover:opacity-100 bg-[#174B3D] hover:bg-[#0E2F26] text-white font-bold text-xs px-4 py-1.5 rounded-full shadow-sm transition-all duration-200"
-                        >
-                          <span>Continuar</span>
-                          <ArrowRight className="w-3.5 h-3.5 shrink-0 text-[#f0d59c]" />
-                        </Link>
-                      )}
+                      <Link
+                        href={targetHref}
+                        className={`w-full items-center justify-center gap-1.5 bg-[#174B3D] hover:bg-[#0E2F26] active:scale-[0.98] text-white font-bold text-xs sm:text-[13px] px-4 py-2 rounded-full shadow-md border border-[#e6c88e]/50 transition-all duration-200 ${
+                          isMobileFocused
+                            ? "inline-flex"
+                            : "hidden"
+                        } ${
+                          isCardSelected
+                            ? "sm:inline-flex"
+                            : "sm:inline-flex sm:opacity-0 sm:group-hover:opacity-100"
+                        }`}
+                      >
+                        <span>Continuar</span>
+                        <ArrowRight className="w-3.5 h-3.5 shrink-0 text-[#f0d59c]" />
+                      </Link>
                     </div>
                   </div>
                 );

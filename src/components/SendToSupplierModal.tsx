@@ -499,6 +499,8 @@ export function SendToSupplierModal({
             format: "jpeg",
             quality: 0.97,
             skipDataUrl: true,
+            cropPosition: cust.crop_position || null,
+            orientation: cust.orientation || null,
           },
         );
 

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { CheckCircle2, X } from "lucide-react";
 import type { FrameOption } from "@/lib/print-export";
 
@@ -23,7 +24,7 @@ export function FramePreviewModal({
     setActiveImgIdx(0);
   }, [frame?.id]);
 
-  if (!frame) return null;
+  if (!frame || typeof document === "undefined") return null;
 
   const modalImages =
     Array.isArray(frame.images) && frame.images.length > 0
@@ -34,12 +35,12 @@ export function FramePreviewModal({
   const activeImg = modalImages[activeImgIdx] || modalImages[0] || null;
   const isCurrentlySelected = selectedFrameId === frame.id;
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label={`Vista previa de ${frame.name}`}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/75 backdrop-blur-sm animate-in fade-in duration-200"
+      className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-stone-950/75 backdrop-blur-sm animate-in fade-in duration-200"
       onClick={onClose}
     >
       <div
@@ -136,6 +137,7 @@ export function FramePreviewModal({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

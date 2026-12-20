@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useCallback, useEffect } from "react";
+import { createPortal } from "react-dom";
 import NextImage from "next/image";
 import { useRouter } from "next/navigation";
 import { Swiper, SwiperSlide } from "swiper/react";
@@ -40,9 +41,20 @@ import {
   type PetInscriptionColorId,
 } from "@/lib/pet-inscription";
 import {
+  type CanvasOrientation,
+  type CropPosition,
   ROOM_SCALE_COORDINATES,
+  clamp01,
+  computeCropOverflowInfo,
+  formatCropObjectPosition,
+  formatOrientedDimensions,
+  getResponsiveInscriptionFontSize,
+  getRoomFrameCoordsForSize,
   getVisualFramePresentation,
+  normalizeCropPosition,
 } from "@/lib/canvas-visuals";
+
+const DEFAULT_PORTRAIT_CROP: CropPosition = { x: 0.5, y: 0.22 };
 import { useCharacterEngagement } from "@/hooks/useCharacterEngagement";
 import { FAMOUS_CHARACTERS, FamousCharacter } from "@/data/characters";
 import {
@@ -103,11 +115,14 @@ import {
   Camera,
   Sparkles,
   CheckCircle2,
+  Move,
   MoveHorizontal,
   Layers,
   Loader2,
   Printer,
   Frame,
+  RotateCcw,
+  Ruler,
   ShoppingBag,
   PenTool,
   Home,
@@ -268,11 +283,24 @@ export default function personalizedWallArt() {
 
   // Result Viewer state
   const [viewMode, setViewMode] = useState<"fusion" | "compare" | "room">("fusion");
-  const [isZoomActive, setIsZoomActive] = useState(false);
-  const [lensPos, setLensPos] = useState({ x: 50, y: 50 });
+  const [isDesktopLightboxOpen, setIsDesktopLightboxOpen] = useState(false);
   const [sliderPos, setSliderPos] = useState(50);
   const [isDraggingSlider, setIsDraggingSlider] = useState(false);
   const imageContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isDesktopLightboxOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsDesktopLightboxOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isDesktopLightboxOpen]);
 
   // Print Size, Finish & Extensible Frame state (Guía de tamaños oficial Apolena a 300 DPI)
   const [selectedPrintPreset, setSelectedPrintPreset] =
@@ -285,15 +313,56 @@ export default function personalizedWallArt() {
       PRINT_PRESETS[0],
   );
 
+  const [artworkDimensions, setArtworkDimensions] = useState<{
+    width: number;
+    height: number;
+  } | null>(null);
+  const [cropPosition, setCropPosition] = useState<CropPosition>(
+    DEFAULT_PORTRAIT_CROP,
+  );
+  const [isDraggingDesktopCrop, setIsDraggingDesktopCrop] = useState(false);
+  const desktopFaceRef = useRef<HTMLDivElement | null>(null);
+  const desktopDragRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    startX: number;
+    startY: number;
+    didDrag: boolean;
+  } | null>(null);
+
+  const artworkOrientation: CanvasOrientation = (() => {
+    if (
+      artworkDimensions &&
+      artworkDimensions.width > 0 &&
+      artworkDimensions.height > 0
+    ) {
+      const ratio = artworkDimensions.width / artworkDimensions.height;
+      if (ratio > 1.08) return "landscape";
+      if (ratio < 0.92) return "portrait";
+      return "square";
+    }
+    return secondPetImage ? "landscape" : "portrait";
+  })();
+
+  const orientedPrint = formatOrientedDimensions(
+    selectedPrintPreset,
+    artworkOrientation,
+  );
+  const cropObjectPosition = formatCropObjectPosition(cropPosition);
+  const artworkOverflow = computeCropOverflowInfo(
+    artworkDimensions,
+    orientedPrint.widthCm,
+    orientedPrint.heightCm,
+  );
+  const canDesktopPan = artworkOverflow.canPan;
+  const isCropMovedFromDefault =
+    Math.abs(cropPosition.x - DEFAULT_PORTRAIT_CROP.x) > 0.015 ||
+    Math.abs(cropPosition.y - DEFAULT_PORTRAIT_CROP.y) > 0.015;
+
   const currentRoomCoords =
-    ROOM_SCALE_COORDINATES[selectedPrintPreset?.id] ||
-    ROOM_SCALE_COORDINATES[
-      Object.keys(ROOM_SCALE_COORDINATES).find((key) => {
-        const dimensions = key.replace("size-", "").replace("x", " × ");
-        return selectedPrintPreset?.cmDimensions?.includes(dimensions);
-      }) || "size-60x40"
-    ] ||
-    ROOM_SCALE_COORDINATES["size-60x40"];
+    getRoomFrameCoordsForSize(selectedPrintPreset, artworkOrientation) ||
+    ROOM_SCALE_COORDINATES["size-40x60"];
   const [printFinishMode, setPrintFinishMode] =
     useState<PrintFinishMode>("full-bleed");
   const [selectedFrame, setSelectedFrame] = useState<FrameOption>(
@@ -621,6 +690,9 @@ export default function personalizedWallArt() {
         setPetInscriptionName("");
       }
       setDedicationNote(typeof c.dedication_note === "string" ? c.dedication_note : "");
+      setCropPosition(
+        normalizeCropPosition(c.crop_position, DEFAULT_PORTRAIT_CROP),
+      );
       setStep(3);
       return true;
     };
@@ -825,6 +897,11 @@ export default function personalizedWallArt() {
             );
           if (typeof saved.dedicationNote === "string")
             setDedicationNote(saved.dedicationNote);
+          if (saved.cropPosition) {
+            setCropPosition(
+              normalizeCropPosition(saved.cropPosition, DEFAULT_PORTRAIT_CROP),
+            );
+          }
           setStep(3);
           return;
         }
@@ -885,6 +962,9 @@ export default function personalizedWallArt() {
         setPetInscriptionName("");
       }
       setDedicationNote(typeof c.dedication_note === "string" ? c.dedication_note : "");
+      setCropPosition(
+        normalizeCropPosition(c.crop_position, DEFAULT_PORTRAIT_CROP),
+      );
       setStep(3);
     };
     window.addEventListener("apolena:edit-cart-item", onEditCartEvent);
@@ -958,6 +1038,7 @@ export default function personalizedWallArt() {
           petInscriptionName,
           petInscriptionColor,
           dedicationNote,
+          cropPosition,
         }),
       }).catch(() => {});
     }, 600);
@@ -1601,6 +1682,8 @@ export default function personalizedWallArt() {
     setPetInscriptionName("");
     setPetInscriptionColor(DEFAULT_PET_INSCRIPTION_COLOR);
     setDedicationNote("");
+    setCropPosition(DEFAULT_PORTRAIT_CROP);
+    setArtworkDimensions(null);
     setGeneratedVariants([]);
     setActiveCreationId(null);
     try {
@@ -1689,11 +1772,17 @@ export default function personalizedWallArt() {
       unit_price: currentUnitPrice,
       customizations: {
         product_type: "cuadros_personalizados",
+        orientation: artworkOrientation,
+        source_dimensions: artworkDimensions,
+        crop_position: {
+          x: Number(cropPosition.x.toFixed(4)),
+          y: Number(cropPosition.y.toFixed(4)),
+        },
         theme_id: useCustomTheme ? "custom" : selectedCharacter.id,
         theme_name: activeThemeName,
         size_id: selectedPrintPreset.id,
-        size_label: `${selectedPrintPreset.cmDimensions} (${selectedPrintPreset.inchDimensions})`,
-        cm_dimensions: selectedPrintPreset.cmDimensions,
+        size_label: `${orientedPrint.cmDimensions} (${orientedPrint.inchDimensions})`,
+        cm_dimensions: orientedPrint.cmDimensions,
         dpi: selectedPrintPreset.dpi,
         finish_mode: "full-bleed",
         finish_label: "Lienzo Completo (Full Screen)",
@@ -1757,6 +1846,7 @@ export default function personalizedWallArt() {
           petInscriptionName,
           petInscriptionColor,
           dedicationNote,
+          cropPosition,
         }),
       );
     } catch {}
@@ -3057,6 +3147,11 @@ export default function personalizedWallArt() {
               }}
               viewMode={viewMode}
               onChangeViewMode={setViewMode}
+              artworkDimensions={artworkDimensions}
+              orientation={artworkOrientation}
+              cropPosition={cropPosition}
+              onChangeCropPosition={setCropPosition}
+              onArtworkDimensionsChange={setArtworkDimensions}
               sliderPos={sliderPos}
               onChangeSliderPos={setSliderPos}
               currentRoomCoords={currentRoomCoords}
@@ -3354,27 +3449,21 @@ export default function personalizedWallArt() {
                   <div className="grid grid-cols-2 sm:flex sm:items-center gap-1 w-full sm:w-auto">
                     <button
                       type="button"
-                      onClick={() => {
-                        setViewMode("fusion");
-                        setIsZoomActive(false);
-                      }}
+                      onClick={() => setViewMode("fusion")}
                       className={`flex items-center justify-center gap-1.5 px-2 sm:px-4 py-2 rounded-xl sm:rounded-full text-[11px] sm:text-xs font-semibold sm:font-medium transition-all whitespace-nowrap cursor-pointer ${
                         viewMode === "fusion"
                           ? "bg-stone-900 text-white shadow-xs"
                           : "text-stone-600 hover:text-stone-900 hover:bg-cream-100"
                       }`}
                     >
-                      <Maximize2 className="w-3.5 h-3.5 shrink-0" />
+                      <Frame className="w-3.5 h-3.5 shrink-0" />
                       <span className="sm:hidden">Obra</span>
                       <span className="hidden sm:inline">Obra Completa</span>
                     </button>
 
                     <button
                       type="button"
-                      onClick={() => {
-                        setViewMode("room");
-                        setIsZoomActive(false);
-                      }}
+                      onClick={() => setViewMode("room")}
                       className={`flex items-center justify-center gap-1.5 px-2 sm:px-4 py-2 rounded-xl sm:rounded-full text-[11px] sm:text-xs font-semibold sm:font-medium transition-all whitespace-nowrap cursor-pointer ${
                         viewMode === "room"
                           ? "bg-stone-900 text-white shadow-xs"
@@ -3387,20 +3476,14 @@ export default function personalizedWallArt() {
                     </button>
                   </div>
 
-                  {viewMode === "fusion" && (
-                    <button
-                      type="button"
-                      onClick={() => setIsZoomActive(!isZoomActive)}
-                      className={`hidden sm:flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer shrink-0 ${
-                        isZoomActive
-                          ? "bg-terracotta-50 text-terracotta-600 border border-terracotta-100"
-                          : "text-stone-600 hover:text-stone-900"
-                      }`}
-                    >
-                      <ZoomIn className="w-3.5 h-3.5" />
-                      <span>Lupa {isZoomActive ? "Activa" : ""}</span>
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setIsDesktopLightboxOpen(true)}
+                    className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-cream-50 hover:bg-cream-100 border border-cream-200 text-xs font-semibold text-stone-700 transition-colors cursor-pointer shrink-0"
+                  >
+                    <Maximize2 className="w-3.5 h-3.5 text-[#174B3D]" />
+                    <span>Ampliar</span>
+                  </button>
                 </div>
 
                 {/* Gallery Matte Viewport (Protected against right-click, drag & direct save) */}
@@ -3409,7 +3492,7 @@ export default function personalizedWallArt() {
                   onContextMenu={(e) => e.preventDefault()}
                   onDragStart={(e) => e.preventDefault()}
                   onMouseMove={(e) => {
-                    if (!imageContainerRef.current) return;
+                    if (!isDraggingSlider || !imageContainerRef.current) return;
                     const rect =
                       imageContainerRef.current.getBoundingClientRect();
                     const x = Math.max(
@@ -3419,29 +3502,111 @@ export default function personalizedWallArt() {
                         ((e.clientX - rect.left) / rect.width) * 100,
                       ),
                     );
-                    const y = Math.max(
-                      0,
-                      Math.min(
-                        100,
-                        ((e.clientY - rect.top) / rect.height) * 100,
-                      ),
-                    );
-                    setLensPos({ x, y });
-                    if (isDraggingSlider) setSliderPos(x);
+                    setSliderPos(x);
                   }}
                   className={`relative rounded-2xl sm:rounded-3xl overflow-hidden border border-cream-200 min-h-[340px] sm:min-h-[480px] flex flex-col items-center justify-center p-3 sm:p-6 select-none shadow-soft transition-colors ${
                     viewMode === "room" ? "bg-[#ece9e2]/50" : "bg-cream-100"
                   }`}
                 >
-                  {/* MODE 1: FULL PORTRAIT - CON MARCO DINÁMICO VISUAL O BASTIDOR 3D */}
+                  {/* MODE 1: FULL PORTRAIT - CON PROPORCIÓN REAL POR MEDIDA Y ENCUADRE INTERACTIVO */}
                   {viewMode === "fusion" && (() => {
                     const visualFrame = getVisualFramePresentation(selectedFrame);
+                    const aspectRatioValue =
+                      orientedPrint.widthCm /
+                      Math.max(1, orientedPrint.heightCm);
+                    const framePadPx = visualFrame.isFramed ? 22 : 0;
+                    const trimmedPetName = petInscriptionName.trim();
+
+                    const handleDesktopPointerDown = (
+                      e: React.PointerEvent<HTMLDivElement>,
+                    ) => {
+                      if (!canDesktopPan) return;
+                      if (e.button !== 0 && e.pointerType === "mouse") return;
+                      e.preventDefault();
+                      try {
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                      } catch {}
+                      desktopDragRef.current = {
+                        pointerId: e.pointerId,
+                        startClientX: e.clientX,
+                        startClientY: e.clientY,
+                        startX: cropPosition.x,
+                        startY: cropPosition.y,
+                        didDrag: false,
+                      };
+                      setIsDraggingDesktopCrop(true);
+                    };
+
+                    const handleDesktopPointerMove = (
+                      e: React.PointerEvent<HTMLDivElement>,
+                    ) => {
+                      const drag = desktopDragRef.current;
+                      if (
+                        !drag ||
+                        drag.pointerId !== e.pointerId ||
+                        !desktopFaceRef.current
+                      ) {
+                        return;
+                      }
+                      const dx = e.clientX - drag.startClientX;
+                      const dy = e.clientY - drag.startClientY;
+                      if (!drag.didDrag && Math.hypot(dx, dy) > 4) {
+                        drag.didDrag = true;
+                      }
+                      const rect =
+                        desktopFaceRef.current.getBoundingClientRect();
+                      const boxW = Math.max(1, rect.width);
+                      const boxH = Math.max(1, rect.height);
+                      const renderedW = artworkOverflow.canPanX
+                        ? boxH * artworkOverflow.photoAspect
+                        : boxW;
+                      const renderedH = artworkOverflow.canPanY
+                        ? boxW / artworkOverflow.photoAspect
+                        : boxH;
+                      const overflowX = Math.max(0, renderedW - boxW);
+                      const overflowY = Math.max(0, renderedH - boxH);
+
+                      const nextX =
+                        overflowX > 1
+                          ? clamp01(drag.startX - dx / overflowX)
+                          : cropPosition.x;
+                      const nextY =
+                        overflowY > 1
+                          ? clamp01(drag.startY - dy / overflowY)
+                          : cropPosition.y;
+
+                      setCropPosition({
+                        x: Number(nextX.toFixed(4)),
+                        y: Number(nextY.toFixed(4)),
+                      });
+                    };
+
+                    const finishDesktopPointerDrag = (
+                      e: React.PointerEvent<HTMLDivElement>,
+                      allowOpenLightbox: boolean,
+                    ) => {
+                      const drag = desktopDragRef.current;
+                      if (!drag || drag.pointerId !== e.pointerId) return;
+                      try {
+                        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                          e.currentTarget.releasePointerCapture(e.pointerId);
+                        }
+                      } catch {}
+                      const wasDrag = drag.didDrag;
+                      desktopDragRef.current = null;
+                      setIsDraggingDesktopCrop(false);
+                      if (allowOpenLightbox && !wasDrag) {
+                        setIsDesktopLightboxOpen(true);
+                      }
+                    };
+
                     return (
                       <div
                         onContextMenu={(e) => e.preventDefault()}
-                        className="relative transition-all duration-300 select-none"
+                        className="relative transition-[width,padding,box-shadow] duration-300 select-none"
                         style={{
                           ...visualFrame.outerStyle,
+                          width: `min(100%, calc(460px * ${aspectRatioValue.toFixed(6)} + ${framePadPx}px))`,
                           WebkitTouchCallout: "none",
                         }}
                       >
@@ -3480,77 +3645,86 @@ export default function personalizedWallArt() {
                         )}
 
                         <div
-                          className="relative overflow-hidden bg-stone-900 transition-all duration-300"
-                          style={visualFrame.innerStyle}
+                          ref={desktopFaceRef}
+                          onPointerDown={handleDesktopPointerDown}
+                          onPointerMove={handleDesktopPointerMove}
+                          onPointerUp={(e) => finishDesktopPointerDrag(e, true)}
+                          onPointerCancel={(e) =>
+                            finishDesktopPointerDrag(e, false)
+                          }
+                          onClick={() => {
+                            if (!canDesktopPan) setIsDesktopLightboxOpen(true);
+                          }}
+                          className={`relative w-full overflow-hidden bg-stone-900 transition-[aspect-ratio] duration-300 ${
+                            canDesktopPan
+                              ? isDraggingDesktopCrop
+                                ? "cursor-grabbing touch-none"
+                                : "cursor-grab touch-none"
+                              : "cursor-zoom-in"
+                          }`}
+                          style={{
+                            ...visualFrame.innerStyle,
+                            aspectRatio: `${orientedPrint.widthCm} / ${orientedPrint.heightCm}`,
+                            containerType: "inline-size",
+                          }}
+                          title={
+                            canDesktopPan
+                              ? "Arrastra para ajustar el encuadre o haz clic para ampliar"
+                              : "Clic para ampliar"
+                          }
                         >
                           <ProtectedArtworkCanvas
                             src={
                               fusedResultUrl || selectedCharacter.fusionSampleUrl
                             }
                             alt="Retrato finalizado"
-                            maxHeightPx={560}
+                            cover
+                            objectPosition={cropObjectPosition}
+                            onDimensionsChange={setArtworkDimensions}
                             className="rounded-none block"
                           />
 
-                          {/* Nombre de la mascota en tipografía Brush estilo autógrafo (esquina inferior derecha en diagonal) */}
-                          {includePetInscription && petInscriptionName.trim() && (
-                            <div className="absolute bottom-12 right-9 sm:bottom-16 sm:right-12 z-20 pointer-events-none select-none max-w-[75%] sm:max-w-[70%] text-right transform -rotate-[6deg] sm:-rotate-[7deg] origin-bottom-right">
+                          {/* Guías de tercios sutiles mientras se encuadra */}
+                          {isDraggingDesktopCrop && (
+                            <div
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-0 z-30"
+                            >
+                              <div className="absolute inset-x-0 top-1/3 border-t border-white/45" />
+                              <div className="absolute inset-x-0 top-2/3 border-t border-white/45" />
+                              <div className="absolute inset-y-0 left-1/3 border-l border-white/45" />
+                              <div className="absolute inset-y-0 left-2/3 border-l border-white/45" />
+                            </div>
+                          )}
+
+                          {/* Nombre de la mascota proporcional al ancho real del cuadro (cqw = imprenta) */}
+                          {includePetInscription && trimmedPetName && (
+                            <div
+                              style={{ bottom: "8%", right: "8%" }}
+                              className="absolute z-20 pointer-events-none select-none max-w-[78%] text-right transform -rotate-[6deg] origin-bottom-right"
+                            >
                               <span
                                 style={getPetInscriptionCssStyle(
                                   petInscriptionColor,
+                                  {
+                                    fontSize: getResponsiveInscriptionFontSize(
+                                      trimmedPetName,
+                                      { minPx: 14, maxPx: 48 },
+                                    ),
+                                  },
                                 )}
-                                className={`font-brush ${
-                                  petInscriptionName.trim().length > 16
-                                    ? "text-base sm:text-xl md:text-2xl"
-                                    : petInscriptionName.trim().length > 11
-                                    ? "text-xl sm:text-2xl md:text-3xl"
-                                    : petInscriptionName.trim().length > 6
-                                    ? "text-2xl sm:text-3xl md:text-4xl"
-                                    : "text-3xl sm:text-4xl md:text-5xl"
-                                } tracking-wide font-normal leading-none select-none whitespace-nowrap block`}
+                                className="font-brush tracking-wide font-normal leading-none select-none whitespace-nowrap block"
                               >
-                                {petInscriptionName.trim()}
+                                {trimmedPetName}
                               </span>
                             </div>
                           )}
 
-                          {/* Escudo invisible interactivo anti-descarga y anti-arrastre (la marca de agua sutil ya viene integrada en el lienzo) */}
+                          {/* Escudo invisible interactivo anti-descarga y anti-arrastre */}
                           <div
                             onContextMenu={(e) => e.preventDefault()}
-                            className="absolute inset-0 z-10 pointer-events-auto select-none"
+                            className="absolute inset-0 z-10 pointer-events-none select-none"
                           />
-
-                          {/* Deep Zoom Magnifier Loupe (also watermarked) */}
-                          {isZoomActive && (
-                            <div
-                              className="absolute z-30 w-44 h-44 rounded-full border-4 border-white pointer-events-none shadow-card overflow-hidden hidden sm:block"
-                              style={{
-                                left: `calc(${lensPos.x}% - 88px)`,
-                                top: `calc(${lensPos.y}% - 88px)`,
-                              }}
-                            >
-                              <div
-                                className="w-full h-full relative"
-                                style={{
-                                  backgroundImage: `url(${
-                                    fusedResultUrl ||
-                                    selectedCharacter.fusionSampleUrl
-                                  })`,
-                                  backgroundPosition: `${lensPos.x}% ${lensPos.y}%`,
-                                  backgroundSize: "280%",
-                                  backgroundRepeat: "no-repeat",
-                                }}
-                              >
-                                <div className="absolute inset-0 flex items-center justify-center opacity-35">
-                                  <img
-                                    src="/logo-light.png"
-                                    alt=""
-                                    className="w-20 object-contain -rotate-12"
-                                  />
-                                </div>
-                              </div>
-                            </div>
-                          )}
                         </div>
                       </div>
                     );
@@ -3625,7 +3799,8 @@ export default function personalizedWallArt() {
                   {viewMode === "room" && (
                     <div
                       onContextMenu={(e) => e.preventDefault()}
-                      className="relative w-fit max-w-full rounded-2xl overflow-hidden border border-cream-200 bg-[#EFEFEF] shadow-card select-none animate-in fade-in duration-200 mx-auto"
+                      onClick={() => setIsDesktopLightboxOpen(true)}
+                      className="relative w-fit max-w-full rounded-2xl overflow-hidden border border-cream-200 bg-[#EFEFEF] shadow-card select-none animate-in fade-in duration-200 mx-auto cursor-zoom-in"
                     >
                       {/* Imagen de fondo de la sala con marcas guía de medidas (en proporción 819x1024 nativa sin recorte) */}
                       <img
@@ -3644,63 +3819,99 @@ export default function personalizedWallArt() {
                           width: `${currentRoomCoords.width}%`,
                           height: `${currentRoomCoords.height}%`,
                         }}
-                        className="absolute transition-all duration-500 ease-out z-10 pointer-events-auto group cursor-pointer"
-                        title={`${selectedPrintPreset.cmDimensions} - ${selectedPrintPreset.tier}`}
+                        className="absolute transition-all duration-500 ease-out z-10 pointer-events-auto group cursor-zoom-in"
+                        title={`${orientedPrint.cmDimensions} - ${selectedPrintPreset.tier}`}
                       >
-                        {/* Efecto bastidor de lienzo 3D o Marco seleccionado sobre la pared */}
-                        <div
-                          style={
-                            getVisualFramePresentation(selectedFrame)
-                              .roomOuterStyle
-                          }
-                          className="relative w-full h-full rounded-xs shadow-[0_14px_36px_rgba(0,0,0,0.5),0_4px_12px_rgba(0,0,0,0.35)] ring-1 ring-black/20 overflow-hidden bg-stone-900 transition-all duration-300"
-                        >
-                          <img
-                            src={
-                              fusedResultUrl ||
-                              selectedCharacter.fusionSampleUrl
-                            }
-                            alt="Vista previa a escala en sala"
-                            draggable={false}
-                            className="w-full h-full object-cover pointer-events-none select-none"
-                          />
-
-                          {/* Nombre de la mascota si está activo */}
-                          {includePetInscription &&
-                            petInscriptionName.trim() && (
-                              <div className="absolute bottom-1 right-2.5 sm:bottom-2 sm:right-3.5 z-20 pointer-events-none select-none max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
-                                <span
-                                  style={getPetInscriptionCssStyle(
-                                    petInscriptionColor,
-                                  )}
-                                  className="font-brush tracking-wide font-normal leading-none select-none whitespace-nowrap block text-[8px] sm:text-xs md:text-sm"
-                                >
-                                  {petInscriptionName.trim()}
-                                </span>
-                              </div>
-                            )}
-
-                          {/* Marca de agua de protección ligera en sala */}
-                          <div className="absolute inset-0 pointer-events-none select-none flex items-center justify-center opacity-20">
-                            <img
-                              src="/logo-light.png"
-                              alt=""
-                              className="w-16 sm:w-20 object-contain -rotate-12"
-                            />
-                          </div>
-
-                          {/* Etiqueta de Medida sobre el Cuadro */}
-                          <div className="absolute top-1 left-1 bg-stone-900/85 backdrop-blur-xs text-white text-[7px] sm:text-[9px] font-semibold px-1.5 py-0.5 rounded-xs shadow-xs border border-white/20 whitespace-nowrap pointer-events-none">
-                            {selectedPrintPreset.cmDimensions}
-                          </div>
+                        {/* Etiqueta de Medida centrada arriba del marco para no tapar la obra ni cortarse */}
+                        <div className="pointer-events-none absolute -top-5 sm:-top-6 left-1/2 -translate-x-1/2 bg-stone-900/85 backdrop-blur-xs text-white text-[9px] sm:text-[10px] font-semibold px-2 py-0.5 rounded-full shadow-xs border border-white/15 whitespace-nowrap">
+                          {orientedPrint.cmDimensions}
                         </div>
+
+                        {/* Efecto bastidor de lienzo 3D o Marco seleccionado sobre la pared */}
+                        {(() => {
+                          const roomVisual =
+                            getVisualFramePresentation(selectedFrame);
+                          const roomFramePadPx = roomVisual.isFramed
+                            ? Math.max(
+                                1.5,
+                                Math.min(
+                                  4.5,
+                                  Number(
+                                    (currentRoomCoords.width * 0.11).toFixed(1),
+                                  ),
+                                ),
+                              )
+                            : 0;
+                          const trimmedPetName = petInscriptionName.trim();
+                          return (
+                            <div
+                              style={{
+                                ...roomVisual.roomOuterStyle,
+                                padding: roomVisual.isFramed
+                                  ? `${roomFramePadPx}px`
+                                  : 0,
+                              }}
+                              className="relative w-full h-full rounded-xs shadow-[0_14px_36px_rgba(0,0,0,0.5),0_4px_12px_rgba(0,0,0,0.35)] ring-1 ring-black/20 overflow-hidden bg-stone-900 transition-all duration-300"
+                            >
+                              <div
+                                style={{ containerType: "inline-size" }}
+                                className="relative w-full h-full overflow-hidden"
+                              >
+                                <img
+                                  src={
+                                    fusedResultUrl ||
+                                    selectedCharacter.fusionSampleUrl
+                                  }
+                                  alt="Vista previa a escala en sala"
+                                  draggable={false}
+                                  style={{ objectPosition: cropObjectPosition }}
+                                  className="w-full h-full object-cover pointer-events-none select-none"
+                                />
+
+                                {/* Nombre de la mascota proporcional al ancho del cuadro en sala */}
+                                {includePetInscription && trimmedPetName && (
+                                  <div
+                                    style={{ bottom: "8%", right: "8%" }}
+                                    className="absolute z-20 pointer-events-none select-none max-w-[82%] text-right transform -rotate-[6deg] origin-bottom-right"
+                                  >
+                                    <span
+                                      style={getPetInscriptionCssStyle(
+                                        petInscriptionColor,
+                                        {
+                                          fontSize:
+                                            getResponsiveInscriptionFontSize(
+                                              trimmedPetName,
+                                              { minPx: 3, maxPx: 22 },
+                                            ),
+                                          WebkitTextStroke: `0.3px ${resolvePetInscriptionColor(petInscriptionColor).strokeRgba}`,
+                                        },
+                                      )}
+                                      className="font-brush tracking-wide font-normal leading-none select-none whitespace-nowrap block"
+                                    >
+                                      {trimmedPetName}
+                                    </span>
+                                  </div>
+                                )}
+
+                                {/* Marca de agua de protección ligera escalada al cuadro en sala */}
+                                <div className="absolute inset-0 pointer-events-none select-none flex items-center justify-center opacity-20">
+                                  <img
+                                    src="/logo-light.png"
+                                    alt=""
+                                    className="w-[42%] max-w-[80px] object-contain -rotate-12"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </div>
 
                       {/* Barra flotante superior indicadora del tamaño actual */}
                       <div className="absolute top-3 right-3 z-20 flex items-center gap-1.5 bg-white/95 backdrop-blur-md px-3 py-1.5 rounded-full border border-cream-200 shadow-soft text-xs text-stone-800">
                         <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse" />
                         <span className="font-semibold text-stone-900">
-                          {selectedPrintPreset.cmDimensions}
+                          {orientedPrint.cmDimensions}
                         </span>
                         <span className="text-stone-400">·</span>
                         <span className="text-stone-600 font-medium">
@@ -3709,7 +3920,10 @@ export default function personalizedWallArt() {
                       </div>
 
                       {/* Selector Rápido de Tamaños en la parte inferior de la sala */}
-                      <div className="absolute bottom-3 left-3 right-3 z-20 bg-stone-900/90 backdrop-blur-md p-2 rounded-2xl border border-stone-800 shadow-xl flex items-center gap-1.5 overflow-x-auto sm:overflow-visible sm:flex-wrap sm:justify-center scrollbar-none">
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute bottom-3 left-3 right-3 z-20 bg-stone-900/90 backdrop-blur-md p-2 rounded-2xl border border-stone-800 shadow-xl flex items-center gap-1.5 overflow-x-auto sm:overflow-visible sm:flex-wrap sm:justify-center scrollbar-none cursor-default"
+                      >
                         <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-400 px-1.5 shrink-0">
                           Escala:
                         </span>
@@ -3735,6 +3949,51 @@ export default function personalizedWallArt() {
                     </div>
                   )}
                 </div>
+
+                {/* Barra de Proporción Real y Control de Encuadre (idéntico a Fotolienzo) */}
+                {viewMode === "fusion" && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
+                    <div className="inline-flex items-center gap-1.5 text-stone-600 font-medium">
+                      <Ruler className="w-3.5 h-3.5 text-[#174B3D]" />
+                      <span>
+                        Proporción real:{" "}
+                        <strong className="text-stone-900">
+                          {orientedPrint.cmDimensions}
+                        </strong>
+                      </span>
+                    </div>
+
+                    {canDesktopPan ? (
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#174B3D] bg-[#174B3D]/8 border border-[#174B3D]/15 px-2.5 py-1 rounded-full">
+                          <Move className="w-3 h-3 text-[#94713F]" />
+                          <span>
+                            {artworkOverflow.canPanY
+                              ? "Arrastra arriba o abajo para encuadrar"
+                              : "Arrastra a los lados para encuadrar"}
+                          </span>
+                        </span>
+                        {isCropMovedFromDefault && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCropPosition({ ...DEFAULT_PORTRAIT_CROP })
+                            }
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-stone-600 hover:text-[#174B3D] px-2.5 py-1 rounded-full bg-cream-100 hover:bg-cream-200 border border-cream-200 transition-colors cursor-pointer"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>Centrar</span>
+                          </button>
+                        )}
+                      </div>
+                    ) : artworkDimensions ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Encaje exacto sin recorte</span>
+                      </span>
+                    ) : null}
+                  </div>
+                )}
                 </div>
               </div>
 
@@ -3750,12 +4009,12 @@ export default function personalizedWallArt() {
                 <SizeSelectorGrid
                   sizes={catalogSizes}
                   selectedSize={selectedPrintPreset}
+                  orientation={artworkOrientation}
                   frameModifierPen={selectedFrame?.priceModifierPen || 0}
                   onSelect={(preset) => setSelectedPrintPreset(preset)}
                   actionLabel={viewMode === "room" ? "Ver obra" : "Ver en sala"}
                   onActionClick={() => {
                     setViewMode(viewMode === "room" ? "fusion" : "room");
-                    setIsZoomActive(false);
                   }}
                 />
 
@@ -3946,6 +4205,118 @@ export default function personalizedWallArt() {
           }}
         />
 
+        {/* Lightbox Protegido Fullscreen (portaled a document.body, idéntico a Fotolienzo) */}
+        {isDesktopLightboxOpen &&
+          typeof document !== "undefined" &&
+          (() => {
+            const visualFrame = getVisualFramePresentation(selectedFrame);
+            const aspectRatioValue =
+              orientedPrint.widthCm / Math.max(1, orientedPrint.heightCm);
+            const framePadPx = visualFrame.isFramed ? 22 : 0;
+            const trimmedPetName = petInscriptionName.trim();
+            return createPortal(
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Vista ampliada de tu cuadro personalizado"
+                onContextMenu={(e) => e.preventDefault()}
+                className="fixed inset-0 z-[120] flex items-center justify-center p-4 sm:p-8 bg-stone-950/90 backdrop-blur-sm animate-in fade-in duration-150 select-none"
+                onClick={() => setIsDesktopLightboxOpen(false)}
+              >
+                <button
+                  type="button"
+                  onClick={() => setIsDesktopLightboxOpen(false)}
+                  aria-label="Cerrar zoom"
+                  className="fixed top-4 right-4 sm:top-6 sm:right-6 z-30 w-10 h-10 rounded-full bg-white hover:bg-cream-100 text-stone-900 shadow-xl flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  style={{
+                    ...visualFrame.outerStyle,
+                    width: `min(88vw, calc(82vh * ${aspectRatioValue.toFixed(6)} + ${framePadPx}px))`,
+                    WebkitTouchCallout: "none",
+                  }}
+                  className="relative"
+                >
+                  {visualFrame.isFramed && (
+                    <>
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute top-0 left-0 w-[11px] h-[11px] z-20"
+                        style={{
+                          background: `linear-gradient(45deg, transparent 47%, ${visualFrame.cornerColor} 49%, ${visualFrame.cornerColor} 51%, transparent 53%)`,
+                        }}
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute top-0 right-0 w-[11px] h-[11px] z-20"
+                        style={{
+                          background: `linear-gradient(135deg, transparent 47%, ${visualFrame.cornerColor} 49%, ${visualFrame.cornerColor} 51%, transparent 53%)`,
+                        }}
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute bottom-0 left-0 w-[11px] h-[11px] z-20"
+                        style={{
+                          background: `linear-gradient(135deg, transparent 47%, ${visualFrame.cornerColor} 49%, ${visualFrame.cornerColor} 51%, transparent 53%)`,
+                        }}
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute bottom-0 right-0 w-[11px] h-[11px] z-20"
+                        style={{
+                          background: `linear-gradient(45deg, transparent 47%, ${visualFrame.cornerColor} 49%, ${visualFrame.cornerColor} 51%, transparent 53%)`,
+                        }}
+                      />
+                    </>
+                  )}
+
+                  <div
+                    style={{
+                      ...visualFrame.innerStyle,
+                      aspectRatio: `${orientedPrint.widthCm} / ${orientedPrint.heightCm}`,
+                      containerType: "inline-size",
+                    }}
+                    className="relative w-full overflow-hidden bg-stone-900"
+                  >
+                    <ProtectedArtworkCanvas
+                      src={fusedResultUrl || selectedCharacter.fusionSampleUrl}
+                      alt="Vista ampliada del retrato personalizado"
+                      cover
+                      objectPosition={cropObjectPosition}
+                      className="rounded-none block"
+                    />
+                    {includePetInscription && trimmedPetName && (
+                      <div
+                        style={{ bottom: "8%", right: "8%" }}
+                        className="pointer-events-none select-none absolute z-20 max-w-[78%] text-right transform -rotate-[6deg] origin-bottom-right"
+                      >
+                        <span
+                          style={getPetInscriptionCssStyle(
+                            petInscriptionColor,
+                            {
+                              fontSize: getResponsiveInscriptionFontSize(
+                                trimmedPetName,
+                                { minPx: 18, maxPx: 56 },
+                              ),
+                            },
+                          )}
+                          className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
+                        >
+                          {trimmedPetName}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>,
+              document.body,
+            );
+          })()}
+
         {/* Modal de Vista Previa Ampliada de Imágenes del Marco */}
         <FramePreviewModal
           frame={previewFrame}
@@ -3969,6 +4340,11 @@ export default function personalizedWallArt() {
               : null
           }
           petNameColor={petInscriptionColor}
+          cropPosition={cropPosition}
+          canvasAspectRatio={
+            orientedPrint.widthCm / Math.max(1, orientedPrint.heightCm)
+          }
+          sizeLabel={orientedPrint.cmDimensions}
         />
 
         {/* Modal Modelo Híbrido: Solicitud de inicio de sesión para la 2da+ creación */}
