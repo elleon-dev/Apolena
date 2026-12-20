@@ -7,12 +7,21 @@ import type { SocialProofEventItem } from "@/app/api/social-proof/route";
 
 const DISMISSED_STORAGE_KEY = "apolena_social_proof_dismissed";
 
-const ALLOWED_PATHS = new Set([
+const ALLOWED_STATIC_PATHS = new Set([
   "/",
-  "/products/cuadros-personalizados",
-  "/products/fotolienzo",
-  "/checkout",
+  "/quienes-somos",
+  "/contacto",
+  "/track",
 ]);
+
+const STUDIO_CHARACTERS_PATH = "/products/cuadros-personalizados";
+
+function isBasePathAllowed(pathname: string): boolean {
+  if (ALLOWED_STATIC_PATHS.has(pathname)) return true;
+  if (pathname.startsWith("/track/")) return true;
+  if (pathname === STUDIO_CHARACTERS_PATH) return true;
+  return false;
+}
 
 function shuffleEvents(list: SocialProofEventItem[]): SocialProofEventItem[] {
   const arr = [...list];
@@ -30,12 +39,47 @@ function randomBetween(minMs: number, maxMs: number): number {
 /**
  * Notificaciones consecutivas de prueba social (compras y retratos recientes).
  * - Ubicada en la parte superior izquierda (debajo del Header sticky).
- * - Solo visible en páginas comerciales clave (Home, Estudios y Checkout).
- * - Respetuosa: se puede cerrar por sesión y no compite con el primer vistazo (espera 4.5s).
+ * - Solo visible en: Home, Tracking, Quiénes Somos, Contacto y galería de personajes
+ *   de /products/cuadros-personalizados (Paso 1 únicamente).
+ * - Oculta en /checkout, /products/fotolienzo y en Paso 2/3 de estilos personalizados.
  */
 export function LiveSocialProofToast() {
   const pathname = usePathname() || "";
-  const isAllowedPage = ALLOWED_PATHS.has(pathname);
+  const isStudioPath = pathname === STUDIO_CHARACTERS_PATH;
+  const [studioAllowsToast, setStudioAllowsToast] = useState(false);
+
+  useEffect(() => {
+    if (!isStudioPath) {
+      setStudioAllowsToast(false);
+      return;
+    }
+
+    const syncFromDom = () => {
+      if (typeof document === "undefined") return;
+      setStudioAllowsToast(
+        document.documentElement.dataset.apolenaStudioStep === "1",
+      );
+    };
+
+    syncFromDom();
+
+    const onStepChange = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ allowSocialProof?: boolean }>).detail;
+      if (typeof detail?.allowSocialProof === "boolean") {
+        setStudioAllowsToast(detail.allowSocialProof);
+      } else {
+        syncFromDom();
+      }
+    };
+
+    window.addEventListener("apolena:studio-step-change", onStepChange);
+    return () => {
+      window.removeEventListener("apolena:studio-step-change", onStepChange);
+    };
+  }, [isStudioPath]);
+
+  const isAllowedPage =
+    isBasePathAllowed(pathname) && (!isStudioPath || studioAllowsToast);
 
   const [events, setEvents] = useState<SocialProofEventItem[]>([]);
   const [currentIdx, setCurrentIdx] = useState(0);

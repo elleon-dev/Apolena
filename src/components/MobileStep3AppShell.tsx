@@ -409,7 +409,7 @@ export function MobileStep3AppShell({
       {/* MINI-VISTA PREVIA VIVA STICKY AL SCROLLEAR A MEDIDAS / MARCOS */}
       <div
         aria-hidden={!showStickyPreview}
-        className={`fixed top-[64px] sm:top-[80px] inset-x-0 z-30 lg:hidden transition-all duration-200 ${
+        className={`fixed top-0 inset-x-0 z-30 lg:hidden transition-all duration-200 ${
           showStickyPreview && !activeSheet && !showMobileZoomModal
             ? "translate-y-0 opacity-100"
             : "-translate-y-3 opacity-0 pointer-events-none"

@@ -302,6 +302,23 @@ export default function personalizedWallArt() {
     };
   }, [isDesktopLightboxOpen]);
 
+  // Notificar al toast de prueba social si estamos en Paso 1 (galería de personajes)
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const allowSocialProof = step === 1 && !isGenerating;
+    document.documentElement.dataset.apolenaStudioStep = isGenerating
+      ? "generating"
+      : String(step);
+    window.dispatchEvent(
+      new CustomEvent("apolena:studio-step-change", {
+        detail: { allowSocialProof },
+      }),
+    );
+    return () => {
+      delete document.documentElement.dataset.apolenaStudioStep;
+    };
+  }, [step, isGenerating]);
+
   // Print Size, Finish & Extensible Frame state (Guía de tamaños oficial Apolena a 300 DPI)
   const [selectedPrintPreset, setSelectedPrintPreset] =
     useState<ResolvedPrintPreset>(
@@ -1930,18 +1947,42 @@ export default function personalizedWallArt() {
         </div>
       )}
 
-      {/* App Header */}
-      <Header
-        currentStep={step}
-        onReset={handleReset}
-        selectedProvider={selectedProvider}
-        hasActiveKey={isProviderConfigured(selectedProvider)}
-      />
+      {/* App Header (oculto en mobile durante Paso 3 para maximizar visibilidad del resultado) */}
+      <div className={step === 3 && !isGenerating ? "hidden lg:block" : ""}>
+        <Header
+          currentStep={step}
+          onReset={handleReset}
+          selectedProvider={selectedProvider}
+          hasActiveKey={isProviderConfigured(selectedProvider)}
+        />
+      </div>
+
+      {/* Barra mínima móvil en Paso 3: solo botón Volver */}
+      {step === 3 && !isGenerating && (
+        <div className="lg:hidden px-3 pt-2.5 pb-1 flex items-center">
+          <button
+            type="button"
+            onClick={() => {
+              if (editingCartItemId) {
+                router.back();
+              } else {
+                setStep(1);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }
+            }}
+            aria-label="Volver"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-cream-100 border border-[#E8DEC8] text-xs font-bold text-[#174B3D] shadow-2xs active:scale-95 transition-all cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 text-[#94713F]" />
+            <span>Volver</span>
+          </button>
+        </div>
+      )}
 
       {/* Main Container */}
       <main
         className={`flex-1 max-w-[1440px] xl:max-w-[1520px] 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 w-full ${
-          step === 3 ? "py-3 sm:py-10" : "py-8 sm:py-12"
+          step === 3 ? "pt-1.5 pb-3 lg:py-10" : "py-8 sm:py-12"
         }`}
       >
         {/* Barra Persistente de Creaciones Guardadas (Compacta y plegable en móvil para lucir la obra above-the-fold) */}
