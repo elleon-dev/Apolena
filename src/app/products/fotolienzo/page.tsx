@@ -34,6 +34,12 @@ import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import { CanvasStagePreview } from "@/components/canvas/CanvasStagePreview";
 import { MobileFotolienzoAppShell } from "@/components/canvas/MobileFotolienzoAppShell";
 import { PetInscriptionCard } from "@/components/canvas/PetInscriptionCard";
+import { LeadEmailGateModal } from "@/components/LeadEmailGateModal";
+import {
+  getKnownLeadEmail,
+  saveKnownLeadEmail,
+  syncLeadActivity,
+} from "@/lib/lead-capture";
 import {
   DEFAULT_PET_INSCRIPTION_COLOR,
   resolvePetInscriptionColor,
@@ -212,6 +218,10 @@ function FotolienzoStudioContent() {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadedPhoto, setUploadedPhoto] =
     useState<UploadedFotolienzoPhoto | null>(null);
+  const [knownLeadEmail, setKnownLeadEmail] = useState<string | null>(null);
+  const [isLeadCheckReady, setIsLeadCheckReady] = useState(false);
+  const [bypassEmailGateFromRecovery, setBypassEmailGateFromRecovery] =
+    useState(false);
 
   // Catálogo dinámico desde PostgreSQL (`fotolienzo`)
   const [productId, setProductId] = useState<string>(
@@ -397,12 +407,25 @@ function FotolienzoStudioContent() {
       })
       .catch(() => {});
 
+    if (
+      searchParams.get("utm_medium") === "abandoned_portrait" ||
+      searchParams.get("utm_campaign") === "recovery"
+    ) {
+      setBypassEmailGateFromRecovery(true);
+    }
+
     fetch("/api/auth/me", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         setIsAuthenticated(Boolean(data?.user?.id));
+        setKnownLeadEmail(getKnownLeadEmail(data?.user?.email || null));
       })
-      .catch(() => {});
+      .catch(() => {
+        setKnownLeadEmail(getKnownLeadEmail(null));
+      })
+      .finally(() => {
+        setIsLeadCheckReady(true);
+      });
   }, []);
 
   // Restaurar estado si el usuario vuelve desde /checkout o recarga en Paso 2
@@ -592,6 +615,92 @@ function FotolienzoStudioContent() {
   const finalPriceWithCoupon = discountResolution.finalProductsTotal;
   const couponReplacedPromo =
     discountResolution.mode === "coupon_replaced_promo";
+
+  const showLeadEmailGate =
+    isLeadCheckReady &&
+    step === 2 &&
+    Boolean(uploadedPhoto) &&
+    !isAuthenticated &&
+    !knownLeadEmail &&
+    !bypassEmailGateFromRecovery;
+
+  const buildFotolienzoLeadItems = () => {
+    if (!uploadedPhoto) return [];
+    const oriented = formatOrientedDimensions(
+      selectedSize,
+      uploadedPhoto.orientation,
+    );
+    const hasInscription =
+      includePetInscription && Boolean(petInscriptionName.trim());
+    const draftItem = {
+      id: `fotolienzo-lead-${uploadedPhoto.width}x${uploadedPhoto.height}`,
+      signature: `fotolienzo:${uploadedPhoto.previewUrl}:${selectedSize.id}:${selectedFrame.id}`,
+      added_at: new Date().toISOString(),
+      product_id: productId,
+      generation_job_id: null,
+      selected_variant_id: "fotolienzo-direct",
+      pet_photo_url: uploadedPhoto.hdUrl,
+      generated_art_url: uploadedPhoto.previewUrl,
+      quantity: 1,
+      unit_price: currentUnitPrice,
+      customizations: {
+        product_type: "fotolienzo" as const,
+        orientation: uploadedPhoto.orientation,
+        theme_id: "fotolienzo",
+        theme_name: "Fotolienzo Personalizado",
+        size_id: selectedSize.id,
+        size_label: `${oriented.cmDimensions} (${oriented.inchDimensions})`,
+        frame_id: selectedFrame.id,
+        frame_label: selectedFrame.name,
+        frame_name: selectedFrame.name,
+        master_art_url: uploadedPhoto.hdUrl,
+        pet_name: hasInscription ? petInscriptionName.trim() : undefined,
+      },
+    };
+    const existingCart = loadStoredCart().items;
+    if (existingCart.length > 0) {
+      const alreadyInCart = existingCart.some(
+        (it) => it.generated_art_url === uploadedPhoto.previewUrl,
+      );
+      return alreadyInCart ? existingCart : [draftItem, ...existingCart];
+    }
+    return [draftItem];
+  };
+
+  const handleLeadEmailGateSubmit = async (email: string) => {
+    saveKnownLeadEmail(email);
+    setKnownLeadEmail(email);
+    await syncLeadActivity({
+      email,
+      source: "fotolienzo",
+      lastProductType: "fotolienzo",
+      cartItems: buildFotolienzoLeadItems(),
+    });
+  };
+
+  // Sincronización silenciosa de avance en Fotolienzo Paso 2 si ya conocemos el correo del usuario
+  useEffect(() => {
+    if (step !== 2 || !uploadedPhoto || !knownLeadEmail) return;
+    const timer = window.setTimeout(() => {
+      void syncLeadActivity({
+        email: knownLeadEmail,
+        source: "fotolienzo",
+        lastProductType: "fotolienzo",
+        cartItems: buildFotolienzoLeadItems(),
+      });
+    }, 1500);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    step,
+    uploadedPhoto,
+    knownLeadEmail,
+    selectedSize,
+    selectedFrame,
+    includePetInscription,
+    petInscriptionName,
+    currentUnitPrice,
+  ]);
 
   const handleProceedToCheckout = () => {
     if (!uploadedPhoto) return;
@@ -1292,6 +1401,16 @@ function FotolienzoStudioContent() {
             </div>
           </div>
         )}
+
+        {/* Puerta de correo de primera vez para Fotolienzo (solo si no existe correo conocido ni sesión) */}
+        <LeadEmailGateModal
+          isOpen={showLeadEmailGate}
+          previewImageUrl={uploadedPhoto?.previewUrl || null}
+          badgeText="¡Tu Fotolienzo está listo!"
+          headingText="¿A qué correo guardamos tu Fotolienzo?"
+          ctaLabel="Ver mi Fotolienzo ahora"
+          onSubmitEmail={handleLeadEmailGateSubmit}
+        />
       </main>
 
       <Footer />

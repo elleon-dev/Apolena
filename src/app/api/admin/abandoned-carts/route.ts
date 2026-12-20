@@ -399,6 +399,56 @@ export async function GET(request: Request) {
 
     // Agrupar generation_jobs por email
     let anonymousPortraits = 0;
+    const loadedJobIds = new Set<string>(jobs.map((j) => j.id));
+    const UUID_RE =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+    // Si algún carrito activo referencia un last_job_id creado fuera del rango de fechas (ej. filtro 7d),
+    // cargarlo en 1 consulta batch para mostrar siempre su miniatura, estilo y enlace exacto.
+    const missingLastJobIds = Array.from(
+      new Set(
+        carts
+          .map((c) => c.last_job_id)
+          .filter(
+            (id): id is string =>
+              typeof id === "string" &&
+              UUID_RE.test(id) &&
+              !loadedJobIds.has(id),
+          ),
+      ),
+    );
+
+    const extraReferencedJobs =
+      missingLastJobIds.length > 0
+        ? await prisma.generationJob.findMany({
+            where: { id: { in: missingLastJobIds } },
+            select: {
+              id: true,
+              user_id: true,
+              guest_email: true,
+              template_id: true,
+              pet_name: true,
+              output_image_url: true,
+              created_at: true,
+              user: {
+                select: {
+                  email: true,
+                  name: true,
+                },
+              },
+              orderItems: {
+                select: { id: true },
+                take: 1,
+              },
+            },
+          })
+        : [];
+
+    const extraJobById = new Map<string, (typeof jobs)[number]>();
+    for (const ej of extraReferencedJobs) {
+      extraJobById.set(ej.id, ej);
+    }
+
     const jobsByEmail = new Map<
       string,
       {
@@ -454,8 +504,18 @@ export async function GET(request: Request) {
     let potentialRevenuePen = 0;
 
     for (const email of Array.from(allEmails)) {
-      const jobGroup = jobsByEmail.get(email);
       const cart = cartByEmail.get(email);
+      const referencedJob =
+        cart?.last_job_id ? extraJobById.get(cart.last_job_id) || null : null;
+      const jobGroup =
+        jobsByEmail.get(email) ||
+        (referencedJob
+          ? {
+              count: 1,
+              latestJob: referencedJob,
+              hasOrderItem: referencedJob.orderItems.length > 0,
+            }
+          : undefined);
       const order = latestOrderByEmail.get(email);
       const parsedCartItems = cart ? parseCartItems(cart.items) : [];
       const hasActiveCartItems = parsedCartItems.length > 0 && !cart?.converted_at;

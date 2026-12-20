@@ -22,6 +22,9 @@ export interface LeadEmailGateModalProps {
   previewImageUrl?: string | null;
   themeName?: string | null;
   variantCount?: number;
+  badgeText?: string;
+  headingText?: string;
+  ctaLabel?: string;
   onSubmitEmail: (email: string) => Promise<void> | void;
 }
 
@@ -35,6 +38,9 @@ export function LeadEmailGateModal({
   previewImageUrl = null,
   themeName = null,
   variantCount = 2,
+  badgeText,
+  headingText,
+  ctaLabel,
   onSubmitEmail,
 }: LeadEmailGateModalProps) {
   const [serverError, setServerError] = useState<string | null>(null);
@@ -94,9 +100,10 @@ export function LeadEmailGateModal({
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#174B3D]/95 text-[#f4dcab] border border-[#e6c88e]/50 text-[11px] font-bold uppercase tracking-wider shadow-sm">
               <Sparkles className="w-3 h-3 text-[#f0d59c]" />
               <span>
-                {variantCount > 1
-                  ? `¡Tus ${variantCount} propuestas están listas!`
-                  : "¡Tu retrato está listo!"}
+                {badgeText ||
+                  (variantCount > 1
+                    ? `¡Tus ${variantCount} propuestas están listas!`
+                    : "¡Tu retrato está listo!")}
               </span>
             </span>
           </div>
@@ -109,8 +116,10 @@ export function LeadEmailGateModal({
               id="lead-email-gate-title"
               className="font-serif text-2xl font-bold text-[#174B3D] leading-tight"
             >
-              ¿A qué correo guardamos{" "}
-              {themeName ? `tu retrato ${themeName}` : "tus propuestas"}?
+              {headingText ||
+                `¿A qué correo guardamos ${
+                  themeName ? `tu retrato ${themeName}` : "tus propuestas"
+                }?`}
             </h2>
             <p className="text-xs sm:text-[13px] text-stone-600 leading-relaxed">
               Ingresa tu correo para desbloquear tu vista previa ahora y poder
@@ -141,7 +150,7 @@ export function LeadEmailGateModal({
                 </>
               ) : (
                 <>
-                  <span>Ver mis propuestas ahora</span>
+                  <span>{ctaLabel || "Ver mis propuestas ahora"}</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
