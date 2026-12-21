@@ -33,8 +33,8 @@ const HERO_SLIDES: HeroSlide[] = [
     desktopPosition: "lg:object-right",
   },
   {
-    desktopSrc: "/banners/hero-real-2.webp",
-    mobileSrc: "/banners/hero-real-2-mobile.webp",
+    desktopSrc: "/banners/hero-real-2-v2.webp",
+    mobileSrc: "/banners/hero-real-2-v2-mobile.webp",
     alt: "Cuadro personalizado de mascota Apolena entregado a cliente real en Perú",
     desktopPosition: "lg:object-right",
   },
