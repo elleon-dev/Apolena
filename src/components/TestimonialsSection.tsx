@@ -24,6 +24,12 @@ interface TestimonialVideoItem {
 
 const TESTIMONIAL_VIDEOS: TestimonialVideoItem[] = [
   {
+    id: 7,
+    src: "/videos/testimonials/testimonial-7.mp4",
+    poster: "/videos/testimonials/poster-7.webp",
+    label: "Unboxing real · Navidad Apolena",
+  },
+  {
     id: 2,
     src: "/videos/testimonials/testimonial-2.mp4",
     poster: "/videos/testimonials/poster-2.webp",
