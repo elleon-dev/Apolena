@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useModalBackNavigation } from "@/lib/useModalBackNavigation";
 import {
   ArrowRight,
   ArrowUp,
@@ -212,6 +213,10 @@ export function MobileStep3AppShell({
   const [showMobileZoomModal, setShowMobileZoomModal] = useState(false);
   const [mobileZoomScale, setMobileZoomScale] = useState<number>(1.75);
   const [isFramingMode, setIsFramingMode] = useState(false);
+
+  useModalBackNavigation(showMobileZoomModal, () => setShowMobileZoomModal(false));
+  useModalBackNavigation(Boolean(previewFrameModal), () => setPreviewFrameModal(null));
+  useModalBackNavigation(Boolean(activeSheet), () => setActiveSheet(null));
   const [isDraggingCrop, setIsDraggingCrop] = useState(false);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const faceRef = useRef<HTMLDivElement | null>(null);

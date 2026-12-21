@@ -120,7 +120,7 @@ export default function RealDeliveriesGallerySection() {
           </h2>
 
           <p className="text-xs sm:text-sm text-white/75 leading-relaxed">
-            Personas reales que ya recibieron su cuadro Apolena listo para colgar.
+            Personas que ya recibieron su cuadro Apolena listo para colgar.
           </p>
         </div>
 

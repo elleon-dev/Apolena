@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useModalBackNavigation } from "@/lib/useModalBackNavigation";
 import {
   Check,
   Frame,
@@ -69,6 +70,8 @@ export function CanvasStagePreview({
   const [viewMode, setViewMode] = useState<"canvas" | "room">("canvas");
   const [isZoomOpen, setIsZoomOpen] = useState(false);
   const [isDraggingCrop, setIsDraggingCrop] = useState(false);
+
+  useModalBackNavigation(isZoomOpen, () => setIsZoomOpen(false));
 
   useEffect(() => {
     if (!isZoomOpen) return;

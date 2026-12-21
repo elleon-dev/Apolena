@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { CheckCircle2, X } from "lucide-react";
 import type { FrameOption } from "@/lib/print-export";
+import { useModalBackNavigation } from "@/lib/useModalBackNavigation";
 
 interface FramePreviewModalProps {
   frame: FrameOption | null;
@@ -23,6 +24,8 @@ export function FramePreviewModal({
   useEffect(() => {
     setActiveImgIdx(0);
   }, [frame?.id]);
+
+  useModalBackNavigation(Boolean(frame), onClose);
 
   if (!frame || typeof document === "undefined") return null;
 

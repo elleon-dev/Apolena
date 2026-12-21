@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useModalBackNavigation } from "@/lib/useModalBackNavigation";
 import {
   ArrowRight,
   ArrowUp,
@@ -151,6 +152,9 @@ export function MobileFotolienzoAppShell({
   const [viewMode, setViewMode] = useState<"canvas" | "room">("canvas");
   const [activeSheet, setActiveSheet] = useState<ActiveSheet>(null);
   const [isZoomOpen, setIsZoomOpen] = useState(false);
+
+  useModalBackNavigation(isZoomOpen, () => setIsZoomOpen(false));
+  useModalBackNavigation(Boolean(activeSheet), () => setActiveSheet(null));
   const [mobileZoomScale, setMobileZoomScale] = useState<number>(1);
   const [isFramingMode, setIsFramingMode] = useState(false);
   const [isDraggingCrop, setIsDraggingCrop] = useState(false);

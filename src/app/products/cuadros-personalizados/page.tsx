@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useCallback, useEffect } from "react";
 import { createPortal } from "react-dom";
+import { useModalBackNavigation } from "@/lib/useModalBackNavigation";
 import NextImage from "next/image";
 import { useRouter } from "next/navigation";
 import { Swiper, SwiperSlide } from "swiper/react";
@@ -284,6 +285,10 @@ export default function personalizedWallArt() {
   // Result Viewer state
   const [viewMode, setViewMode] = useState<"fusion" | "compare" | "room">("fusion");
   const [isDesktopLightboxOpen, setIsDesktopLightboxOpen] = useState(false);
+
+  useModalBackNavigation(isDesktopLightboxOpen, () =>
+    setIsDesktopLightboxOpen(false),
+  );
   const [sliderPos, setSliderPos] = useState(50);
   const [isDraggingSlider, setIsDraggingSlider] = useState(false);
   const imageContainerRef = useRef<HTMLDivElement>(null);
