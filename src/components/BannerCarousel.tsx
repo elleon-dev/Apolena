@@ -27,21 +27,27 @@ interface HeroSlide {
 
 const HERO_SLIDES: HeroSlide[] = [
   {
-    desktopSrc: "/banners/hero-slide-1.webp",
-    mobileSrc: "/banners/hero-slide-1-mobile.webp",
-    alt: "Retrato personalizado de gato estilo Papá Noel en cuadro canvas Apolena montado en sala",
+    desktopSrc: "/banners/hero-real-1.webp",
+    mobileSrc: "/banners/hero-real-1-mobile.webp",
+    alt: "Cliente real con su cuadro personalizado de mascota Apolena en lienzo 300 DPI",
     desktopPosition: "lg:object-right",
   },
   {
-    desktopSrc: "/banners/hero-slide-2.webp",
-    mobileSrc: "/banners/hero-slide-2-mobile.webp",
-    alt: "Retrato personalizado de gato estilo Navidad Andina en cuadro canvas Apolena junto a su dueña",
+    desktopSrc: "/banners/hero-real-2.webp",
+    mobileSrc: "/banners/hero-real-2-mobile.webp",
+    alt: "Cuadro personalizado de mascota Apolena entregado a cliente real en Perú",
     desktopPosition: "lg:object-right",
   },
   {
-    desktopSrc: "/banners/hero-slide-3.webp",
-    mobileSrc: "/banners/hero-slide-3-mobile.webp",
-    alt: "Retrato personalizado de perro estilo Duende Navideño en cuadro canvas Apolena junto a su dueña",
+    desktopSrc: "/banners/hero-real-3.webp",
+    mobileSrc: "/banners/hero-real-3-mobile.webp",
+    alt: "Cliente feliz sosteniendo su retrato personalizado de mascota Apolena",
+    desktopPosition: "lg:object-right",
+  },
+  {
+    desktopSrc: "/banners/hero-real-4.webp",
+    mobileSrc: "/banners/hero-real-4-mobile.webp",
+    alt: "Resultado físico real de cuadro canvas Apolena junto a su dueño y mascota",
     desktopPosition: "lg:object-right",
   },
 ];
@@ -83,9 +89,9 @@ function ResponsiveHeroPicture({
     src: slide.mobileSrc,
     alt: slide.alt,
     width: 960,
-    height: 600,
+    height: 768,
     quality: 78,
-    sizes: "(min-width: 640px) 512px, calc(100vw - 32px)",
+    sizes: "100vw",
   });
 
   return (
@@ -202,45 +208,47 @@ export default function BannerCarousel({
         {/* Decoración festiva ligera solo en desktop */}
         {ENABLE_HOLIDAY_THEME && <HeroHolidayDecor />}
 
-        <div className="w-full max-w-lg lg:max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-5 sm:py-8 lg:py-14">
+        <div className="w-full max-w-lg lg:max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3.5 pb-5 sm:py-8 lg:py-14">
           <div className="flex flex-col lg:max-w-[400px] xl:max-w-[430px]">
-            {/* BLOQUE EDITORIAL SUPERIOR: Kicker + Rating 5.0 + H1 único + Subtítulo */}
-            <div className="relative z-10 text-left space-y-2 lg:space-y-4">
-              {/* Fila compacta de Kicker + Prueba Social 5.0 Google */}
-              <div className="flex flex-wrap items-center gap-2">
-                {heroPromo ? (
-                  <div className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-[#DC2626] text-white border border-white/25 shadow-xs text-[10px] sm:text-[11px] font-extrabold tracking-[0.07em] uppercase">
-                    <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#FDE68A] shrink-0" />
-                    <span>
-                      {heroPromo.campaignLabel || "OFERTA"} · {cleanBadgeText}{" "}
-                      DTO.
-                    </span>
-                  </div>
-                ) : ENABLE_HOLIDAY_THEME ? (
-                  <div className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-[#9B1C24] text-[#FFFBF2] border border-[#e2c287]/70 shadow-xs text-[10px] sm:text-[11px] font-bold tracking-[0.09em] uppercase">
-                    <Gift className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#f0d59c] shrink-0" />
-                    <span>Promo de Lanzamiento</span>
-                  </div>
-                ) : (
-                  <span className="text-[11px] sm:text-xs font-bold tracking-[0.14em] text-[#174B3D] uppercase">
-                    Retratos personalizados
-                  </span>
-                )}
-
+            {/* BLOQUE EDITORIAL SUPERIOR: Rating 5.0 + Promo + H1 único */}
+            <div className="relative z-10 text-center lg:text-left space-y-2 lg:space-y-4">
+              {/* Fila compacta de Prueba Social 5.0 Google + Promo */}
+              <div className="flex flex-wrap items-center justify-center lg:justify-start gap-1.5 sm:gap-2">
                 <a
                   href="#resenas-google"
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/95 border border-[#E8DEC8] shadow-2xs text-[10.5px] sm:text-[11px] font-bold text-[#174B3D] hover:border-[#c6a26c] transition-colors"
                 >
-                  <Star className="w-3 h-3 fill-[#FBBC05] text-[#FBBC05] shrink-0" />
-                  <span className="tabular-nums">5.0</span>
+                  <span className="inline-flex items-center gap-0.5 text-[#FBBC05]">
+                    {Array.from({ length: 5 }).map((_, i) => (
+                      <Star
+                        key={i}
+                        className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-[#FBBC05] text-[#FBBC05]"
+                      />
+                    ))}
+                  </span>
+                  <span className="tabular-nums ml-0.5">5.0</span>
                   <span className="text-stone-500 font-semibold">
-                    en Google · +100 clientes felices
+                    · +100 clientes felices
                   </span>
                 </a>
+
+                {heroPromo ? (
+                  <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#DC2626] text-white border border-white/25 shadow-xs text-[10px] sm:text-[11px] font-extrabold tracking-[0.06em] uppercase">
+                    <Sparkles className="w-3 h-3 text-[#FDE68A] shrink-0" />
+                    <span>
+                      {heroPromo.campaignLabel || "OFERTA"} · {cleanBadgeText}
+                    </span>
+                  </div>
+                ) : ENABLE_HOLIDAY_THEME ? (
+                  <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#9B1C24] text-[#FFFBF2] border border-[#e2c287]/70 shadow-xs text-[10px] sm:text-[11px] font-bold tracking-[0.08em] uppercase">
+                    <Gift className="w-3 h-3 text-[#f0d59c] shrink-0" />
+                    <span>Promo de Lanzamiento</span>
+                  </div>
+                ) : null}
               </div>
 
               {/* Único H1 semántico del documento */}
-              <h1 className="font-serif text-[27px] sm:text-4xl xl:text-[46px] font-bold text-[#174B3D] leading-[1.08] tracking-tight">
+              <h1 className="font-serif text-[30px] sm:text-4xl xl:text-[46px] font-bold text-[#174B3D] leading-[1.06] tracking-tight">
                 {ENABLE_HOLIDAY_THEME ? (
                   <>
                     Tu mascota, en una{" "}
@@ -251,15 +259,15 @@ export default function BannerCarousel({
                 )}
               </h1>
 
-              {/* Subtítulo único de 1 idea clara */}
-              <p className="text-stone-600 lg:text-stone-700 text-[13.5px] sm:text-base xl:text-[17px] font-normal leading-snug lg:leading-relaxed">
+              {/* Subtítulo en desktop (en móvil va justo debajo del banner protagonista) */}
+              <p className="hidden lg:block text-stone-700 text-base xl:text-[17px] font-normal leading-relaxed">
                 Sube su foto y mira el resultado gratis en segundos.
               </p>
             </div>
 
-            {/* IMAGEN RESPONSIVA ÚNICA: En flujo en móvil (< lg), fondo full-bleed en desktop (>= lg) */}
+            {/* IMAGEN PROTAGONISTA FULL-BLEED EN MÓVIL (< lg) y fondo full-bleed en desktop (>= lg) */}
             <div
-              className="relative w-full aspect-[16/10] sm:aspect-[16/9] rounded-2xl overflow-hidden shadow-lg border border-[#E8DEC8] my-3.5 bg-[#FAF7F2] touch-pan-y lg:absolute lg:inset-0 lg:z-0 lg:aspect-auto lg:rounded-none lg:border-0 lg:shadow-none lg:my-0"
+              className="relative w-[calc(100%+2rem)] -mx-4 sm:w-[calc(100%+3rem)] sm:-mx-6 aspect-[5/4] overflow-hidden border-y border-[#E8DEC8] mt-3.5 mb-3 bg-[#FAF7F2] touch-pan-y lg:w-auto lg:mx-0 lg:absolute lg:inset-0 lg:z-0 lg:aspect-auto lg:rounded-none lg:border-0 lg:shadow-none lg:my-0"
               onTouchStart={handleTouchStart}
               onTouchEnd={handleTouchEnd}
             >
@@ -340,6 +348,11 @@ export default function BannerCarousel({
               </div>
             </div>
 
+            {/* Subtítulo centrado debajo del banner en móvil (estilo editorial protagónico) */}
+            <p className="lg:hidden text-center text-stone-700 text-[13.5px] sm:text-[15px] font-medium leading-snug mb-3">
+              Sube la foto de tu mascota y mira el resultado gratis en segundos.
+            </p>
+
             {/* BLOQUE CTA PRINCIPAL + MICRO-CONFIANZA */}
             <div className="relative z-10 lg:pt-5 flex flex-col items-stretch lg:items-start gap-2">
               <Link
@@ -373,25 +386,56 @@ export default function BannerCarousel({
       {/* ========================================================= */}
       {/* 2. FRANJA DE CONFIANZA: Destructores de objeciones Perú   */}
       {/* ========================================================= */}
-      <div className="w-full bg-[#FAF7F2] border-y border-[#E8DEC8] py-3 sm:py-4 md:py-5 px-4">
-        <div className="max-w-lg md:max-w-7xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-0 md:divide-x divide-[#E8DEC8]">
-          <div className="flex items-center justify-start md:justify-center gap-2 py-2 md:py-1 px-2.5 md:px-4 rounded-xl md:rounded-none bg-white/80 md:bg-transparent border border-[#E8DEC8]/80 md:border-0 text-[#174B3D] font-bold text-[11.5px] sm:text-sm md:text-[15px]">
-            <CheckCircle2 className="w-4 h-4 md:w-5 md:h-5 text-[#174B3D] shrink-0" />
+      <div className="w-full bg-[#FAF7F2] border-y border-[#E8DEC8] py-3.5 sm:py-4 md:py-5 px-4">
+        {/* Mobile: 3 iconos circulares limpios (estilo protagónico sin sobrecarga) */}
+        <div className="max-w-lg mx-auto grid grid-cols-3 gap-2 md:hidden text-center">
+          <div className="flex flex-col items-center gap-1.5">
+            <span className="w-10 h-10 rounded-full bg-[#174B3D] text-[#f4dcab] flex items-center justify-center shadow-xs">
+              <CheckCircle2 className="w-5 h-5" />
+            </span>
+            <span className="text-[11px] font-bold text-[#174B3D] leading-tight">
+              Apruebas gratis
+            </span>
+          </div>
+
+          <div className="flex flex-col items-center gap-1.5">
+            <span className="w-10 h-10 rounded-full bg-[#174B3D] text-[#f4dcab] flex items-center justify-center shadow-xs">
+              <Frame className="w-5 h-5" />
+            </span>
+            <span className="text-[11px] font-bold text-[#174B3D] leading-tight">
+              Lienzo 300 DPI
+            </span>
+          </div>
+
+          <div className="flex flex-col items-center gap-1.5">
+            <span className="w-10 h-10 rounded-full bg-[#174B3D] text-[#f4dcab] flex items-center justify-center shadow-xs">
+              <Truck className="w-5 h-5" />
+            </span>
+            <span className="text-[11px] font-bold text-[#174B3D] leading-tight">
+              Delivery Lima
+            </span>
+          </div>
+        </div>
+
+        {/* Desktop: 4 pilares en línea */}
+        <div className="hidden md:grid max-w-7xl mx-auto grid-cols-4 divide-x divide-[#E8DEC8]">
+          <div className="flex items-center justify-center gap-2 py-1 px-4 text-[#174B3D] font-bold text-[15px]">
+            <CheckCircle2 className="w-5 h-5 text-[#174B3D] shrink-0" />
             <span className="leading-tight">Apruebas el diseño gratis</span>
           </div>
 
-          <div className="flex items-center justify-start md:justify-center gap-2 py-2 md:py-1 px-2.5 md:px-4 rounded-xl md:rounded-none bg-white/80 md:bg-transparent border border-[#E8DEC8]/80 md:border-0 text-[#174B3D] font-bold text-[11.5px] sm:text-sm md:text-[15px]">
-            <Frame className="w-4 h-4 md:w-5 md:h-5 text-[#174B3D] shrink-0" />
+          <div className="flex items-center justify-center gap-2 py-1 px-4 text-[#174B3D] font-bold text-[15px]">
+            <Frame className="w-5 h-5 text-[#174B3D] shrink-0" />
             <span className="leading-tight">Lienzo 300 DPI listo</span>
           </div>
 
-          <div className="flex items-center justify-start md:justify-center gap-2 py-2 md:py-1 px-2.5 md:px-4 rounded-xl md:rounded-none bg-white/80 md:bg-transparent border border-[#E8DEC8]/80 md:border-0 text-[#174B3D] font-bold text-[11.5px] sm:text-sm md:text-[15px]">
-            <Truck className="w-4 h-4 md:w-5 md:h-5 text-[#174B3D] shrink-0" />
+          <div className="flex items-center justify-center gap-2 py-1 px-4 text-[#174B3D] font-bold text-[15px]">
+            <Truck className="w-5 h-5 text-[#174B3D] shrink-0" />
             <span className="leading-tight">Delivery incluido Lima</span>
           </div>
 
-          <div className="flex items-center justify-start md:justify-center gap-2 py-2 md:py-1 px-2.5 md:px-4 rounded-xl md:rounded-none bg-white/80 md:bg-transparent border border-[#E8DEC8]/80 md:border-0 text-[#174B3D] font-bold text-[11.5px] sm:text-sm md:text-[15px]">
-            <ShieldCheck className="w-4 h-4 md:w-5 md:h-5 text-[#174B3D] shrink-0" />
+          <div className="flex items-center justify-center gap-2 py-1 px-4 text-[#174B3D] font-bold text-[15px]">
+            <ShieldCheck className="w-5 h-5 text-[#174B3D] shrink-0" />
             <span className="leading-tight">Pago seguro Yape y Plin</span>
           </div>
         </div>

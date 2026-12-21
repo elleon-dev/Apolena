@@ -7,6 +7,7 @@ import Footer from "@/components/Footer";
 import MobileStickyHomeCta from "@/components/MobileStickyHomeCta";
 import FloatingWhatsappSupport from "@/components/FloatingWhatsappSupport";
 import CommunityGallerySection from "@/components/CommunityGallerySection";
+import RealDeliveriesGallerySection from "@/components/RealDeliveriesGallerySection";
 import type { HomeActivePromoProduct } from "@/components/HomePromoBannerSection";
 import type { FaqSizePriceItem } from "@/components/FaqSection";
 import {
@@ -355,6 +356,9 @@ export default async function Home() {
 
       {/* 5. Cómo Funciona en 3 Pasos (100% Español) + Calidad Física Real de Galería */}
       <StepsSection />
+
+      {/* 5A. Galería de Entregas Reales ("Ya están en sus hogares.") — 0 KB JS cliente */}
+      <RealDeliveriesGallerySection />
 
       {/* 5B. Galería Real "Hechos en Apolena" (se activa automáticamente al tener >= 8 creaciones curadas, máx. 16) */}
       {communityGallery.length >= 8 && (
