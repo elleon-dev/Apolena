@@ -1,6 +1,6 @@
 ---
 name: apolena-product-fotolienzo
-description: Especificación completa de inicio a fin del producto Fotolienzo Personalizado (/products/fotolienzo): 2 pasos sin fusión IA, validación de calidad de imprenta, subida HD 4096 px en Supabase Storage, adaptación automática de orientación, personalización con componentes genéricos, checkout e imprenta 300 DPI +4 cm.
+description: Especificación completa de inicio a fin del producto Fotolienzo Personalizado (/products/fotolienzo): 2 pasos sin fusión IA, validación de calidad de imprenta, subida HD 4096 px en Supabase Storage, adaptación automática de orientación, personalización con componentes genéricos, checkout e imprenta 300 DPI +5 cm.
 ---
 
 # Especificación de Producto: Fotolienzo Personalizado (`fotolienzo`)
@@ -71,4 +71,4 @@ Consume exclusivamente componentes genéricos compartidos de `src/components/can
    - En `/checkout`, el botón de regreso apunta a `/products/fotolienzo?step=2` y el resumen muestra `"Fotolienzo Personalizado"`.
    - Redirige a `/checkout/success?order=<order_code>` disparando `Purchase` deduplicado (solo si `total_amount > 0`, `content_category: "fotolienzo"`).
 4. **Imprenta y Proveedor (`/dashboard` + `SendToSupplierModal` + `src/lib/print-export.ts`):**
-   - `resolvePrintBleedSpec` y `exportPrintReadyImage` leen `cm_dimensions` (vertical u horizontal) y `customizations.crop_position` (paridad matemática exacta con CSS `object-position`) para exportar el archivo HD a 300 DPI con **+4 cm de remangado espejo** en los 4 lados e inscripción `pet_inscription` si el cliente la activó.
+   - `resolvePrintBleedSpec` y `exportPrintReadyImage` leen `cm_dimensions` (vertical u horizontal) y `customizations.crop_position` (paridad matemática exacta con CSS `object-position`) para exportar el archivo HD a 300 DPI con **+5 cm de remangado espejo** en los 4 lados e inscripción `pet_inscription` si el cliente la activó.

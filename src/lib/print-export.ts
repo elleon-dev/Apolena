@@ -269,9 +269,9 @@ export type PrintFinishMode = "full-bleed" | "museum-matte";
 
 /**
  * Margen obligatorio de remangado para bastidor/marco de madera:
- * +4 cm en cada uno de los 4 lados (arriba, abajo, izquierda, derecha) = +8 cm al ancho y +8 cm al alto.
+ * +5 cm en cada uno de los 4 lados (arriba, abajo, izquierda, derecha) = +10 cm al ancho y +10 cm al alto.
  */
-export const CANVAS_WRAP_BLEED_CM = 4;
+export const CANVAS_WRAP_BLEED_CM = 5;
 
 export interface PrintBleedSpec {
   faceWidthCm: number;
@@ -467,7 +467,7 @@ export async function exportPrintReadyImage(
         faceCtx.drawImage(img, offsetX, offsetY, drawW, drawH);
       }
 
-      // 2. Calcular los píxeles equivalentes al sangrado (+4 cm en cada uno de los 4 lados)
+      // 2. Calcular los píxeles equivalentes al sangrado (+5 cm en cada uno de los 4 lados)
       const bleedPxX =
         bleedCm > 0 ? Math.round((bleedCm / faceWidthCm) * faceW) : 0;
       const bleedPxY =
@@ -636,7 +636,7 @@ export async function exportPrintReadyImage(
 
       }
 
-      // 3. Pintar la inscripción del nombre SOLO sobre el área frontal útil (DESPUÉS del espejo de +4 cm)
+      // 3. Pintar la inscripción del nombre SOLO sobre el área frontal útil (DESPUÉS del espejo de +5 cm)
       // para que las letras nunca se reflejen invertidas en los bordes de remangado del bastidor.
       const inscription = petName?.trim();
       if (inscription) {
@@ -665,7 +665,7 @@ export async function exportPrintReadyImage(
             : 1.0;
 
       // En modo skipDataUrl evitamos congelar el hilo principal con toDataURL() síncrono
-      // y generamos una sola pasada directa de máxima calidad (300 DPI +4 cm).
+      // y generamos una sola pasada directa de máxima calidad (300 DPI +5 cm).
       const dataUrl = options?.skipDataUrl
         ? ""
         : canvas.toDataURL(mimeType, quality);

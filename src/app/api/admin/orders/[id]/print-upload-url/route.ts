@@ -7,7 +7,7 @@ import { SUPABASE_MEDIA_BUCKET } from "@/lib/image-storage";
 export const dynamic = "force-dynamic";
 
 /**
- * Genera una URL firmada de Supabase Storage para subir archivos de imprenta HD (+4 cm)
+ * Genera una URL firmada de Supabase Storage para subir archivos de imprenta HD (+5 cm)
  * directamente desde el navegador del Admin sin pasar por el límite de 4.5 MB de Vercel Serverless.
  */
 export async function POST(

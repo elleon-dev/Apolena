@@ -1,6 +1,6 @@
 ---
 name: apolena-product-cuadros-personalizados
-description: Especificación completa de inicio a fin del producto Estilos Personalizados / Cuadros Personalizados (/products/cuadros-personalizados): 3 pasos, validación visual IA de mascota, fusión dual OpenAI + Gemini, marca de agua en 3 capas, personalización, checkout, aislamiento en Storage e imprenta 300 DPI +4 cm.
+description: Especificación completa de inicio a fin del producto Estilos Personalizados / Cuadros Personalizados (/products/cuadros-personalizados): 3 pasos, validación visual IA de mascota, fusión dual OpenAI + Gemini, marca de agua en 3 capas, personalización, checkout, aislamiento en Storage e imprenta 300 DPI +5 cm.
 ---
 
 # Especificación de Producto: Estilos Personalizados (`cuadros-personalizados`)
@@ -45,7 +45,7 @@ Este skill documenta el proceso completo de inicio a fin del producto **Estilos 
    - Las variantes enviadas al navegador llevan marca de agua quemada con `sharp` (máx. `1080 px` JPEG 82%) y se pintan en `<canvas>` HTML5.
    - Los archivos maestros limpios quedan en bóveda privada del servidor (`resolveCleanMasterArtwork`).
 3. **Personalización (consumiendo Componentes Genéricos de `src/components/canvas/`):**
-   - **Visor WYSIWYG con Proporción Física Real + Encuadre Interactivo + Lightbox Protegido (idéntico a Fotolienzo):** Tanto en desktop (`page.tsx`) como en mobile (`MobileStep3AppShell.tsx`), el marco adopta el `aspect-ratio` físico exacto de la medida seleccionada (`widthCm / heightCm`, invertido automáticamente en retratos dúo horizontales) manteniendo la protección `<canvas>` de `ProtectedArtworkCanvas` (`cover` + `objectPosition`). Incluye botón **`Ampliar`** (Lightbox fullscreen portaled a `document.body`, `z-[120]`, con `<ProtectedArtworkCanvas>` y bloqueo anti-descarga). Cuando la proporción de la medida difiere de la obra (ej. `30 × 40 cm` o `50 × 70 cm` sobre obra `2:3`), permite arrastrar para encuadrar (`cropPosition`, default `{ x: 0.5, y: 0.22 }`, botón `Encuadrar` en mobile y arrastre directo en desktop con guías de tercios + `Centrar`) con paridad 100% en Vista en Sala, Zoom, Tarjeta Compartible y exportación `300 DPI + 4 cm`.
+   - **Visor WYSIWYG con Proporción Física Real + Encuadre Interactivo + Lightbox Protegido (idéntico a Fotolienzo):** Tanto en desktop (`page.tsx`) como en mobile (`MobileStep3AppShell.tsx`), el marco adopta el `aspect-ratio` físico exacto de la medida seleccionada (`widthCm / heightCm`, invertido automáticamente en retratos dúo horizontales) manteniendo la protección `<canvas>` de `ProtectedArtworkCanvas` (`cover` + `objectPosition`). Incluye botón **`Ampliar`** (Lightbox fullscreen portaled a `document.body`, `z-[120]`, con `<ProtectedArtworkCanvas>` y bloqueo anti-descarga). Cuando la proporción de la medida difiere de la obra (ej. `30 × 40 cm` o `50 × 70 cm` sobre obra `2:3`), permite arrastrar para encuadrar (`cropPosition`, default `{ x: 0.5, y: 0.22 }`, botón `Encuadrar` en mobile y arrastre directo en desktop con guías de tercios + `Centrar`) con paridad 100% en Vista en Sala, Zoom, Tarjeta Compartible y exportación `300 DPI + 5 cm`.
    - `SizeSelectorGrid`: medidas oficiales 300 DPI (`20×30` S/ 160, `30×40` S/ 190, `40×60` S/ 210, `50×70` S/ 240, `60×90` S/ 275).
    - `FrameSelectorList` + `FramePreviewModal`: Bastidor 3D (`+S/ 0`), Minimalista Negro/Natural/Blanco (`+S/ 45`), Madera Gold (`+S/ 55`).
    - Nombre de mascota opcional (`font-brush`, blanco/dorado/verde/oscuro en esquina inferior derecha con escalado proporcional `cqw`) configurable directamente en el paso de personalización (sin popup bloqueante al continuar).
@@ -68,4 +68,4 @@ Este skill documenta el proceso completo de inicio a fin del producto **Estilos 
    - Oculta `master_art_url` al comprador hasta estado `delivered`/`completed` + `paid_full` (desbloqueo de Recuerdo Digital HD).
    - Redirige a `/checkout/success?order=<order_code>` disparando `Purchase` deduplicado (solo si `total_amount > 0`).
 4. **Imprenta y Proveedor (`/dashboard` + `SendToSupplierModal` + `src/lib/print-export.ts`):**
-   - Exporta Archivo Maestro HD con **+4 cm de remangado espejo** en los 4 lados (`CANVAS_WRAP_BLEED_CM = 4`) e inscripción `pet_inscription` si fue activada.
+   - Exporta Archivo Maestro HD con **+5 cm de remangado espejo** en los 4 lados (`CANVAS_WRAP_BLEED_CM = 5`) e inscripción `pet_inscription` si fue activada.

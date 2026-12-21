@@ -29,7 +29,7 @@ Toda notificación por correo electrónico se registra primero en la tabla `emai
 
 3. **Al Despachar Orden al Proveedor de Fabricación (`template = "supplier_production_order"`):**
    - Disparado desde el Dashboard Administrativo (`POST /api/admin/orders/[id]/send-to-supplier`) únicamente cuando `payment_status === "paid_full"`.
-   - Soporta adjuntos binarios en Resend (`attachments` en `dispatchEmailWithResend` / `src/lib/email-service.ts`), enviando la ficha técnica completa y el Archivo Maestro HD con +4 cm por lado.
+   - Soporta adjuntos binarios en Resend (`attachments` en `dispatchEmailWithResend` / `src/lib/email-service.ts`), enviando la ficha técnica completa y el Archivo Maestro HD con +5 cm por lado.
    - Se registra en `email_queue` y actualiza `production_dispatch` + `production_dispatch_history` en `order_items.customizations`.
 
 4. **Al Registrarse una Hoja de Reclamación Virtual (`/libro-de-reclamaciones`):**

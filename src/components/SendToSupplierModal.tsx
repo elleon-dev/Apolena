@@ -379,7 +379,7 @@ export function SendToSupplierModal({
     ((item: OrderPackageItem, idx: number, forceRegenerate?: boolean) => Promise<void>) | null
   >(null);
 
-  // Preparar y subir automáticamente los archivos HD (+4 cm) para cada ítem seleccionado
+  // Preparar y subir automáticamente los archivos HD (+5 cm) para cada ítem seleccionado
   useEffect(() => {
     if (!order || selectedItems.length === 0) return;
     const currentOrderId = order.id;
@@ -402,7 +402,7 @@ export function SendToSupplierModal({
       const previewThumb =
         item.generated_art_url || cust.master_art_url || "/samples/cat-suit.jpg";
 
-      // 1. Reutilización instantánea (0 s) si ya existe el archivo HD 300 DPI (+4 cm)
+      // 1. Reutilización instantánea (0 s) si ya existe el archivo HD 300 DPI (+5 cm)
       //    en caché de sesión o guardado en production_dispatch con la misma configuración
       if (!forceRegenerate) {
         const memCached = sessionPrintCache.get(cacheKey);
@@ -486,7 +486,7 @@ export function SendToSupplierModal({
           imageSrc = item.generated_art_url || "/samples/cat-suit.jpg";
         }
 
-        // Exportación directa de una sola pasada a JPEG 97% (calidad máxima 300 DPI +4 cm,
+        // Exportación directa de una sola pasada a JPEG 97% (calidad máxima 300 DPI +5 cm,
         // sin paso intermedio PNG gigante -> segundo canvas que duplicaba el tiempo).
         const exported = await exportPrintReadyImage(
           imageSrc,
@@ -919,13 +919,13 @@ export function SendToSupplierModal({
             />
           </div>
 
-          {/* Archivos Adjuntos HD (+4 cm) — Sin límite de peso vía Storage */}
+          {/* Archivos Adjuntos HD (+5 cm) — Sin límite de peso vía Storage */}
           <div className="p-4 rounded-2xl bg-white border border-[#E8DEC8] space-y-3">
             <div className="flex items-center justify-between gap-2">
               <span className="font-bold text-stone-800 flex items-center gap-1.5">
                 <Paperclip className="w-3.5 h-3.5 text-[#174B3D]" />
                 <span>
-                  Archivos Adjuntos para Imprenta HD (+4 cm · sin límite de
+                  Archivos Adjuntos para Imprenta HD (+{CANVAS_WRAP_BLEED_CM} cm · sin límite de
                   peso)
                 </span>
               </span>
@@ -957,7 +957,7 @@ export function SendToSupplierModal({
                       <div className="flex items-center gap-2.5 text-stone-600 py-1">
                         <Loader2 className="w-4 h-4 animate-spin text-[#174B3D] shrink-0" />
                         <span>
-                          Generando y subiendo arte HD (+4 cm) para Producto #
+                          Generando y subiendo arte HD (+{CANVAS_WRAP_BLEED_CM} cm) para Producto #
                           {globalIdx + 1}...
                         </span>
                       </div>
@@ -1009,7 +1009,7 @@ export function SendToSupplierModal({
                             onClick={() =>
                               void prepareItemRef.current?.(item, globalIdx, true)
                             }
-                            title="Volver a renderizar el archivo maestro 300 DPI (+4 cm)"
+                            title={`Volver a renderizar el archivo maestro 300 DPI (+${CANVAS_WRAP_BLEED_CM} cm)`}
                             className="inline-flex items-center gap-1 text-[11px] font-semibold text-stone-500 hover:text-[#174B3D] cursor-pointer"
                           >
                             <RefreshCw className="w-3 h-3" />

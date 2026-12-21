@@ -333,7 +333,7 @@ export function OrderMultiItemPanel({
                       </div>
                       <div>
                         <span className="text-stone-400 block text-[10px]">
-                          Impresión (+4 cm)
+                          Impresión (+{CANVAS_WRAP_BLEED_CM} cm)
                         </span>
                         <strong className="text-[#174B3D]">
                           {bleedSpec.totalCmLabel}

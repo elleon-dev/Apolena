@@ -351,7 +351,7 @@ export async function renderEmailHtml(
             attachmentLinks.length > 0
               ? `<div style="margin-top: 16px; padding: 16px 18px; background: #FFFFFF; border: 1px solid #E8DEC8; border-radius: 14px;">
                   <p style="font-size: 12px; font-weight: 700; color: #174B3D; margin: 0 0 4px;">
-                    Archivos maestros HD para imprenta (300 DPI · +4 cm por lado):
+                    Archivos maestros HD para imprenta (300 DPI · +5 cm por lado):
                   </p>
                   <p style="font-size: 11px; color: #57534E; margin: 0 0 12px;">
                     Haz clic en cada botón para descargar el archivo en máxima resolución sin compresión.
@@ -380,7 +380,7 @@ export async function renderEmailHtml(
                 ? `<div style="margin-top: 16px; padding: 12px 16px; background: #ECFDF5; border: 1px solid #A7F3D0; border-radius: 12px; font-size: 13px; color: #065F46;">
                     <strong>${attachmentNamesList.length === 1 ? "Archivo adjunto incluido:" : `Archivos adjuntos incluidos (${attachmentNamesList.length}):`}</strong><br/>
                     ${attachmentNamesList.map((name) => `• ${name}`).join("<br/>")}
-                    <div style="font-size: 11px; margin-top: 6px; color: #047857;">Listos para impresión a 300 DPI con margen de +4 cm por lado.</div>
+                    <div style="font-size: 11px; margin-top: 6px; color: #047857;">Listos para impresión a 300 DPI con margen de +5 cm por lado.</div>
                   </div>`
                 : masterUrl
                   ? `<div style="margin-top: 16px;">

@@ -87,7 +87,7 @@ export function OrderSupplierDispatchCard({
         ) : (
           <p className="text-[11px] text-stone-600 leading-relaxed">
             {isPaidFull
-              ? "El pago del 100% ya está confirmado. Envía la ficha técnica completa y el Archivo Maestro HD (+4 cm) al taller para iniciar la fabricación."
+              ? "El pago del 100% ya está confirmado. Envía la ficha técnica completa y el Archivo Maestro HD (+5 cm) al taller para iniciar la fabricación."
               : "Confirma primero el pago del 100% en Finanzas para habilitar el envío de la orden al taller."}
           </p>
         )}
