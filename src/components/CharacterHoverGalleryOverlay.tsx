@@ -2,9 +2,11 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
+import { parseCharacterVariantUrls } from "@/lib/character-variants";
 
 interface CharacterHoverGalleryOverlayProps {
   lifestylePreviewUrl?: string | null;
+  variantPreviewUrls?: string[] | null;
   showcaseImages?: string[] | null;
   altPrefix: string;
   isHovered: boolean;
@@ -30,6 +32,7 @@ interface HoverSlide {
  */
 export function CharacterHoverGalleryOverlay({
   lifestylePreviewUrl = null,
+  variantPreviewUrls = null,
   showcaseImages = null,
   altPrefix,
   isHovered,
@@ -39,10 +42,14 @@ export function CharacterHoverGalleryOverlay({
   const slides = useMemo<HoverSlide[]>(() => {
     const out: HoverSlide[] = [];
     const seen = new Set<string>();
-    const cleanLife = (lifestylePreviewUrl || "").trim();
-    if (cleanLife) {
-      out.push({ url: cleanLife, kind: "lifestyle" });
-      seen.add(cleanLife);
+    const variants = parseCharacterVariantUrls(
+      lifestylePreviewUrl,
+      variantPreviewUrls,
+    );
+    for (const variantUrl of variants) {
+      if (seen.has(variantUrl)) continue;
+      seen.add(variantUrl);
+      out.push({ url: variantUrl, kind: "lifestyle" });
     }
     if (Array.isArray(showcaseImages)) {
       for (const raw of showcaseImages) {
@@ -53,7 +60,7 @@ export function CharacterHoverGalleryOverlay({
       }
     }
     return out;
-  }, [lifestylePreviewUrl, showcaseImages]);
+  }, [lifestylePreviewUrl, variantPreviewUrls, showcaseImages]);
 
   const [hasActivated, setHasActivated] = useState(false);
   const [hoverSlideIdx, setHoverSlideIdx] = useState(0);

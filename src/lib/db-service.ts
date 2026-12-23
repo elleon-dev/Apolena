@@ -21,6 +21,11 @@ import {
   resolveCatalogCategories,
 } from "@/lib/character-categories";
 import { getCharacterShowcaseMap } from "@/lib/character-showcase";
+import {
+  MAX_CHARACTER_VARIANTS,
+  parseCharacterVariantUrls,
+  serializeCharacterVariantUrls,
+} from "@/lib/character-variants";
 import { dispatchEmailWithResend } from "@/lib/email-service";
 import { resolveAppUrl } from "@/lib/app-url";
 import { broadcastAdminOrderEvent } from "@/lib/realtime-broadcast";
@@ -1330,32 +1335,37 @@ export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
             engagementMap,
             pinnedSlugs,
           );
-          dbCharacters = sortedRows.map((c) => ({
-            id: c.slug,
-            name: c.name,
-            characterTitle: c.character_title || "",
-            category: inferCharacterCategory({
-              category: (c as any).category,
-              slug: c.slug,
-              name: c.name,
-              universe: c.universe,
-            }),
-            universe: c.universe,
-            description: c.description || "",
-            characterImageUrl: c.character_image_url,
-            maskUrl: c.mask_url || "",
-            fusionSampleUrl: c.fusion_sample_url || "",
-            lifestylePreviewUrl:
+          dbCharacters = sortedRows.map((c) => {
+            const variantUrls = parseCharacterVariantUrls(
               c.lifestyle_preview_url || lifestyleMap.get(c.slug) || "",
-            showcaseImages: (
-              showcaseMap[c.slug.trim().toLowerCase()] || []
-            ).map((e) => e.imageUrl),
-            accentColor: c.accent_color || "bg-terracotta-500",
-            tagColor: c.tag_color || "bg-white/90 text-stone-800 border-stone-200/80",
-            prompt: c.prompt || "",
-            negativePrompt: c.negative_prompt || "",
-            isAvailable: c.is_available,
-          }));
+            );
+            return {
+              id: c.slug,
+              name: c.name,
+              characterTitle: c.character_title || "",
+              category: inferCharacterCategory({
+                category: (c as any).category,
+                slug: c.slug,
+                name: c.name,
+                universe: c.universe,
+              }),
+              universe: c.universe,
+              description: c.description || "",
+              characterImageUrl: c.character_image_url,
+              maskUrl: c.mask_url || "",
+              fusionSampleUrl: c.fusion_sample_url || "",
+              lifestylePreviewUrl: variantUrls[0] || "",
+              variantPreviewUrls: variantUrls,
+              showcaseImages: (
+                showcaseMap[c.slug.trim().toLowerCase()] || []
+              ).map((e) => e.imageUrl),
+              accentColor: c.accent_color || "bg-terracotta-500",
+              tagColor: c.tag_color || "bg-white/90 text-stone-800 border-stone-200/80",
+              prompt: c.prompt || "",
+              negativePrompt: c.negative_prompt || "",
+              isAvailable: c.is_available,
+            };
+          });
         }
       } catch (charErr) {
         console.warn("Prisma characterTemplate fetch fallback:", charErr);
@@ -1530,29 +1540,33 @@ export async function getWallArtCharacters(
         engagementMap,
         pinnedSlugs,
       );
-      return sortedRows.map((c) => ({
-        id: c.slug,
-        name: c.name,
-        characterTitle: c.character_title || "",
-        category: inferCharacterCategory({
-          category: (c as any).category,
-          slug: c.slug,
+      return sortedRows.map((c) => {
+        const variantUrls = parseCharacterVariantUrls(c.lifestyle_preview_url);
+        return {
+          id: c.slug,
           name: c.name,
+          characterTitle: c.character_title || "",
+          category: inferCharacterCategory({
+            category: (c as any).category,
+            slug: c.slug,
+            name: c.name,
+            universe: c.universe,
+          }),
           universe: c.universe,
-        }),
-        universe: c.universe,
-        description: c.description || "",
-        characterImageUrl: c.character_image_url,
-        maskUrl: c.mask_url || "",
-        fusionSampleUrl: c.fusion_sample_url || c.character_image_url,
-        lifestylePreviewUrl: c.lifestyle_preview_url || "",
-        accentColor: c.accent_color || "bg-terracotta-500",
-        tagColor:
-          c.tag_color || "bg-white/90 text-stone-800 border-stone-200/80",
-        prompt: c.prompt || "",
-        negativePrompt: c.negative_prompt || "",
-        isAvailable: c.is_available,
-      }));
+          description: c.description || "",
+          characterImageUrl: c.character_image_url,
+          maskUrl: c.mask_url || "",
+          fusionSampleUrl: c.fusion_sample_url || c.character_image_url,
+          lifestylePreviewUrl: variantUrls[0] || "",
+          variantPreviewUrls: variantUrls,
+          accentColor: c.accent_color || "bg-terracotta-500",
+          tagColor:
+            c.tag_color || "bg-white/90 text-stone-800 border-stone-200/80",
+          prompt: c.prompt || "",
+          negativePrompt: c.negative_prompt || "",
+          isAvailable: c.is_available,
+        };
+      });
     } catch (e) {
       console.warn("getWallArtCharacters db error:", e);
     }
@@ -1576,6 +1590,7 @@ export async function getWallArtCharacterById(
           : { slug: characterId },
       });
       if (row) {
+        const variantUrls = parseCharacterVariantUrls(row.lifestyle_preview_url);
         return {
           id: row.slug,
           name: row.name,
@@ -1591,7 +1606,8 @@ export async function getWallArtCharacterById(
           characterImageUrl: row.character_image_url,
           maskUrl: row.mask_url || "",
           fusionSampleUrl: row.fusion_sample_url || row.character_image_url,
-          lifestylePreviewUrl: row.lifestyle_preview_url || "",
+          lifestylePreviewUrl: variantUrls[0] || "",
+          variantPreviewUrls: variantUrls,
           accentColor: row.accent_color || "bg-terracotta-500",
           tagColor:
             row.tag_color || "bg-white/90 text-stone-800 border-stone-200/80",
@@ -1624,8 +1640,13 @@ export async function upsertSingleCharacterTemplate(
   const slug =
     (character.id || "").trim() || `char-${Date.now().toString().slice(-5)}`;
 
+  const rawVariants = parseCharacterVariantUrls(
+    character.lifestylePreviewUrl,
+    character.variantPreviewUrls,
+  ).slice(0, MAX_CHARACTER_VARIANTS);
+
   // Externalizar solo las imágenes nuevas en paralelo (O(1) independientemente de cuántos personajes existan)
-  const [extCharImg, extFusionImg, extLifestyleImg] = await Promise.all([
+  const [extCharImg, extFusionImg, extVariantImgs] = await Promise.all([
     externalizeBase64Image(character.characterImageUrl, "characters", {
       maxDimension: 900,
       quality: 82,
@@ -1637,12 +1658,15 @@ export async function upsertSingleCharacterTemplate(
           quality: 82,
         })
       : Promise.resolve(null),
-    character.lifestylePreviewUrl
-      ? externalizeBase64Image(character.lifestylePreviewUrl, "characters", {
+    Promise.all(
+      rawVariants.map(async (variantUrl) => {
+        const ext = await externalizeBase64Image(variantUrl, "characters", {
           maxDimension: 1000,
           quality: 84,
-        })
-      : Promise.resolve(null),
+        });
+        return ext || variantUrl;
+      }),
+    ),
   ]);
 
   const finalCharImage = extCharImg || character.characterImageUrl;
@@ -1650,9 +1674,11 @@ export async function upsertSingleCharacterTemplate(
     character.fusionSampleUrl === character.characterImageUrl
       ? finalCharImage
       : extFusionImg || character.fusionSampleUrl || finalCharImage;
-  const finalLifestyleImage = character.lifestylePreviewUrl
-    ? extLifestyleImg || character.lifestylePreviewUrl
-    : "";
+  const finalVariantUrls = extVariantImgs
+    .map((u) => (u || "").trim())
+    .filter(Boolean)
+    .slice(0, MAX_CHARACTER_VARIANTS);
+  const finalLifestyleImage = finalVariantUrls[0] || "";
 
   const resolvedCategory = inferCharacterCategory({
     category: character.category,
@@ -1679,7 +1705,7 @@ export async function upsertSingleCharacterTemplate(
       "human face, deformed mouth, cartoon, plastic, blurry, bad anatomy",
     is_available: character.isAvailable !== false,
   };
-  const lifestyleVal = finalLifestyleImage || null;
+  const lifestyleVal = serializeCharacterVariantUrls(finalVariantUrls);
 
   if (isDatabaseConfigured()) {
     try {
@@ -1723,6 +1749,7 @@ export async function upsertSingleCharacterTemplate(
     characterImageUrl: finalCharImage,
     fusionSampleUrl: finalFusionImage,
     lifestylePreviewUrl: finalLifestyleImage,
+    variantPreviewUrls: finalVariantUrls,
     isAvailable: character.isAvailable !== false,
   };
 }
@@ -1742,29 +1769,38 @@ export async function updateProductCustomizationConfig(
     updates.customization_config = {
       ...updates.customization_config,
       characters: await Promise.all(
-        updates.customization_config.characters.map(async (ch) => ({
-          ...ch,
-          characterImageUrl:
-            (await externalizeBase64Image(ch.characterImageUrl, "characters", {
-              maxDimension: 900,
-              quality: 82,
-            })) || ch.characterImageUrl,
-          fusionSampleUrl:
-            (await externalizeBase64Image(ch.fusionSampleUrl, "characters", {
-              maxDimension: 900,
-              quality: 82,
-            })) || ch.fusionSampleUrl,
-          lifestylePreviewUrl: ch.lifestylePreviewUrl
-            ? (await externalizeBase64Image(
-                ch.lifestylePreviewUrl,
-                "characters",
-                {
+        updates.customization_config.characters.map(async (ch) => {
+          const rawVariants = parseCharacterVariantUrls(
+            ch.lifestylePreviewUrl,
+            ch.variantPreviewUrls,
+          ).slice(0, MAX_CHARACTER_VARIANTS);
+          const externalizedVariants = (
+            await Promise.all(
+              rawVariants.map(async (vUrl) => {
+                const ext = await externalizeBase64Image(vUrl, "characters", {
                   maxDimension: 1000,
                   quality: 84,
-                },
-              )) || ch.lifestylePreviewUrl
-            : "",
-        })),
+                });
+                return ext || vUrl;
+              }),
+            )
+          ).filter(Boolean);
+          return {
+            ...ch,
+            characterImageUrl:
+              (await externalizeBase64Image(ch.characterImageUrl, "characters", {
+                maxDimension: 900,
+                quality: 82,
+              })) || ch.characterImageUrl,
+            fusionSampleUrl:
+              (await externalizeBase64Image(ch.fusionSampleUrl, "characters", {
+                maxDimension: 900,
+                quality: 82,
+              })) || ch.fusionSampleUrl,
+            lifestylePreviewUrl: externalizedVariants[0] || "",
+            variantPreviewUrls: externalizedVariants,
+          };
+        }),
       ),
     };
   }
@@ -1843,7 +1879,10 @@ export async function updateProductCustomizationConfig(
               is_available: ch.isAvailable !== false,
               position: i,
             };
-            const lifestyleVal = ch.lifestylePreviewUrl || null;
+            const lifestyleVal = serializeCharacterVariantUrls(
+              ch.variantPreviewUrls,
+              ch.lifestylePreviewUrl,
+            );
 
             try {
               await prisma.characterTemplate.upsert({
@@ -1980,30 +2019,35 @@ export async function updateProductCustomizationConfig(
           engagementMap,
           pinnedSlugs,
         );
-        dbCharacters = sortedRows.map((c) => ({
-          id: c.slug,
-          name: c.name,
-          characterTitle: c.character_title || "",
-          category: inferCharacterCategory({
-            category: (c as any).category,
-            slug: c.slug,
-            name: c.name,
-            universe: c.universe,
-          }),
-          universe: c.universe,
-          description: c.description || "",
-          characterImageUrl: c.character_image_url,
-          maskUrl: c.mask_url || "",
-          fusionSampleUrl: c.fusion_sample_url || "",
-          lifestylePreviewUrl:
+        dbCharacters = sortedRows.map((c) => {
+          const variantUrls = parseCharacterVariantUrls(
             c.lifestyle_preview_url || freshLifestyleMap.get(c.slug) || "",
-          accentColor: c.accent_color || "bg-terracotta-500",
-          tagColor:
-            c.tag_color || "bg-white/90 text-stone-800 border-stone-200/80",
-          prompt: c.prompt || "",
-          negativePrompt: c.negative_prompt || "",
-          isAvailable: c.is_available,
-        }));
+          );
+          return {
+            id: c.slug,
+            name: c.name,
+            characterTitle: c.character_title || "",
+            category: inferCharacterCategory({
+              category: (c as any).category,
+              slug: c.slug,
+              name: c.name,
+              universe: c.universe,
+            }),
+            universe: c.universe,
+            description: c.description || "",
+            characterImageUrl: c.character_image_url,
+            maskUrl: c.mask_url || "",
+            fusionSampleUrl: c.fusion_sample_url || "",
+            lifestylePreviewUrl: variantUrls[0] || "",
+            variantPreviewUrls: variantUrls,
+            accentColor: c.accent_color || "bg-terracotta-500",
+            tagColor:
+              c.tag_color || "bg-white/90 text-stone-800 border-stone-200/80",
+            prompt: c.prompt || "",
+            negativePrompt: c.negative_prompt || "",
+            isAvailable: c.is_available,
+          };
+        });
       } catch {}
 
       const normConfig = normalizeWallArtCustomizationConfig(

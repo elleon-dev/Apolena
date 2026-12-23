@@ -29,6 +29,7 @@ import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import { PetInscriptionCard } from "@/components/canvas/PetInscriptionCard";
 import { LeadEmailGateModal } from "@/components/LeadEmailGateModal";
 import { CharacterHoverGalleryOverlay } from "@/components/CharacterHoverGalleryOverlay";
+import { parseCharacterVariantUrls } from "@/lib/character-variants";
 import {
   collectKnownStudioJobIds,
   getKnownLeadEmail,
@@ -2394,9 +2395,13 @@ export default function personalizedWallArt() {
                         selectedCharacter.id === char.id;
                       const isTopPopular =
                         idx < 3 && selectedCategory === "Todos";
+                      const variantPreviewUrls = parseCharacterVariantUrls(
+                        char.lifestylePreviewUrl,
+                        char.variantPreviewUrls,
+                      );
                       const extraGallerySet = new Set<string>();
-                      if (char.lifestylePreviewUrl?.trim()) {
-                        extraGallerySet.add(char.lifestylePreviewUrl.trim());
+                      for (const url of variantPreviewUrls) {
+                        extraGallerySet.add(url);
                       }
                       if (Array.isArray(char.showcaseImages)) {
                         for (const url of char.showcaseImages) {
@@ -2487,6 +2492,7 @@ export default function personalizedWallArt() {
                               {extraGalleryCount > 0 && (
                                 <CharacterHoverGalleryOverlay
                                   lifestylePreviewUrl={char.lifestylePreviewUrl}
+                                  variantPreviewUrls={variantPreviewUrls}
                                   showcaseImages={char.showcaseImages}
                                   altPrefix={char.name}
                                   isHovered={hoveredStep1CharId === char.id}

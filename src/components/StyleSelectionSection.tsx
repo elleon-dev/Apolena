@@ -20,6 +20,7 @@ import {
 import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
 import { useInfiniteHorizontalTrack } from "@/lib/useInfiniteHorizontalTrack";
 import { CharacterHoverGalleryOverlay } from "@/components/CharacterHoverGalleryOverlay";
+import { parseCharacterVariantUrls } from "@/lib/character-variants";
 
 interface StyleSelectionSectionProps {
   initialCharacters?: FamousCharacter[];
@@ -479,10 +480,14 @@ export default function StyleSelectionSection({
                 const displayImage =
                   char.fusionSampleUrl || char.characterImageUrl;
                 const hoverLifestyleImage = char.lifestylePreviewUrl || "";
+                const variantPreviewUrls = parseCharacterVariantUrls(
+                  hoverLifestyleImage,
+                  char.variantPreviewUrls,
+                );
                 const showcaseImages = char.showcaseImages || [];
                 const extraGallerySet = new Set<string>();
-                if (hoverLifestyleImage.trim()) {
-                  extraGallerySet.add(hoverLifestyleImage.trim());
+                for (const u of variantPreviewUrls) {
+                  extraGallerySet.add(u);
                 }
                 for (const u of showcaseImages) {
                   if (u?.trim()) extraGallerySet.add(u.trim());
@@ -626,6 +631,7 @@ export default function StyleSelectionSection({
                           {hasHoverGallery && (
                             <CharacterHoverGalleryOverlay
                               lifestylePreviewUrl={hoverLifestyleImage}
+                              variantPreviewUrls={variantPreviewUrls}
                               showcaseImages={showcaseImages}
                               altPrefix={displayName}
                               isHovered={isCardHovered}

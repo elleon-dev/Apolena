@@ -27,6 +27,10 @@ import {
   type PetInscriptionColorId,
 } from "@/lib/pet-inscription";
 import {
+  MAX_CHARACTER_VARIANTS,
+  parseCharacterVariantUrls,
+} from "@/lib/character-variants";
+import {
   AdminDashboardSidebar,
   ADMIN_TAB_META,
   type AdminDashboardTab,
@@ -341,6 +345,7 @@ export default function AdminDashboardPage() {
     characterImageUrl: "",
     fusionSampleUrl: "",
     lifestylePreviewUrl: "",
+    variantPreviewUrls: [],
     prompt: "",
     negativePrompt:
       "human face, human hands, cartoon, illustration, low quality, blurry, deformed eyes",
@@ -1698,6 +1703,7 @@ export default function AdminDashboardPage() {
       characterImageUrl: "",
       fusionSampleUrl: "",
       lifestylePreviewUrl: "",
+      variantPreviewUrls: [],
       prompt: "",
       negativePrompt:
         "human face, human hands, cartoon, illustration, low quality, blurry, deformed eyes",
@@ -1711,9 +1717,14 @@ export default function AdminDashboardPage() {
     setAnalysisSuccessMsg(null);
     setAnalysisErrorMsg(null);
     setShowAdvancedSample(false);
+    const existingVariants = parseCharacterVariantUrls(
+      char.lifestylePreviewUrl,
+      char.variantPreviewUrls,
+    );
     setCharForm({
       ...char,
-      lifestylePreviewUrl: char.lifestylePreviewUrl || "",
+      lifestylePreviewUrl: existingVariants[0] || "",
+      variantPreviewUrls: existingVariants,
       isAvailable: char.isAvailable !== false,
     });
     setShowCharacterModal(true);
@@ -1749,6 +1760,11 @@ export default function AdminDashboardPage() {
       cleanId = candidateId;
     }
 
+    const cleanVariantUrls = parseCharacterVariantUrls(
+      charForm.lifestylePreviewUrl,
+      charForm.variantPreviewUrls,
+    ).slice(0, MAX_CHARACTER_VARIANTS);
+
     const characterRecord: FamousCharacter = {
       ...charForm,
       id: cleanId,
@@ -1756,7 +1772,8 @@ export default function AdminDashboardPage() {
         charForm.characterTitle || charForm.name || "Colección Apolena",
       universe: charForm.universe || "Colección Apolena",
       fusionSampleUrl: charForm.fusionSampleUrl || charForm.characterImageUrl,
-      lifestylePreviewUrl: charForm.lifestylePreviewUrl || "",
+      lifestylePreviewUrl: cleanVariantUrls[0] || "",
+      variantPreviewUrls: cleanVariantUrls,
       maskUrl: charForm.maskUrl || "/masks/default-mask.png",
       tagColor:
         charForm.tagColor || "bg-white/90 text-stone-800 border-stone-200/80",
@@ -5709,135 +5726,211 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                       )}
                     </div>
 
-                    {/* PASO 1B: IMAGEN DE RESULTADO EN PARED / ENTORNO (HOVER EN LANDING) */}
-                    <div className="space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <label className="text-xs font-bold text-stone-800 flex items-center gap-1.5">
-                          <span>2. Imagen en Pared / Resultado Final</span>
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-cream-100 text-stone-600 border border-cream-200">
-                            Opcional · Hover en landing
-                          </span>
-                        </label>
-                      </div>
+                    {/* PASO 2: MEJORES VARIANTES DEL PERSONAJE (HASTA 10 IMÁGENES EN GALERÍA / HOVER) */}
+                    {(() => {
+                      const currentVariants = parseCharacterVariantUrls(
+                        charForm.lifestylePreviewUrl,
+                        charForm.variantPreviewUrls,
+                      );
+                      const remainingSlots = Math.max(
+                        0,
+                        MAX_CHARACTER_VARIANTS - currentVariants.length,
+                      );
 
-                      {!charForm.lifestylePreviewUrl ? (
-                        <label className="flex items-center gap-3.5 p-3.5 rounded-2xl border border-dashed border-cream-300 bg-cream-50/40 hover:bg-cream-50 hover:border-[#174B3D]/50 transition-all cursor-pointer">
-                          <div className="w-11 h-11 rounded-xl bg-white border border-cream-200 flex items-center justify-center shrink-0 text-[#174B3D]">
-                            <ImagePlus className="w-5 h-5" />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <span className="text-xs font-bold text-stone-800 block">
-                              Subir foto del cuadro en pared o junto a la mascota
-                            </span>
-                            <span className="text-[11px] text-stone-500 block mt-0.5">
-                              Se mostrará suavemente cuando el cliente pase el cursor sobre este estilo en la landing page.
-                            </span>
-                          </div>
-                          <span className="px-3 py-1.5 rounded-full bg-white border border-cream-200 text-[11px] font-semibold text-stone-700 shrink-0">
-                            Subir imagen
-                          </span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={(e) => {
-                              if (e.target.files?.[0]) {
-                                handleImageFileToDataUrl(
-                                  e.target.files[0],
-                                  (dataUrl) => {
-                                    setCharForm((prev) => ({
-                                      ...prev,
-                                      lifestylePreviewUrl: dataUrl,
-                                    }));
-                                  },
-                                );
+                      const handleAddVariantFiles = (files: FileList | null) => {
+                        if (!files || files.length === 0) return;
+                        if (remainingSlots <= 0) {
+                          showToast(
+                            "error",
+                            `Solo puedes subir hasta ${MAX_CHARACTER_VARIANTS} variantes por personaje.`,
+                          );
+                          return;
+                        }
+                        const selectedFiles = Array.from(files).slice(
+                          0,
+                          remainingSlots,
+                        );
+                        if (files.length > remainingSlots) {
+                          showToast(
+                            "error",
+                            `Límite de ${MAX_CHARACTER_VARIANTS} imágenes alcanzado. Se agregaron las primeras ${remainingSlots}.`,
+                          );
+                        }
+                        selectedFiles.forEach((file) => {
+                          handleImageFileToDataUrl(file, (dataUrl) => {
+                            setCharForm((prev) => {
+                              const prevList = parseCharacterVariantUrls(
+                                prev.lifestylePreviewUrl,
+                                prev.variantPreviewUrls,
+                              );
+                              if (prevList.length >= MAX_CHARACTER_VARIANTS) {
+                                return prev;
                               }
-                            }}
-                            className="hidden"
-                          />
-                        </label>
-                      ) : (
-                        <div className="p-3.5 rounded-2xl border border-cream-200 bg-cream-50/50 flex flex-col sm:flex-row items-center gap-3.5">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPreviewCharacterImage({
-                                url: charForm.lifestylePreviewUrl || "",
-                                title: `${charForm.name || "Estilo"} · Vista en pared`,
-                                subtitle: "Imagen de resultado final al hacer hover en la landing",
-                              })
-                            }
-                            className="group/life relative w-20 h-20 rounded-xl overflow-hidden border border-cream-200 bg-white shrink-0 cursor-zoom-in"
-                          >
-                            <img
-                              src={charForm.lifestylePreviewUrl}
-                              alt="Vista en pared / resultado final"
-                              className="w-full h-full object-cover group-hover/life:scale-105 transition-transform duration-300"
-                            />
-                          </button>
-                          <div className="flex-1 min-w-0 space-y-2 text-left w-full">
-                            <div>
-                              <span className="text-xs font-semibold text-stone-900 block">
-                                Imagen de resultado en pared cargada
+                              const nextList = [...prevList, dataUrl].slice(
+                                0,
+                                MAX_CHARACTER_VARIANTS,
+                              );
+                              return {
+                                ...prev,
+                                lifestylePreviewUrl: nextList[0] || "",
+                                variantPreviewUrls: nextList,
+                              };
+                            });
+                          });
+                        });
+                      };
+
+                      const handleRemoveVariantAt = (idxToRemove: number) => {
+                        setCharForm((prev) => {
+                          const prevList = parseCharacterVariantUrls(
+                            prev.lifestylePreviewUrl,
+                            prev.variantPreviewUrls,
+                          );
+                          const nextList = prevList.filter(
+                            (_, idx) => idx !== idxToRemove,
+                          );
+                          return {
+                            ...prev,
+                            lifestylePreviewUrl: nextList[0] || "",
+                            variantPreviewUrls: nextList,
+                          };
+                        });
+                      };
+
+                      return (
+                        <div className="space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <label className="text-xs font-bold text-stone-800 flex flex-wrap items-center gap-1.5">
+                              <span>2. Mejores Variantes del Personaje</span>
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-cream-100 text-stone-600 border border-cream-200">
+                                Opcional · Hasta {MAX_CHARACTER_VARIANTS} imágenes
                               </span>
-                              <span className="text-[11px] text-stone-500">
-                                Visible al pasar el cursor sobre el estilo en la landing page.
-                              </span>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setPreviewCharacterImage({
-                                    url: charForm.lifestylePreviewUrl || "",
-                                    title: `${charForm.name || "Estilo"} · Vista en pared`,
-                                    subtitle: "Imagen de resultado final al hacer hover en la landing",
-                                  })
-                                }
-                                className="px-3 py-1 rounded-full bg-white hover:bg-cream-100 text-stone-800 font-semibold text-[11px] inline-flex items-center gap-1.5 border border-cream-200 cursor-pointer"
-                              >
-                                <Maximize2 className="w-3 h-3 text-terracotta-600" />
-                                <span>Ver completa</span>
-                              </button>
-                              <label className="px-3 py-1 rounded-full bg-white hover:bg-cream-100 text-stone-700 font-semibold text-[11px] inline-flex items-center gap-1.5 border border-cream-200 cursor-pointer">
-                                <ImagePlus className="w-3 h-3" />
-                                <span>Cambiar</span>
-                                <input
-                                  type="file"
-                                  accept="image/*"
-                                  onChange={(e) => {
-                                    if (e.target.files?.[0]) {
-                                      handleImageFileToDataUrl(
-                                        e.target.files[0],
-                                        (dataUrl) => {
-                                          setCharForm((prev) => ({
-                                            ...prev,
-                                            lifestylePreviewUrl: dataUrl,
-                                          }));
-                                        },
-                                      );
-                                    }
-                                  }}
-                                  className="hidden"
-                                />
-                              </label>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setCharForm((prev) => ({
-                                    ...prev,
-                                    lifestylePreviewUrl: "",
-                                  }))
-                                }
-                                className="px-3 py-1 rounded-full bg-white hover:bg-red-50 text-red-600 font-semibold text-[11px] inline-flex items-center gap-1 border border-red-200 cursor-pointer"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                                <span>Quitar</span>
-                              </button>
-                            </div>
+                            </label>
+                            <span className="text-[11px] font-semibold text-stone-500 tabular-nums">
+                              {currentVariants.length} / {MAX_CHARACTER_VARIANTS}
+                            </span>
                           </div>
+
+                          {currentVariants.length === 0 ? (
+                            <label className="flex items-center gap-3.5 p-3.5 rounded-2xl border border-dashed border-cream-300 bg-cream-50/40 hover:bg-cream-50 hover:border-[#174B3D]/50 transition-all cursor-pointer">
+                              <div className="w-11 h-11 rounded-xl bg-white border border-cream-200 flex items-center justify-center shrink-0 text-[#174B3D]">
+                                <ImagePlus className="w-5 h-5" />
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <span className="text-xs font-bold text-stone-800 block">
+                                  Subir mejores variantes de este personaje
+                                </span>
+                                <span className="text-[11px] text-stone-500 block mt-0.5">
+                                  Puedes seleccionar varias fotos a la vez (máx.{" "}
+                                  {MAX_CHARACTER_VARIANTS}). Se mostrarán al pasar el
+                                  cursor o tocar el estilo en la tienda.
+                                </span>
+                              </div>
+                              <span className="px-3 py-1.5 rounded-full bg-white border border-cream-200 text-[11px] font-semibold text-stone-700 shrink-0">
+                                Subir imágenes
+                              </span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                multiple
+                                onChange={(e) => {
+                                  handleAddVariantFiles(e.target.files);
+                                  e.target.value = "";
+                                }}
+                                className="hidden"
+                              />
+                            </label>
+                          ) : (
+                            <div className="p-3.5 rounded-2xl border border-cream-200 bg-cream-50/50 space-y-3">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="text-[11px] text-stone-500">
+                                  Visibles en la galería al pasar el cursor o tocar el
+                                  estilo en la landing y el estudio.
+                                </p>
+                                {remainingSlots > 0 && (
+                                  <label className="px-3 py-1 rounded-full bg-white hover:bg-cream-100 text-[#174B3D] font-semibold text-[11px] inline-flex items-center gap-1.5 border border-[#174B3D]/25 cursor-pointer shrink-0">
+                                    <ImagePlus className="w-3.5 h-3.5" />
+                                    <span>Agregar ({remainingSlots} disp.)</span>
+                                    <input
+                                      type="file"
+                                      accept="image/*"
+                                      multiple
+                                      onChange={(e) => {
+                                        handleAddVariantFiles(e.target.files);
+                                        e.target.value = "";
+                                      }}
+                                      className="hidden"
+                                    />
+                                  </label>
+                                )}
+                              </div>
+
+                              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
+                                {currentVariants.map((variantUrl, idx) => (
+                                  <div
+                                    key={`${variantUrl.slice(0, 48)}-${idx}`}
+                                    className="group/var relative aspect-[4/5] rounded-xl overflow-hidden border border-cream-200 bg-white shadow-2xs"
+                                  >
+                                    <img
+                                      src={variantUrl}
+                                      alt={`Variante ${idx + 1} de ${charForm.name || "personaje"}`}
+                                      className="w-full h-full object-cover"
+                                    />
+                                    <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-black/60 text-white text-[9px] font-bold leading-none">
+                                      #{idx + 1}
+                                    </span>
+                                    <div className="absolute inset-x-1 bottom-1 flex items-center justify-between gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setPreviewCharacterImage({
+                                            url: variantUrl,
+                                            title: `${charForm.name || "Estilo"} · Variante #${idx + 1}`,
+                                            subtitle:
+                                              "Mejores variantes del personaje (visible en hover y galería)",
+                                          })
+                                        }
+                                        title="Ver completa"
+                                        className="w-6 h-6 rounded-full bg-white/95 hover:bg-white text-stone-800 flex items-center justify-center shadow-xs cursor-pointer"
+                                      >
+                                        <Maximize2 className="w-3 h-3" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRemoveVariantAt(idx)}
+                                        title="Quitar variante"
+                                        className="w-6 h-6 rounded-full bg-white/95 hover:bg-red-50 text-red-600 flex items-center justify-center shadow-xs cursor-pointer"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+
+                                {remainingSlots > 0 && (
+                                  <label className="aspect-[4/5] rounded-xl border border-dashed border-cream-300 bg-white/70 hover:bg-white hover:border-[#174B3D]/50 flex flex-col items-center justify-center gap-1 text-[#174B3D] cursor-pointer transition-all">
+                                    <ImagePlus className="w-4 h-4" />
+                                    <span className="text-[10px] font-semibold">
+                                      Añadir
+                                    </span>
+                                    <input
+                                      type="file"
+                                      accept="image/*"
+                                      multiple
+                                      onChange={(e) => {
+                                        handleAddVariantFiles(e.target.files);
+                                        e.target.value = "";
+                                      }}
+                                      className="hidden"
+                                    />
+                                  </label>
+                                )}
+                              </div>
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
+                      );
+                    })()}
 
                     {/* PASO 2: CAMPOS ESENCIALES DEL PERSONAJE */}
                     <div className="pt-2 border-t border-cream-200 space-y-3.5">
