@@ -1,35 +1,116 @@
 import dynamic from "next/dynamic";
 import Header from "@/components/Header";
-import BannerCarousel, {
-  type HeroProductOffer,
-} from "@/components/BannerCarousel";
-import HomePromoBannerSection, {
-  type HomeActivePromoProduct,
-} from "@/components/HomePromoBannerSection";
+import BannerCarousel from "@/components/BannerCarousel";
 import StyleSelectionSection from "@/components/StyleSelectionSection";
-import FotolienzoHomeSection from "@/components/FotolienzoHomeSection";
-import HolidayCampaignBanner from "@/components/HolidayCampaignBanner";
-import StepsSection from "@/components/StepsSection";
-import AboutSection from "@/components/AboutSection";
+import HomeFinalCtaSection from "@/components/HomeFinalCtaSection";
 import Footer from "@/components/Footer";
+import MobileStickyHomeCta from "@/components/MobileStickyHomeCta";
+import FloatingWhatsappSupport from "@/components/FloatingWhatsappSupport";
+import CommunityGallerySection from "@/components/CommunityGallerySection";
+import RealDeliveriesGallerySection from "@/components/RealDeliveriesGallerySection";
+import type { HomeActivePromoProduct } from "@/components/HomePromoBannerSection";
+import type { FaqSizePriceItem } from "@/components/FaqSection";
 import {
+  getPlatformSettings,
   getProducts,
-  getWallArtCharacters,
   type ProductRecord,
 } from "@/lib/db-service";
 import { applyPricingDiscountToSizes } from "@/lib/pricing-discounts";
+import { resolveCatalogCategories } from "@/lib/character-categories";
+import { getFlattenedShowcaseGallery } from "@/lib/character-showcase";
 import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
+import type { FamousCharacter } from "@/data/characters";
 
+// Secciones below-the-fold cargadas en chunks independientes para un bundle inicial ultra ligero
 const TestimonialsSection = dynamic(
   () => import("@/components/TestimonialsSection"),
 );
-const FaqSection = dynamic(() => import("@/components/FaqSection"));
-const HolidayGrinchWidget = dynamic(
-  () => import("@/components/HolidayGrinchWidget"),
+const GoogleReviewsSection = dynamic(
+  () => import("@/components/GoogleReviewsSection"),
 );
+const StepsSection = dynamic(() => import("@/components/StepsSection"));
+const HomePromoBannerSection = dynamic(
+  () => import("@/components/HomePromoBannerSection"),
+);
+const FotolienzoHomeSection = dynamic(
+  () => import("@/components/FotolienzoHomeSection"),
+);
+const HolidayCampaignBanner = dynamic(
+  () => import("@/components/HolidayCampaignBanner"),
+);
+const FaqSection = dynamic(() => import("@/components/FaqSection"));
 
 // ISR cada 60s: sirve el Home desde el Edge CDN en ~50 ms (mejora directa en tasa de carga Meta Ads)
 export const revalidate = 60;
+
+const FAQ_SIZE_COPY_BY_DIM: Record<
+  string,
+  { badge: string; isFavorite?: boolean; description: string }
+> = {
+  "20 × 30 cm": {
+    badge: "Compacto",
+    description: "Ideal para escritorios, repisas o un regalo.",
+  },
+  "30 × 40 cm": {
+    badge: "Favorito",
+    isFavorite: true,
+    description: "Perfecto para dormitorios y rincones acogedores.",
+  },
+  "40 × 60 cm": {
+    badge: "Más elegido",
+    description: "Equilibrio ideal para sala o espacio principal.",
+  },
+  "50 × 70 cm": {
+    badge: "Protagonista",
+    description: "Gran presencia para sala o entrada.",
+  },
+  "60 × 90 cm": {
+    badge: "Gran formato",
+    description: "Máximo impacto visual en paredes amplias.",
+  },
+};
+
+function resolveBaseFromPrice(product?: ProductRecord): number {
+  const sizes = product?.customization_config?.sizes;
+  if (!Array.isArray(sizes) || sizes.length === 0) {
+    return Number(product?.base_price) || 160;
+  }
+  const active = sizes.filter((s) => s.isAvailable !== false);
+  if (active.length === 0) return Number(product?.base_price) || 160;
+  return active.reduce(
+    (min, s) => (s.pricePen < min ? s.pricePen : min),
+    active[0].pricePen,
+  );
+}
+
+function buildFaqSizesFromProduct(product?: ProductRecord): FaqSizePriceItem[] {
+  const cfg = product?.customization_config;
+  if (!cfg || !Array.isArray(cfg.sizes) || cfg.sizes.length === 0) return [];
+  const activeSizes = cfg.sizes.filter((s) => s.isAvailable !== false);
+  if (activeSizes.length === 0) return [];
+
+  const resolved = applyPricingDiscountToSizes(activeSizes, cfg.pricingDiscount);
+  return resolved.map((size) => {
+    const dimKey = size.cmDimensions.replace(/\s*x\s*/gi, " × ").trim();
+    const copy = FAQ_SIZE_COPY_BY_DIM[dimKey] || {
+      badge: "300 DPI",
+      description: "Lienzo Fine Art tensado a mano listo para colgar.",
+    };
+    return {
+      dimension: dimKey,
+      badge: copy.badge,
+      isFavorite: copy.isFavorite,
+      description: copy.description,
+      pricePen: size.pricePen,
+      originalPricePen:
+        size.isPromoApplied &&
+        size.originalPricePen &&
+        size.originalPricePen > size.pricePen
+          ? size.originalPricePen
+          : null,
+    };
+  });
+}
 
 function extractHomeActivePromos(
   products: ProductRecord[],
@@ -86,10 +167,10 @@ function extractHomeActivePromos(
     );
     const allDiscounted = discountedSizes.length === activeSizes.length;
     const scopeLabel = allDiscounted
-      ? "En todas las medidas"
+      ? "Descuento automático en todas las medidas"
       : discountedSizes.length === 1
-        ? `En ${discountedSizes[0].cmDimensions}`
-        : `En ${discountedSizes.length} medidas seleccionadas`;
+        ? `Descuento automático en medida ${discountedSizes[0].cmDimensions}`
+        : `Descuento automático en ${discountedSizes.length} medidas seleccionadas`;
 
     const bestDiscounted = discountedSizes.reduce((best, s) => {
       const sPct =
@@ -112,8 +193,14 @@ function extractHomeActivePromos(
         ? "fixed"
         : "percentage";
     const resolvedValue = isSizeOwn
-      ? Number(bestDiscounted.sizeDiscount?.value || bestDiscounted.promoDiscountPen || 0)
-      : Number(cfg.pricingDiscount?.value || bestDiscounted.promoDiscountPen || 0);
+      ? Number(
+          bestDiscounted.sizeDiscount?.value ||
+            bestDiscounted.promoDiscountPen ||
+            0,
+        )
+      : Number(
+          cfg.pricingDiscount?.value || bestDiscounted.promoDiscountPen || 0,
+        );
 
     results.push({
       slug: spec.slug,
@@ -142,86 +229,106 @@ function extractHomeActivePromos(
   return results;
 }
 
-function extractHeroProductOffers(
-  products: ProductRecord[],
-): HeroProductOffer[] {
-  const specs: Array<{
-    slug: "cuadros-personalizados" | "fotolienzo";
-    label: string;
-    hint: string;
-    href: string;
-  }> = [
-    {
-      slug: "cuadros-personalizados",
-      label: "Estilos Personalizados",
-      hint: "Retrato con IA · 20+ estilos",
-      href: "/products/cuadros-personalizados?step=1",
-    },
-    {
-      slug: "fotolienzo",
-      label: "Fotolienzo",
-      hint: "Tu foto real en canvas",
-      href: "/products/fotolienzo",
-    },
-  ];
-
-  const offers: HeroProductOffer[] = [];
-
-  for (const spec of specs) {
-    const product = products.find(
-      (p) =>
-        p.slug === spec.slug ||
-        (spec.slug === "cuadros-personalizados" &&
-          p.slug === "personalized-wall-art"),
-    );
-    const cfg = product?.customization_config;
-    if (!cfg || !Array.isArray(cfg.sizes) || cfg.sizes.length === 0) continue;
-
-    const activeSizes = cfg.sizes.filter((s) => s.isAvailable !== false);
-    if (activeSizes.length === 0) continue;
-
-    const resolved = applyPricingDiscountToSizes(
-      activeSizes,
-      cfg.pricingDiscount,
-    );
-    const cheapest = resolved.reduce((min, s) =>
-      s.pricePen < min.pricePen ? s : min,
-    );
-
-    offers.push({
-      slug: spec.slug,
-      label: spec.label,
-      hint: spec.hint,
-      href: spec.href,
-      fromPricePen: cheapest.pricePen,
-      originalFromPricePen: cheapest.originalPricePen ?? cheapest.pricePen,
-      badgeLabel: cheapest.isPromoApplied
-        ? cheapest.promoBadgeLabel || "Oferta"
-        : null,
-    });
-  }
-
-  return offers;
+function toLeanHomeCharacter(char: FamousCharacter): FamousCharacter {
+  return {
+    id: char.id,
+    name: char.name,
+    characterTitle: "",
+    category: char.category,
+    universe: char.universe,
+    description: "",
+    characterImageUrl: char.characterImageUrl,
+    maskUrl: "",
+    fusionSampleUrl: char.fusionSampleUrl,
+    lifestylePreviewUrl: char.lifestylePreviewUrl || "",
+    variantPreviewUrls: Array.isArray(char.variantPreviewUrls)
+      ? char.variantPreviewUrls
+      : [],
+    showcaseImages: Array.isArray(char.showcaseImages)
+      ? char.showcaseImages
+      : [],
+    accentColor: "",
+    tagColor: "",
+    prompt: "",
+    negativePrompt: "",
+    isAvailable: char.isAvailable,
+  };
 }
 
 export default async function Home() {
-  const [characters, products] = await Promise.all([
-    getWallArtCharacters(true),
+  // Una sola carga deduplicada: getProducts(true) ya incluye personajes ordenados y categorías en caché
+  const [products, settings, communityGallery] = await Promise.all([
     getProducts(true),
+    getPlatformSettings(),
+    getFlattenedShowcaseGallery(16),
   ]);
+
+  const wallArtProduct = products.find(
+    (p) =>
+      p.slug === "cuadros-personalizados" ||
+      p.slug === "personalized-wall-art",
+  );
+  const fotolienzoProduct = products.find((p) => p.slug === "fotolienzo");
+
+  const rawCharacters = Array.isArray(
+    wallArtProduct?.customization_config?.characters,
+  )
+    ? wallArtProduct.customization_config.characters.filter(
+        (c) => c.isAvailable !== false,
+      )
+    : [];
+  const leanHomeCharacters =
+    rawCharacters.length > 0
+      ? rawCharacters.map(toLeanHomeCharacter)
+      : undefined;
+
+  const catalogCategories = resolveCatalogCategories(
+    wallArtProduct?.customization_config?.categories,
+    rawCharacters,
+  );
+
   const activePromos = extractHomeActivePromos(products);
-  const heroProductOffers = extractHeroProductOffers(products);
-  const heroPromo =
-    activePromos.find((p) => p.slug === "cuadros-personalizados") ||
-    activePromos[0] ||
-    null;
+  const wallArtPromo =
+    activePromos.find((p) => p.slug === "cuadros-personalizados") || null;
+  const fotolienzoPromo =
+    activePromos.find((p) => p.slug === "fotolienzo") || null;
+  const heroPromo = wallArtPromo || activePromos[0] || null;
+
+  const wallArtBaseFromPrice = resolveBaseFromPrice(wallArtProduct);
+  const fotolienzoBaseFromPrice = resolveBaseFromPrice(fotolienzoProduct);
+
+  const wallArtEffectiveFromPrice =
+    wallArtPromo?.fromPricePen ?? wallArtBaseFromPrice;
+  const wallArtOriginalFromPrice =
+    wallArtPromo && wallArtPromo.originalFromPricePen > wallArtPromo.fromPricePen
+      ? wallArtPromo.originalFromPricePen
+      : null;
+
+  const fotolienzoEffectiveFromPrice =
+    fotolienzoPromo?.fromPricePen ?? fotolienzoBaseFromPrice;
+  const fotolienzoOriginalFromPrice =
+    fotolienzoPromo &&
+    fotolienzoPromo.originalFromPricePen > fotolienzoPromo.fromPricePen
+      ? fotolienzoPromo.originalFromPricePen
+      : null;
+
+  const faqSizes = buildFaqSizesFromProduct(wallArtProduct);
+  const supportWhatsapp =
+    settings?.ADMIN_NOTIFICATION_EMAILS?.whatsapp_support || null;
+  const provinceShippingPen =
+    settings?.SHIPPING_RATES_CONFIG?.provincias_pen ?? 20;
+
+  const headerPromoBannerText = heroPromo
+    ? `${heroPromo.campaignLabel || "Oferta"} (${heroPromo.badgeLabel}) · Delivery incluido Lima`
+    : null;
 
   return (
-    <main className="min-h-screen bg-[#FFFBF2] text-[#141414]">
-      <Header />
-      {/* 1. Carrusel de Banners / Hero con Franja de Propuesta de Valor */}
+    <main className="min-h-screen bg-[#FFFBF2] text-[#141414] pb-16 lg:pb-0">
+      <Header promoBannerText={headerPromoBannerText} />
+
+      {/* 1. Hero de Conversión Inmediata (1 H1, 1 <picture> móvil 62KB, 5.0★, ancla precio + Fotolienzo) */}
       <BannerCarousel
-        productOffers={heroProductOffers}
+        baseFromPricePen={wallArtBaseFromPrice}
         heroPromo={
           heroPromo
             ? {
@@ -234,49 +341,74 @@ export default async function Home() {
             : null
         }
       />
-      {/* 1.5 Sección Dinámica de Promociones Activas con Countdown (solo visible cuando hay descuentos activos) */}
+
+      {/* 2. Catálogo de Estilos IA (Deseo inmediato + 1 toque directo al Paso 2, 0 KB Swiper) */}
+      <StyleSelectionSection
+        initialCharacters={leanHomeCharacters}
+        initialCategories={catalogCategories}
+        fromPricePen={wallArtEffectiveFromPrice}
+        originalFromPricePen={wallArtOriginalFromPrice}
+        subtitleText="Toca tu estilo favorito para subir la foto de tu mascota y ver su retrato gratis en segundos."
+      />
+
+      {/* 3. Prueba Social Física Inmediata: Videos Reales de Entregas (sube de #4 a #3) */}
+      <TestimonialsSection />
+
+      {/* 4. Confianza Racional Verificada en Google 5.0★ con Fotos Reales */}
+      <GoogleReviewsSection />
+
+      {/* 5. Cómo Funciona en 3 Pasos (100% Español) + Calidad Física Real de Galería */}
+      <StepsSection />
+
+      {/* 5A. Galería de Entregas Reales ("Ya están en sus hogares.") — 0 KB JS cliente */}
+      <RealDeliveriesGallerySection />
+
+      {/* 5B. Galería Real "Hechos en Apolena" (se activa automáticamente al tener >= 8 creaciones curadas, máx. 16) */}
+      {communityGallery.length >= 8 && (
+        <CommunityGallerySection items={communityGallery} />
+      )}
+
+      {/* 6. Oferta Activa con Countdown y Precios Tachados (máxima urgencia tras enamorar y demostrar calidad) */}
       {activePromos.length > 0 && (
         <HomePromoBannerSection promos={activePromos} />
       )}
-      {/* 2. Colección Exclusiva de Navidad (solo categoría Navidad, se oculta automáticamente si no hay estilos navideños) */}
-      <StyleSelectionSection
-        initialCharacters={characters}
-        sectionId="estilos-navidad"
-        filterCategory="Navidad"
-        hideIfEmpty
-        variant="holiday"
-        kickerText="Edición Limitada · Colección Navideña"
-        titlePrefix="Estilos de"
-        titleHighlight="Navidad"
-        subtitleText="Papá Noel, duendes, realeza invernal y más atuendos festivos listos para sorprender esta Navidad."
-        ctaLabel="Ver colección navideña en el Estudio"
-        ctaHref="/products/cuadros-personalizados?step=1"
-        showArtisanFooter={false}
-      />
-      {/* 2.5 Catálogo General de Estilos IA (cargado dinámicamente desde la BD) */}
-      <StyleSelectionSection initialCharacters={characters} />
-      {/* 3. Fotolienzo Personalizado (foto real sin IA) */}
-      <FotolienzoHomeSection />
-      {/* Banner Editorial de Navidad solo si no hay promoción activa (evita duplicidad visual) */}
+
+      {/* Banner Editorial Navideño solo si no hay promoción activa */}
       {ENABLE_HOLIDAY_THEME && activePromos.length === 0 && (
         <HolidayCampaignBanner />
       )}
-      {/* 4. Prueba Social / Testimonios (ubicado justo tras los productos para maximizar conversión) */}
-      <TestimonialsSection />
-      {/* 5. Cómo Funciona (3 pasos sin fricción) */}
-      <StepsSection />
-      {/* 6. Quiénes Somos / Taller Artesanal (respalda calidad Fine Art 300 DPI) */}
-      <AboutSection />
-      {/* 7. Preguntas Frecuentes (resuelve objeciones finales antes de comprar) */}
-      <FaqSection />
-      {/* 8. Footer */}
+
+      {/* 7. Fotolienzo Personalizado (captura al segmento "foto real sin IA" con precio transparente) */}
+      <FotolienzoHomeSection
+        fromPricePen={fotolienzoEffectiveFromPrice}
+        originalFromPricePen={fotolienzoOriginalFromPrice}
+        promoBadgeLabel={fotolienzoPromo?.badgeLabel || null}
+        promoCampaignLabel={fotolienzoPromo?.campaignLabel || null}
+      />
+
+      {/* 8. Preguntas Frecuentes Orientadas a Objeciones (con precios reales por medida y WA dinámico) */}
+      <FaqSection
+        sizes={faqSizes}
+        supportWhatsapp={supportWhatsapp}
+        provinceShippingPen={provinceShippingPen}
+      />
+
+      {/* 9. Cierre Final de Conversión Pre-Footer (captura la compra justo tras resolver dudas) */}
+      <HomeFinalCtaSection
+        fromPricePen={wallArtEffectiveFromPrice}
+        originalFromPricePen={wallArtOriginalFromPrice}
+        promoBadgeLabel={wallArtPromo?.badgeLabel || null}
+        promoCampaignLabel={wallArtPromo?.campaignLabel || null}
+      />
+
+      {/* 10. Footer Institucional con Métodos de Pago Locales y Newsletter Diferido */}
       <Footer />
-      {/* Widget navideño solo en desktop para mantener el viewport móvil limpio para Meta Ads */}
-      {ENABLE_HOLIDAY_THEME && (
-        <div className="hidden lg:block">
-          <HolidayGrinchWidget />
-        </div>
-      )}
+
+      {/* Barra CTA flotante en móvil (se oculta en Hero y al llegar al Cierre Final / Footer) */}
+      <MobileStickyHomeCta promoBadge={heroPromo?.badgeLabel || null} />
+
+      {/* Botón flotante de soporte por WhatsApp (número dinámico desde platform_settings) */}
+      <FloatingWhatsappSupport supportWhatsapp={supportWhatsapp} />
     </main>
   );
 }

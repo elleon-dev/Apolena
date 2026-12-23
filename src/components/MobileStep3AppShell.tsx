@@ -1,12 +1,11 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Swiper, SwiperSlide } from "swiper/react";
-import { FreeMode } from "swiper/modules";
-import "swiper/css";
-import "swiper/css/free-mode";
+import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useModalBackNavigation } from "@/lib/useModalBackNavigation";
 import {
   ArrowRight,
+  ArrowUp,
   Check,
   ChevronDown,
   ChevronRight,
@@ -16,11 +15,14 @@ import {
   Gift,
   Home,
   Loader2,
+  Move,
   MoveHorizontal,
   PenTool,
   RefreshCw,
+  RotateCcw,
   Ruler,
   Share2,
+  ShieldCheck,
   ShoppingBag,
   Sparkles,
   Tag,
@@ -39,12 +41,24 @@ import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import { PetInscriptionColorPicker } from "@/components/canvas/PetInscriptionColorPicker";
 import {
   getPetInscriptionCssStyle,
+  resolvePetInscriptionColor,
   type PetInscriptionColorId,
 } from "@/lib/pet-inscription";
 import type { FrameOption, PrintPreset } from "@/lib/print-export";
 import type { ResolvedPrintPreset } from "@/lib/pricing-discounts";
 import type { GeneratedVariant } from "@/lib/types";
-import type { VisualFramePresentation } from "@/lib/canvas-visuals";
+import {
+  type CanvasOrientation,
+  type CropPosition,
+  clamp01,
+  computeCropOverflowInfo,
+  formatCropObjectPosition,
+  formatOrientedDimensions,
+  getResponsiveInscriptionFontSize,
+  type VisualFramePresentation,
+} from "@/lib/canvas-visuals";
+
+const DEFAULT_PORTRAIT_CROP: CropPosition = { x: 0.5, y: 0.22 };
 
 export type { VisualFramePresentation };
 
@@ -52,6 +66,11 @@ interface MobileStep3AppShellProps {
   activeThemeName: string;
   isDoublePet: boolean;
   artworkUrl: string;
+  artworkDimensions?: { width: number; height: number } | null;
+  orientation?: CanvasOrientation;
+  cropPosition?: CropPosition;
+  onChangeCropPosition?: (next: CropPosition) => void;
+  onArtworkDimensionsChange?: (dims: { width: number; height: number }) => void;
   petImage: string | null;
   generatedVariants: GeneratedVariant[];
   selectedVariantId: string | null;
@@ -106,6 +125,11 @@ const SHOW_MOBILE_DEDICATION = false;
 // Activar en true en el futuro para volver a mostrar el comparador Antes/Después
 const SHOW_BEFORE_AFTER_COMPARATOR = false;
 
+function formatPenChip(amount: number): string {
+  const rounded = Number(amount.toFixed(2));
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
+}
+
 function getShortSizeLabel(preset: PrintPreset): string {
   const cleanCm = preset.cmDimensions.replace(/\s*\(.*?\)\s*/g, "").trim();
   return cleanCm || preset.tier;
@@ -117,9 +141,11 @@ function getShortFrameName(frame: FrameOption): string {
     return "Canvas 3D";
   }
   if (n.includes("negro")) return "Negro";
-  if (n.includes("natural") || n.includes("madera")) return "Natural";
   if (n.includes("blanco")) return "Blanco";
-  if (n.includes("dorado") || n.includes("oro")) return "Dorado";
+  if (n.includes("gold") || n.includes("dorado") || n.includes("oro")) {
+    return "Gold";
+  }
+  if (n.includes("natural") || n.includes("madera")) return "Natural";
   return frame.name;
 }
 
@@ -127,6 +153,11 @@ export function MobileStep3AppShell({
   activeThemeName,
   isDoublePet,
   artworkUrl,
+  artworkDimensions = null,
+  orientation = "portrait",
+  cropPosition,
+  onChangeCropPosition,
+  onArtworkDimensionsChange,
   petImage,
   generatedVariants,
   selectedVariantId,
@@ -164,7 +195,7 @@ export function MobileStep3AppShell({
   onDownloadSample,
   onOpenShareModal,
   onOrderClick,
-  ctaLabel = "Agregar al carrito",
+  ctaLabel = "Continuar",
   onUploadNewPhotos,
   onTryAnotherStyle,
   isSimulationJob,
@@ -181,6 +212,44 @@ export function MobileStep3AppShell({
   const [isDraggingSlider, setIsDraggingSlider] = useState(false);
   const [showMobileZoomModal, setShowMobileZoomModal] = useState(false);
   const [mobileZoomScale, setMobileZoomScale] = useState<number>(1.75);
+  const [isFramingMode, setIsFramingMode] = useState(false);
+
+  useModalBackNavigation(showMobileZoomModal, () => setShowMobileZoomModal(false));
+  useModalBackNavigation(Boolean(previewFrameModal), () => setPreviewFrameModal(null));
+  useModalBackNavigation(Boolean(activeSheet), () => setActiveSheet(null));
+  const [isDraggingCrop, setIsDraggingCrop] = useState(false);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const faceRef = useRef<HTMLDivElement | null>(null);
+  const suppressNextClickRef = useRef(false);
+  const dragRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    startX: number;
+    startY: number;
+    didDrag: boolean;
+  } | null>(null);
+  const [showStickyPreview, setShowStickyPreview] = useState(false);
+
+  // Mostrar mini-vista previa viva cuando el usuario baja a elegir Medida o Marco
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setShowStickyPreview(
+          !entry.isIntersecting && entry.boundingClientRect.top < 0,
+        );
+      },
+      { threshold: 0.12 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const scrollToStage = () => {
+    stageRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const finalPrice = Math.max(
     0,
@@ -208,9 +277,119 @@ export function MobileStep3AppShell({
       : selectedPrintPreset.promoCampaignLabel ||
         selectedPrintPreset.promoBadgeLabel ||
         null;
-  const shortSize = getShortSizeLabel(selectedPrintPreset);
+  const oriented = formatOrientedDimensions(selectedPrintPreset, orientation);
+  const shortSize = oriented.cmDimensions || getShortSizeLabel(selectedPrintPreset);
   const hasName = includePetInscription && Boolean(petInscriptionName.trim());
   const hasDedication = Boolean(dedicationNote.trim());
+  const petNameTrimmed = petInscriptionName.trim();
+
+  const normalizedCrop = {
+    x:
+      cropPosition && Number.isFinite(cropPosition.x)
+        ? clamp01(cropPosition.x)
+        : DEFAULT_PORTRAIT_CROP.x,
+    y:
+      cropPosition && Number.isFinite(cropPosition.y)
+        ? clamp01(cropPosition.y)
+        : DEFAULT_PORTRAIT_CROP.y,
+  };
+  const cropObjectPosition = formatCropObjectPosition(normalizedCrop);
+  const overflow = computeCropOverflowInfo(
+    artworkDimensions,
+    oriented.widthCm,
+    oriented.heightCm,
+  );
+  const canInteractivePan = Boolean(overflow.canPan && onChangeCropPosition);
+  const isMovedFromDefault =
+    Math.abs(normalizedCrop.x - DEFAULT_PORTRAIT_CROP.x) > 0.015 ||
+    Math.abs(normalizedCrop.y - DEFAULT_PORTRAIT_CROP.y) > 0.015;
+  const aspectRatioValue = oriented.widthCm / Math.max(1, oriented.heightCm);
+  const framePadPx = visualFrame.isFramed ? 14 : 0;
+
+  useEffect(() => {
+    if (!canInteractivePan && isFramingMode) {
+      setIsFramingMode(false);
+    }
+  }, [canInteractivePan, isFramingMode]);
+
+  const handleFacePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!canInteractivePan) return;
+    if (e.pointerType !== "mouse" && !isFramingMode) return;
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    e.preventDefault();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startX: normalizedCrop.x,
+      startY: normalizedCrop.y,
+      didDrag: false,
+    };
+    setIsDraggingCrop(true);
+  };
+
+  const handleFacePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (
+      !drag ||
+      drag.pointerId !== e.pointerId ||
+      !faceRef.current ||
+      !onChangeCropPosition
+    ) {
+      return;
+    }
+    const dx = e.clientX - drag.startClientX;
+    const dy = e.clientY - drag.startClientY;
+    if (!drag.didDrag && Math.hypot(dx, dy) > 4) {
+      drag.didDrag = true;
+    }
+    const rect = faceRef.current.getBoundingClientRect();
+    const boxW = Math.max(1, rect.width);
+    const boxH = Math.max(1, rect.height);
+    const renderedW = overflow.canPanX ? boxH * overflow.photoAspect : boxW;
+    const renderedH = overflow.canPanY ? boxW / overflow.photoAspect : boxH;
+    const overflowX = Math.max(0, renderedW - boxW);
+    const overflowY = Math.max(0, renderedH - boxH);
+
+    const nextX =
+      overflowX > 1 ? clamp01(drag.startX - dx / overflowX) : normalizedCrop.x;
+    const nextY =
+      overflowY > 1 ? clamp01(drag.startY - dy / overflowY) : normalizedCrop.y;
+
+    onChangeCropPosition({
+      x: Number(nextX.toFixed(4)),
+      y: Number(nextY.toFixed(4)),
+    });
+  };
+
+  const finishPointerDrag = (
+    e: React.PointerEvent<HTMLDivElement>,
+    allowOpenZoom: boolean,
+  ) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {}
+    const wasDrag = drag.didDrag;
+    dragRef.current = null;
+    setIsDraggingCrop(false);
+    if (wasDrag) {
+      suppressNextClickRef.current = true;
+      window.setTimeout(() => {
+        suppressNextClickRef.current = false;
+      }, 60);
+    }
+    if (allowOpenZoom && !wasDrag && !isFramingMode) {
+      setMobileZoomScale(1);
+      setShowMobileZoomModal(true);
+    }
+  };
 
   // Bloquear scroll del body mientras un bottom sheet o modal de zoom está abierto
   useEffect(() => {
@@ -231,15 +410,83 @@ export function MobileStep3AppShell({
   }, [activeSheet, showMobileZoomModal]);
 
   return (
-    <div className="lg:hidden pb-28 space-y-3 animate-in fade-in duration-200">
+    <div className="lg:hidden -mx-4 sm:mx-0 pb-28 space-y-2.5 animate-in fade-in duration-200">
+      {/* MINI-VISTA PREVIA VIVA STICKY AL SCROLLEAR A MEDIDAS / MARCOS */}
+      <div
+        aria-hidden={!showStickyPreview}
+        className={`fixed top-0 inset-x-0 z-30 lg:hidden transition-all duration-200 ${
+          showStickyPreview && !activeSheet && !showMobileZoomModal
+            ? "translate-y-0 opacity-100"
+            : "-translate-y-3 opacity-0 pointer-events-none"
+        }`}
+      >
+        <div className="bg-[#FFFBF2]/95 backdrop-blur-md border-b border-[#E8DEC8] px-3 py-2 shadow-sm">
+          <div className="max-w-lg mx-auto flex items-center justify-between gap-2.5">
+            <button
+              type="button"
+              onClick={scrollToStage}
+              className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
+            >
+              {/* Miniatura con marco actualizado en tiempo real */}
+              <div
+                style={{
+                  ...visualFrame.roomOuterStyle,
+                  padding: visualFrame.isFramed ? "3px" : 0,
+                }}
+                className="w-10 h-12 rounded-[2px] overflow-hidden bg-stone-900 shadow-sm shrink-0 transition-all duration-200"
+              >
+                <img
+                  src={artworkUrl}
+                  alt="Vista previa en vivo"
+                  style={{ objectPosition: cropObjectPosition }}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              <div className="min-w-0 leading-tight">
+                <p className="text-[11px] font-bold text-[#174B3D] truncate">
+                  {shortSize} · {getShortFrameName(selectedFrame)}
+                </p>
+                <p className="text-[10px] text-stone-500 truncate mt-0.5">
+                  {hasName
+                    ? `Nombre: ${petInscriptionName.trim()}`
+                    : "Vista previa actualizada en vivo"}
+                </p>
+              </div>
+            </button>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  onChangeViewMode(viewMode === "room" ? "fusion" : "room");
+                  scrollToStage();
+                }}
+                className="px-2.5 py-1 rounded-full bg-white border border-[#D9C7AE] text-[#174B3D] text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Home className="w-3 h-3 text-[#c6a26c]" />
+                <span>{viewMode === "room" ? "Cuadro" : "En Sala"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={scrollToStage}
+                aria-label="Volver arriba a ver el cuadro"
+                className="w-7 h-7 rounded-full bg-[#174B3D]/10 text-[#174B3D] flex items-center justify-center cursor-pointer"
+              >
+                <ArrowUp className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Aviso compacto si fue modo simulación + botón 1-clic de alerta */}
       {isSimulationJob && (
-        <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-900 text-[11px] leading-snug space-y-2.5">
+        <div className="mx-2.5 p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-900 text-[11px] leading-snug space-y-2.5">
           <div>
             <p className="font-bold text-red-950">Modo Demostración</p>
             <p className="mt-0.5 text-red-800">
               {simulationNotice ||
-                "Mostrando vista ilustrativa por cuota temporal del motor IA."}
+                "Mostrando vista ilustrativa temporal del estudio."}
             </p>
           </div>
           {onSendQuotaAlert && (
@@ -274,27 +521,30 @@ export function MobileStep3AppShell({
       {/* =================================================================== */}
       {/* 1. STAGE PRINCIPAL SIEMPRE VISIBLE (OBRA + VISTAS + PROPUESTAS)      */}
       {/* =================================================================== */}
-      <div className="rounded-3xl overflow-hidden bg-white border border-cream-200 shadow-card">
-        {/* Barra superior flotante compacta */}
-        <div className="px-3 pt-3 pb-2 flex items-center justify-between gap-2 bg-[#F8F3EA]">
+      <div className="rounded-none sm:rounded-3xl overflow-hidden bg-white border-y sm:border border-cream-200 shadow-card">
+        {/* Barra superior flotante compacta (unificada con Fotolienzo) */}
+        <div
+          ref={stageRef}
+          className="px-3 pt-3 pb-2 flex items-center justify-between gap-2 bg-[#F8F3EA] scroll-mt-20"
+        >
           <div className="inline-flex items-center p-0.5 rounded-full bg-white/95 border border-cream-200 shadow-xs">
             <button
               type="button"
               onClick={() => onChangeViewMode("fusion")}
-              className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold transition-all flex items-center gap-1 ${
+              className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer ${
                 viewMode === "fusion"
                   ? "bg-[#174B3D] text-white shadow-xs"
                   : "text-stone-600"
               }`}
             >
-              <Sparkles className="w-3 h-3" />
-              <span>Obra</span>
+              <Frame className="w-3 h-3" />
+              <span>Cuadro</span>
             </button>
             {SHOW_BEFORE_AFTER_COMPARATOR && petImage && (
               <button
                 type="button"
                 onClick={() => onChangeViewMode("compare")}
-                className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold transition-all flex items-center gap-1 ${
+                className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer ${
                   viewMode === "compare"
                     ? "bg-[#174B3D] text-white shadow-xs"
                     : "text-stone-600"
@@ -307,14 +557,14 @@ export function MobileStep3AppShell({
             <button
               type="button"
               onClick={() => onChangeViewMode("room")}
-              className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold transition-all flex items-center gap-1 ${
+              className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer ${
                 viewMode === "room"
                   ? "bg-[#174B3D] text-white shadow-xs"
                   : "text-stone-600"
               }`}
             >
-              <Home className="w-3 h-3" />
-              <span>Sala</span>
+              <Home className="w-3 h-3 text-[#c6a26c]" />
+              <span>En Sala</span>
             </button>
           </div>
 
@@ -322,10 +572,10 @@ export function MobileStep3AppShell({
             <button
               type="button"
               onClick={onOpenShareModal}
-              className="ap-share-pulse inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#174B3D] text-white text-[11px] font-bold shadow-xs"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white hover:bg-cream-50 border border-[#D9C7AE] text-[#174B3D] text-[11px] font-bold shadow-2xs transition-colors cursor-pointer"
               aria-label="Compartir resultado en redes"
             >
-              <Share2 className="w-3 h-3 text-[#c6a26c]" />
+              <Share2 className="w-3 h-3 text-[#94713F]" />
               <span>Compartir</span>
             </button>
             <button
@@ -333,7 +583,7 @@ export function MobileStep3AppShell({
               onClick={onDownloadSample}
               disabled={isExportingPrint}
               aria-label="Descargar muestra con marca de agua"
-              className="w-8 h-8 rounded-full bg-white border border-cream-200 text-stone-700 flex items-center justify-center shadow-xs disabled:opacity-50"
+              className="w-8 h-8 rounded-full bg-white border border-cream-200 text-stone-700 flex items-center justify-center shadow-2xs disabled:opacity-50 cursor-pointer"
             >
               {isExportingPrint ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -344,28 +594,53 @@ export function MobileStep3AppShell({
           </div>
         </div>
 
-        {/* Lienzo / Sala (Altura optimizada para pantalla móvil + marco proporcionado + botón Zoom) */}
+        {/* Lienzo / Sala (Proporción física exacta igual que Fotolienzo) */}
         <div
-          className={`relative px-3 pt-2 pb-4 flex items-center justify-center min-h-[320px] max-h-[54vh] overflow-hidden select-none ${
-            viewMode === "room" ? "bg-[#ece9e2]/70" : "bg-[#F8F3EA]"
+          className={`relative flex flex-col items-center justify-center overflow-hidden select-none ${
+            viewMode === "room"
+              ? "px-1.5 pt-1.5 pb-2 bg-[#ece9e2]/70"
+              : "px-3 pt-4 pb-12 min-h-[370px] bg-[#F8F3EA]"
           }`}
         >
-          {/* MODO 1: OBRA CON MARCO EN VIVO (Marco refinado y proporcionado en mobile) */}
+          {/* MODO 1: OBRA CON MARCO EN VIVO (Proporción real dinámica por medida) */}
           {viewMode === "fusion" && (
             <div
               onContextMenu={(e) => e.preventDefault()}
-              className="relative transition-all duration-300 select-none"
+              className={`relative transition-[width,padding,box-shadow] duration-300 select-none ${
+                isFramingMode
+                  ? "ring-2 ring-[#174B3D] ring-offset-2 ring-offset-[#F8F3EA]"
+                  : ""
+              }`}
               style={{
                 ...visualFrame.outerStyle,
                 padding: visualFrame.isFramed ? "7px" : 0,
                 borderRadius: visualFrame.isFramed ? "4px" : "0.5rem",
+                width: `min(100%, calc(365px * ${aspectRatioValue.toFixed(6)} + ${framePadPx}px))`,
                 WebkitTouchCallout: "none",
               }}
             >
               <div
-                className="relative overflow-hidden bg-stone-900 transition-all duration-300"
+                ref={faceRef}
+                role="button"
+                tabIndex={0}
+                onPointerDown={handleFacePointerDown}
+                onPointerMove={handleFacePointerMove}
+                onPointerUp={(e) => finishPointerDrag(e, true)}
+                onPointerCancel={(e) => finishPointerDrag(e, false)}
+                onClick={() => {
+                  if (suppressNextClickRef.current || isFramingMode) return;
+                  setMobileZoomScale(1);
+                  setShowMobileZoomModal(true);
+                }}
+                className={`relative w-full overflow-hidden bg-stone-900 transition-[aspect-ratio] duration-300 ${
+                  isFramingMode
+                    ? "touch-none cursor-grab active:cursor-grabbing"
+                    : "cursor-pointer"
+                }`}
                 style={{
                   ...visualFrame.innerStyle,
+                  aspectRatio: `${oriented.widthCm} / ${oriented.heightCm}`,
+                  containerType: "inline-size",
                   boxShadow: visualFrame.isFramed
                     ? "0 0 0 1.5px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.45)"
                     : visualFrame.innerStyle.boxShadow,
@@ -374,30 +649,47 @@ export function MobileStep3AppShell({
                 <ProtectedArtworkCanvas
                   src={artworkUrl}
                   alt="Retrato finalizado"
-                  maxHeightPx={360}
+                  cover
+                  objectPosition={cropObjectPosition}
+                  onDimensionsChange={onArtworkDimensionsChange}
                   className="rounded-none block"
                 />
 
+                {/* Guías de tercios al encuadrar */}
+                {(isFramingMode || isDraggingCrop) && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 z-30"
+                  >
+                    <div className="absolute inset-x-0 top-1/3 border-t border-white/50" />
+                    <div className="absolute inset-x-0 top-2/3 border-t border-white/50" />
+                    <div className="absolute inset-y-0 left-1/3 border-l border-white/50" />
+                    <div className="absolute inset-y-0 left-2/3 border-l border-white/50" />
+                  </div>
+                )}
+
                 {hasName && (
-                  <div className="absolute bottom-9 right-7 z-20 pointer-events-none select-none max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
+                  <div
+                    style={{ bottom: "8%", right: "8%" }}
+                    className="absolute z-20 pointer-events-none select-none max-w-[78%] text-right transform -rotate-[6deg] origin-bottom-right"
+                  >
                     <span
-                      style={getPetInscriptionCssStyle(petInscriptionColor)}
-                      className={`font-brush ${
-                        petInscriptionName.trim().length > 14
-                          ? "text-base"
-                          : petInscriptionName.trim().length > 9
-                            ? "text-xl"
-                            : "text-2xl"
-                      } tracking-wide font-normal leading-none whitespace-nowrap block`}
+                      style={getPetInscriptionCssStyle(petInscriptionColor, {
+                        fontSize: getResponsiveInscriptionFontSize(
+                          petNameTrimmed,
+                          { minPx: 12, maxPx: 38 },
+                        ),
+                      })}
+                      className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
                     >
-                      {petInscriptionName.trim()}
+                      {petNameTrimmed}
                     </span>
                   </div>
                 )}
 
                 <div
                   onContextMenu={(e) => e.preventDefault()}
-                  className="absolute inset-0 z-10 pointer-events-auto select-none"
+                  className="absolute inset-0 z-10 pointer-events-none select-none"
                 />
               </div>
             </div>
@@ -464,17 +756,23 @@ export function MobileStep3AppShell({
             </div>
           )}
 
-          {/* MODO 3: EN SALA (Marco delgado a escala y altura optimizada en mobile) */}
+          {/* MODO 3: EN SALA (Ancho completo en mobile para apreciar claramente el cuadro en la pared) */}
           {viewMode === "room" && (
             <div
+              role="button"
+              tabIndex={0}
               onContextMenu={(e) => e.preventDefault()}
-              className="relative w-fit max-w-full rounded-2xl overflow-hidden border border-cream-200 bg-[#EFEFEF] shadow-card select-none mx-auto"
+              onClick={() => {
+                setMobileZoomScale(1.75);
+                setShowMobileZoomModal(true);
+              }}
+              className="relative w-full max-w-[460px] rounded-xl overflow-hidden border border-cream-200 bg-[#EFEFEF] shadow-card select-none mx-auto cursor-pointer"
             >
               <img
                 src="/images/room-sizes-reference-2.png"
                 alt="Escala en sala"
                 draggable={false}
-                className="block w-auto max-w-full max-h-[360px] object-contain pointer-events-none mx-auto"
+                className="block w-full h-auto pointer-events-none mx-auto"
               />
               <div
                 style={{
@@ -486,37 +784,141 @@ export function MobileStep3AppShell({
                 }}
                 className="absolute transition-all duration-300 z-10"
               >
+                <div className="pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 bg-stone-900/85 text-white text-[8px] font-semibold px-1.5 py-0.5 rounded-full shadow-xs border border-white/15 whitespace-nowrap">
+                  {oriented.cmDimensions}
+                </div>
                 <div
                   style={{
                     ...visualFrame.roomOuterStyle,
-                    padding: visualFrame.isFramed ? "2px" : 0,
+                    padding: visualFrame.isFramed
+                      ? `${Math.max(1.5, Math.min(4, Number((currentRoomCoords.width * 0.1).toFixed(1))))}px`
+                      : 0,
                   }}
                   className="relative w-full h-full rounded-[1px] shadow-lg ring-1 ring-black/20 overflow-hidden bg-stone-900"
                 >
-                  <img
-                    src={artworkUrl}
-                    alt="Cuadro en sala"
-                    draggable={false}
-                    className="w-full h-full object-cover pointer-events-none"
-                  />
+                  <div
+                    style={{ containerType: "inline-size" }}
+                    className="relative w-full h-full overflow-hidden"
+                  >
+                    <img
+                      src={artworkUrl}
+                      alt="Cuadro en sala"
+                      draggable={false}
+                      style={{ objectPosition: cropObjectPosition }}
+                      className="w-full h-full object-cover pointer-events-none"
+                    />
+                    {hasName && (
+                      <div
+                        style={{ bottom: "8%", right: "8%" }}
+                        className="absolute z-20 pointer-events-none select-none max-w-[82%] text-right transform -rotate-[6deg] origin-bottom-right"
+                      >
+                        <span
+                          style={getPetInscriptionCssStyle(
+                            petInscriptionColor,
+                            {
+                              fontSize: getResponsiveInscriptionFontSize(
+                                petInscriptionName.trim(),
+                                { minPx: 2.5, maxPx: 18 },
+                              ),
+                              WebkitTextStroke: `0.25px ${resolvePetInscriptionColor(petInscriptionColor).strokeRgba}`,
+                            },
+                          )}
+                          className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
+                        >
+                          {petInscriptionName.trim()}
+                        </span>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* Botón flotante de Zoom en Mobile (Obra y Sala) */}
-          <button
-            type="button"
-            onClick={() => {
-              setMobileZoomScale(viewMode === "room" ? 2.1 : 1.5);
-              setShowMobileZoomModal(true);
-            }}
-            className="absolute bottom-3 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-900/85 hover:bg-stone-900 text-white text-[11px] font-bold shadow-lg backdrop-blur-sm border border-white/15 active:scale-95 transition-transform"
-            aria-label="Hacer zoom al cuadro"
-          >
-            <ZoomIn className="w-3.5 h-3.5 text-[#c6a26c]" />
-            <span>Zoom</span>
-          </button>
+          {/* Barra inferior del viewport: Encuadrar + Medida real (izq.) + Zoom (der.) */}
+          {viewMode === "fusion" ? (
+            <div className="absolute bottom-2.5 inset-x-3 z-20 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                {canInteractivePan ? (
+                  isFramingMode ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setIsFramingMode(false)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#174B3D] text-white text-[11px] font-bold shadow-md cursor-pointer"
+                      >
+                        <Check className="w-3.5 h-3.5 text-[#c6a26c]" />
+                        <span>Listo</span>
+                      </button>
+                      {isMovedFromDefault && onChangeCropPosition && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onChangeCropPosition({ ...DEFAULT_PORTRAIT_CROP })
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/95 border border-[#D9C7AE] text-stone-700 text-[11px] font-semibold shadow-sm cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Centrar</span>
+                        </button>
+                      )}
+                      <span className="text-[10px] font-medium text-stone-600 truncate">
+                        Arrastra la obra
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setIsFramingMode(true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 hover:bg-white border border-[#D9C7AE] text-[#174B3D] text-[11px] font-bold shadow-sm active:scale-95 transition-transform cursor-pointer"
+                      >
+                        <Move className="w-3.5 h-3.5 text-[#94713F]" />
+                        <span>Encuadrar</span>
+                      </button>
+                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white/80 border border-cream-200 text-[10px] font-semibold text-stone-600">
+                        <Ruler className="w-3 h-3 text-[#174B3D]" />
+                        <span>{oriented.cmDimensions}</span>
+                      </span>
+                    </>
+                  )
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/85 border border-cream-200 text-[10px] font-semibold text-stone-700">
+                    <Ruler className="w-3 h-3 text-[#174B3D]" />
+                    <span>Proporción real · {oriented.cmDimensions}</span>
+                  </span>
+                )}
+              </div>
+
+              {!isFramingMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileZoomScale(1);
+                    setShowMobileZoomModal(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-900/85 hover:bg-stone-900 text-white text-[11px] font-bold shadow-lg backdrop-blur-sm border border-white/15 active:scale-95 transition-transform cursor-pointer shrink-0"
+                  aria-label="Hacer zoom al cuadro"
+                >
+                  <ZoomIn className="w-3.5 h-3.5 text-[#c6a26c]" />
+                  <span>Zoom</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileZoomScale(viewMode === "room" ? 1.75 : 1);
+                setShowMobileZoomModal(true);
+              }}
+              className="absolute bottom-3 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-900/85 hover:bg-stone-900 text-white text-[11px] font-bold shadow-lg backdrop-blur-sm border border-white/15 active:scale-95 transition-transform cursor-pointer"
+              aria-label="Hacer zoom al cuadro"
+            >
+              <ZoomIn className="w-3.5 h-3.5 text-[#c6a26c]" />
+              <span>Zoom</span>
+            </button>
+          )}
         </div>
 
         {/* Tira de Propuestas IA (Estilo miniaturas Nike justo debajo de la obra) */}
@@ -565,252 +967,293 @@ export function MobileStep3AppShell({
           </div>
         )}
 
+        {/* Micro-tranquilidad anti-dudas: impresión limpia sin marcas de agua */}
+        <div className="px-3 py-2 bg-[#FFFBF2] border-t border-cream-200/70 flex items-center justify-center gap-1.5 text-[10.5px] font-semibold text-[#174B3D]">
+          <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+          <span>
+            Tu cuadro final se imprime 100% limpio, sin marcas de agua, en 300 DPI.
+          </span>
+        </div>
+
         {/* ================================================================= */}
-        {/* 2. TARJETA COMPACTA DE PRODUCTO Y CONTROLES RÁPIDOS (SIN SCROLL)  */}
+        {/* 2. CONFIGURADOR VISUAL POR PASOS (1. MEDIDA · 2. MARCO · 3. EXTRAS) */}
         {/* ================================================================= */}
-        <div className="p-4 space-y-3.5 bg-white border-t border-cream-200/80">
-          {/* Título + Precio en vivo */}
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="font-serif text-lg font-bold text-stone-900 leading-tight truncate">
-                {isDoublePet ? "Retrato Doble" : "Retrato"} · {activeThemeName}
-              </h2>
-              <p className="text-[11px] text-stone-500 mt-0.5 truncate">
-                {selectedPrintPreset.tier} ({shortSize}) · {selectedFrame.name}
-              </p>
-            </div>
-            <div className="text-right shrink-0">
-              <p className="font-mono text-lg font-extrabold text-[#174B3D] leading-none">
-                S/ {finalPrice.toFixed(2)}
-              </p>
-              {originalPrice && savingsPen > 0 ? (
-                <div className="flex items-center justify-end gap-1 mt-1">
-                  <span className="font-mono text-[10px] text-stone-400 line-through">
-                    S/ {originalPrice.toFixed(2)}
-                  </span>
-                  <span
-                    className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${
-                      promoBadgeLabel
-                        ? "bg-red-50 text-[#DC2626] border-red-200"
-                        : "bg-emerald-50 text-emerald-700 border-emerald-200"
-                    }`}
-                  >
-                    {promoBadgeLabel || `-S/ ${savingsPen.toFixed(0)}`}
-                  </span>
-                </div>
-              ) : couponDiscountPen > 0 && appliedCoupon ? (
-                <div className="flex items-center justify-end gap-1 mt-1">
-                  <span className="font-mono text-[10px] text-stone-400 line-through">
-                    S/ {currentUnitPrice.toFixed(2)}
-                  </span>
-                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200">
-                    {appliedCoupon.type === "percentage"
-                      ? `-${appliedCoupon.value}%`
-                      : `-S/ ${couponDiscountPen.toFixed(0)}`}
-                  </span>
-                </div>
-              ) : null}
-            </div>
+        <div className="px-2.5 py-3 space-y-2.5 bg-[#FAF6EE] border-t border-cream-200/80">
+          {/* Título compacto del retrato */}
+          <div className="flex items-center justify-between gap-2 px-1">
+            <h2 className="font-serif text-lg font-bold text-stone-900 leading-tight truncate">
+              {isDoublePet ? "Retrato Doble" : "Retrato"} · {activeThemeName}
+            </h2>
+            {originalPrice && savingsPen > 0 ? (
+              <span
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
+                  promoBadgeLabel
+                    ? "bg-red-50 text-[#DC2626] border-red-200"
+                    : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                }`}
+              >
+                {promoBadgeLabel || `-S/ ${savingsPen.toFixed(0)}`}
+              </span>
+            ) : couponDiscountPen > 0 && appliedCoupon ? (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200 shrink-0">
+                {appliedCoupon.type === "percentage"
+                  ? `-${appliedCoupon.value}%`
+                  : `-S/ ${couponDiscountPen.toFixed(0)}`}
+              </span>
+            ) : null}
           </div>
 
-          {/* Selector Visual de MEDIDAS (Swiper sin scrollbar + Modal Guía) */}
-          <div className="space-y-1.5 pt-0.5">
+          {/* CARD 1: MEDIDA (Grid 3 columnas visible completo sin scroll oculto) */}
+          <div className="bg-white rounded-2xl border border-cream-200 p-3 shadow-2xs space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500">
-                Medida
-              </span>
+              <p className="text-xs font-bold text-stone-900 truncate">
+                1. Medida{" "}
+                <span className="font-normal text-stone-500">· {shortSize}</span>
+              </p>
               <button
                 type="button"
                 onClick={() => setActiveSheet("size")}
-                className="text-[11px] font-bold text-[#174B3D] underline underline-offset-2"
+                className="text-[11px] font-semibold text-[#174B3D] underline underline-offset-2 shrink-0 cursor-pointer"
               >
-                Ver guía de tamaños
+                Guía de tamaños
               </button>
             </div>
-            <Swiper
-              modules={[FreeMode]}
-              slidesPerView="auto"
-              spaceBetween={8}
-              freeMode={{ enabled: true, momentumRatio: 0.75 }}
-              grabCursor
-              className="w-full !py-0.5"
-            >
-              {catalogSizes.map((preset) => {
+
+            <div className="grid grid-cols-6 gap-2">
+              {catalogSizes.map((preset, idx) => {
                 const isSelected = selectedPrintPreset.id === preset.id;
                 const chipSize = getShortSizeLabel(preset);
-                const chipPrice =
-                  preset.pricePen + (selectedFrame?.priceModifierPen || 0);
+                const frameMod = selectedFrame?.priceModifierPen || 0;
+                const chipPrice = preset.pricePen + frameMod;
+                const hasComparePrice = Boolean(
+                  !couponReplacedPromo &&
+                    preset.compareAtPricePen &&
+                    preset.compareAtPricePen > preset.pricePen,
+                );
+                const compareChipPrice = hasComparePrice
+                  ? (preset.compareAtPricePen || 0) + frameMod
+                  : null;
+                const isPopularSize =
+                  preset.id === "size-40x60" ||
+                  (chipSize.includes("40") && chipSize.includes("60"));
+                const spanCls =
+                  catalogSizes.length === 5 && idx >= 3
+                    ? "col-span-3"
+                    : "col-span-2";
                 return (
-                  <SwiperSlide key={preset.id} className="!w-auto">
-                    <button
-                      type="button"
-                      onClick={() => onSelectPrintPreset(preset)}
-                      className={`flex flex-col items-start px-3 py-2 rounded-xl border transition-all text-left ${
-                        isSelected
-                          ? "border-[#174B3D] bg-[#174B3D]/5 ring-1 ring-[#174B3D]/25"
-                          : "border-cream-200 bg-cream-50/70"
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => onSelectPrintPreset(preset)}
+                    className={`${spanCls} relative flex flex-col items-center justify-center px-1.5 py-2.5 rounded-xl text-center transition-all cursor-pointer active:scale-[0.98] ${
+                      isSelected
+                        ? "border-2 border-[#174B3D] bg-[#174B3D]/[0.05] shadow-2xs"
+                        : "border border-cream-200 bg-white hover:border-stone-300"
+                    }`}
+                  >
+                    {isPopularSize && (
+                      <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-[#174B3D] text-[#f4dcab] text-[8px] font-extrabold uppercase tracking-wider whitespace-nowrap shadow-2xs">
+                        Más elegido
+                      </span>
+                    )}
+                    <span
+                      className={`text-[11px] font-bold leading-tight whitespace-nowrap ${
+                        isSelected ? "text-[#174B3D]" : "text-stone-900"
                       }`}
                     >
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={`text-[11px] font-bold leading-none whitespace-nowrap ${
-                            isSelected ? "text-[#174B3D]" : "text-stone-800"
-                          }`}
-                        >
-                          {chipSize}
+                      {chipSize}
+                    </span>
+                    <div className="flex items-baseline justify-center gap-1 mt-1 leading-none">
+                      {compareChipPrice && (
+                        <span className="text-[9.5px] text-stone-400 line-through tabular-nums whitespace-nowrap">
+                          S/ {formatPenChip(compareChipPrice)}
                         </span>
-                        {isSelected && (
-                          <span className="w-3.5 h-3.5 rounded-full bg-[#174B3D] text-white flex items-center justify-center shrink-0">
-                            <Check className="w-2 h-2 stroke-[3]" />
-                          </span>
-                        )}
-                      </div>
-                      <span className="font-mono text-[10px] font-semibold text-stone-500 mt-1 leading-none whitespace-nowrap">
-                        S/ {chipPrice.toFixed(0)}
+                      )}
+                      <span
+                        className={`text-[11.5px] font-extrabold tabular-nums whitespace-nowrap ${
+                          isSelected
+                            ? "text-[#174B3D]"
+                            : compareChipPrice
+                              ? "text-[#DC2626]"
+                              : "text-stone-600"
+                        }`}
+                      >
+                        S/ {formatPenChip(chipPrice)}
                       </span>
-                    </button>
-                  </SwiperSlide>
+                    </div>
+                  </button>
                 );
               })}
-            </Swiper>
+            </div>
           </div>
 
-          {/* Selector Visual de MARCOS (Swiper con miniatura sin scrollbar + Modal Detalles) */}
-          <div className="space-y-1.5">
+          {/* CARD 2: MARCO (Grid visual 3 columnas con foto grande + precio flotante) */}
+          <div className="bg-white rounded-2xl border border-cream-200 p-3 shadow-2xs space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500">
-                Marco
-              </span>
+              <p className="text-xs font-bold text-stone-900 truncate">
+                2. Marco{" "}
+                <span className="font-normal text-stone-500">
+                  · {getShortFrameName(selectedFrame)}
+                </span>
+              </p>
               <button
                 type="button"
                 onClick={() => setActiveSheet("frame")}
-                className="text-[11px] font-bold text-[#174B3D] underline underline-offset-2"
+                className="text-[11px] font-semibold text-[#174B3D] underline underline-offset-2 shrink-0 cursor-pointer"
               >
-                Ver detalles de marcos
+                Ver detalles
               </button>
             </div>
-            <Swiper
-              modules={[FreeMode]}
-              slidesPerView="auto"
-              spaceBetween={8}
-              freeMode={{ enabled: true, momentumRatio: 0.75 }}
-              grabCursor
-              className="w-full !py-0.5"
-            >
+
+            <div className="flex flex-wrap justify-center gap-2">
               {catalogFrames.map((frame) => {
                 const isSelected = selectedFrame.id === frame.id;
                 const frameImg = frame.imageUrl || frame.images?.[0] || null;
+                const isCanvas3D = frame.priceModifierPen === 0;
+                const isPopularFrame =
+                  frame.id === "frame-minimalist-black" ||
+                  getShortFrameName(frame).toLowerCase() === "negro";
                 return (
-                  <SwiperSlide key={frame.id} className="!w-auto">
-                    <button
-                      type="button"
-                      onClick={() => onSelectFrame(frame)}
-                      className={`flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-xl border transition-all text-left ${
-                        isSelected
-                          ? "border-[#174B3D] bg-[#174B3D]/5 ring-1 ring-[#174B3D]/25"
-                          : "border-cream-200 bg-cream-50/70"
+                  <button
+                    key={frame.id}
+                    type="button"
+                    onClick={() => onSelectFrame(frame)}
+                    className={`w-[calc(33.333%-6px)] flex flex-col items-center rounded-xl p-1.5 pb-2.5 text-center transition-all cursor-pointer active:scale-[0.98] ${
+                      isSelected
+                        ? "border-2 border-[#174B3D] bg-[#174B3D]/[0.04] shadow-2xs"
+                        : "border border-cream-200 bg-white hover:border-stone-300"
+                    }`}
+                  >
+                    <div className="relative w-full aspect-square rounded-lg overflow-hidden bg-cream-100">
+                      {frameImg ? (
+                        <img
+                          src={frameImg}
+                          alt={frame.name}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <span
+                          className="w-full h-full flex items-center justify-center"
+                          style={{
+                            backgroundColor: frame.colorHex || "#174B3D",
+                          }}
+                        >
+                          <Frame className="w-5 h-5 text-white/80" />
+                        </span>
+                      )}
+
+                      <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-white/95 text-[#174B3D] text-[9px] font-extrabold shadow-xs leading-none">
+                        {isCanvas3D
+                          ? "Incluido"
+                          : `+S/ ${frame.priceModifierPen.toFixed(0)}`}
+                      </span>
+
+                      {isPopularFrame && (
+                        <span className="absolute bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-[#174B3D] text-white text-[8px] font-extrabold uppercase tracking-wider whitespace-nowrap shadow-xs">
+                          Más pedido
+                        </span>
+                      )}
+                    </div>
+
+                    <p
+                      className={`text-[11px] font-bold leading-tight mt-2 ${
+                        isSelected ? "text-[#174B3D]" : "text-stone-900"
                       }`}
                     >
-                      <div className="relative w-9 h-9 rounded-lg overflow-hidden border border-cream-200 shrink-0 flex items-center justify-center bg-stone-200">
-                        {frameImg ? (
-                          <img
-                            src={frameImg}
-                            alt={frame.name}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <span
-                            className="w-full h-full flex items-center justify-center"
-                            style={{
-                              backgroundColor: frame.colorHex || "#174B3D",
-                            }}
-                          >
-                            <Frame className="w-4 h-4 text-white/80" />
-                          </span>
-                        )}
-                        {isSelected && (
-                          <span className="absolute inset-0 bg-[#174B3D]/40 flex items-center justify-center">
-                            <Check className="w-3.5 h-3.5 text-white stroke-[3]" />
-                          </span>
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <p
-                          className={`text-[11px] font-bold leading-tight whitespace-nowrap ${
-                            isSelected ? "text-[#174B3D]" : "text-stone-800"
-                          }`}
-                        >
-                          {getShortFrameName(frame)}
-                        </p>
-                        <p className="text-[10px] font-semibold text-stone-500 leading-tight mt-0.5 whitespace-nowrap">
-                          {frame.priceModifierPen === 0
-                            ? "Incluido"
-                            : `+ S/ ${frame.priceModifierPen.toFixed(0)}`}
-                        </p>
-                      </div>
-                    </button>
-                  </SwiperSlide>
+                      {getShortFrameName(frame)}
+                    </p>
+                    <p className="text-[10px] text-stone-500 leading-tight mt-0.5">
+                      {isCanvas3D ? "Sin marco · 3D" : "Marco madera"}
+                    </p>
+                  </button>
                 );
               })}
-            </Swiper>
+            </div>
+
+            <p className="text-[11px] text-stone-500 leading-snug pt-0.5">
+              Impresión HD en lienzo canvas 300 DPI. Llega tensado y listo para colgar.
+            </p>
           </div>
 
-          {/* Botones de Personalización que abren Bottom Sheets */}
+          {/* CARD 3: EXTRAS (NOMBRE + CUPÓN / ENVÍO) */}
+          <div className="bg-white rounded-2xl border border-cream-200 p-3 shadow-2xs space-y-2.5">
+            <p className="text-xs font-bold text-stone-900">
+              3. Extras{" "}
+              <span className="font-normal text-stone-500">
+                · {hasName ? petInscriptionName.trim() : "Opcional"}
+              </span>
+            </p>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveSheet("customize")}
+                className={`flex items-center justify-between gap-1.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                  hasName || (SHOW_MOBILE_DEDICATION && hasDedication)
+                    ? "bg-emerald-50/70 border-[#174B3D]/40 text-[#174B3D]"
+                    : "bg-cream-50/70 border-cream-200 text-stone-800"
+                }`}
+              >
+                <div className="min-w-0 flex items-center gap-2">
+                  <PenTool className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold truncate">
+                      {hasName ? petInscriptionName.trim() : "Graba su nombre"}
+                    </p>
+                    <p className="text-[10px] text-emerald-700 font-semibold truncate">
+                      {hasName ? "Incluido ✓" : "Gratis · 4 colores"}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveSheet("details")}
+                className={`flex items-center justify-between gap-1.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                  appliedCoupon && couponDiscountPen > 0
+                    ? "bg-emerald-50/70 border-[#174B3D]/40 text-[#174B3D]"
+                    : "bg-cream-50/70 border-cream-200 text-stone-800"
+                }`}
+              >
+                <div className="min-w-0 flex items-center gap-2">
+                  <Tag className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold truncate">
+                      {appliedCoupon && couponDiscountPen > 0
+                        ? appliedCoupon.code
+                        : "Cupón y envío"}
+                    </p>
+                    <p className="text-[10px] text-stone-500 truncate">
+                      {appliedCoupon && couponDiscountPen > 0
+                        ? `- S/ ${couponDiscountPen.toFixed(0)}`
+                        : "Lima 3-5 días"}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+              </button>
+            </div>
+          </div>
+
+          {/* Accesos visibles para cambiar foto o probar otro estilo sin perder creaciones */}
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => setActiveSheet("customize")}
-              className={`flex items-center justify-between gap-1.5 px-3 py-2.5 rounded-2xl border text-left transition-colors ${
-                hasName || (SHOW_MOBILE_DEDICATION && hasDedication)
-                  ? "bg-emerald-50/70 border-emerald-200 text-[#174B3D]"
-                  : "bg-cream-50 border-cream-200 text-stone-700"
-              }`}
+              onClick={onUploadNewPhotos}
+              className="py-2.5 px-3 rounded-xl bg-white hover:bg-cream-50 border border-cream-200 text-stone-700 text-[11px] font-bold inline-flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
             >
-              <div className="min-w-0 flex items-center gap-2">
-                <PenTool className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-bold truncate">
-                    {hasName
-                      ? petInscriptionName.trim()
-                      : SHOW_MOBILE_DEDICATION
-                        ? "Nombre / Dedicatoria"
-                        : "Nombre en lienzo"}
-                  </p>
-                  <p className="text-[9px] text-stone-500 truncate">
-                    {hasName || (SHOW_MOBILE_DEDICATION && hasDedication)
-                      ? "Personalizado"
-                      : "Gratis · Toca aquí"}
-                  </p>
-                </div>
-              </div>
-              <ChevronRight className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+              <Upload className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
+              <span>Cambiar foto</span>
             </button>
-
             <button
               type="button"
-              onClick={() => setActiveSheet("details")}
-              className={`flex items-center justify-between gap-1.5 px-3 py-2.5 rounded-2xl border text-left transition-colors ${
-                appliedCoupon && couponDiscountPen > 0
-                  ? "bg-emerald-50/70 border-emerald-200 text-[#174B3D]"
-                  : "bg-cream-50 border-cream-200 text-stone-700"
-              }`}
+              onClick={onTryAnotherStyle}
+              className="py-2.5 px-3 rounded-xl bg-white hover:bg-cream-50 border border-[#D9C7AE] text-[#174B3D] text-[11px] font-bold inline-flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
             >
-              <div className="min-w-0 flex items-center gap-2">
-                <Tag className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-bold truncate">
-                    {appliedCoupon && couponDiscountPen > 0
-                      ? appliedCoupon.code
-                      : "Cupón y envío"}
-                  </p>
-                  <p className="text-[9px] text-stone-500 truncate">
-                    {appliedCoupon && couponDiscountPen > 0
-                      ? `- S/ ${couponDiscountPen.toFixed(2)}`
-                      : "Lima 3-5 días · Cupón"}
-                  </p>
-                </div>
-              </div>
-              <ChevronRight className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+              <RefreshCw className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
+              <span>Probar otro estilo</span>
             </button>
           </div>
 
@@ -839,27 +1282,41 @@ export function MobileStep3AppShell({
       </div>
 
       {/* =================================================================== */}
-      {/* 3. BARRA INFERIOR FIJA ESTILO APP MÓVIL (TAMAÑO + ORDENAR)           */}
+      {/* 3. BARRA INFERIOR FIJA (RESUMEN EN VIVO + PRECIO + AGREGAR)         */}
       {/* =================================================================== */}
-      <div className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-white/95 backdrop-blur-md border-t border-cream-200 px-3.5 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.08)]">
-        <div className="max-w-lg mx-auto flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setActiveSheet("size")}
-            className="flex items-center justify-between gap-1.5 px-3.5 py-3.5 rounded-full bg-cream-100 border border-cream-300 text-stone-900 text-xs font-bold shrink-0 active:scale-[0.98] transition-transform"
-          >
-            <Ruler className="w-3.5 h-3.5 text-[#94713F]" />
-            <span>{shortSize}</span>
-            <ChevronDown className="w-3.5 h-3.5 text-stone-500" />
-          </button>
+      <div className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-white/95 backdrop-blur-md border-t border-cream-200 px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.08)]">
+        <div className="max-w-lg mx-auto flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] text-stone-500 truncate leading-tight">
+              {shortSize} · {getShortFrameName(selectedFrame)}
+              {hasName ? ` · ${petInscriptionName.trim()}` : ""}
+            </p>
+            <div className="flex items-baseline gap-1.5 mt-0.5">
+              <span className="text-lg font-extrabold text-stone-900 leading-none tabular-nums">
+                S/ {finalPrice.toFixed(2)}
+              </span>
+              {originalPrice && savingsPen > 0 ? (
+                <span className="text-[11px] text-stone-400 line-through leading-none tabular-nums">
+                  S/ {originalPrice.toFixed(2)}
+                </span>
+              ) : couponDiscountPen > 0 && appliedCoupon ? (
+                <span className="text-[11px] text-stone-400 line-through leading-none tabular-nums">
+                  S/ {currentUnitPrice.toFixed(2)}
+                </span>
+              ) : null}
+            </div>
+            <p className="text-[9.5px] font-semibold text-emerald-700 flex items-center gap-1 mt-0.5">
+              <Truck className="w-2.5 h-2.5 shrink-0" />
+              <span>Delivery incluido Lima</span>
+            </p>
+          </div>
 
           <button
             type="button"
             onClick={onOrderClick}
-            className="flex-1 py-3.5 px-4 rounded-full bg-[#174B3D] hover:bg-[#123B30] active:scale-[0.99] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-card transition-all"
+            className="px-6 py-3.5 rounded-full bg-[#174B3D] hover:bg-[#123B30] active:scale-[0.98] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-card transition-all shrink-0 cursor-pointer"
           >
-            <ShoppingBag className="w-4 h-4 text-[#c6a26c] shrink-0" />
-            <span className="truncate">{ctaLabel}</span>
+            <span>{ctaLabel}</span>
             <ArrowRight className="w-4 h-4 text-[#c6a26c] shrink-0" />
           </button>
         </div>
@@ -868,13 +1325,15 @@ export function MobileStep3AppShell({
       {/* =================================================================== */}
       {/* 4. BOTTOM SHEETS NATIVOS (TAMAÑO / MARCO / PERSONALIZAR / DETALLES)  */}
       {/* =================================================================== */}
-      {activeSheet && (
-        <div
-          className="fixed inset-0 z-50 lg:hidden bg-black/55 backdrop-blur-[1px] flex flex-col justify-end animate-in fade-in duration-150"
-          onClick={() => setActiveSheet(null)}
-          role="dialog"
-          aria-modal="true"
-        >
+      {activeSheet &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[110] lg:hidden bg-black/55 backdrop-blur-[1px] flex flex-col justify-end animate-in fade-in duration-150"
+            onClick={() => setActiveSheet(null)}
+            role="dialog"
+            aria-modal="true"
+          >
           <div
             className="bg-white rounded-t-3xl shadow-2xl border-t border-cream-200 max-h-[78dvh] flex flex-col animate-in slide-in-from-bottom duration-200"
             onClick={(e) => e.stopPropagation()}
@@ -1208,13 +1667,14 @@ export function MobileStep3AppShell({
               </button>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
 
       {/* =================================================================== */}
       {/* 5. LIGHTBOX PREVIEW DE IMAGEN DEL MARCO                             */}
       {/* =================================================================== */}
-      {previewFrameModal && (() => {
+      {previewFrameModal && typeof document !== "undefined" && (() => {
         const { frame, activeIndex } = previewFrameModal;
         const gallery = Array.from(
           new Set(
@@ -1225,9 +1685,9 @@ export function MobileStep3AppShell({
         );
         const currentImg = gallery[activeIndex] || gallery[0] || "";
 
-        return (
+        return createPortal(
           <div
-            className="fixed inset-0 z-[60] lg:hidden bg-black/80 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
+            className="fixed inset-0 z-[115] lg:hidden bg-black/80 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
             onClick={() => setPreviewFrameModal(null)}
             role="dialog"
             aria-modal="true"
@@ -1310,20 +1770,23 @@ export function MobileStep3AppShell({
                 </button>
               </div>
             </div>
-          </div>
+          </div>,
+          document.body,
         );
       })()}
 
       {/* =================================================================== */}
       {/* MODAL FULLSCREEN DE ZOOM EN MOBILE (OBRA PROTEGIDA Y SALA A ESCALA) */}
       {/* =================================================================== */}
-      {showMobileZoomModal && (
-        <div
-          className="fixed inset-0 z-[90] bg-stone-950/95 backdrop-blur-md flex flex-col"
-          onContextMenu={(e) => e.preventDefault()}
-          role="dialog"
-          aria-modal="true"
-        >
+      {showMobileZoomModal &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="fixed inset-0 !mt-0 h-[100dvh] z-[120] bg-stone-950 flex flex-col"
+            onContextMenu={(e) => e.preventDefault()}
+            role="dialog"
+            aria-modal="true"
+          >
           {/* Barra superior */}
           <div className="px-4 py-3 flex items-center justify-between gap-2 border-b border-white/10 shrink-0">
             <div className="min-w-0">
@@ -1350,7 +1813,7 @@ export function MobileStep3AppShell({
                 ) : (
                   <ZoomIn className="w-3.5 h-3.5 text-[#c6a26c]" />
                 )}
-                <span>{mobileZoomScale.toFixed(1)}x</span>
+                <span>{mobileZoomScale === 1 ? "1x" : `${mobileZoomScale}x`}</span>
               </button>
               <button
                 type="button"
@@ -1363,20 +1826,21 @@ export function MobileStep3AppShell({
             </div>
           </div>
 
-          {/* Área desplazable con zoom */}
-          <div className="flex-1 overflow-auto flex items-center justify-center p-4 select-none">
+          {/* Área desplazable con zoom real (sin recorte lateral ni barras visibles) */}
+          <div className="flex-1 overflow-auto flex p-2.5 select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {viewMode === "room" ? (
               <div
-                className="relative w-fit max-w-full rounded-2xl overflow-hidden bg-[#EFEFEF] shadow-2xl transition-transform duration-300 origin-center"
+                className="relative m-auto shrink-0 rounded-2xl overflow-hidden bg-[#EFEFEF] shadow-2xl transition-[width] duration-200"
                 style={{
-                  transform: `scale(${mobileZoomScale})`,
+                  width: `${Math.round(94 * mobileZoomScale)}vw`,
+                  maxWidth: `${Math.round(480 * mobileZoomScale)}px`,
                 }}
               >
                 <img
                   src="/images/room-sizes-reference-2.png"
                   alt="Escala en sala ampliada"
                   draggable={false}
-                  className="block w-[88vw] max-w-[440px] h-auto object-contain pointer-events-none"
+                  className="block w-full h-auto pointer-events-none"
                 />
                 <div
                   style={{
@@ -1391,28 +1855,59 @@ export function MobileStep3AppShell({
                   <div
                     style={{
                       ...visualFrame.roomOuterStyle,
-                      padding: visualFrame.isFramed ? "2.5px" : 0,
+                      padding: visualFrame.isFramed
+                        ? `${Math.max(1.5, Math.min(4, Number((currentRoomCoords.width * 0.1).toFixed(1))))}px`
+                        : 0,
                     }}
                     className="relative w-full h-full rounded-[1px] shadow-xl ring-1 ring-black/25 overflow-hidden bg-stone-900"
                   >
-                    <img
-                      src={artworkUrl}
-                      alt="Cuadro ampliado en sala"
-                      draggable={false}
-                      className="w-full h-full object-cover pointer-events-none"
-                    />
+                    <div
+                      style={{ containerType: "inline-size" }}
+                      className="relative w-full h-full overflow-hidden"
+                    >
+                      <img
+                        src={artworkUrl}
+                        alt="Cuadro ampliado en sala"
+                        draggable={false}
+                        style={{ objectPosition: cropObjectPosition }}
+                        className="w-full h-full object-cover pointer-events-none"
+                      />
+                      {hasName && (
+                        <div
+                          style={{ bottom: "8%", right: "8%" }}
+                          className="absolute z-20 pointer-events-none select-none max-w-[82%] text-right transform -rotate-[6deg] origin-bottom-right"
+                        >
+                          <span
+                            style={getPetInscriptionCssStyle(
+                              petInscriptionColor,
+                              {
+                                fontSize: getResponsiveInscriptionFontSize(
+                                  petInscriptionName.trim(),
+                                  { minPx: 3, maxPx: 22 },
+                                ),
+                                WebkitTextStroke: `0.3px ${resolvePetInscriptionColor(petInscriptionColor).strokeRgba}`,
+                              },
+                            )}
+                            className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
+                          >
+                            {petInscriptionName.trim()}
+                          </span>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
             ) : (
               <div
-                className="transition-transform duration-300 origin-center"
+                className="m-auto shrink-0 transition-[width] duration-200"
                 style={{
-                  transform: `scale(${mobileZoomScale})`,
+                  width: `${Math.round(94 * mobileZoomScale)}vw`,
+                  maxWidth: `${Math.round(520 * mobileZoomScale)}px`,
                 }}
               >
                 <div
-                  className="relative select-none"
+                  className="relative w-full select-none"
                   style={{
                     ...visualFrame.outerStyle,
                     padding: visualFrame.isFramed ? "8px" : 0,
@@ -1421,9 +1916,11 @@ export function MobileStep3AppShell({
                   }}
                 >
                   <div
-                    className="relative overflow-hidden bg-stone-900"
+                    className="relative w-full overflow-hidden bg-stone-900"
                     style={{
                       ...visualFrame.innerStyle,
+                      aspectRatio: `${oriented.widthCm} / ${oriented.heightCm}`,
+                      containerType: "inline-size",
                       boxShadow: visualFrame.isFramed
                         ? "0 0 0 1.5px rgba(0, 0, 0, 0.6), 0 4px 12px rgba(0, 0, 0, 0.5)"
                         : visualFrame.innerStyle.boxShadow,
@@ -1432,22 +1929,28 @@ export function MobileStep3AppShell({
                     <ProtectedArtworkCanvas
                       src={artworkUrl}
                       alt="Retrato ampliado"
-                      maxHeightPx={480}
+                      cover
+                      objectPosition={cropObjectPosition}
                       className="rounded-none block"
                     />
                     {hasName && (
-                      <div className="absolute bottom-10 right-9 z-20 pointer-events-none select-none max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
+                      <div
+                        style={{ bottom: "8%", right: "8%" }}
+                        className="absolute z-20 pointer-events-none select-none max-w-[78%] text-right transform -rotate-[6deg] origin-bottom-right"
+                      >
                         <span
-                          style={getPetInscriptionCssStyle(petInscriptionColor)}
-                          className={`font-brush ${
-                            petInscriptionName.trim().length > 14
-                              ? "text-lg"
-                              : petInscriptionName.trim().length > 9
-                                ? "text-2xl"
-                                : "text-3xl"
-                          } tracking-wide font-normal leading-none whitespace-nowrap block`}
+                          style={getPetInscriptionCssStyle(
+                            petInscriptionColor,
+                            {
+                              fontSize: getResponsiveInscriptionFontSize(
+                                petNameTrimmed,
+                                { minPx: 14, maxPx: 44 },
+                              ),
+                            },
+                          )}
+                          className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
                         >
-                          {petInscriptionName.trim()}
+                          {petNameTrimmed}
                         </span>
                       </div>
                     )}
@@ -1459,7 +1962,7 @@ export function MobileStep3AppShell({
           </div>
 
           {/* Barra inferior: selector rápido de medidas en Sala o niveles de zoom */}
-          <div className="px-4 py-3 border-t border-white/10 bg-stone-950/90 space-y-2 shrink-0">
+          <div className="px-4 py-3 border-t border-white/10 bg-stone-950 space-y-2 shrink-0">
             {viewMode === "room" && (
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 shrink-0 mr-1">
@@ -1504,8 +2007,9 @@ export function MobileStep3AppShell({
               </div>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
     </div>
   );
 }

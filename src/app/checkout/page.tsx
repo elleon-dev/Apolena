@@ -2,9 +2,14 @@
 
 import React, { useEffect, useRef, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useForm, type FieldErrors } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Header } from "@/components/Header";
-import { FormFieldError } from "@/components/ui/FormFields";
+import {
+  FormInput,
+  FormSelect,
+} from "@/components/ui/FormFields";
 import { OnlinePaymentSection } from "@/components/checkout/OnlinePaymentSection";
 import {
   openCulqiTokenCheckout,
@@ -32,20 +37,25 @@ import {
   ArrowRight,
   Loader2,
   AlertCircle,
-  Check,
   ShieldCheck,
   PenTool,
-  Gift,
-  Truck,
   Minus,
   Pencil,
   Plus,
   Trash2,
+  ChevronDown,
 } from "lucide-react";
 import type { OrderItemCustomizations, OrderRecord } from "@/lib/db-service";
 import { DeliveryMapPicker } from "@/components/DeliveryMapPicker";
 import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import { useCart } from "@/components/CartProvider";
+import {
+  collectKnownStudioJobIds,
+  getKnownLeadEmail,
+  normalizeLeadEmail,
+  saveKnownLeadEmail,
+  syncLeadActivity,
+} from "@/lib/lead-capture";
 import {
   CART_MAX_ITEM_QUANTITY,
   getCartItemDisplayTitle,
@@ -58,19 +68,6 @@ import {
   DeliveryPinLocation,
   formatReferenceWithPin,
 } from "@/lib/delivery-location";
-
-const checkoutContactSchema = z.object({
-  name: z.string().trim().min(2, "Ingresa tu nombre completo."),
-  phone: z
-    .string()
-    .trim()
-    .min(7, "Ingresa un teléfono / WhatsApp válido."),
-  email: z.string().trim().email("Ingresa un correo electrónico válido."),
-  docNumber: z.string().trim().min(6, "Ingresa tu número de documento."),
-  department: z.string().trim().min(2, "Ingresa tu departamento."),
-  district: z.string().trim().min(2, "Ingresa tu distrito o ciudad."),
-  address: z.string().trim().min(4, "Ingresa tu dirección exacta de entrega."),
-});
 
 interface CheckoutDraft {
   product_id: string;
@@ -104,6 +101,83 @@ const DEFAULT_DRAFT: CheckoutDraft = {
   },
 };
 
+const checkoutFormSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(2, "Ingresa tu nombre completo (Nombre y apellidos)."),
+    phone: z
+      .string()
+      .trim()
+      .refine(
+        (val) => val.replace(/\D/g, "").length >= 9,
+        "Ingresa un número de teléfono / WhatsApp válido (mínimo 9 dígitos).",
+      ),
+    email: z
+      .string()
+      .trim()
+      .min(1, "Ingresa tu correo electrónico.")
+      .email("Ingresa un correo electrónico válido."),
+    docType: z.enum(["DNI", "CE", "RUC"]),
+    docNumber: z.string().trim().min(1, "Ingresa tu número de documento."),
+    department: z.string().trim().min(2, "Ingresa tu departamento."),
+    province: z.string().trim().optional(),
+    district: z.string().trim().min(2, "Ingresa tu distrito."),
+    address: z
+      .string()
+      .trim()
+      .min(
+        5,
+        "Ingresa tu dirección exacta de entrega (calle, número o interior).",
+      ),
+    reference: z.string().trim().optional(),
+    notes: z.string().trim().optional(),
+    invoiceType: z.enum(["boleta", "factura"]),
+    rucNumber: z.string().trim().optional(),
+    legalName: z.string().trim().optional(),
+    taxAddress: z.string().trim().optional(),
+  })
+  .superRefine((data, ctx) => {
+    const cleanDoc = data.docNumber.replace(/\s+/g, "");
+    if (data.docType === "DNI" && !/^\d{8}$/.test(cleanDoc)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["docNumber"],
+        message: "El DNI debe tener exactamente 8 dígitos.",
+      });
+    } else if (data.docType === "RUC" && !/^\d{11}$/.test(cleanDoc)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["docNumber"],
+        message: "El RUC debe tener exactamente 11 dígitos.",
+      });
+    } else if (data.docType === "CE" && cleanDoc.length < 6) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["docNumber"],
+        message: "Ingresa un Carné de Extranjería válido (mínimo 6 caracteres).",
+      });
+    }
+  });
+
+type CheckoutFormValues = z.infer<typeof checkoutFormSchema>;
+
+function clearCouponFromStoredDraft(codeToClear?: string) {
+  try {
+    const rawDraft = localStorage.getItem("apolena_checkout_draft");
+    if (!rawDraft) return;
+    const parsed = JSON.parse(rawDraft);
+    if (
+      parsed?.coupon &&
+      (!codeToClear || parsed.coupon.code === codeToClear)
+    ) {
+      delete parsed.coupon;
+      localStorage.setItem("apolena_checkout_draft", JSON.stringify(parsed));
+    }
+  } catch {}
+}
+
 function CheckoutContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -113,6 +187,7 @@ function CheckoutContent() {
     isHydrated: isCartHydrated,
     updateQuantity: updateCartQuantity,
     removeItem: removeCartItem,
+    addItem: addCartItem,
     setCoupon: setCartCoupon,
     clearCart,
   } = useCart();
@@ -127,29 +202,45 @@ function CheckoutContent() {
     provincias_pen: 20,
   });
 
-  // Contact & Delivery Location State
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
-  const [docType, setDocType] = useState<"DNI" | "CE" | "RUC">("DNI");
-  const [docNumber, setDocNumber] = useState("");
-  const [department, setDepartment] = useState("Lima");
-  const [province, setProvince] = useState("Lima");
-  const [district, setDistrict] = useState("Miraflores");
-  const [address, setAddress] = useState("");
-  const [reference, setReference] = useState("");
+  // Formulario validado con react-hook-form + zod
+  const {
+    register,
+    handleSubmit,
+    watch,
+    setValue,
+    getValues,
+    formState: { errors },
+  } = useForm<CheckoutFormValues>({
+    resolver: zodResolver(checkoutFormSchema),
+    mode: "onTouched",
+    defaultValues: {
+      name: "",
+      phone: "",
+      email: "",
+      docType: "DNI",
+      docNumber: "",
+      department: "Lima",
+      province: "Lima",
+      district: "",
+      address: "",
+      reference: "",
+      notes: "",
+      invoiceType: "boleta",
+      rucNumber: "",
+      legalName: "",
+      taxAddress: "",
+    },
+  });
+
+  const department = watch("department") || "";
+  const district = watch("district") || "";
+  const address = watch("address") || "";
+  const emailField = watch("email") || "";
+  const docType = watch("docType");
+
   const [deliveryPin, setDeliveryPin] = useState<DeliveryPinLocation | null>(
     null,
   );
-  const [notes, setNotes] = useState("");
-
-  // Invoice State
-  const [invoiceType, setInvoiceType] = useState<"boleta" | "factura">(
-    "boleta",
-  );
-  const [rucNumber, setRucNumber] = useState("");
-  const [legalName, setLegalName] = useState("");
-  const [taxAddress, setTaxAddress] = useState("");
 
   // User Session State
   const [currentUser, setCurrentUser] = useState<{
@@ -172,12 +263,18 @@ function CheckoutContent() {
   const [selectedProviderId, setSelectedProviderId] = useState<string>("culqi");
   const [supportWhatsapp, setSupportWhatsapp] = useState<string | null>(null);
 
-  // Submission & Validation State
+  // Submission & Confirmation State
   const [isDraftReady, setIsDraftReady] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [paymentStepLabel, setPaymentStepLabel] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [isMobileSummaryOpen, setIsMobileSummaryOpen] = useState(false);
+  const [showReferenceField, setShowReferenceField] = useState(false);
+  const isRedirectingToSuccessRef = useRef(false);
+  const hasHydratedPendingFormRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const [couponRemovedNotice, setCouponRemovedNotice] = useState<string | null>(
+    null,
+  );
   const [appliedCoupon, setAppliedCoupon] =
     useState<AppliedCouponClient | null>(null);
 
@@ -216,6 +313,67 @@ function CheckoutContent() {
         }
       }
 
+      const recoverCartId = searchParams.get("recover");
+      if (!hasValidDraft && recoverCartId) {
+        fetch(`/api/lead-capture/recover?id=${encodeURIComponent(recoverCartId)}`, {
+          cache: "no-store",
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((rec) => {
+            if (!rec) {
+              router.replace("/");
+              return;
+            }
+            if (rec.email) {
+              saveKnownLeadEmail(rec.email);
+              setValue("email", rec.email);
+            }
+            if (rec.name) {
+              setValue("name", rec.name);
+            }
+            const recoveredItems = Array.isArray(rec.items) ? rec.items : [];
+            if (recoveredItems.length > 0) {
+              for (const it of recoveredItems) {
+                if (it?.generated_art_url && it?.customizations) {
+                  addCartItem(
+                    {
+                      product_id: it.product_id || DEFAULT_DRAFT.product_id,
+                      generation_job_id: it.generation_job_id ?? null,
+                      selected_variant_id: it.selected_variant_id ?? null,
+                      pet_photo_url: it.pet_photo_url ?? null,
+                      generated_art_url: it.generated_art_url,
+                      unit_price: Number(it.unit_price || 0),
+                      quantity: Math.max(1, Number(it.quantity || 1)),
+                      customizations: it.customizations,
+                    },
+                    { openDrawer: false },
+                  );
+                }
+              }
+              const first = recoveredItems[0];
+              setDraft({
+                product_id: first.product_id || DEFAULT_DRAFT.product_id,
+                generation_job_id: first.generation_job_id ?? null,
+                selected_variant_id: first.selected_variant_id ?? null,
+                pet_photo_url: first.pet_photo_url ?? null,
+                generated_art_url: first.generated_art_url,
+                unit_price: Number(first.unit_price || 0),
+                customizations: first.customizations as OrderItemCustomizations,
+              });
+              setIsDraftReady(true);
+              setIsRestoredNotice(true);
+            } else if (rec.lastJobId) {
+              router.replace(
+                `/products/cuadros-personalizados?job=${encodeURIComponent(rec.lastJobId)}&step=3`,
+              );
+            } else {
+              router.replace("/");
+            }
+          })
+          .catch(() => router.replace("/"));
+        return;
+      }
+
       if (!hasValidDraft) {
         router.replace("/");
         return;
@@ -226,25 +384,33 @@ function CheckoutContent() {
       const savedForm = localStorage.getItem("apolena_pending_checkout");
       if (savedForm) {
         const p = JSON.parse(savedForm);
-        if (p.name) setName(p.name);
-        if (p.phone) setPhone(p.phone);
-        if (p.email) setEmail(p.email);
-        if (p.docType) setDocType(p.docType);
-        if (p.docNumber) setDocNumber(p.docNumber);
-        if (p.department) setDepartment(p.department);
-        if (p.province) setProvince(p.province);
-        if (p.district) setDistrict(p.district);
-        if (p.address) setAddress(p.address);
-        if (p.reference) setReference(p.reference);
+        if (p.name) setValue("name", p.name);
+        if (p.phone) setValue("phone", p.phone);
+        if (p.email) setValue("email", p.email);
+        if (p.docType === "DNI" || p.docType === "CE" || p.docType === "RUC") {
+          setValue("docType", p.docType);
+        }
+        if (p.docNumber) setValue("docNumber", p.docNumber);
+        if (p.department) setValue("department", p.department);
+        if (p.province) setValue("province", p.province);
+        if (p.district) setValue("district", p.district);
+        if (p.address) setValue("address", p.address);
+        if (p.reference) {
+          setValue("reference", p.reference);
+          setShowReferenceField(true);
+        }
         if (p.deliveryPin) setDeliveryPin(p.deliveryPin);
-        if (p.notes) setNotes(p.notes);
-        if (p.invoiceType) setInvoiceType(p.invoiceType);
-        if (p.rucNumber) setRucNumber(p.rucNumber);
-        if (p.legalName) setLegalName(p.legalName);
-        if (p.taxAddress) setTaxAddress(p.taxAddress);
+        if (p.notes) setValue("notes", p.notes);
+        if (p.invoiceType === "boleta" || p.invoiceType === "factura") {
+          setValue("invoiceType", p.invoiceType);
+        }
+        if (p.rucNumber) setValue("rucNumber", p.rucNumber);
+        if (p.legalName) setValue("legalName", p.legalName);
+        if (p.taxAddress) setValue("taxAddress", p.taxAddress);
         if (p.selectedProviderId) setSelectedProviderId(p.selectedProviderId);
       }
     } catch {}
+    hasHydratedPendingFormRef.current = true;
 
     const isPending = searchParams.get("pendingOrder") === "true";
     if (isPending) {
@@ -254,9 +420,10 @@ function CheckoutContent() {
       setIsRetryNotice(true);
     }
 
-    fetch(`/api/payments/providers?currency=${encodeURIComponent(DEFAULT_CURRENCY)}`, {
-      cache: "no-store",
-    })
+    fetch(
+      `/api/payments/providers?currency=${encodeURIComponent(DEFAULT_CURRENCY)}`,
+      { cache: "no-store" },
+    )
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         const list = Array.isArray(data?.providers)
@@ -285,21 +452,122 @@ function CheckoutContent() {
       .then((data) => {
         if (data?.user) {
           setCurrentUser(data.user);
-          setName((prev) => prev || data.user.name || "");
-          setEmail((prev) => prev || data.user.email || "");
-          setPhone((prev) => prev || data.user.phone || "");
-          if (data.user.address) setAddress((prev) => prev || data.user.address);
-          if (data.user.district) setDistrict((prev) => prev || data.user.district);
-          if (data.user.department) setDepartment((prev) => prev || data.user.department);
+          if (!getValues("name") && data.user.name) {
+            setValue("name", data.user.name);
+          }
+          if (!getValues("email") && data.user.email) {
+            setValue("email", data.user.email);
+          }
+          if (!getValues("phone") && data.user.phone) {
+            setValue("phone", data.user.phone);
+          }
+          if (!getValues("address") && data.user.address) {
+            setValue("address", data.user.address);
+          }
+          if (!getValues("district") && data.user.district) {
+            setValue("district", data.user.district);
+          }
+          if (data.user.department && (!getValues("department") || getValues("department") === "Lima")) {
+            setValue("department", data.user.department);
+          }
         } else {
-          router.replace(`/auth/login?callbackUrl=${encodeURIComponent("/checkout")}`);
+          setCurrentUser(null);
         }
       })
       .catch(() => {
-        router.replace(`/auth/login?callbackUrl=${encodeURIComponent("/checkout")}`);
+        setCurrentUser(null);
       })
       .finally(() => setIsLoadingUser(false));
-  }, [searchParams, router]);
+  }, [searchParams, getValues, setValue, router]);
+
+  const persistPendingCheckoutForm = React.useCallback(
+    (overrideValues?: Partial<CheckoutFormValues>) => {
+      if (
+        !hasHydratedPendingFormRef.current ||
+        isRedirectingToSuccessRef.current
+      ) {
+        return;
+      }
+      const values = { ...getValues(), ...(overrideValues || {}) };
+      const pendingData = {
+        ...values,
+        deliveryPin,
+        selectedProviderId,
+      };
+      try {
+        localStorage.setItem(
+          "apolena_pending_checkout",
+          JSON.stringify(pendingData),
+        );
+      } catch {}
+    },
+    [getValues, deliveryPin, selectedProviderId],
+  );
+
+  // Auto-guardar datos del formulario de checkout en tiempo real para no perderlos al editar un producto o volver atrás
+  useEffect(() => {
+    const subscription = watch((values) => {
+      persistPendingCheckoutForm(values as Partial<CheckoutFormValues>);
+    });
+    return () => subscription.unsubscribe();
+  }, [watch, persistPendingCheckoutForm]);
+
+  useEffect(() => {
+    if (!isDraftReady) return;
+    persistPendingCheckoutForm();
+  }, [isDraftReady, deliveryPin, selectedProviderId, persistPendingCheckoutForm]);
+
+  // Captura silenciosa del correo ingresado (o ya conocido del Estudio) en Checkout para distinguir etapa "En checkout"
+  useEffect(() => {
+    if (!isDraftReady || isRedirectingToSuccessRef.current) return;
+    const cleanEmail = normalizeLeadEmail(emailField) || getKnownLeadEmail();
+    if (!cleanEmail) return;
+    const timer = window.setTimeout(() => {
+      const itemsToSync = cartItems.length > 0 ? cartItems : [
+        {
+          id: "checkout-draft",
+          signature: "checkout-draft",
+          added_at: "",
+          quantity: 1,
+          product_id: draft.product_id,
+          generation_job_id: draft.generation_job_id ?? null,
+          selected_variant_id: draft.selected_variant_id ?? null,
+          pet_photo_url: draft.pet_photo_url ?? null,
+          generated_art_url: draft.generated_art_url,
+          unit_price: draft.unit_price,
+          customizations: draft.customizations as any,
+        },
+      ];
+      const jobIds = collectKnownStudioJobIds(
+        itemsToSync.map((i) => i.generation_job_id),
+      );
+      const hasFotolienzo = itemsToSync.some(
+        (i) => i.customizations?.product_type === "fotolienzo",
+      );
+      syncLeadActivity({
+        email: cleanEmail,
+        name: getValues("name") || undefined,
+        source: "checkout",
+        jobIds,
+        cartItems: itemsToSync,
+        lastProductType: hasFotolienzo ? "fotolienzo" : "cuadros_personalizados",
+        lastJobId: jobIds[0] || null,
+      });
+    }, 1400);
+    return () => window.clearTimeout(timer);
+  }, [isDraftReady, emailField, cartItems, draft, getValues]);
+
+  const handleOptionalSignIn = () => {
+    const values = getValues();
+    persistPendingCheckoutForm(values);
+    const q = new URLSearchParams({
+      callbackUrl: "/checkout?pendingOrder=true",
+      ...(values.email ? { email: values.email } : {}),
+      ...(values.name ? { name: values.name } : {}),
+      ...(values.phone ? { phone: values.phone } : {}),
+    });
+    router.push(`/auth/login?${q.toString()}`);
+  };
 
   const handleSwitchAccount = async () => {
     try {
@@ -342,7 +610,14 @@ function CheckoutContent() {
   }, [isCartHydrated, cartCoupon, appliedCoupon]);
 
   useEffect(() => {
-    if (!isCartHydrated || !isDraftReady || isSubmitting) return;
+    if (
+      !isCartHydrated ||
+      !isDraftReady ||
+      isSubmitting ||
+      isRedirectingToSuccessRef.current
+    ) {
+      return;
+    }
     if (cartItems.length === 0) {
       try {
         if (!localStorage.getItem("apolena_checkout_draft")) {
@@ -399,6 +674,7 @@ function CheckoutContent() {
         discountResolution.couponBelowMinOrder) &&
       appliedCoupon
     ) {
+      clearCouponFromStoredDraft(appliedCoupon.code);
       setAppliedCoupon(null);
       setCartCoupon(null);
     }
@@ -406,6 +682,73 @@ function CheckoutContent() {
     discountResolution.couponBeatenByPromo,
     discountResolution.couponBelowMinOrder,
     appliedCoupon,
+    setCartCoupon,
+  ]);
+
+  // Revalidación en vivo del cupón cargado en checkout contra el servidor
+  // (detecta cupones eliminados, desactivados, vencidos o agotados antes de que el usuario pague)
+  const appliedCouponCode = appliedCoupon?.code || null;
+  const validationSubtotalForCoupon =
+    discountResolution.validationSubtotalForCoupon;
+  useEffect(() => {
+    if (!isDraftReady || !appliedCouponCode) return;
+    let cancelled = false;
+
+    fetch("/api/coupons/validate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: appliedCouponCode,
+        subtotal: validationSubtotalForCoupon,
+      }),
+    })
+      .then((r) => r.json().catch(() => null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        if (!data.valid || !data.coupon) {
+          clearCouponFromStoredDraft(appliedCouponCode);
+          setAppliedCoupon(null);
+          setCartCoupon(null);
+          setCouponRemovedNotice(
+            `El cupón "${appliedCouponCode}" ya no está disponible (${data.error || "eliminado o vencido"}) y fue retirado automáticamente. Revisa el monto actualizado antes de pagar.`,
+          );
+          return;
+        }
+        // Sincronizar cambios si el admin actualizó valor/alcance del cupón
+        const live = data.coupon;
+        setAppliedCoupon((prev) => {
+          if (!prev || prev.code !== live.code) return prev;
+          if (
+            prev.value === live.value &&
+            prev.type === live.type &&
+            prev.applyScope === live.applyScope &&
+            prev.minOrderAmount === live.minOrderAmount
+          ) {
+            return prev;
+          }
+          const refreshed: AppliedCouponClient = {
+            ...prev,
+            type: live.type,
+            value: live.value,
+            minOrderAmount: live.minOrderAmount,
+            applyScope: live.applyScope,
+            discountAmount: Number(data.discountAmount || prev.discountAmount),
+          };
+          setCartCoupon(refreshed);
+          return refreshed;
+        });
+      })
+      .catch(() => {
+        // Error de red puntual: el servidor volverá a validar al enviar la orden
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isDraftReady,
+    appliedCouponCode,
+    validationSubtotalForCoupon,
     setCartCoupon,
   ]);
 
@@ -489,59 +832,41 @@ function CheckoutContent() {
   );
   const isCourtesyOrder = totalAmount <= 0 && discountAmount > 0;
 
-  const persistPendingCheckoutForm = () => {
-    try {
-      const pendingData = {
-        name,
-        phone,
-        email,
-        docType,
-        docNumber,
-        department,
-        province,
-        district,
-        address,
-        reference,
-        deliveryPin,
-        notes,
-        invoiceType,
-        rucNumber,
-        legalName,
-        taxAddress,
-        selectedProviderId,
-      };
-      localStorage.setItem(
-        "apolena_pending_checkout",
-        JSON.stringify(pendingData),
-      );
-    } catch {}
-  };
-
   const persistSuccessAndRedirect = (params: {
     order: OrderRecord;
+    isGuestOrder?: boolean;
     metaEventId?: string | null;
     paidAmount: number;
     paymentMethodUsed: string;
+    currencyUsed?: string;
   }) => {
+    const primaryItem = effectiveItems[0];
     const orderCode =
       params.order?.order_code || params.order?.id || "order";
+    isRedirectingToSuccessRef.current = true;
     try {
       sessionStorage.setItem(
         "apolena_checkout_success",
         JSON.stringify({
           order: params.order,
+          isGuestOrder: Boolean(params.isGuestOrder ?? !currentUser),
           savedAt: Date.now(),
           purchaseTrack: {
             transactionId: orderCode,
             value: params.paidAmount,
+            currency: params.currencyUsed || activeCurrency,
             shipping: shippingCost,
             paymentMethod: params.paymentMethodUsed,
-            itemName: draft.customizations?.theme_name
-              ? `Cuadro Personalizado - ${draft.customizations.theme_name}`
-              : "Cuadro Personalizado",
-            itemVariant: draft.customizations?.size_label || undefined,
+            itemName: isMultiItemCart
+              ? `Pedido Apolena (${totalItemCount} productos)`
+              : primaryItem.customizations?.product_type === "fotolienzo"
+                ? "Fotolienzo Personalizado"
+                : primaryItem.customizations?.theme_name
+                  ? `Cuadro Personalizado - ${primaryItem.customizations.theme_name}`
+                  : "Cuadro Personalizado",
+            itemVariant: primaryItem.customizations?.size_label || undefined,
             metaEventId: params.metaEventId || null,
-            contentId: draft.product_id || "cuadros-personalizados",
+            contentId: primaryItem.product_id || "cuadros-personalizados",
           },
         }),
       );
@@ -549,7 +874,6 @@ function CheckoutContent() {
       localStorage.removeItem("apolena_checkout_draft");
       localStorage.removeItem("apolena_pending_checkout");
       sessionStorage.removeItem("apolena_studio_state");
-      sessionStorage.removeItem("apolena_checkout_failed");
       for (const it of effectiveItems) {
         if (it.generation_job_id) {
           removeSavedCreation(it.generation_job_id);
@@ -557,9 +881,7 @@ function CheckoutContent() {
       }
     } catch {}
 
-    router.replace(
-      `/checkout/success?order=${encodeURIComponent(orderCode)}&provider=${encodeURIComponent(params.paymentMethodUsed)}`,
-    );
+    router.replace(`/checkout/success?order=${encodeURIComponent(orderCode)}`);
   };
 
   const redirectToFailedPage = (params: {
@@ -569,7 +891,6 @@ function CheckoutContent() {
     amount: number;
     currency: string;
   }) => {
-    persistPendingCheckoutForm();
     try {
       sessionStorage.setItem(
         "apolena_checkout_failed",
@@ -592,50 +913,25 @@ function CheckoutContent() {
     router.push(`/checkout/failed?${q.toString()}`);
   };
 
-  const handleSubmitOrder = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setFieldErrors({});
-
-    const contactCheck = checkoutContactSchema.safeParse({
-      name,
-      phone,
-      email,
-      docNumber,
-      department,
-      district,
-      address,
-    });
-    if (!contactCheck.success) {
-      const nextErrs: Record<string, string> = {};
-      for (const issue of contactCheck.error.issues) {
-        const key = String(issue.path[0] || "");
-        if (key && !nextErrs[key]) {
-          nextErrs[key] = issue.message;
-        }
+  const onInvalidOrderSubmit = (invalidErrors: FieldErrors<CheckoutFormValues>) => {
+    setError(
+      "Revisa los campos marcados en rojo antes de continuar con el pago.",
+    );
+    const firstField = Object.keys(invalidErrors)[0];
+    if (firstField) {
+      const el = document.querySelector<HTMLElement>(`[name="${firstField}"]`);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.focus({ preventScroll: true });
+        return;
       }
-      setFieldErrors(nextErrs);
-      setError(
-        contactCheck.error.issues[0]?.message ||
-          "Por favor completa todos los campos obligatorios de entrega.",
-      );
-      window.scrollTo({ top: 220, behavior: "smooth" });
-      return;
     }
+    window.scrollTo({ top: 200, behavior: "smooth" });
+  };
 
-    // Si el usuario no está autenticado, guardamos el borrador en localStorage y lo enviamos a login/register
-    if (!currentUser) {
-      persistPendingCheckoutForm();
-      const callbackUrl = "/checkout?pendingOrder=true";
-      const q = new URLSearchParams({
-        callbackUrl,
-        email,
-        name,
-        phone,
-      });
-      router.push(`/auth/login?${q.toString()}`);
-      return;
-    }
+  const onValidOrderSubmit = async (values: CheckoutFormValues) => {
+    setError(null);
+    setCouponRemovedNotice(null);
 
     const activeProvider =
       availableProviders.find((p) => p.id === selectedProviderId) ||
@@ -649,13 +945,36 @@ function CheckoutContent() {
       return;
     }
 
-    persistPendingCheckoutForm();
+    persistPendingCheckoutForm(values);
     setIsSubmitting(true);
     setPaymentStepLabel(
       isCourtesyOrder
         ? "Confirmando orden de cortesía..."
         : "Validando total oficial...",
     );
+
+    const scrollToError = () => {
+      setTimeout(() => {
+        document
+          .getElementById("checkout-submit-error")
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 60);
+    };
+
+    const handleInvalidCouponFromServer = (serverMessage?: string) => {
+      const invalidCode = effectiveAppliedCoupon?.code || "";
+      clearCouponFromStoredDraft(invalidCode);
+      setAppliedCoupon(null);
+      setCartCoupon(null);
+      setCouponRemovedNotice(
+        `El cupón${invalidCode ? ` "${invalidCode}"` : ""} ya no es válido y fue retirado. Verifica el nuevo total y vuelve a confirmar tu pedido.`,
+      );
+      setError(
+        serverMessage ||
+          "El cupón aplicado ya no es válido y fue retirado automáticamente. Revisa el monto actualizado y vuelve a intentar.",
+      );
+      scrollToError();
+    };
 
     try {
       const primaryItem = effectiveItems[0];
@@ -677,16 +996,16 @@ function CheckoutContent() {
       }));
 
       const shippingPayload = {
-        name: name.trim(),
-        phone: phone.trim(),
-        email: email.trim(),
-        address: address.trim(),
-        department: department.trim(),
-        province: province.trim() || department.trim(),
-        district: district.trim(),
-        reference: formatReferenceWithPin(reference, deliveryPin),
-        document_type: docType,
-        document_number: docNumber.trim(),
+        name: values.name.trim(),
+        phone: values.phone.trim(),
+        email: values.email.trim(),
+        address: values.address.trim(),
+        department: values.department.trim(),
+        province: (values.province || values.department).trim(),
+        district: values.district.trim(),
+        reference: formatReferenceWithPin(values.reference || "", deliveryPin),
+        document_type: values.docType,
+        document_number: values.docNumber.trim(),
         latitude: deliveryPin ? deliveryPin.lat : null,
         longitude: deliveryPin ? deliveryPin.lng : null,
         map_url: deliveryPin
@@ -696,11 +1015,20 @@ function CheckoutContent() {
       };
 
       const invoicePayload = {
-        type: invoiceType,
-        doc_type: invoiceType === "factura" ? "RUC" : docType,
-        number: invoiceType === "factura" ? rucNumber : docNumber,
-        legal_name: invoiceType === "factura" ? legalName : name,
-        tax_address: invoiceType === "factura" ? taxAddress : address,
+        type: values.invoiceType,
+        doc_type: values.invoiceType === "factura" ? "RUC" : values.docType,
+        number:
+          values.invoiceType === "factura"
+            ? values.rucNumber || ""
+            : values.docNumber,
+        legal_name:
+          values.invoiceType === "factura"
+            ? values.legalName || values.name
+            : values.name,
+        tax_address:
+          values.invoiceType === "factura"
+            ? values.taxAddress || values.address
+            : values.address,
       };
 
       const executeCourtesyOrder = async (couponCodeOverride?: string | null) => {
@@ -724,24 +1052,31 @@ function CheckoutContent() {
             items: payloadItems,
             shipping_cost: shippingCost,
             payment_method: "courtesy",
-            notes,
+            notes: values.notes || "",
             customizations: payloadItems[0].customizations,
             shipping: shippingPayload,
             invoice: invoicePayload,
           }),
         });
 
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) {
+          if (data?.code === "INVALID_COUPON") {
+            handleInvalidCouponFromServer(data.error);
+            return;
+          }
           setError(data.error || "No se pudo procesar tu orden de cortesía.");
+          scrollToError();
           return;
         }
 
         persistSuccessAndRedirect({
           order: data.order,
+          isGuestOrder: Boolean(data.isGuestOrder ?? !currentUser),
           metaEventId: data.metaEventId || null,
           paidAmount: 0,
           paymentMethodUsed: "courtesy",
+          currencyUsed: activeCurrency,
         });
       };
 
@@ -758,7 +1093,7 @@ function CheckoutContent() {
         body: JSON.stringify({
           currency: activeCurrency,
           coupon_code: effectiveAppliedCoupon?.code || null,
-          shipping: { department: department.trim() },
+          shipping: { department: values.department.trim() },
           items: payloadItems.map((it) => ({
             product_id: it.product_id,
             quantity: it.quantity,
@@ -768,15 +1103,15 @@ function CheckoutContent() {
       });
       const quoteData = await quoteRes.json().catch(() => ({}));
       if (!quoteRes.ok) {
-        if (quoteRes.status === 401) {
-          persistPendingCheckoutForm();
-          router.push("/auth/login?callbackUrl=%2Fcheckout%3FpendingOrder%3Dtrue");
+        if (quoteData?.code === "INVALID_COUPON") {
+          handleInvalidCouponFromServer(quoteData.error);
           return;
         }
         setError(
           quoteData.error ||
             "No pudimos verificar el importe de tu carrito. Intenta nuevamente.",
         );
+        scrollToError();
         return;
       }
 
@@ -797,6 +1132,7 @@ function CheckoutContent() {
             quoteData.currency || activeCurrency,
           )} por vigencia de promoción o tarifa de envío. Recarga la página para revisar el total actualizado antes de pagar.`,
         );
+        scrollToError();
         return;
       }
 
@@ -806,6 +1142,7 @@ function CheckoutContent() {
         const publicKey = String(activeProvider!.publicConfig?.publicKey || "");
         if (!publicKey) {
           setError("Falta la llave pública de Culqi en configuración.");
+          scrollToError();
           return;
         }
 
@@ -814,7 +1151,7 @@ function CheckoutContent() {
           publicKey,
           amountMinor: Number(quoteData.amountMinor),
           currency: quoteData.currency || activeCurrency,
-          email: email.trim(),
+          email: values.email.trim(),
           enableCard: activeProvider!.publicConfig?.enableCard !== false,
           enableYape: activeProvider!.publicConfig?.enableYape !== false,
           enableInstallments:
@@ -849,14 +1186,18 @@ function CheckoutContent() {
               deviceFingerprintId: tokenizeOutcome.deviceFingerprintId,
               authentication3DS,
               coupon_code: effectiveAppliedCoupon?.code || null,
-              notes: notes || null,
+              notes: values.notes || null,
               items: payloadItems,
               shipping: shippingPayload,
               invoice: invoicePayload,
             }),
           });
           const chargeJson = await chargeRes.json().catch(() => ({}));
-          return { ok: chargeRes.ok, statusCode: chargeRes.status, data: chargeJson };
+          return {
+            ok: chargeRes.ok,
+            statusCode: chargeRes.status,
+            data: chargeJson,
+          };
         };
 
         setPaymentStepLabel("Procesando cobro seguro...");
@@ -918,9 +1259,14 @@ function CheckoutContent() {
           }
         }
 
-        if (attempt.ok && attempt.data?.status === "succeeded" && attempt.data?.order) {
+        if (
+          attempt.ok &&
+          attempt.data?.status === "succeeded" &&
+          attempt.data?.order
+        ) {
           persistSuccessAndRedirect({
             order: attempt.data.order,
+            isGuestOrder: Boolean(attempt.data.isGuestOrder ?? !currentUser),
             metaEventId: attempt.data.metaEventId || null,
             paidAmount: Number(
               attempt.data.payment?.amount ??
@@ -928,7 +1274,18 @@ function CheckoutContent() {
                 totalAmount,
             ),
             paymentMethodUsed: "culqi",
+            currencyUsed:
+              attempt.data.payment?.currency ||
+              quoteData.currency ||
+              activeCurrency,
           });
+          return;
+        }
+
+        if (attempt.data?.code === "INVALID_COUPON") {
+          handleInvalidCouponFromServer(
+            attempt.data?.userMessage || attempt.data?.error,
+          );
           return;
         }
 
@@ -946,7 +1303,9 @@ function CheckoutContent() {
       }
 
       setError("Proveedor seleccionado en desarrollo. Elige Culqi para continuar.");
+      scrollToError();
     } catch (err: any) {
+      isRedirectingToSuccessRef.current = false;
       redirectToFailedPage({
         provider: selectedProviderId || "culqi",
         code: "gateway_error",
@@ -957,16 +1316,201 @@ function CheckoutContent() {
         currency: activeCurrency,
       });
     } finally {
-      setIsSubmitting(false);
-      setPaymentStepLabel(null);
+      if (!isRedirectingToSuccessRef.current) {
+        setIsSubmitting(false);
+        setPaymentStepLabel(null);
+      }
     }
   };
+
+  const renderCartItemsList = () => (
+    <div className="space-y-3 max-h-[380px] overflow-y-auto pr-0.5">
+      {effectiveItems.map((item, idx) => {
+        const isItemFotolienzo =
+          item.customizations?.product_type === "fotolienzo";
+        const itemCatalogDiscAny = Math.max(
+          0,
+          Number(item.customizations?.catalog_discount_pen || 0),
+        );
+        const itemNonStackableDisc =
+          itemCatalogDiscAny > 0 &&
+          item.customizations?.allow_coupon_stacking === false
+            ? itemCatalogDiscAny
+            : 0;
+        const isCouponTargetItem =
+          Boolean(effectiveAppliedCoupon) &&
+          (discountResolution.appliedScope === "entire_order" ||
+            discountResolution.appliedItemIndex === idx);
+        const replacedUnitsOnItem =
+          couponReplacedPromo &&
+          itemNonStackableDisc > 0 &&
+          isCouponTargetItem
+            ? discountResolution.appliedScope === "entire_order"
+              ? item.quantity
+              : 1
+            : 0;
+        const itemPreCouponTotal = Number(
+          (
+            Number(item.unit_price || 0) * item.quantity +
+            itemNonStackableDisc * replacedUnitsOnItem
+          ).toFixed(2),
+        );
+        const itemGrossListTotal = Number(
+          (
+            (Number(item.unit_price || 0) + itemCatalogDiscAny) *
+            item.quantity
+          ).toFixed(2),
+        );
+        const itemCouponDisc =
+          effectiveAppliedCoupon && discountAmount > 0
+            ? discountResolution.appliedScope === "single_unit"
+              ? discountResolution.appliedItemIndex === idx
+                ? discountAmount
+                : 0
+              : effectiveItems.length === 1
+                ? discountAmount
+                : effectiveAppliedCoupon.type === "percentage"
+                  ? computeCouponDiscountAmount(
+                      itemPreCouponTotal,
+                      effectiveAppliedCoupon,
+                    )
+                  : 0
+            : 0;
+        const itemLineTotal = Number(
+          Math.max(0, itemPreCouponTotal - itemCouponDisc).toFixed(2),
+        );
+        const showItemStrikethrough =
+          itemGrossListTotal > itemLineTotal + 0.005;
+        const canManageCartItem = cartItems.length > 0;
+        return (
+          <div
+            key={item.id}
+            className="flex items-start gap-3 p-3 rounded-2xl bg-cream-50 border border-cream-200"
+          >
+            <img
+              src={item.generated_art_url}
+              alt={getCartItemDisplayTitle(item)}
+              className="w-16 h-20 rounded-xl object-cover border border-cream-200 flex-shrink-0"
+            />
+            <div className="text-xs space-y-1 min-w-0 flex-1">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-terracotta-600 block truncate">
+                    {isItemFotolienzo
+                      ? "Fotolienzo"
+                      : item.customizations?.theme_name || "Estilo Personalizado"}
+                  </span>
+                  <p className="text-[11px] font-semibold text-stone-900 leading-snug truncate">
+                    {item.customizations?.size_label}
+                  </p>
+                </div>
+                {canManageCartItem && (
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => router.push(getCartItemEditHref(item))}
+                      aria-label="Editar producto"
+                      title="Editar medida, marco o nombre"
+                      className="p-1 rounded-lg text-stone-400 hover:text-[#174B3D] hover:bg-[#174B3D]/10 transition-colors cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    {effectiveItems.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => removeCartItem(item.id)}
+                        aria-label="Quitar producto"
+                        title="Eliminar del carrito"
+                        className="p-1 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <p className="text-[11px] text-stone-600 truncate">
+                {item.customizations?.frame_name ||
+                  "Lienzo de tela canvas en bastidor"}
+              </p>
+
+              {item.customizations?.pet_inscription?.enabled &&
+                item.customizations.pet_inscription.pet_name && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-50 text-amber-900 border border-amber-200 text-[10px] font-medium">
+                    <PenTool className="w-2.5 h-2.5 text-[#c6a26c]" />
+                    <span>
+                      Nombre:{" "}
+                      <strong className="font-brush text-stone-950 font-bold text-xs tracking-wide">
+                        &ldquo;{item.customizations.pet_inscription.pet_name}&rdquo;
+                      </strong>
+                    </span>
+                  </span>
+                )}
+
+              {item.customizations?.dedication_note && (
+                <p className="text-[10px] text-stone-600 italic truncate">
+                  Dedicatoria: &ldquo;{item.customizations.dedication_note}&rdquo;
+                </p>
+              )}
+
+              <div className="flex items-center justify-between gap-2 pt-1.5 mt-1 border-t border-cream-200/80">
+                {canManageCartItem ? (
+                  <div className="inline-flex items-center gap-1 rounded-full border border-cream-200 bg-white px-1 py-0.5">
+                    <button
+                      type="button"
+                      disabled={item.quantity <= 1}
+                      onClick={() =>
+                        updateCartQuantity(item.id, item.quantity - 1)
+                      }
+                      aria-label="Disminuir cantidad"
+                      className="w-5 h-5 rounded-full hover:bg-cream-50 text-stone-700 disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                    >
+                      <Minus className="w-3 h-3" />
+                    </button>
+                    <span className="w-5 text-center text-[11px] font-bold text-stone-900">
+                      {item.quantity}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={item.quantity >= CART_MAX_ITEM_QUANTITY}
+                      onClick={() =>
+                        updateCartQuantity(item.id, item.quantity + 1)
+                      }
+                      aria-label="Aumentar cantidad"
+                      className="w-5 h-5 rounded-full hover:bg-cream-50 text-stone-700 disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />
+                    </button>
+                  </div>
+                ) : (
+                  <span className="text-[11px] text-stone-500">
+                    Cantidad: {item.quantity}
+                  </span>
+                )}
+                <div className="text-right">
+                  {showItemStrikethrough && (
+                    <span className="block text-[10px] text-stone-400 line-through leading-none mb-0.5">
+                      S/ {itemGrossListTotal.toFixed(2)}
+                    </span>
+                  )}
+                  <span className="font-bold text-[#174B3D] text-xs">
+                    S/ {itemLineTotal.toFixed(2)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-cream-50 text-stone-900">
       <Header />
 
-      <main className="flex-1 max-w-6xl mx-auto px-4 sm:px-8 py-10 w-full">
+      <main className="flex-1 max-w-6xl mx-auto px-4 sm:px-8 py-5 sm:py-10 w-full">
         {!isDraftReady ? (
           <div className="min-h-[50vh] flex items-center justify-center text-xs text-stone-500">
             <Loader2 className="w-4 h-4 animate-spin mr-2 text-[#174B3D]" />
@@ -978,12 +1522,12 @@ function CheckoutContent() {
           /* ===================================================================== */
           <form
             noValidate
-            onSubmit={handleSubmitOrder}
-            className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start"
+            onSubmit={handleSubmit(onValidOrderSubmit, onInvalidOrderSubmit)}
+            className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start"
           >
             {/* Left 7 Columns: Contact, Delivery Location & Payment Method */}
-            <div className="lg:col-span-7 space-y-6">
-              <div className="mb-4">
+            <div className="lg:col-span-7 space-y-4 sm:space-y-5">
+              <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() =>
@@ -993,30 +1537,95 @@ function CheckoutContent() {
                         : "/products/cuadros-personalizados?step=3",
                     )
                   }
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white border border-cream-200 text-stone-700 hover:text-stone-900 hover:border-stone-300 text-xs font-medium transition-colors shadow-soft cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-cream-200 text-stone-700 hover:text-stone-900 text-xs font-medium transition-colors shadow-2xs cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>
-                    {draft.customizations?.product_type === "fotolienzo"
-                      ? "Volver a personalizar mi fotolienzo"
-                      : "Volver al resultado del retrato"}
-                  </span>
+                  <span>Volver</span>
                 </button>
+
+                {currentUser ? (
+                  <div className="flex items-center gap-2 text-[11px] text-stone-600 min-w-0">
+                    <span className="truncate font-medium text-stone-800">
+                      {currentUser.name || currentUser.email}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleSwitchAccount}
+                      className="text-stone-500 hover:text-stone-900 underline shrink-0 cursor-pointer"
+                    >
+                      Cambiar
+                    </button>
+                  </div>
+                ) : !isLoadingUser ? (
+                  <button
+                    type="button"
+                    onClick={handleOptionalSignIn}
+                    className="text-xs text-[#174B3D] hover:underline font-semibold cursor-pointer"
+                  >
+                    ¿Ya tienes cuenta? Iniciar sesión
+                  </button>
+                ) : null}
               </div>
 
-              <div>
-                <h1 className="font-serif text-3xl font-semibold text-stone-900">
-                  Finalizar Orden de Compra
-                </h1>
-                <p className="text-xs sm:text-sm text-stone-600 mt-1">
-                  Completa tus datos de entrega y realiza el{" "}
-                  <strong className="text-stone-900">pago total (100%)</strong>{" "}
-                  para iniciar de inmediato la fabricación de tu cuadro.
-                </p>
+              <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-stone-900">
+                Finalizar compra
+              </h1>
+
+              {/* Acordeón de Resumen compacto en Mobile (patrón Shopify: visibilidad instantánea del pedido y total) */}
+              <div className="lg:hidden bg-white border border-cream-200 rounded-2xl shadow-soft overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setIsMobileSummaryOpen((prev) => !prev)}
+                  aria-expanded={isMobileSummaryOpen}
+                  className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <img
+                      src={effectiveItems[0]?.generated_art_url}
+                      alt={getCartItemDisplayTitle(effectiveItems[0])}
+                      className="w-10 h-12 rounded-lg object-cover border border-cream-200 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <span className="text-xs font-bold text-stone-900 flex items-center gap-1">
+                        <span>
+                          {isMobileSummaryOpen
+                            ? "Ocultar resumen"
+                            : `Ver resumen (${totalItemCount})`}
+                        </span>
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 text-stone-500 transition-transform ${
+                            isMobileSummaryOpen ? "rotate-180" : ""
+                          }`}
+                        />
+                      </span>
+                      <span className="text-[11px] text-stone-500 block truncate">
+                        {isMultiItemCart
+                          ? `${totalItemCount} productos · Envío único`
+                          : effectiveItems[0]?.customizations?.size_label ||
+                            getCartItemDisplayTitle(effectiveItems[0])}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    {grossListSubtotal > totalAmount + 0.005 && (
+                      <span className="block text-[10px] text-stone-400 line-through leading-none">
+                        S/ {(grossListSubtotal + shippingCost).toFixed(2)}
+                      </span>
+                    )}
+                    <span className="text-base font-extrabold text-[#174B3D]">
+                      S/ {totalAmount.toFixed(2)}
+                    </span>
+                  </div>
+                </button>
+                {isMobileSummaryOpen && (
+                  <div className="px-3.5 pb-3.5 pt-2 border-t border-cream-200 space-y-2.5">
+                    {renderCartItemsList()}
+                  </div>
+                )}
               </div>
 
               {error && (
-                <div className="p-4 rounded-2xl bg-terracotta-50 border border-terracotta-100 text-terracotta-700 text-xs flex items-center gap-2.5">
+                <div className="p-3.5 rounded-2xl bg-terracotta-50 border border-terracotta-100 text-terracotta-700 text-xs flex items-center gap-2.5">
                   <AlertCircle className="w-4 h-4 flex-shrink-0" />
                   <span>{error}</span>
                 </div>
@@ -1024,14 +1633,14 @@ function CheckoutContent() {
 
               {/* RETRY NOTICE BANNER */}
               {isRetryNotice && (
-                <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-xs flex items-center gap-3 shadow-xs">
-                  <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
+                <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-xs flex items-center gap-2.5 shadow-2xs">
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
                   <div>
                     <p className="font-bold text-stone-900">
                       Tus datos siguen intactos para reintentar el pago
                     </p>
                     <p className="text-stone-700 mt-0.5">
-                      Verifica tu información o selecciona otra tarjeta / Yape al pulsar el botón de pago.
+                      Verifica tu información o elige otra tarjeta / Yape al pulsar el botón de pago.
                     </p>
                   </div>
                 </div>
@@ -1039,277 +1648,194 @@ function CheckoutContent() {
 
               {/* RESTORED NOTICE BANNER */}
               {isRestoredNotice && currentUser && (
-                <div className="p-4 rounded-2xl bg-sage-50 border border-sage-200 text-sage-900 text-xs flex items-center gap-3 shadow-xs">
-                  <CheckCircle2 className="w-5 h-5 text-sage-600 shrink-0" />
-                  <div>
-                    <p className="font-bold text-stone-900">
-                      ¡Sesión iniciada con éxito!
-                    </p>
-                    <p className="text-stone-600 mt-0.5">
-                      Tus datos de entrega y pago fueron restaurados. Revisa el resumen y haz clic en <strong>Confirmar Orden</strong> para completar tu pedido.
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {/* CUENTA ACTIVA (SI ESTÁ LOGUEADO) */}
-              {currentUser && (
-                <div className="bg-white border border-cream-200 rounded-2xl p-4 sm:p-5 shadow-soft flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-2xl bg-[#174B3D] text-[#c6a26c] flex items-center justify-center font-bold text-sm shadow-soft">
-                      {currentUser.name?.charAt(0)?.toUpperCase() || "U"}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-stone-900 text-xs sm:text-sm">
-                          {currentUser.name}
-                        </span>
-                        <span className="text-[10px] font-semibold uppercase tracking-wider text-sage-700 bg-sage-50 px-2 py-0.5 rounded-full border border-sage-200 flex items-center gap-1">
-                          <Check className="w-3 h-3 text-sage-600" />
-                          <span>Cuenta Activa</span>
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-stone-500 mt-0.5">
-                        {currentUser.email}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleSwitchAccount}
-                    className="text-xs text-stone-500 hover:text-stone-800 underline font-medium"
-                  >
-                    Cambiar cuenta
-                  </button>
+                <div className="p-3.5 rounded-2xl bg-sage-50 border border-sage-200 text-sage-900 text-xs flex items-center gap-2.5 shadow-2xs">
+                  <CheckCircle2 className="w-4 h-4 text-sage-600 shrink-0" />
+                  <span>
+                    <strong>Sesión iniciada.</strong> Tus datos fueron restaurados para finalizar tu pedido.
+                  </span>
                 </div>
               )}
 
               {/* STEP 1: DATOS DE CONTACTO Y DELIVERY */}
-              <div className="bg-white border border-cream-200 rounded-3xl p-6 shadow-soft space-y-4">
-                <div className="flex items-center gap-2.5 pb-3 border-b border-cream-200">
+              <div className="bg-white border border-cream-200 rounded-3xl p-4 sm:p-6 shadow-soft space-y-3.5">
+                <div className="flex items-center gap-2 pb-2.5 border-b border-cream-200">
                   <MapPin className="w-4 h-4 text-terracotta-500" />
-                  <h2 className="font-serif text-lg font-semibold text-stone-900">
-                    1. Datos de Contacto y Ubicación de Delivery
+                  <h2 className="font-serif text-base sm:text-lg font-semibold text-stone-900">
+                    1. Datos de entrega
                   </h2>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                  <div className="space-y-1">
-                    <label className="font-semibold text-stone-800 block">
-                      Nombre completo *
-                    </label>
-                    <input
-                      type="text"
-                      value={name}
-                      onChange={(e) => {
-                        setName(e.target.value);
-                        if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: "" }));
-                      }}
-                      placeholder="Ej. Valeria Mendoza"
-                      className={`w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border ${
-                        fieldErrors.name ? "border-rose-400" : "border-cream-200"
-                      } text-stone-900 focus:border-terracotta-500 focus:bg-white focus:outline-none`}
-                    />
-                    <FormFieldError message={fieldErrors.name} />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="font-semibold text-stone-800 block">
-                      Teléfono / WhatsApp *
-                    </label>
-                    <input
-                      type="tel"
-                      value={phone}
-                      onChange={(e) => {
-                        setPhone(e.target.value);
-                        if (fieldErrors.phone) setFieldErrors((p) => ({ ...p, phone: "" }));
-                      }}
-                      placeholder="999 888 777"
-                      className={`w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border ${
-                        fieldErrors.phone ? "border-rose-400" : "border-cream-200"
-                      } text-stone-900 focus:border-terracotta-500 focus:bg-white focus:outline-none`}
-                    />
-                    <FormFieldError message={fieldErrors.phone} />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="font-semibold text-stone-800 block">
-                      Correo electrónico (para recibir tu Tracking ID) *
-                    </label>
-                    <input
-                      type="email"
-                      value={email}
-                      onChange={(e) => {
-                        setEmail(e.target.value);
-                        if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: "" }));
-                      }}
-                      placeholder="tu@correo.com"
-                      className={`w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border ${
-                        fieldErrors.email ? "border-rose-400" : "border-cream-200"
-                      } text-stone-900 focus:border-terracotta-500 focus:bg-white focus:outline-none`}
-                    />
-                    <FormFieldError message={fieldErrors.email} />
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="space-y-1">
-                      <label className="font-semibold text-stone-800 block">
-                        Doc.
-                      </label>
-                      <select
-                        value={docType}
-                        onChange={(e) =>
-                          setDocType(e.target.value as "DNI" | "CE" | "RUC")
-                        }
-                        className="w-full px-2.5 py-2.5 rounded-xl bg-cream-50 border border-cream-200 text-stone-900 focus:border-terracotta-500 focus:outline-none"
-                      >
-                        <option value="DNI">DNI</option>
-                        <option value="CE">CE</option>
-                        <option value="RUC">RUC</option>
-                      </select>
-                    </div>
-                    <div className="col-span-2 space-y-1">
-                      <label className="font-semibold text-stone-800 block">
-                        N° Documento *
-                      </label>
-                      <input
-                        type="text"
-                        value={docNumber}
-                        onChange={(e) => {
-                          setDocNumber(e.target.value);
-                          if (fieldErrors.docNumber) setFieldErrors((p) => ({ ...p, docNumber: "" }));
-                        }}
-                        placeholder="72849102"
-                        className={`w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border ${
-                          fieldErrors.docNumber ? "border-rose-400" : "border-cream-200"
-                        } text-stone-900 focus:border-terracotta-500 focus:bg-white focus:outline-none`}
-                      />
-                      <FormFieldError message={fieldErrors.docNumber} />
-                    </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="font-semibold text-stone-800 block">
-                      Departamento *
-                    </label>
-                    <input
-                      type="text"
-                      value={department}
-                      onChange={(e) => {
-                        setDepartment(e.target.value);
-                        if (fieldErrors.department) setFieldErrors((p) => ({ ...p, department: "" }));
-                      }}
-                      placeholder="Lima"
-                      className={`w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border ${
-                        fieldErrors.department ? "border-rose-400" : "border-cream-200"
-                      } text-stone-900 focus:border-terracotta-500 focus:bg-white focus:outline-none`}
-                    />
-                    <FormFieldError message={fieldErrors.department} />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="font-semibold text-stone-800 block">
-                      Distrito / Ciudad *
-                    </label>
-                    <input
-                      type="text"
-                      value={district}
-                      onChange={(e) => {
-                        setDistrict(e.target.value);
-                        if (fieldErrors.district) setFieldErrors((p) => ({ ...p, district: "" }));
-                      }}
-                      placeholder="Ej. Miraflores, Surco, San Isidro"
-                      className={`w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border ${
-                        fieldErrors.district ? "border-rose-400" : "border-cream-200"
-                      } text-stone-900 focus:border-terracotta-500 focus:bg-white focus:outline-none`}
-                    />
-                    <FormFieldError message={fieldErrors.district} />
-                  </div>
-
-                  <div className="sm:col-span-2 p-3 rounded-2xl bg-[#FFFBF2] border border-[#c6a26c]/35 text-xs flex items-center gap-2.5">
-                    <Truck className="w-4 h-4 text-[#c6a26c] shrink-0" />
-                    <p className="text-[11px] text-stone-700 leading-snug">
-                      {department.trim().toLowerCase() === "lima" ? (
-                        <span>
-                          <strong>Envíos a Lima Metropolitana:</strong> Tu pedido llegará en <strong>3 a 5 días hábiles</strong> luego de realizada la compra.
-                        </span>
-                      ) : (
-                        <span>
-                          <strong>Envíos a provincia y otros distritos:</strong> Tu pedido llegará en <strong>5 a 7 días hábiles</strong> luego de realizada la compra.
-                        </span>
-                      )}
-                    </p>
-                  </div>
-
-                  <div className="sm:col-span-2 space-y-1">
-                    <label className="font-semibold text-stone-800 block">
-                      Dirección exacta de entrega *
-                    </label>
-                    <input
-                      type="text"
-                      value={address}
-                      onChange={(e) => {
-                        setAddress(e.target.value);
-                        if (fieldErrors.address) setFieldErrors((p) => ({ ...p, address: "" }));
-                      }}
-                      placeholder="Av. / Calle, número, interior o departamento"
-                      className={`w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border ${
-                        fieldErrors.address ? "border-rose-400" : "border-cream-200"
-                      } text-stone-900 focus:border-terracotta-500 focus:bg-white focus:outline-none`}
-                    />
-                    <FormFieldError message={fieldErrors.address} />
-                  </div>
-
-                  <div className="sm:col-span-2 space-y-1">
-                    <label className="font-semibold text-stone-800 block">
-                      Referencia de ubicación (Opcional)
-                    </label>
-                    <input
-                      type="text"
-                      value={reference}
-                      onChange={(e) => setReference(e.target.value)}
-                      placeholder="Ej. Frente al parque, portón de madera..."
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border border-cream-200 text-stone-900 focus:border-terracotta-500 focus:bg-white focus:outline-none"
-                    />
-                  </div>
-
-                  {/* MAPA INTERACTIVO CON PIN EXACTO */}
-                  <DeliveryMapPicker
-                    address={address}
-                    district={district}
-                    department={department}
-                    value={deliveryPin}
-                    onChange={setDeliveryPin}
-                    onSelectSuggestedAddress={(suggestedAddr) => {
-                      if (!address.trim()) {
-                        setAddress(suggestedAddr);
-                      }
-                    }}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+                  <FormInput
+                    label="Nombre completo"
+                    required
+                    type="text"
+                    placeholder="Ej. Valeria Mendoza"
+                    autoComplete="name"
+                    error={errors.name?.message}
+                    {...register("name")}
                   />
+
+                  <FormInput
+                    label="Teléfono / WhatsApp"
+                    required
+                    type="tel"
+                    placeholder="999 888 777"
+                    autoComplete="tel"
+                    error={errors.phone?.message}
+                    {...register("phone")}
+                  />
+
+                  <FormInput
+                    label="Correo electrónico"
+                    required
+                    type="email"
+                    placeholder="tu@correo.com"
+                    autoComplete="email"
+                    error={errors.email?.message}
+                    {...register("email")}
+                  />
+
+                  <div className="grid grid-cols-3 gap-2 items-start">
+                    <FormSelect
+                      label="Doc."
+                      className="px-2.5"
+                      error={errors.docType?.message}
+                      {...register("docType")}
+                    >
+                      <option value="DNI">DNI</option>
+                      <option value="CE">CE</option>
+                      <option value="RUC">RUC</option>
+                    </FormSelect>
+                    <FormInput
+                      label="N° Documento"
+                      required
+                      type="text"
+                      inputMode={docType === "CE" ? "text" : "numeric"}
+                      placeholder={
+                        docType === "RUC"
+                          ? "20601234567"
+                          : docType === "CE"
+                            ? "001234567"
+                            : "72849102"
+                      }
+                      containerClassName="col-span-2"
+                      error={errors.docNumber?.message}
+                      {...register("docNumber")}
+                    />
+                  </div>
+
+                  {/* GEOLOCALIZACIÓN / MAPA COLAPSABLE EN MOBILE */}
+                  <div className="sm:col-span-2 pt-2 border-t border-cream-200">
+                    <DeliveryMapPicker
+                      address={address}
+                      district={district}
+                      department={department}
+                      value={deliveryPin}
+                      onChange={setDeliveryPin}
+                      collapsibleOnMobile
+                      onAutoFillLocation={(detected) => {
+                        const curDepartment = (getValues("department") || "").trim();
+                        const curProvince = (getValues("province") || "").trim();
+                        const curDistrict = (getValues("district") || "").trim();
+                        const curAddress = (getValues("address") || "").trim();
+                        const isLocationUnfilled = !curDistrict && !curAddress;
+                        const opts = { shouldDirty: true, shouldValidate: true };
+
+                        if (detected.source === "gps" || isLocationUnfilled) {
+                          if (detected.department) {
+                            setValue("department", detected.department, opts);
+                          }
+                          if (detected.province) {
+                            setValue("province", detected.province, opts);
+                          }
+                          if (detected.district) {
+                            setValue("district", detected.district, opts);
+                          }
+                          if (detected.address) {
+                            setValue("address", detected.address, opts);
+                          }
+                        } else {
+                          if (!curDepartment && detected.department) {
+                            setValue("department", detected.department, opts);
+                          }
+                          if (!curProvince && detected.province) {
+                            setValue("province", detected.province, opts);
+                          }
+                          if (!curDistrict && detected.district) {
+                            setValue("district", detected.district, opts);
+                          }
+                          if (!curAddress && detected.address) {
+                            setValue("address", detected.address, opts);
+                          }
+                        }
+                      }}
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2 grid grid-cols-2 gap-3">
+                    <FormInput
+                      label="Departamento"
+                      required
+                      type="text"
+                      placeholder="Lima"
+                      error={errors.department?.message}
+                      {...register("department")}
+                    />
+
+                    <FormInput
+                      label="Distrito"
+                      required
+                      type="text"
+                      placeholder="Ej. Surco, Miraflores"
+                      error={errors.district?.message}
+                      {...register("district")}
+                    />
+                  </div>
+
+                  <FormInput
+                    label="Dirección exacta"
+                    required
+                    type="text"
+                    placeholder="Av. / Calle, número, interior o dpto."
+                    containerClassName="sm:col-span-2"
+                    error={errors.address?.message}
+                    {...register("address")}
+                  />
+
+                  <div className="sm:col-span-2">
+                    {showReferenceField ? (
+                      <FormInput
+                        label="Referencia (Opcional)"
+                        type="text"
+                        placeholder="Ej. Frente al parque, portón de madera..."
+                        error={errors.reference?.message}
+                        {...register("reference")}
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setShowReferenceField(true)}
+                        className="text-[11px] font-semibold text-[#174B3D] hover:underline cursor-pointer"
+                      >
+                        + Agregar referencia de entrega (opcional)
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              {/* STEP 2: PAGO TOTAL 100% (YAPE, PLIN O TRANSFERENCIA) O CORTESÍA 100% */}
-              <div className="bg-white border border-cream-200 rounded-3xl p-6 shadow-soft space-y-5">
-                <div className="flex items-center justify-between pb-3 border-b border-cream-200">
-                  <div className="flex items-center gap-2.5">
+              {/* STEP 2: PAGO */}
+              <div className="bg-white border border-cream-200 rounded-3xl p-4 sm:p-6 shadow-soft space-y-4">
+                <div className="flex items-center justify-between pb-2.5 border-b border-cream-200">
+                  <div className="flex items-center gap-2">
                     <CreditCard className="w-4 h-4 text-terracotta-500" />
-                    <h2 className="font-serif text-lg font-semibold text-stone-900">
-                      {isCourtesyOrder
-                        ? "2. Pedido Cubierto al 100% (S/ 0.00)"
-                        : `2. Pago Total del Pedido (S/ ${totalAmount.toFixed(2)})`}
+                    <h2 className="font-serif text-base sm:text-lg font-semibold text-stone-900">
+                      {isCourtesyOrder ? "2. Pedido sin costo" : "2. Pago"}
                     </h2>
                   </div>
-                  <span
-                    className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border ${
-                      isCourtesyOrder
-                        ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                        : "bg-[#174B3D]/10 text-[#174B3D] border-[#174B3D]/20"
-                    }`}
-                  >
-                    {isCourtesyOrder
-                      ? "Cortesía · 100% Cubierto"
-                      : "Pago Único 100%"}
+                  <span className="text-xs font-bold text-[#174B3D]">
+                    S/ {totalAmount.toFixed(2)}
                   </span>
                 </div>
 
@@ -1325,6 +1851,7 @@ function CheckoutContent() {
                         : null
                     }
                     onApply={(coupon) => {
+                      setCouponRemovedNotice(null);
                       setAppliedCoupon(coupon);
                       setCartCoupon(coupon);
                     }}
@@ -1355,14 +1882,12 @@ function CheckoutContent() {
                       </p>
                       <p className="text-emerald-900/90 leading-relaxed">
                         El total a pagar es <strong>S/ 0.00</strong>. No
-                        necesitas realizar ninguna transferencia ni adjuntar
-                        comprobante; tu orden se verificará automáticamente al
-                        confirmar.
+                        necesitas realizar ningún cobro en línea; tu orden se
+                        verificará automáticamente al confirmar.
                       </p>
                     </div>
                   </div>
                 ) : (
-                  <>
                   <OnlinePaymentSection
                     providers={availableProviders}
                     selectedProviderId={selectedProviderId}
@@ -1371,19 +1896,18 @@ function CheckoutContent() {
                     totalAmount={totalAmount}
                     currency={activeCurrency}
                   />
-                  </>
                 )}
               </div>
             </div>
 
-            {/* Right 5 Columns: Order Summary & Payment Breakdown */}
-            <div className="lg:col-span-5 space-y-5 lg:sticky lg:top-28">
-              <div className="bg-white border border-cream-200 rounded-3xl p-6 shadow-soft space-y-5">
-                <div className="flex items-center justify-between gap-2">
+            {/* Right 5 Columns (Desktop: Resumen + Total + CTA | Mobile: Total + CTA sin repetir tarjetas) */}
+            <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-28">
+              <div className="bg-white border border-cream-200 rounded-3xl p-4 sm:p-6 shadow-soft space-y-4">
+                <div className="hidden lg:flex items-center justify-between gap-2">
                   <h3 className="font-serif text-xl font-semibold text-stone-900">
                     {isMultiItemCart
-                      ? `Resumen de tu Carrito (${totalItemCount})`
-                      : "Resumen de tu Cuadro Personalizado"}
+                      ? `Resumen (${totalItemCount})`
+                      : "Resumen de tu pedido"}
                   </h3>
                   {isMultiItemCart && (
                     <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#174B3D]/10 text-[#174B3D] border border-[#174B3D]/20">
@@ -1392,258 +1916,57 @@ function CheckoutContent() {
                   )}
                 </div>
 
-                {isMultiItemCart && (
-                  <div className="p-3 rounded-2xl bg-emerald-50/80 border border-emerald-200 flex items-start gap-2.5 text-[11px] text-emerald-900 leading-relaxed">
-                    <Truck className="w-4 h-4 text-[#174B3D] shrink-0 mt-0.5" />
-                    <span>
-                      Cada producto pasa por su propio taller y luego los
-                      consolidamos en nuestra oficina para entregártelos juntos
-                      en un solo envío.
-                    </span>
-                  </div>
-                )}
-
-                <div className="space-y-3 max-h-[380px] overflow-y-auto pr-0.5">
-                  {effectiveItems.map((item, idx) => {
-                    const isItemFotolienzo =
-                      item.customizations?.product_type === "fotolienzo";
-                    const itemCatalogDiscAny = Math.max(
-                      0,
-                      Number(item.customizations?.catalog_discount_pen || 0),
-                    );
-                    const itemNonStackableDisc =
-                      itemCatalogDiscAny > 0 &&
-                      item.customizations?.allow_coupon_stacking === false
-                        ? itemCatalogDiscAny
-                        : 0;
-                    const isCouponTargetItem =
-                      Boolean(effectiveAppliedCoupon) &&
-                      (discountResolution.appliedScope === "entire_order" ||
-                        discountResolution.appliedItemIndex === idx);
-                    const replacedUnitsOnItem =
-                      couponReplacedPromo &&
-                      itemNonStackableDisc > 0 &&
-                      isCouponTargetItem
-                        ? discountResolution.appliedScope === "entire_order"
-                          ? item.quantity
-                          : 1
-                        : 0;
-                    const itemPreCouponTotal = Number(
-                      (
-                        Number(item.unit_price || 0) * item.quantity +
-                        itemNonStackableDisc * replacedUnitsOnItem
-                      ).toFixed(2),
-                    );
-                    const itemGrossListTotal = Number(
-                      (
-                        (Number(item.unit_price || 0) + itemCatalogDiscAny) *
-                        item.quantity
-                      ).toFixed(2),
-                    );
-                    const itemCouponDisc =
-                      effectiveAppliedCoupon && discountAmount > 0
-                        ? discountResolution.appliedScope === "single_unit"
-                          ? discountResolution.appliedItemIndex === idx
-                            ? discountAmount
-                            : 0
-                          : effectiveItems.length === 1
-                            ? discountAmount
-                            : effectiveAppliedCoupon.type === "percentage"
-                              ? computeCouponDiscountAmount(
-                                  itemPreCouponTotal,
-                                  effectiveAppliedCoupon,
-                                )
-                              : 0
-                        : 0;
-                    const itemLineTotal = Number(
-                      Math.max(0, itemPreCouponTotal - itemCouponDisc).toFixed(
-                        2,
-                      ),
-                    );
-                    const showItemStrikethrough =
-                      itemGrossListTotal > itemLineTotal + 0.005;
-                    const canManageCartItem = cartItems.length > 0;
-                    return (
-                      <div
-                        key={item.id}
-                        className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-cream-50 border border-cream-200"
-                      >
-                        <img
-                          src={item.generated_art_url}
-                          alt={getCartItemDisplayTitle(item)}
-                          className="w-20 h-24 rounded-xl object-cover border border-cream-200 flex-shrink-0"
-                        />
-                        <div className="text-xs space-y-1 min-w-0 flex-1">
-                          <div className="flex items-start justify-between gap-2">
-                            <span className="text-[10px] font-semibold uppercase tracking-wider text-terracotta-600 truncate">
-                              {isItemFotolienzo
-                                ? "Fotolienzo Personalizado"
-                                : item.customizations?.theme_name ||
-                                  "Estilo Personalizado"}
-                            </span>
-                            {canManageCartItem && (
-                              <div className="flex items-center gap-1 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    router.push(getCartItemEditHref(item))
-                                  }
-                                  aria-label="Editar producto"
-                                  title="Editar medida, marco o nombre"
-                                  className="p-1 rounded-lg text-stone-400 hover:text-[#174B3D] hover:bg-[#174B3D]/10 transition-colors cursor-pointer"
-                                >
-                                  <Pencil className="w-3.5 h-3.5" />
-                                </button>
-                                {effectiveItems.length > 1 && (
-                                  <button
-                                    type="button"
-                                    onClick={() => removeCartItem(item.id)}
-                                    aria-label="Quitar producto"
-                                    title="Eliminar del carrito"
-                                    className="p-1 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                          <h4 className="font-semibold text-stone-900 leading-snug">
-                            {isItemFotolienzo
-                              ? "Fotolienzo Personalizado"
-                              : "Cuadro Artístico Personalizado"}
-                          </h4>
-                          <p className="text-stone-600">
-                            Medida:{" "}
-                            <strong>{item.customizations?.size_label}</strong>
-                          </p>
-                          <p className="text-stone-600">
-                            Presentación:{" "}
-                            <strong>
-                              {item.customizations?.frame_name ||
-                                "Lienzo de tela canvas en bastidor"}
-                            </strong>
-                          </p>
-                          {item.customizations?.pet_inscription?.enabled &&
-                            item.customizations.pet_inscription.pet_name && (
-                              <div className="pt-1">
-                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-50 text-amber-900 border border-amber-200 text-[11px] font-medium">
-                                  <PenTool className="w-3 h-3 text-[#c6a26c]" />
-                                  <span>
-                                    Nombre:{" "}
-                                    <strong className="font-brush text-stone-950 font-bold text-sm tracking-wide">
-                                      &ldquo;
-                                      {item.customizations.pet_inscription.pet_name}
-                                      &rdquo;
-                                    </strong>
-                                  </span>
-                                </span>
-                              </div>
-                            )}
-                          {item.customizations?.dedication_note && (
-                            <div className="pt-1">
-                              <span className="inline-flex items-start gap-1.5 px-2.5 py-1.5 rounded-xl bg-terracotta-50/70 text-stone-800 border border-terracotta-200/80 text-[11px] font-medium w-full">
-                                <Gift className="w-3.5 h-3.5 text-[#c6a26c] shrink-0 mt-0.5" />
-                                <span className="leading-relaxed">
-                                  Dedicatoria:{" "}
-                                  <strong className="text-stone-900 font-semibold italic">
-                                    &ldquo;{item.customizations.dedication_note}&rdquo;
-                                  </strong>
-                                </span>
-                              </span>
-                            </div>
-                          )}
-
-                          <div className="flex items-center justify-between gap-2 pt-2 mt-1 border-t border-cream-200/80">
-                            {canManageCartItem ? (
-                              <div className="inline-flex items-center gap-1 rounded-full border border-cream-200 bg-white px-1 py-0.5">
-                                <button
-                                  type="button"
-                                  disabled={item.quantity <= 1}
-                                  onClick={() =>
-                                    updateCartQuantity(item.id, item.quantity - 1)
-                                  }
-                                  aria-label="Disminuir cantidad"
-                                  className="w-5 h-5 rounded-full hover:bg-cream-50 text-stone-700 disabled:opacity-40 flex items-center justify-center cursor-pointer"
-                                >
-                                  <Minus className="w-3 h-3" />
-                                </button>
-                                <span className="w-5 text-center text-[11px] font-bold text-stone-900">
-                                  {item.quantity}
-                                </span>
-                                <button
-                                  type="button"
-                                  disabled={item.quantity >= CART_MAX_ITEM_QUANTITY}
-                                  onClick={() =>
-                                    updateCartQuantity(item.id, item.quantity + 1)
-                                  }
-                                  aria-label="Aumentar cantidad"
-                                  className="w-5 h-5 rounded-full hover:bg-cream-50 text-stone-700 disabled:opacity-40 flex items-center justify-center cursor-pointer"
-                                >
-                                  <Plus className="w-3 h-3" />
-                                </button>
-                              </div>
-                            ) : (
-                              <span className="text-[11px] text-stone-500">
-                                Cantidad: {item.quantity}
-                              </span>
-                            )}
-                            <div className="text-right">
-                              {showItemStrikethrough && (
-                                <span className="block text-[10px] text-stone-400 line-through leading-none mb-0.5">
-                                  S/ {itemGrossListTotal.toFixed(2)}
-                                </span>
-                              )}
-                              <span className="font-bold text-[#174B3D] text-xs">
-                                S/ {itemLineTotal.toFixed(2)}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                <div className="hidden lg:block">{renderCartItemsList()}</div>
 
                 {/* Financial Breakdown */}
-                <div className="space-y-2.5 text-xs pt-2 border-t border-cream-200">
+                <div className="space-y-2 text-xs lg:pt-2 lg:border-t lg:border-cream-200">
                   <div className="flex justify-between text-stone-600">
                     <span>
                       {activeCatalogPromoSavings > 0
                         ? isMultiItemCart
-                          ? `Precio lista (${totalItemCount} productos)`
+                          ? `Precio lista (${totalItemCount})`
                           : "Precio lista"
                         : isMultiItemCart
-                          ? `Subtotal (${totalItemCount} productos)`
-                          : "Subtotal Cuadro"}
+                          ? `Subtotal (${totalItemCount})`
+                          : "Subtotal"}
                     </span>
                     <span className="font-medium text-stone-900">
                       S/ {grossListSubtotal.toFixed(2)}
                     </span>
                   </div>
-                  <div className="flex justify-between text-stone-600">
-                    <span>Delivery ({department})</span>
-                    <span className="font-medium text-stone-900">
-                      S/ {shippingCost.toFixed(2)}
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-stone-500 italic">
-                    {department.trim().toLowerCase() === "lima"
-                      ? "Lima Metropolitana: Llega en 3 a 5 días hábiles luego de tu compra."
-                      : "Provincia / otros distritos: Llega en 5 a 7 días hábiles luego de tu compra."}
-                  </p>
-                  {deliveryPin && (
-                    <div className="p-2.5 rounded-xl bg-sage-50 border border-sage-200 flex items-center justify-between gap-2 text-[11px] text-sage-900">
-                      <span className="flex items-center gap-1.5 font-semibold truncate">
-                        <MapPin className="w-3.5 h-3.5 text-[#174B3D] shrink-0" />
-                        <span className="truncate">
-                          Pin GPS fijado ({deliveryPin.lat.toFixed(4)},{" "}
-                          {deliveryPin.lng.toFixed(4)})
-                        </span>
-                      </span>
-                      <CheckCircle2 className="w-3.5 h-3.5 text-sage-600 shrink-0" />
+                  {activeCatalogPromoSavings > 0 && (
+                    <div className="flex justify-between text-xs font-semibold text-emerald-700">
+                      <span>{activePromoSummaryLabel}</span>
+                      <span>- S/ {activeCatalogPromoSavings.toFixed(2)}</span>
                     </div>
                   )}
+                  {effectiveAppliedCoupon && discountAmount > 0 && (
+                    <div className="flex justify-between text-xs font-semibold text-emerald-700">
+                      <span>
+                        Cupón{" "}
+                        <span className="font-mono">
+                          {effectiveAppliedCoupon.code}
+                        </span>
+                      </span>
+                      <span>- S/ {discountAmount.toFixed(2)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between items-baseline text-stone-600">
+                    <span>
+                      Delivery ({department || "Lima"}) ·{" "}
+                      <span className="text-[10px] text-stone-500">
+                        {department.trim().toLowerCase() === "lima"
+                          ? "3 a 5 días hábiles"
+                          : "5 a 7 días hábiles"}
+                      </span>
+                    </span>
+                    <span className="font-medium text-stone-900 shrink-0 ml-2">
+                      {shippingCost === 0
+                        ? "Gratis"
+                        : `S/ ${shippingCost.toFixed(2)}`}
+                    </span>
+                  </div>
+
                   <div className="hidden lg:block pt-2">
                     <CouponInputBox
                       subtotal={discountResolution.validationSubtotalForCoupon}
@@ -1655,6 +1978,7 @@ function CheckoutContent() {
                           : null
                       }
                       onApply={(coupon) => {
+                        setCouponRemovedNotice(null);
                         setAppliedCoupon(coupon);
                         setCartCoupon(coupon);
                       }}
@@ -1674,54 +1998,45 @@ function CheckoutContent() {
                       }
                     />
                   </div>
-                  {activeCatalogPromoSavings > 0 && (
-                    <div className="flex justify-between text-xs font-semibold text-emerald-700 pt-1">
-                      <span>{activePromoSummaryLabel}</span>
-                      <span>- S/ {activeCatalogPromoSavings.toFixed(2)}</span>
-                    </div>
-                  )}
-                  {effectiveAppliedCoupon && discountAmount > 0 && (
-                    <div className="flex justify-between text-xs font-semibold text-emerald-700 pt-1">
-                      <span>
-                        Cupón{" "}
-                        <span className="font-mono">
-                          {effectiveAppliedCoupon.code}
-                        </span>{" "}
-                        (
-                        {effectiveAppliedCoupon.type === "percentage"
-                          ? `-${effectiveAppliedCoupon.value}%`
-                          : `-S/ ${effectiveAppliedCoupon.value.toFixed(2)}`}
-                        {discountResolution.appliedScope === "single_unit" &&
-                        totalItemCount > 1
-                          ? " · 1 und."
-                          : ""}
-                        )
+
+                  {/* Único Total Destacado (cero duplicación) */}
+                  <div className="flex items-baseline justify-between pt-3 mt-1 border-t border-cream-200">
+                    <div>
+                      <span className="text-sm font-bold text-stone-900 block">
+                        Total a pagar
                       </span>
-                      <span>- S/ {discountAmount.toFixed(2)}</span>
+                      <span className="text-[10px] text-stone-500">
+                        {isCourtesyOrder
+                          ? "Cubierto 100% por cupón"
+                          : "Pago único · sin cobros contraentrega"}
+                      </span>
                     </div>
-                  )}
-                  <div className="flex justify-between text-sm font-bold text-stone-900 pt-2 border-t border-cream-200">
-                    <span>Total de la Orden</span>
-                    <span>S/ {totalAmount.toFixed(2)}</span>
+                    <span className="text-xl font-extrabold text-[#174B3D]">
+                      S/ {totalAmount.toFixed(2)}
+                    </span>
                   </div>
                 </div>
 
-                {/* Total 100% Payment Highlight Box */}
-                <div className="p-4 rounded-2xl bg-[#174B3D]/5 border border-[#174B3D]/20 space-y-1.5 text-xs">
-                  <div className="flex items-center justify-between font-bold text-[#174B3D] text-sm">
-                    <span>
-                      {isCourtesyOrder
-                        ? "Total a pagar (Cortesía):"
-                        : "Total a pagar ahora (100%):"}
-                    </span>
-                    <span>S/ {totalAmount.toFixed(2)}</span>
+                {couponRemovedNotice && (
+                  <div
+                    role="status"
+                    className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2"
+                  >
+                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <span>{couponRemovedNotice}</span>
                   </div>
-                  <p className="text-[11px] text-stone-600">
-                    {isCourtesyOrder
-                      ? "Cubierto al 100% por cupón. Sin cobros ni comprobantes requeridos."
-                      : "Pago único al ordenar. No tendrás saldos pendientes al recibir tu cuadro."}
-                  </p>
-                </div>
+                )}
+
+                {error && (
+                  <div
+                    id="checkout-submit-error"
+                    role="alert"
+                    className="p-3 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-start gap-2"
+                  >
+                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                    <span>{error}</span>
+                  </div>
+                )}
 
                 <button
                   type="submit"
@@ -1731,7 +2046,7 @@ function CheckoutContent() {
                       !isLoadingProviders &&
                       availableProviders.length === 0)
                   }
-                  className="w-full py-4 px-6 rounded-full bg-[#174B3D] hover:bg-[#134034] disabled:opacity-60 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all cursor-pointer"
+                  className="w-full py-3.5 sm:py-4 px-6 rounded-full bg-[#174B3D] hover:bg-[#134034] disabled:opacity-60 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all cursor-pointer"
                 >
                   {isSubmitting ? (
                     <>
@@ -1744,7 +2059,7 @@ function CheckoutContent() {
                     <>
                       <span>
                         {isCourtesyOrder
-                          ? "Confirmar Orden de Cortesía (S/ 0.00)"
+                          ? "Confirmar pedido (S/ 0.00)"
                           : `Pagar ${formatMoney(totalAmount, activeCurrency)} ahora`}
                       </span>
                       <ArrowRight className="w-4 h-4 text-[#c6a26c]" />
@@ -1752,23 +2067,15 @@ function CheckoutContent() {
                   )}
                 </button>
 
-                {!currentUser && (
-                  <p className="text-[11px] text-stone-500 text-center leading-relaxed">
-                    Al confirmar, podrás iniciar sesión o crear tu contraseña para recibir tu <strong>Tracking ID</strong> y seguir tu pedido en vivo.
-                  </p>
-                )}
-
-                <div className="flex items-center justify-center gap-2 text-[11px] text-stone-500 text-center">
-                  <ShieldCheck className="w-4 h-4 text-sage-600 flex-shrink-0" />
+                <div className="flex items-center justify-center gap-1.5 text-[11px] text-stone-500 text-center">
+                  <ShieldCheck className="w-3.5 h-3.5 text-sage-600 flex-shrink-0" />
                   <span>
-                    Recibirás tu <strong>Tracking ID</strong> por correo y en tu
-                    panel para seguir los 3 pasos (Fabricación → En camino →
-                    Entregado).
+                    Recibirás tu <strong>Order ID</strong> y seguimiento por correo.
                   </span>
                 </div>
 
                 <WhatsappAssistButton
-                  variant="card"
+                  variant="compact"
                   whatsappPhone={supportWhatsapp}
                   context={{
                     stage: "checkout",

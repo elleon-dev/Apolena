@@ -1,21 +1,33 @@
 "use client";
 
-import React, {Suspense, useEffect, useState} from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import {useRouter, useSearchParams} from "next/navigation";
-import {useForm} from "react-hook-form";
-import {zodResolver} from "@hookform/resolvers/zod";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import {Header} from "@/components/Header";
-import {supabaseBrowser} from "@/lib/supabase-browser";
-import {setCachedSessionUser} from "@/lib/client-session";
-import {AlertCircle, ArrowRight, Loader2, Lock, Mail, PackageCheck,} from "lucide-react";
+import { Header } from "@/components/Header";
+import { FormInput } from "@/components/ui/FormFields";
+import { InAppBrowserAuthNotice } from "@/components/InAppBrowserAuthNotice";
+import {
+  detectInAppBrowser,
+  type InAppBrowserInfo,
+} from "@/lib/in-app-browser";
+import { setCachedSessionUser } from "@/lib/client-session";
+import {
+  AlertCircle,
+  ArrowRight,
+  Loader2,
+  Lock,
+  Mail,
+  PackageCheck,
+} from "lucide-react";
 
-// Esquema de validación con Zod
 const loginSchema = z.object({
   email: z
     .string()
-    .min(1, "El email es obligatorio.")
+    .trim()
+    .min(1, "El correo electrónico es obligatorio.")
     .email("Ingresa un correo electrónico válido."),
   password: z
     .string()
@@ -52,26 +64,41 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const callbackUrl = searchParams.get("callbackUrl");
-  const [email, setEmail] = useState("");
 
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [inAppBrowser, setInAppBrowser] = useState<InAppBrowserInfo>({
+    isInApp: false,
+    appName: null,
+  });
 
-  console.log({email})
-
-  // Configuración de react-hook-form con Zod
   const {
     register,
     handleSubmit,
+    setValue,
+    watch,
     formState: { errors },
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
     mode: "onTouched",
+    defaultValues: {
+      email: "",
+      password: "",
+    },
   });
+
+  const currentEmail = watch("email");
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    setInAppBrowser(detectInAppBrowser());
+
+    const qEmail = searchParams.get("email");
+    if (qEmail) {
+      setValue("email", qEmail, { shouldDirty: false });
+    }
+
     const urlError = searchParams.get("error");
     if (urlError) {
       setError(urlError);
@@ -83,7 +110,7 @@ function LoginForm() {
       const targetCallback = `/auth/callback${window.location.search}${window.location.hash}`;
       router.replace(targetCallback);
     }
-  }, [router, searchParams]);
+  }, [router, searchParams, setValue]);
 
   const handleGoogleLogin = () => {
     setError(null);
@@ -122,7 +149,9 @@ function LoginForm() {
           ? "/orders"
           : callbackUrl;
       const target =
-        safeCallbackUrl || resData.redirectTo || (isAdmin ? "/dashboard" : "/orders");
+        safeCallbackUrl ||
+        resData.redirectTo ||
+        (isAdmin ? "/dashboard" : "/orders");
       router.push(target);
       router.refresh();
     } catch {
@@ -133,12 +162,13 @@ function LoginForm() {
   };
 
   const isCheckoutFlow = callbackUrl?.includes("checkout");
+  const trimmedEmail = currentEmail?.trim() || "";
   const registerLinkHref = callbackUrl
-    ? `/auth/register?callbackUrl=${encodeURIComponent(callbackUrl)}${email ? `&email=${encodeURIComponent(email)}` : ""}`
+    ? `/auth/register?callbackUrl=${encodeURIComponent(callbackUrl)}${trimmedEmail ? `&email=${encodeURIComponent(trimmedEmail)}` : ""}`
     : "/auth/register";
 
   return (
-    <div className="max-w-md w-full mx-auto bg-white border border-[#c6a26c]/40 rounded-3xl p-8 shadow-soft space-y-6">
+    <div className="max-w-md w-full mx-auto bg-white border border-[#c6a26c]/40 rounded-3xl p-6 sm:p-8 shadow-soft space-y-5">
       <div className="text-center space-y-2">
         <div className="w-12 h-12 rounded-2xl bg-[#174B3D]/10 border border-[#174B3D]/20 text-[#174B3D] flex items-center justify-center mx-auto">
           <Lock className="w-5 h-5" />
@@ -156,7 +186,8 @@ function LoginForm() {
         <div className="p-3.5 rounded-2xl bg-amber-50/90 border border-amber-200 text-amber-900 text-xs flex items-center gap-2.5">
           <PackageCheck className="w-4 h-4 shrink-0 text-[#c6a26c]" />
           <span>
-            <strong>Tus datos de envío han sido guardados.</strong> Inicia sesión o crea tu cuenta para confirmar tu pedido.
+            <strong>Tus datos de envío han sido guardados.</strong> Inicia
+            sesión o crea tu cuenta para confirmar tu pedido.
           </span>
         </div>
       )}
@@ -168,67 +199,63 @@ function LoginForm() {
         </div>
       )}
 
-      {/* Botón OAuth con Google */}
-      <button
-        type="button"
-        onClick={handleGoogleLogin}
-        disabled={isGoogleLoading || isLoading}
-        className="w-full py-3.5 px-6 rounded-full bg-white hover:bg-[#FFFBF2] border border-[#E8DEC8] disabled:opacity-60 text-[#141414] text-xs font-semibold flex items-center justify-center gap-2.5 shadow-sm transition-all"
-      >
-        {isGoogleLoading ? (
-          <>
-            <Loader2 className="w-4 h-4 animate-spin text-[#174B3D]" />
-            <span>Redirigiendo a Google...</span>
-          </>
-        ) : (
-          <>
-            <GoogleIcon />
-            <span>Continuar con Google</span>
-          </>
-        )}
-      </button>
+      {inAppBrowser.isInApp ? (
+        <InAppBrowserAuthNotice appName={inAppBrowser.appName} mode="login" />
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={handleGoogleLogin}
+            disabled={isGoogleLoading || isLoading}
+            className="w-full py-3.5 px-6 rounded-full bg-white hover:bg-[#FFFBF2] border border-[#E8DEC8] disabled:opacity-60 text-[#141414] text-xs font-semibold flex items-center justify-center gap-2.5 shadow-sm transition-all cursor-pointer"
+          >
+            {isGoogleLoading ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin text-[#174B3D]" />
+                <span>Redirigiendo a Google...</span>
+              </>
+            ) : (
+              <>
+                <GoogleIcon />
+                <span>Continuar con Google</span>
+              </>
+            )}
+          </button>
 
-      <div className="relative flex items-center justify-center">
-        <div className="border-t border-[#E8DEC8] w-full" />
-        <span className="bg-white px-3 text-[11px] font-medium text-stone-400 uppercase tracking-wider shrink-0">
-          o ingresa con tu correo
-        </span>
-        <div className="border-t border-[#E8DEC8] w-full" />
-      </div>
+          <div className="relative flex items-center justify-center">
+            <div className="border-t border-[#E8DEC8] w-full" />
+            <span className="bg-white px-3 text-[11px] font-medium text-stone-400 uppercase tracking-wider shrink-0">
+              o ingresa con tu correo
+            </span>
+            <div className="border-t border-[#E8DEC8] w-full" />
+          </div>
+        </>
+      )}
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-        {/* Campo Email */}
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-[#174B3D] block">
-            Correo electrónico
-          </label>
-          <div className="relative">
-            <Mail className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="email"
-              {...register("email")}
-              placeholder="tu@correo.com"
-              className={`w-full pl-10 pr-4 py-3 rounded-2xl bg-[#FFFBF2] border text-xs text-[#141414] focus:bg-white focus:outline-none transition-colors ${
-                errors.email
-                  ? "border-red-500 focus:border-red-500"
-                  : "border-[#E8DEC8] focus:border-[#174B3D]"
-              }`}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </div>
-          {errors.email && (
-            <p className="text-[11px] font-medium text-red-600 mt-1">
-              {errors.email.message}
-            </p>
-          )}
-        </div>
+        <FormInput
+          label="Correo electrónico"
+          required
+          type="email"
+          autoComplete="email"
+          placeholder="tu@correo.com"
+          icon={<Mail className="w-3.5 h-3.5 text-[#174B3D]" />}
+          error={errors.email?.message}
+          {...register("email")}
+        />
 
-        {/* Campo Contraseña */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-semibold text-[#174B3D] block">
-              Contraseña
-            </label>
+        <div className="space-y-1">
+          <FormInput
+            label="Contraseña"
+            required
+            type="password"
+            autoComplete="current-password"
+            placeholder="••••••••"
+            icon={<Lock className="w-3.5 h-3.5 text-[#174B3D]" />}
+            error={errors.password?.message}
+            {...register("password")}
+          />
+          <div className="flex justify-end">
             <Link
               href="/auth/forgot-password"
               className="text-[11px] text-[#174B3D] hover:text-[#c6a26c] font-medium transition-colors"
@@ -236,30 +263,12 @@ function LoginForm() {
               ¿Olvidaste tu contraseña?
             </Link>
           </div>
-          <div className="relative">
-            <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="password"
-              {...register("password")}
-              placeholder="••••••••"
-              className={`w-full pl-10 pr-4 py-3 rounded-2xl bg-[#FFFBF2] border text-xs text-[#141414] focus:bg-white focus:outline-none transition-colors ${
-                errors.password
-                  ? "border-red-500 focus:border-red-500"
-                  : "border-[#E8DEC8] focus:border-[#174B3D]"
-              }`}
-            />
-          </div>
-          {errors.password && (
-            <p className="text-[11px] font-medium text-red-600 mt-1">
-              {errors.password.message}
-            </p>
-          )}
         </div>
 
         <button
           type="submit"
           disabled={isLoading}
-          className="w-full py-3.5 px-6 rounded-full bg-[#174B3D] hover:bg-[#134034] disabled:opacity-60 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-soft transition-all mt-2"
+          className="w-full py-3.5 px-6 rounded-full bg-[#174B3D] hover:bg-[#134034] disabled:opacity-60 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-soft transition-all mt-2 cursor-pointer"
         >
           {isLoading ? (
             <>

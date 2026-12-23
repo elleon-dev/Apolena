@@ -103,7 +103,7 @@ export async function sendOrderPurchaseMetaCapi(params: {
     district: string;
     department?: string;
   };
-  buyerId: string;
+  buyerId?: string | null;
   currency?: string;
 }): Promise<string | null> {
   const { request, createdOrder, enrichedItems, shipping, buyerId } = params;
@@ -152,7 +152,7 @@ export async function sendOrderPurchaseMetaCapi(params: {
       city: shipping.district,
       state: shipping.department || "Lima",
       country: "pe",
-      externalId: buyerId,
+      externalId: buyerId || undefined,
     },
     customData: {
       currency: (params.currency || "PEN").toUpperCase(),

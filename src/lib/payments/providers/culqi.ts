@@ -336,7 +336,7 @@ export const culqiPaymentProvider: PaymentProviderAdapter = {
       metadata: {
         ...(req.metadata || {}),
         idempotency_key: req.idempotencyKey,
-        buyer_id: req.buyerId,
+        buyer_id: req.buyerId || "guest",
         ...(req.paymentIntentId ? { payment_intent_id: req.paymentIntentId } : {}),
       },
     };

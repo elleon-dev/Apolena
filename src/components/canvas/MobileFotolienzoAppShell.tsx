@@ -1,20 +1,21 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Swiper, SwiperSlide } from "swiper/react";
-import { FreeMode } from "swiper/modules";
-import "swiper/css";
-import "swiper/css/free-mode";
+import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useModalBackNavigation } from "@/lib/useModalBackNavigation";
 import {
   ArrowRight,
+  ArrowUp,
   Check,
   ChevronRight,
   Frame,
   Home,
-  Maximize2,
+  Move,
   PenTool,
   RefreshCw,
+  RotateCcw,
   Ruler,
+  Share2,
   ShoppingBag,
   Sparkles,
   Tag,
@@ -27,9 +28,16 @@ import type { FrameOption } from "@/lib/print-export";
 import type { ResolvedPrintPreset } from "@/lib/pricing-discounts";
 import {
   type CanvasOrientation,
+  type CropPosition,
+  DEFAULT_CROP_POSITION,
+  clamp01,
+  computeCropOverflowInfo,
+  formatCropObjectPosition,
   formatOrientedDimensions,
+  getResponsiveInscriptionFontSize,
   getRoomFrameCoordsForSize,
   getVisualFramePresentation,
+  normalizeCropPosition,
 } from "@/lib/canvas-visuals";
 import { SizeSelectorGrid } from "@/components/canvas/SizeSelectorGrid";
 import { FrameSelectorList } from "@/components/canvas/FrameSelectorList";
@@ -41,6 +49,7 @@ import { PetInscriptionColorPicker } from "@/components/canvas/PetInscriptionCol
 import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import {
   getPetInscriptionCssStyle,
+  resolvePetInscriptionColor,
   type PetInscriptionColorId,
 } from "@/lib/pet-inscription";
 
@@ -49,6 +58,8 @@ interface MobileFotolienzoAppShellProps {
   alt: string;
   orientation: CanvasOrientation;
   photoDimensions?: { width: number; height: number } | null;
+  cropPosition?: CropPosition;
+  onChangeCropPosition?: (next: CropPosition) => void;
   catalogSizes: ResolvedPrintPreset[];
   selectedSize: ResolvedPrintPreset;
   onSelectSize: (preset: ResolvedPrintPreset) => void;
@@ -75,11 +86,17 @@ interface MobileFotolienzoAppShellProps {
   onApplyCoupon: (coupon: AppliedCouponClient) => void;
   onRemoveCoupon: () => void;
   onChangePhoto: () => void;
+  onOpenShareModal?: () => void;
   onContinue: () => void;
   ctaLabel?: string;
 }
 
 type ActiveSheet = "size" | "frame" | "name" | "details" | null;
+
+function formatPenChip(amount: number): string {
+  const rounded = Number(amount.toFixed(2));
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
+}
 
 function getShortFrameName(frame: FrameOption): string {
   const n = frame.name.toLowerCase();
@@ -87,11 +104,11 @@ function getShortFrameName(frame: FrameOption): string {
     return "Canvas 3D";
   }
   if (n.includes("negro")) return "Negro";
-  if (n.includes("natural")) return "Natural";
   if (n.includes("blanco")) return "Blanco";
   if (n.includes("gold") || n.includes("dorado") || n.includes("oro")) {
     return "Gold";
   }
+  if (n.includes("natural") || n.includes("madera")) return "Natural";
   return frame.name;
 }
 
@@ -100,6 +117,8 @@ export function MobileFotolienzoAppShell({
   alt,
   orientation,
   photoDimensions,
+  cropPosition,
+  onChangeCropPosition,
   catalogSizes,
   selectedSize,
   onSelectSize,
@@ -126,18 +145,159 @@ export function MobileFotolienzoAppShell({
   onApplyCoupon,
   onRemoveCoupon,
   onChangePhoto,
+  onOpenShareModal,
   onContinue,
-  ctaLabel = "Agregar al carrito",
+  ctaLabel = "Continuar",
 }: MobileFotolienzoAppShellProps) {
   const [viewMode, setViewMode] = useState<"canvas" | "room">("canvas");
   const [activeSheet, setActiveSheet] = useState<ActiveSheet>(null);
   const [isZoomOpen, setIsZoomOpen] = useState(false);
-  const [mobileZoomScale, setMobileZoomScale] = useState<number>(1.75);
+
+  useModalBackNavigation(isZoomOpen, () => setIsZoomOpen(false));
+  useModalBackNavigation(Boolean(activeSheet), () => setActiveSheet(null));
+  const [mobileZoomScale, setMobileZoomScale] = useState<number>(1);
+  const [isFramingMode, setIsFramingMode] = useState(false);
+  const [isDraggingCrop, setIsDraggingCrop] = useState(false);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const faceRef = useRef<HTMLDivElement | null>(null);
+  const suppressNextClickRef = useRef(false);
+  const dragRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    startX: number;
+    startY: number;
+    didDrag: boolean;
+  } | null>(null);
+  const [showStickyPreview, setShowStickyPreview] = useState(false);
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setShowStickyPreview(
+          !entry.isIntersecting && entry.boundingClientRect.top < 0,
+        );
+      },
+      { threshold: 0.12 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const scrollToStage = () => {
+    stageRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const frameVisual = getVisualFramePresentation(selectedFrame);
   const oriented = formatOrientedDimensions(selectedSize, orientation);
   const roomCoords = getRoomFrameCoordsForSize(selectedSize, orientation);
   const hasName = includePetInscription && Boolean(petInscriptionName.trim());
+
+  const normalizedCrop = normalizeCropPosition(cropPosition);
+  const cropObjectPosition = formatCropObjectPosition(normalizedCrop);
+  const overflow = computeCropOverflowInfo(
+    photoDimensions,
+    oriented.widthCm,
+    oriented.heightCm,
+  );
+  const canInteractivePan = Boolean(overflow.canPan && onChangeCropPosition);
+  const isMovedFromCenter =
+    Math.abs(normalizedCrop.x - DEFAULT_CROP_POSITION.x) > 0.015 ||
+    Math.abs(normalizedCrop.y - DEFAULT_CROP_POSITION.y) > 0.015;
+  const aspectRatioValue = oriented.widthCm / Math.max(1, oriented.heightCm);
+  const framePadPx = frameVisual.isFramed ? 22 : 0;
+  const roomFramePadPx = frameVisual.isFramed
+    ? Math.max(1.5, Math.min(4, Number((roomCoords.width * 0.1).toFixed(1))))
+    : 0;
+  const petNameTrimmed = petInscriptionName.trim();
+
+  useEffect(() => {
+    if (!canInteractivePan && isFramingMode) {
+      setIsFramingMode(false);
+    }
+  }, [canInteractivePan, isFramingMode]);
+
+  const handleFacePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!canInteractivePan) return;
+    // En touch solo capturamos arrastre cuando el modo Encuadrar está activo (no secuestrar scroll)
+    if (e.pointerType !== "mouse" && !isFramingMode) return;
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    e.preventDefault();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startX: normalizedCrop.x,
+      startY: normalizedCrop.y,
+      didDrag: false,
+    };
+    setIsDraggingCrop(true);
+  };
+
+  const handleFacePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (
+      !drag ||
+      drag.pointerId !== e.pointerId ||
+      !faceRef.current ||
+      !onChangeCropPosition
+    ) {
+      return;
+    }
+    const dx = e.clientX - drag.startClientX;
+    const dy = e.clientY - drag.startClientY;
+    if (!drag.didDrag && Math.hypot(dx, dy) > 4) {
+      drag.didDrag = true;
+    }
+    const rect = faceRef.current.getBoundingClientRect();
+    const boxW = Math.max(1, rect.width);
+    const boxH = Math.max(1, rect.height);
+    const renderedW = overflow.canPanX ? boxH * overflow.photoAspect : boxW;
+    const renderedH = overflow.canPanY ? boxW / overflow.photoAspect : boxH;
+    const overflowX = Math.max(0, renderedW - boxW);
+    const overflowY = Math.max(0, renderedH - boxH);
+
+    const nextX =
+      overflowX > 1 ? clamp01(drag.startX - dx / overflowX) : normalizedCrop.x;
+    const nextY =
+      overflowY > 1 ? clamp01(drag.startY - dy / overflowY) : normalizedCrop.y;
+
+    onChangeCropPosition({
+      x: Number(nextX.toFixed(4)),
+      y: Number(nextY.toFixed(4)),
+    });
+  };
+
+  const finishPointerDrag = (
+    e: React.PointerEvent<HTMLDivElement>,
+    allowOpenZoom: boolean,
+  ) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {}
+    const wasDrag = drag.didDrag;
+    dragRef.current = null;
+    setIsDraggingCrop(false);
+    if (wasDrag) {
+      suppressNextClickRef.current = true;
+      window.setTimeout(() => {
+        suppressNextClickRef.current = false;
+      }, 60);
+    }
+    if (allowOpenZoom && !wasDrag && !isFramingMode) {
+      setMobileZoomScale(1);
+      setIsZoomOpen(true);
+    }
+  };
 
   const finalPrice = Math.max(0, Number((unitPrice - couponDiscountPen).toFixed(2)));
   const savingsPen =
@@ -173,11 +333,81 @@ export function MobileFotolienzoAppShell({
   }, [activeSheet, isZoomOpen]);
 
   return (
-    <div className="lg:hidden pb-28 space-y-3 animate-in fade-in duration-200">
-      {/* 1. STAGE PRINCIPAL COMPACTO + CONTROLES RÁPIDOS (IDÉNTICO A ESTILOS PERSONALIZADOS) */}
-      <div className="rounded-3xl overflow-hidden bg-white border border-cream-200 shadow-card">
+    <div className="lg:hidden -mx-4 sm:mx-0 pb-28 space-y-2.5 animate-in fade-in duration-200">
+      {/* MINI-VISTA PREVIA VIVA STICKY AL SCROLLEAR A MEDIDAS / MARCOS */}
+      <div
+        aria-hidden={!showStickyPreview}
+        className={`fixed top-[64px] sm:top-[80px] inset-x-0 z-30 lg:hidden transition-all duration-200 ${
+          showStickyPreview && !activeSheet && !isZoomOpen
+            ? "translate-y-0 opacity-100"
+            : "-translate-y-3 opacity-0 pointer-events-none"
+        }`}
+      >
+        <div className="bg-[#FFFBF2]/95 backdrop-blur-md border-b border-[#E8DEC8] px-3 py-2 shadow-sm">
+          <div className="max-w-lg mx-auto flex items-center justify-between gap-2.5">
+            <button
+              type="button"
+              onClick={scrollToStage}
+              className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
+            >
+              <div
+                style={{
+                  ...frameVisual.roomOuterStyle,
+                  padding: frameVisual.isFramed ? "3px" : 0,
+                }}
+                className="w-10 h-12 rounded-[2px] overflow-hidden bg-stone-900 shadow-sm shrink-0 transition-all duration-200"
+              >
+                <img
+                  src={imageUrl}
+                  alt="Vista previa en vivo"
+                  style={{ objectPosition: cropObjectPosition }}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              <div className="min-w-0 leading-tight">
+                <p className="text-[11px] font-bold text-[#174B3D] truncate">
+                  {oriented.cmDimensions} · {getShortFrameName(selectedFrame)}
+                </p>
+                <p className="text-[10px] text-stone-500 truncate mt-0.5">
+                  {hasName
+                    ? `Nombre: ${petInscriptionName.trim()}`
+                    : "Vista previa actualizada en vivo"}
+                </p>
+              </div>
+            </button>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setViewMode(viewMode === "room" ? "canvas" : "room");
+                  scrollToStage();
+                }}
+                className="px-2.5 py-1 rounded-full bg-white border border-[#D9C7AE] text-[#174B3D] text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Home className="w-3 h-3 text-[#c6a26c]" />
+                <span>{viewMode === "room" ? "Cuadro" : "En Sala"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={scrollToStage}
+                aria-label="Volver arriba a ver el fotolienzo"
+                className="w-7 h-7 rounded-full bg-[#174B3D]/10 text-[#174B3D] flex items-center justify-center cursor-pointer"
+              >
+                <ArrowUp className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 1. STAGE PRINCIPAL COMPACTO + CONTROLES RÁPIDOS (UNIFICADO CON ESTILOS PERSONALIZADOS) */}
+      <div className="rounded-none sm:rounded-3xl overflow-hidden bg-white border-y sm:border border-cream-200 shadow-card">
         {/* Barra superior de modos */}
-        <div className="px-3 pt-3 pb-2 flex items-center justify-between gap-2 bg-[#F8F3EA]">
+        <div
+          ref={stageRef}
+          className="px-3 pt-3 pb-2 flex items-center justify-between gap-2 bg-[#F8F3EA] scroll-mt-20"
+        >
           <div className="inline-flex items-center p-0.5 rounded-full bg-white border border-cream-200 shadow-2xs">
             <button
               type="button"
@@ -205,19 +435,22 @@ export function MobileFotolienzoAppShell({
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setIsZoomOpen(true)}
-              aria-label="Ampliar fotografía"
-              className="w-8 h-8 rounded-full bg-white border border-cream-200 text-[#174B3D] flex items-center justify-center shadow-2xs cursor-pointer"
-            >
-              <Maximize2 className="w-3.5 h-3.5" />
-            </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenShareModal && (
+              <button
+                type="button"
+                onClick={onOpenShareModal}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white hover:bg-cream-50 border border-[#D9C7AE] text-[11px] font-bold text-[#174B3D] shadow-2xs transition-colors cursor-pointer"
+                aria-label="Compartir tu fotolienzo"
+              >
+                <Share2 className="w-3 h-3 text-[#94713F]" />
+                <span>Compartir</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onChangePhoto}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white border border-[#D9C7AE] text-[11px] font-semibold text-[#174B3D] shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white hover:bg-cream-50 border border-[#D9C7AE] text-[11px] font-bold text-[#174B3D] shadow-2xs transition-colors cursor-pointer"
             >
               <RefreshCw className="w-3 h-3 text-[#94713F]" />
               <span>Cambiar</span>
@@ -227,15 +460,23 @@ export function MobileFotolienzoAppShell({
 
         {/* Viewport Visual */}
         <div
-          className={`relative px-4 py-5 flex items-center justify-center min-h-[260px] max-h-[340px] overflow-hidden select-none ${
-            viewMode === "room" ? "bg-[#ece9e2]/60" : "bg-[#F8F3EA]"
+          className={`relative flex flex-col items-center justify-center overflow-hidden select-none ${
+            viewMode === "room"
+              ? "px-1.5 pt-1.5 pb-2 bg-[#ece9e2]/60"
+              : "px-3 pt-4 pb-12 min-h-[370px] bg-[#F8F3EA]"
           }`}
         >
           {viewMode === "canvas" ? (
             <div
-              onClick={() => setIsZoomOpen(true)}
-              style={frameVisual.outerStyle}
-              className="relative transition-all duration-300 cursor-zoom-in select-none"
+              style={{
+                ...frameVisual.outerStyle,
+                width: `min(100%, calc(365px * ${aspectRatioValue.toFixed(6)} + ${framePadPx}px))`,
+              }}
+              className={`relative transition-[width,padding,box-shadow] duration-300 select-none ${
+                isFramingMode
+                  ? "ring-2 ring-[#174B3D] ring-offset-2 ring-offset-[#F8F3EA]"
+                  : ""
+              }`}
             >
               {frameVisual.isFramed && (
                 <>
@@ -271,308 +512,492 @@ export function MobileFotolienzoAppShell({
               )}
 
               <div
-                style={frameVisual.innerStyle}
-                className="relative overflow-hidden bg-stone-900"
+                ref={faceRef}
+                role="button"
+                tabIndex={0}
+                onPointerDown={handleFacePointerDown}
+                onPointerMove={handleFacePointerMove}
+                onPointerUp={(e) => finishPointerDrag(e, true)}
+                onPointerCancel={(e) => finishPointerDrag(e, false)}
+                onClick={() => {
+                  if (suppressNextClickRef.current || isFramingMode) return;
+                  setMobileZoomScale(1);
+                  setIsZoomOpen(true);
+                }}
+                style={{
+                  ...frameVisual.innerStyle,
+                  aspectRatio: `${oriented.widthCm} / ${oriented.heightCm}`,
+                  containerType: "inline-size",
+                }}
+                className={`relative w-full overflow-hidden bg-stone-900 transition-[aspect-ratio] duration-300 ${
+                  isFramingMode
+                    ? "touch-none cursor-grab active:cursor-grabbing"
+                    : "cursor-pointer"
+                }`}
               >
                 <img
                   src={imageUrl}
                   alt={alt}
-                  className="block w-auto max-w-[78vw] max-h-[260px] object-contain select-none"
+                  draggable={false}
+                  style={{ objectPosition: cropObjectPosition }}
+                  className="block w-full h-full object-cover select-none pointer-events-none"
                 />
+
+                {/* Guías de tercios al ajustar encuadre */}
+                {(isFramingMode || isDraggingCrop) && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 z-30"
+                  >
+                    <div className="absolute inset-x-0 top-1/3 border-t border-white/50" />
+                    <div className="absolute inset-x-0 top-2/3 border-t border-white/50" />
+                    <div className="absolute inset-y-0 left-1/3 border-l border-white/50" />
+                    <div className="absolute inset-y-0 left-2/3 border-l border-white/50" />
+                  </div>
+                )}
+
                 {hasName && (
-                  <div className="pointer-events-none select-none absolute bottom-5 right-5 z-20 max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
+                  <div
+                    style={{ bottom: "8%", right: "8%" }}
+                    className="pointer-events-none select-none absolute z-20 max-w-[78%] text-right transform -rotate-[6deg] origin-bottom-right"
+                  >
                     <span
-                      style={getPetInscriptionCssStyle(petInscriptionColor)}
-                      className={`font-brush ${
-                        petInscriptionName.trim().length > 14
-                          ? "text-base"
-                          : petInscriptionName.trim().length > 8
-                            ? "text-xl"
-                            : "text-2xl"
-                      } tracking-wide font-normal leading-none whitespace-nowrap block`}
+                      style={getPetInscriptionCssStyle(petInscriptionColor, {
+                        fontSize: getResponsiveInscriptionFontSize(
+                          petNameTrimmed,
+                          { minPx: 12, maxPx: 38 },
+                        ),
+                      })}
+                      className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
                     >
-                      {petInscriptionName.trim()}
+                      {petNameTrimmed}
                     </span>
                   </div>
                 )}
               </div>
             </div>
           ) : (
-            <div className="relative w-fit max-w-full rounded-xl overflow-hidden border border-cream-200 bg-[#EFEFEF] shadow-sm mx-auto">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                setMobileZoomScale(1.75);
+                setIsZoomOpen(true);
+              }}
+              className="relative w-full max-w-[460px] rounded-xl overflow-hidden border border-cream-200 bg-[#EFEFEF] shadow-sm mx-auto cursor-pointer"
+            >
               <img
                 src="/images/room-sizes-reference-2.png"
                 alt="Escala de tamaños en sala"
                 draggable={false}
-                className="block w-auto max-w-full max-h-[280px] object-contain pointer-events-none select-none mx-auto"
+                className="block w-full h-auto pointer-events-none select-none mx-auto"
               />
-              <div
-                onClick={() => setIsZoomOpen(true)}
-                style={{
-                  left: "50%",
-                  transform: "translateX(-50%)",
-                  bottom: `${roomCoords.bottom}%`,
-                  width: `${roomCoords.width}%`,
-                  height: `${roomCoords.height}%`,
-                }}
-                className="absolute transition-all duration-500 ease-out z-10"
-              >
                 <div
-                  style={frameVisual.roomOuterStyle}
-                  className="relative w-full h-full rounded-xs shadow-[0_10px_24px_rgba(0,0,0,0.45)] ring-1 ring-black/20 overflow-hidden bg-stone-900"
+                  style={{
+                    left: "50%",
+                    transform: "translateX(-50%)",
+                    bottom: `${roomCoords.bottom}%`,
+                    width: `${roomCoords.width}%`,
+                    height: `${roomCoords.height}%`,
+                  }}
+                  className="absolute transition-all duration-500 ease-out z-10"
                 >
-                  <img
-                    src={imageUrl}
-                    alt={alt}
-                    draggable={false}
-                    className="w-full h-full object-cover pointer-events-none select-none"
-                  />
-                  <div className="absolute top-0.5 left-0.5 bg-stone-900/85 text-white text-[7px] font-semibold px-1 py-0.5 rounded-xs whitespace-nowrap">
+                  <div className="pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 bg-stone-900/85 text-white text-[8px] font-semibold px-1.5 py-0.5 rounded-full shadow-xs border border-white/15 whitespace-nowrap">
                     {oriented.cmDimensions}
                   </div>
+                  <div
+                    style={{
+                      ...frameVisual.roomOuterStyle,
+                      padding: frameVisual.isFramed ? `${roomFramePadPx}px` : 0,
+                    }}
+                    className="relative w-full h-full rounded-xs shadow-[0_10px_24px_rgba(0,0,0,0.45)] ring-1 ring-black/20 overflow-hidden bg-stone-900"
+                  >
+                    <div
+                      style={{ containerType: "inline-size" }}
+                      className="relative w-full h-full overflow-hidden"
+                    >
+                      <img
+                        src={imageUrl}
+                        alt={alt}
+                        draggable={false}
+                        style={{ objectPosition: cropObjectPosition }}
+                        className="w-full h-full object-cover pointer-events-none select-none"
+                      />
+                      {hasName && (
+                        <div
+                          style={{ bottom: "8%", right: "8%" }}
+                          className="absolute z-20 pointer-events-none select-none max-w-[82%] text-right transform -rotate-[6deg] origin-bottom-right"
+                        >
+                          <span
+                            style={getPetInscriptionCssStyle(
+                              petInscriptionColor,
+                              {
+                                fontSize: getResponsiveInscriptionFontSize(
+                                  petNameTrimmed,
+                                  { minPx: 2.5, maxPx: 18 },
+                                ),
+                                WebkitTextStroke: `0.25px ${resolvePetInscriptionColor(petInscriptionColor).strokeRgba}`,
+                              },
+                            )}
+                            className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
+                          >
+                            {petNameTrimmed}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              </div>
             </div>
+          )}
+
+          {/* Barra inferior del viewport: Proporción real / Encuadrar (izq.) + Zoom (der.) */}
+          {viewMode === "canvas" ? (
+            <div className="absolute bottom-2.5 inset-x-3 z-20 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                {canInteractivePan ? (
+                  isFramingMode ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setIsFramingMode(false)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#174B3D] text-white text-[11px] font-bold shadow-md cursor-pointer"
+                      >
+                        <Check className="w-3.5 h-3.5 text-[#c6a26c]" />
+                        <span>Listo</span>
+                      </button>
+                      {isMovedFromCenter && onChangeCropPosition && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onChangeCropPosition({ ...DEFAULT_CROP_POSITION })
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/95 border border-[#D9C7AE] text-stone-700 text-[11px] font-semibold shadow-sm cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Centrar</span>
+                        </button>
+                      )}
+                      <span className="text-[10px] font-medium text-stone-600 truncate">
+                        Arrastra la foto
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setIsFramingMode(true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 hover:bg-white border border-[#D9C7AE] text-[#174B3D] text-[11px] font-bold shadow-sm active:scale-95 transition-transform cursor-pointer"
+                      >
+                        <Move className="w-3.5 h-3.5 text-[#94713F]" />
+                        <span>Encuadrar</span>
+                      </button>
+                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white/80 border border-cream-200 text-[10px] font-semibold text-stone-600">
+                        <Ruler className="w-3 h-3 text-[#174B3D]" />
+                        <span>{oriented.cmDimensions}</span>
+                      </span>
+                    </>
+                  )
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/85 border border-cream-200 text-[10px] font-semibold text-stone-700">
+                    <Ruler className="w-3 h-3 text-[#174B3D]" />
+                    <span>Proporción real · {oriented.cmDimensions}</span>
+                  </span>
+                )}
+              </div>
+
+              {!isFramingMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileZoomScale(1);
+                    setIsZoomOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-900/85 hover:bg-stone-900 text-white text-[11px] font-bold shadow-lg backdrop-blur-sm border border-white/15 active:scale-95 transition-transform cursor-pointer shrink-0"
+                  aria-label="Hacer zoom al fotolienzo"
+                >
+                  <ZoomIn className="w-3.5 h-3.5 text-[#c6a26c]" />
+                  <span>Zoom</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileZoomScale(1.75);
+                setIsZoomOpen(true);
+              }}
+              className="absolute bottom-3 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-900/85 hover:bg-stone-900 text-white text-[11px] font-bold shadow-lg backdrop-blur-sm border border-white/15 active:scale-95 transition-transform cursor-pointer"
+              aria-label="Hacer zoom al fotolienzo"
+            >
+              <ZoomIn className="w-3.5 h-3.5 text-[#c6a26c]" />
+              <span>Zoom</span>
+            </button>
           )}
         </div>
 
-        {/* 2. TARJETA COMPACTA DE PRODUCTO Y SELECTORES RÁPIDOS (SIN SCROLL) */}
-        <div className="p-4 space-y-3.5 bg-white border-t border-cream-200/80">
-          {/* Título + Precio en vivo */}
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="font-serif text-lg font-bold text-stone-900 leading-tight truncate">
-                Fotolienzo Personalizado
-              </h2>
-              <p className="text-[11px] text-stone-500 mt-0.5 truncate">
-                {selectedSize.tier} ({oriented.cmDimensions}) ·{" "}
-                {selectedFrame.name}
-              </p>
-            </div>
-            <div className="text-right shrink-0">
-              <p className="font-mono text-lg font-extrabold text-[#174B3D] leading-none">
-                S/ {finalPrice.toFixed(2)}
-              </p>
-              {originalDisplayPrice && savingsPen > 0 ? (
-                <div className="flex items-center justify-end gap-1 mt-1">
-                  <span className="font-mono text-[10px] text-stone-400 line-through">
-                    S/ {originalDisplayPrice.toFixed(2)}
-                  </span>
-                  <span
-                    className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${
-                      promoBadgeLabel
-                        ? "bg-red-50 text-[#DC2626] border-red-200"
-                        : "bg-emerald-50 text-emerald-700 border-emerald-200"
-                    }`}
-                  >
-                    {promoBadgeLabel || `-S/ ${savingsPen.toFixed(0)}`}
-                  </span>
-                </div>
-              ) : couponDiscountPen > 0 && appliedCoupon ? (
-                <div className="flex items-center justify-end gap-1 mt-1">
-                  <span className="font-mono text-[10px] text-stone-400 line-through">
-                    S/ {unitPrice.toFixed(2)}
-                  </span>
-                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200">
-                    {appliedCoupon.type === "percentage"
-                      ? `-${appliedCoupon.value}%`
-                      : `-S/ ${couponDiscountPen.toFixed(0)}`}
-                  </span>
-                </div>
-              ) : null}
-            </div>
+        {/* 2. CONFIGURADOR VISUAL POR PASOS (1. MEDIDA · 2. MARCO · 3. EXTRAS) */}
+        <div className="px-2.5 py-3 space-y-2.5 bg-[#FAF6EE] border-t border-cream-200/80">
+          {/* Título compacto */}
+          <div className="flex items-center justify-between gap-2 px-1">
+            <h2 className="font-serif text-lg font-bold text-stone-900 leading-tight truncate">
+              Fotolienzo Personalizado
+            </h2>
+            {originalDisplayPrice && savingsPen > 0 ? (
+              <span
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
+                  promoBadgeLabel
+                    ? "bg-red-50 text-[#DC2626] border-red-200"
+                    : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                }`}
+              >
+                {promoBadgeLabel || `-S/ ${savingsPen.toFixed(0)}`}
+              </span>
+            ) : couponDiscountPen > 0 && appliedCoupon ? (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200 shrink-0">
+                {appliedCoupon.type === "percentage"
+                  ? `-${appliedCoupon.value}%`
+                  : `-S/ ${couponDiscountPen.toFixed(0)}`}
+              </span>
+            ) : null}
           </div>
 
-          {/* Selector horizontal de MEDIDAS */}
-          <div className="space-y-1.5 pt-0.5">
+          {/* CARD 1: MEDIDA */}
+          <div className="bg-white rounded-2xl border border-cream-200 p-3 shadow-2xs space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500">
-                Medida
-              </span>
+              <p className="text-xs font-bold text-stone-900 truncate">
+                1. Medida{" "}
+                <span className="font-normal text-stone-500">
+                  · {oriented.cmDimensions}
+                </span>
+              </p>
               <button
                 type="button"
                 onClick={() => setActiveSheet("size")}
-                className="text-[11px] font-bold text-[#174B3D] underline underline-offset-2 cursor-pointer"
+                className="text-[11px] font-semibold text-[#174B3D] underline underline-offset-2 shrink-0 cursor-pointer"
               >
-                Ver guía de tamaños
+                Guía de tamaños
               </button>
             </div>
-            <Swiper
-              modules={[FreeMode]}
-              slidesPerView="auto"
-              spaceBetween={8}
-              freeMode={{ enabled: true, momentumRatio: 0.75 }}
-              grabCursor
-              className="w-full !py-0.5"
-            >
-              {catalogSizes.map((preset) => {
+
+            <div className="grid grid-cols-6 gap-2">
+              {catalogSizes.map((preset, idx) => {
                 const isSelected = selectedSize.id === preset.id;
                 const dims = formatOrientedDimensions(preset, orientation);
-                const chipPrice =
-                  preset.pricePen + (selectedFrame?.priceModifierPen || 0);
+                const frameMod = selectedFrame?.priceModifierPen || 0;
+                const chipPrice = preset.pricePen + frameMod;
+                const hasComparePrice = Boolean(
+                  !couponReplacedPromo &&
+                    preset.compareAtPricePen &&
+                    preset.compareAtPricePen > preset.pricePen,
+                );
+                const compareChipPrice = hasComparePrice
+                  ? (preset.compareAtPricePen || 0) + frameMod
+                  : null;
+                const isPopularSize =
+                  preset.id === "size-40x60" ||
+                  (dims.cmDimensions.includes("40") &&
+                    dims.cmDimensions.includes("60"));
+                const spanCls =
+                  catalogSizes.length === 5 && idx >= 3
+                    ? "col-span-3"
+                    : "col-span-2";
                 return (
-                  <SwiperSlide key={preset.id} className="!w-auto">
-                    <button
-                      type="button"
-                      onClick={() => onSelectSize(preset)}
-                      className={`flex flex-col items-start px-3 py-2 rounded-xl border transition-all text-left cursor-pointer ${
-                        isSelected
-                          ? "border-[#174B3D] bg-[#174B3D]/5 ring-1 ring-[#174B3D]/25"
-                          : "border-cream-200 bg-cream-50/70"
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => onSelectSize(preset)}
+                    className={`${spanCls} relative flex flex-col items-center justify-center px-1.5 py-2.5 rounded-xl text-center transition-all cursor-pointer active:scale-[0.98] ${
+                      isSelected
+                        ? "border-2 border-[#174B3D] bg-[#174B3D]/[0.05] shadow-2xs"
+                        : "border border-cream-200 bg-white hover:border-stone-300"
+                    }`}
+                  >
+                    {isPopularSize && (
+                      <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-[#174B3D] text-[#f4dcab] text-[8px] font-extrabold uppercase tracking-wider whitespace-nowrap shadow-2xs">
+                        Más elegido
+                      </span>
+                    )}
+                    <span
+                      className={`text-[11px] font-bold leading-tight whitespace-nowrap ${
+                        isSelected ? "text-[#174B3D]" : "text-stone-900"
                       }`}
                     >
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={`text-[11px] font-bold leading-none whitespace-nowrap ${
-                            isSelected ? "text-[#174B3D]" : "text-stone-800"
-                          }`}
-                        >
-                          {dims.cmDimensions}
+                      {dims.cmDimensions}
+                    </span>
+                    <div className="flex items-baseline justify-center gap-1 mt-1 leading-none">
+                      {compareChipPrice && (
+                        <span className="text-[9.5px] text-stone-400 line-through tabular-nums whitespace-nowrap">
+                          S/ {formatPenChip(compareChipPrice)}
                         </span>
-                        {isSelected && (
-                          <span className="w-3.5 h-3.5 rounded-full bg-[#174B3D] text-white flex items-center justify-center shrink-0">
-                            <Check className="w-2 h-2 stroke-[3]" />
-                          </span>
-                        )}
-                      </div>
-                      <span className="font-mono text-[10px] font-semibold text-stone-500 mt-1 leading-none whitespace-nowrap">
-                        S/ {chipPrice.toFixed(0)}
+                      )}
+                      <span
+                        className={`text-[11.5px] font-extrabold tabular-nums whitespace-nowrap ${
+                          isSelected
+                            ? "text-[#174B3D]"
+                            : compareChipPrice
+                              ? "text-[#DC2626]"
+                              : "text-stone-600"
+                        }`}
+                      >
+                        S/ {formatPenChip(chipPrice)}
                       </span>
-                    </button>
-                  </SwiperSlide>
+                    </div>
+                  </button>
                 );
               })}
-            </Swiper>
+            </div>
           </div>
 
-          {/* Selector horizontal de MARCOS */}
-          <div className="space-y-1.5">
+          {/* CARD 2: MARCO */}
+          <div className="bg-white rounded-2xl border border-cream-200 p-3 shadow-2xs space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500">
-                Marco
-              </span>
+              <p className="text-xs font-bold text-stone-900 truncate">
+                2. Marco{" "}
+                <span className="font-normal text-stone-500">
+                  · {getShortFrameName(selectedFrame)}
+                </span>
+              </p>
               <button
                 type="button"
                 onClick={() => setActiveSheet("frame")}
-                className="text-[11px] font-bold text-[#174B3D] underline underline-offset-2 cursor-pointer"
+                className="text-[11px] font-semibold text-[#174B3D] underline underline-offset-2 shrink-0 cursor-pointer"
               >
-                Ver detalles de marcos
+                Ver detalles
               </button>
             </div>
-            <Swiper
-              modules={[FreeMode]}
-              slidesPerView="auto"
-              spaceBetween={8}
-              freeMode={{ enabled: true, momentumRatio: 0.75 }}
-              grabCursor
-              className="w-full !py-0.5"
-            >
+
+            <div className="flex flex-wrap justify-center gap-2">
               {catalogFrames.map((frame) => {
                 const isSelected = selectedFrame.id === frame.id;
                 const frameImg = frame.imageUrl || frame.images?.[0] || null;
+                const isCanvas3D = frame.priceModifierPen === 0;
+                const isPopularFrame =
+                  frame.id === "frame-minimalist-black" ||
+                  getShortFrameName(frame).toLowerCase() === "negro";
                 return (
-                  <SwiperSlide key={frame.id} className="!w-auto">
-                    <button
-                      type="button"
-                      onClick={() => onSelectFrame(frame)}
-                      className={`flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-xl border transition-all text-left cursor-pointer ${
-                        isSelected
-                          ? "border-[#174B3D] bg-[#174B3D]/5 ring-1 ring-[#174B3D]/25"
-                          : "border-cream-200 bg-cream-50/70"
+                  <button
+                    key={frame.id}
+                    type="button"
+                    onClick={() => onSelectFrame(frame)}
+                    className={`w-[calc(33.333%-6px)] flex flex-col items-center rounded-xl p-1.5 pb-2.5 text-center transition-all cursor-pointer active:scale-[0.98] ${
+                      isSelected
+                        ? "border-2 border-[#174B3D] bg-[#174B3D]/[0.04] shadow-2xs"
+                        : "border border-cream-200 bg-white hover:border-stone-300"
+                    }`}
+                  >
+                    <div className="relative w-full aspect-square rounded-lg overflow-hidden bg-cream-100">
+                      {frameImg ? (
+                        <img
+                          src={frameImg}
+                          alt={frame.name}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <span
+                          className="w-full h-full flex items-center justify-center"
+                          style={{
+                            backgroundColor: frame.colorHex || "#174B3D",
+                          }}
+                        >
+                          <Frame className="w-5 h-5 text-white/80" />
+                        </span>
+                      )}
+
+                      <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-white/95 text-[#174B3D] text-[9px] font-extrabold shadow-xs leading-none">
+                        {isCanvas3D
+                          ? "Incluido"
+                          : `+S/ ${frame.priceModifierPen.toFixed(0)}`}
+                      </span>
+
+                      {isPopularFrame && (
+                        <span className="absolute bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-[#174B3D] text-white text-[8px] font-extrabold uppercase tracking-wider whitespace-nowrap shadow-xs">
+                          Más pedido
+                        </span>
+                      )}
+                    </div>
+
+                    <p
+                      className={`text-[11px] font-bold leading-tight mt-2 ${
+                        isSelected ? "text-[#174B3D]" : "text-stone-900"
                       }`}
                     >
-                      <div className="relative w-9 h-9 rounded-lg overflow-hidden border border-cream-200 shrink-0 flex items-center justify-center bg-stone-200">
-                        {frameImg ? (
-                          <img
-                            src={frameImg}
-                            alt={frame.name}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <span
-                            className="w-full h-full flex items-center justify-center"
-                            style={{
-                              backgroundColor: frame.colorHex || "#174B3D",
-                            }}
-                          >
-                            <Frame className="w-4 h-4 text-white/80" />
-                          </span>
-                        )}
-                        {isSelected && (
-                          <span className="absolute inset-0 bg-[#174B3D]/40 flex items-center justify-center">
-                            <Check className="w-3.5 h-3.5 text-white stroke-[3]" />
-                          </span>
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <p
-                          className={`text-[11px] font-bold leading-tight whitespace-nowrap ${
-                            isSelected ? "text-[#174B3D]" : "text-stone-800"
-                          }`}
-                        >
-                          {getShortFrameName(frame)}
-                        </p>
-                        <p className="text-[10px] font-semibold text-stone-500 leading-tight mt-0.5 whitespace-nowrap">
-                          {frame.priceModifierPen === 0
-                            ? "Incluido"
-                            : `+ S/ ${frame.priceModifierPen.toFixed(0)}`}
-                        </p>
-                      </div>
-                    </button>
-                  </SwiperSlide>
+                      {getShortFrameName(frame)}
+                    </p>
+                    <p className="text-[10px] text-stone-500 leading-tight mt-0.5">
+                      {isCanvas3D ? "Sin marco · 3D" : "Marco madera"}
+                    </p>
+                  </button>
                 );
               })}
-            </Swiper>
+            </div>
+
+            <p className="text-[11px] text-stone-500 leading-snug pt-0.5">
+              Impresión HD en lienzo canvas 300 DPI. Llega tensado y listo para colgar.
+            </p>
           </div>
 
-          {/* 2 Botones de Bottom Sheets: Nombre en lienzo + Cupón / Envío */}
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveSheet("name")}
-              className={`flex items-center justify-between gap-1.5 px-3 py-2.5 rounded-2xl border text-left transition-colors cursor-pointer ${
-                hasName
-                  ? "bg-emerald-50/70 border-emerald-200 text-[#174B3D]"
-                  : "bg-cream-50 border-cream-200 text-stone-700"
-              }`}
-            >
-              <div className="min-w-0 flex items-center gap-2">
-                <PenTool className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-bold truncate">
-                    {hasName ? petInscriptionName.trim() : "Nombre en lienzo"}
-                  </p>
-                  <p className="text-[9px] text-stone-500 truncate">
-                    {hasName ? "Incluido · Sin costo" : "Opcional · Gratis"}
-                  </p>
-                </div>
-              </div>
-              <ChevronRight className="w-3.5 h-3.5 text-stone-400 shrink-0" />
-            </button>
+          {/* CARD 3: EXTRAS */}
+          <div className="bg-white rounded-2xl border border-cream-200 p-3 shadow-2xs space-y-2.5">
+            <p className="text-xs font-bold text-stone-900">
+              3. Extras{" "}
+              <span className="font-normal text-stone-500">
+                · {hasName ? petInscriptionName.trim() : "Opcional"}
+              </span>
+            </p>
 
-            <button
-              type="button"
-              onClick={() => setActiveSheet("details")}
-              className={`flex items-center justify-between gap-1.5 px-3 py-2.5 rounded-2xl border text-left transition-colors cursor-pointer ${
-                appliedCoupon
-                  ? "bg-emerald-50/70 border-emerald-200 text-[#174B3D]"
-                  : "bg-cream-50 border-cream-200 text-stone-700"
-              }`}
-            >
-              <div className="min-w-0 flex items-center gap-2">
-                <Tag className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-bold truncate">
-                    {appliedCoupon ? appliedCoupon.code : "Cupón y envío"}
-                  </p>
-                  <p className="text-[9px] text-stone-500 truncate">
-                    {appliedCoupon
-                      ? `- S/ ${couponDiscountPen.toFixed(2)}`
-                      : "Envío incluido"}
-                  </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveSheet("name")}
+                className={`flex items-center justify-between gap-1.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                  hasName
+                    ? "bg-emerald-50/70 border-[#174B3D]/40 text-[#174B3D]"
+                    : "bg-cream-50/70 border-cream-200 text-stone-800"
+                }`}
+              >
+                <div className="min-w-0 flex items-center gap-2">
+                  <PenTool className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold truncate">
+                      {hasName ? petInscriptionName.trim() : "Graba su nombre"}
+                    </p>
+                    <p className="text-[10px] text-emerald-700 font-semibold truncate">
+                      {hasName ? "Incluido ✓" : "Gratis · 4 colores"}
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <ChevronRight className="w-3.5 h-3.5 text-stone-400 shrink-0" />
-            </button>
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveSheet("details")}
+                className={`flex items-center justify-between gap-1.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                  appliedCoupon && couponDiscountPen > 0
+                    ? "bg-emerald-50/70 border-[#174B3D]/40 text-[#174B3D]"
+                    : "bg-cream-50/70 border-cream-200 text-stone-800"
+                }`}
+              >
+                <div className="min-w-0 flex items-center gap-2">
+                  <Tag className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold truncate">
+                      {appliedCoupon && couponDiscountPen > 0
+                        ? appliedCoupon.code
+                        : "Cupón y envío"}
+                    </p>
+                    <p className="text-[10px] text-stone-500 truncate">
+                      {appliedCoupon && couponDiscountPen > 0
+                        ? `- S/ ${couponDiscountPen.toFixed(0)}`
+                        : "Lima 3-5 días"}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+              </button>
+            </div>
           </div>
 
           <WhatsappAssistButton
@@ -602,43 +1027,53 @@ export function MobileFotolienzoAppShell({
         </div>
       </div>
 
-      {/* BARRA INFERIOR FIJA (PRECIO + CONTINUAR) */}
-      <div className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-cream-200 px-4 py-3 shadow-[0_-8px_24px_rgba(20,20,20,0.08)]">
+      {/* BARRA INFERIOR FIJA (RESUMEN EN VIVO + PRECIO + AGREGAR) */}
+      <div className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-cream-200 px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(20,20,20,0.08)]">
         <div className="flex items-center justify-between gap-3 max-w-lg mx-auto">
           <div className="min-w-0">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-stone-400 block leading-none">
-              Total Fotolienzo
-            </span>
+            <p className="text-[11px] text-stone-500 truncate leading-tight">
+              {oriented.cmDimensions} · {getShortFrameName(selectedFrame)}
+              {hasName ? ` · ${petInscriptionName.trim()}` : ""}
+            </p>
             <div className="flex items-baseline gap-1.5 mt-0.5">
-              <span className="font-mono text-lg font-extrabold text-[#174B3D]">
+              <span className="text-lg font-extrabold text-stone-900 leading-none tabular-nums">
                 S/ {finalPrice.toFixed(2)}
               </span>
-              {couponDiscountPen > 0 && (
-                <span className="font-mono text-[11px] text-stone-400 line-through">
+              {originalDisplayPrice && savingsPen > 0 ? (
+                <span className="text-[11px] text-stone-400 line-through leading-none tabular-nums">
+                  S/ {originalDisplayPrice.toFixed(2)}
+                </span>
+              ) : couponDiscountPen > 0 && appliedCoupon ? (
+                <span className="text-[11px] text-stone-400 line-through leading-none tabular-nums">
                   S/ {unitPrice.toFixed(2)}
                 </span>
-              )}
+              ) : null}
             </div>
+            <p className="text-[9.5px] font-semibold text-emerald-700 flex items-center gap-1 mt-0.5">
+              <Truck className="w-2.5 h-2.5 shrink-0" />
+              <span>Delivery incluido Lima</span>
+            </p>
           </div>
 
           <button
             type="button"
             onClick={onContinue}
-            className="flex-1 max-w-[220px] py-3 px-4 sm:px-5 rounded-full bg-[#174B3D] hover:bg-[#11392E] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-md active:scale-[0.98] transition-all cursor-pointer min-w-0"
+            className="px-6 py-3.5 rounded-full bg-[#174B3D] hover:bg-[#11392E] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-md active:scale-[0.98] transition-all cursor-pointer shrink-0"
           >
-            <ShoppingBag className="w-3.5 h-3.5 text-[#c6a26c] shrink-0" />
-            <span className="truncate">{ctaLabel}</span>
-            <ArrowRight className="w-3.5 h-3.5 text-[#c6a26c] shrink-0" />
+            <span>{ctaLabel}</span>
+            <ArrowRight className="w-4 h-4 text-[#c6a26c] shrink-0" />
           </button>
         </div>
       </div>
 
       {/* BOTTOM SHEETS */}
-      {activeSheet && (
-        <div
-          className="fixed inset-0 z-50 flex flex-col justify-end bg-stone-950/60 backdrop-blur-[1px] animate-in fade-in duration-150"
-          onClick={() => setActiveSheet(null)}
-        >
+      {activeSheet &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[110] flex flex-col justify-end bg-stone-950/60 backdrop-blur-[1px] animate-in fade-in duration-150"
+            onClick={() => setActiveSheet(null)}
+          >
           <div
             className="bg-white rounded-t-3xl max-h-[84vh] overflow-y-auto p-5 space-y-4 shadow-2xl border-t border-cream-200 animate-in slide-in-from-bottom duration-200"
             onClick={(e) => e.stopPropagation()}
@@ -671,8 +1106,10 @@ export function MobileFotolienzoAppShell({
 
             {activeSheet === "size" && (
               <SizeSelectorGrid
+                variant="detailed"
                 sizes={catalogSizes}
                 selectedSize={selectedSize}
+                frameModifierPen={selectedFrame?.priceModifierPen || 0}
                 onSelect={(preset) => {
                   onSelectSize(preset);
                   setActiveSheet(null);
@@ -684,6 +1121,7 @@ export function MobileFotolienzoAppShell({
 
             {activeSheet === "frame" && (
               <FrameSelectorList
+                variant="detailed"
                 frames={catalogFrames}
                 selectedFrame={selectedFrame}
                 onSelect={(frame) => {
@@ -700,9 +1138,9 @@ export function MobileFotolienzoAppShell({
             {activeSheet === "name" && (
               <div className="space-y-4">
                 <p className="text-xs text-stone-600 leading-relaxed">
-                  Graba el nombre de tu mascota en tipografía pincel blanca en
-                  la esquina inferior derecha del fotolienzo (opcional, sin
-                  costo adicional).
+                  Graba el nombre de tu mascota en tipografía pincel artística
+                  (elige entre 4 colores curados) en la esquina inferior derecha
+                  del fotolienzo (opcional, sin costo adicional).
                 </p>
 
                 <div className="flex items-center justify-between p-3.5 rounded-2xl bg-cream-50 border border-cream-200">
@@ -796,18 +1234,21 @@ export function MobileFotolienzoAppShell({
               </div>
             )}
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
 
       {/* MODAL ZOOM FULLSCREEN (IDÉNTICO A ESTILOS PERSONALIZADOS: CUADRO Y SALA A ESCALA) */}
-      {isZoomOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Vista ampliada de tu Fotolienzo"
-          className="fixed inset-0 z-[90] bg-stone-950/95 backdrop-blur-md flex flex-col"
-          onContextMenu={(e) => e.preventDefault()}
-        >
+      {isZoomOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Vista ampliada de tu Fotolienzo"
+            className="fixed inset-0 !mt-0 h-[100dvh] z-[120] bg-stone-950 flex flex-col"
+            onContextMenu={(e) => e.preventDefault()}
+          >
           {/* Barra superior */}
           <div className="px-4 py-3 flex items-center justify-between gap-2 border-b border-white/10 shrink-0">
             <div className="min-w-0">
@@ -834,7 +1275,7 @@ export function MobileFotolienzoAppShell({
                 ) : (
                   <ZoomIn className="w-3.5 h-3.5 text-[#c6a26c]" />
                 )}
-                <span>{mobileZoomScale.toFixed(1)}x</span>
+                <span>{mobileZoomScale === 1 ? "1x" : `${mobileZoomScale}x`}</span>
               </button>
               <button
                 type="button"
@@ -847,20 +1288,21 @@ export function MobileFotolienzoAppShell({
             </div>
           </div>
 
-          {/* Área desplazable con zoom */}
-          <div className="flex-1 overflow-auto flex items-center justify-center p-4 select-none">
+          {/* Área desplazable con zoom real (sin recorte lateral ni barras visibles) */}
+          <div className="flex-1 overflow-auto flex p-2.5 select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {viewMode === "room" ? (
               <div
-                className="relative w-fit max-w-full rounded-2xl overflow-hidden bg-[#EFEFEF] shadow-2xl transition-transform duration-300 origin-center"
+                className="relative m-auto shrink-0 rounded-2xl overflow-hidden bg-[#EFEFEF] shadow-2xl transition-[width] duration-200"
                 style={{
-                  transform: `scale(${mobileZoomScale})`,
+                  width: `${Math.round(94 * mobileZoomScale)}vw`,
+                  maxWidth: `${Math.round(480 * mobileZoomScale)}px`,
                 }}
               >
                 <img
                   src="/images/room-sizes-reference-2.png"
                   alt="Escala en sala ampliada"
                   draggable={false}
-                  className="block w-[88vw] max-w-[440px] h-auto object-contain pointer-events-none"
+                  className="block w-full h-auto pointer-events-none"
                 />
                 <div
                   style={{
@@ -875,28 +1317,57 @@ export function MobileFotolienzoAppShell({
                   <div
                     style={{
                       ...frameVisual.roomOuterStyle,
-                      padding: frameVisual.isFramed ? "2.5px" : 0,
+                      padding: frameVisual.isFramed ? `${roomFramePadPx}px` : 0,
                     }}
                     className="relative w-full h-full rounded-[1px] shadow-xl ring-1 ring-black/25 overflow-hidden bg-stone-900"
                   >
-                    <img
-                      src={imageUrl}
-                      alt="Fotolienzo ampliado en sala"
-                      draggable={false}
-                      className="w-full h-full object-cover pointer-events-none"
-                    />
+                    <div
+                      style={{ containerType: "inline-size" }}
+                      className="relative w-full h-full overflow-hidden"
+                    >
+                      <img
+                        src={imageUrl}
+                        alt="Fotolienzo ampliado en sala"
+                        draggable={false}
+                        style={{ objectPosition: cropObjectPosition }}
+                        className="w-full h-full object-cover pointer-events-none"
+                      />
+                      {hasName && (
+                        <div
+                          style={{ bottom: "8%", right: "8%" }}
+                          className="absolute z-20 pointer-events-none select-none max-w-[82%] text-right transform -rotate-[6deg] origin-bottom-right"
+                        >
+                          <span
+                            style={getPetInscriptionCssStyle(
+                              petInscriptionColor,
+                              {
+                                fontSize: getResponsiveInscriptionFontSize(
+                                  petNameTrimmed,
+                                  { minPx: 3, maxPx: 22 },
+                                ),
+                                WebkitTextStroke: `0.3px ${resolvePetInscriptionColor(petInscriptionColor).strokeRgba}`,
+                              },
+                            )}
+                            className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
+                          >
+                            {petNameTrimmed}
+                          </span>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
             ) : (
               <div
-                className="transition-transform duration-300 origin-center"
+                className="m-auto shrink-0 transition-[width] duration-200"
                 style={{
-                  transform: `scale(${mobileZoomScale})`,
+                  width: `${Math.round(94 * mobileZoomScale)}vw`,
+                  maxWidth: `${Math.round(520 * mobileZoomScale)}px`,
                 }}
               >
                 <div
-                  className="relative select-none"
+                  className="relative w-full select-none"
                   style={{
                     ...frameVisual.outerStyle,
                     padding: frameVisual.isFramed ? "8px" : 0,
@@ -905,9 +1376,11 @@ export function MobileFotolienzoAppShell({
                   }}
                 >
                   <div
-                    className="relative overflow-hidden bg-stone-900"
+                    className="relative w-full overflow-hidden bg-stone-900"
                     style={{
                       ...frameVisual.innerStyle,
+                      aspectRatio: `${oriented.widthCm} / ${oriented.heightCm}`,
+                      containerType: "inline-size",
                       boxShadow: frameVisual.isFramed
                         ? "0 0 0 1.5px rgba(0, 0, 0, 0.6), 0 4px 12px rgba(0, 0, 0, 0.5)"
                         : frameVisual.innerStyle.boxShadow,
@@ -916,21 +1389,27 @@ export function MobileFotolienzoAppShell({
                     <img
                       src={imageUrl}
                       alt={alt}
-                      className="block w-auto max-w-[82vw] max-h-[60vh] object-contain"
+                      style={{ objectPosition: cropObjectPosition }}
+                      className="block w-full h-full object-cover"
                     />
                     {hasName && (
-                      <div className="pointer-events-none select-none absolute bottom-6 right-6 z-20 max-w-[75%] text-right transform -rotate-[6deg] origin-bottom-right">
+                      <div
+                        style={{ bottom: "8%", right: "8%" }}
+                        className="pointer-events-none select-none absolute z-20 max-w-[78%] text-right transform -rotate-[6deg] origin-bottom-right"
+                      >
                         <span
-                          style={getPetInscriptionCssStyle(petInscriptionColor)}
-                          className={`font-brush ${
-                            petInscriptionName.trim().length > 14
-                              ? "text-lg"
-                              : petInscriptionName.trim().length > 9
-                                ? "text-2xl"
-                                : "text-3xl"
-                          } tracking-wide font-normal leading-none whitespace-nowrap block`}
+                          style={getPetInscriptionCssStyle(
+                            petInscriptionColor,
+                            {
+                              fontSize: getResponsiveInscriptionFontSize(
+                                petNameTrimmed,
+                                { minPx: 14, maxPx: 44 },
+                              ),
+                            },
+                          )}
+                          className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
                         >
-                          {petInscriptionName.trim()}
+                          {petNameTrimmed}
                         </span>
                       </div>
                     )}
@@ -941,7 +1420,7 @@ export function MobileFotolienzoAppShell({
           </div>
 
           {/* Barra inferior: selector rápido de medidas en Sala + niveles de zoom */}
-          <div className="px-4 py-3 border-t border-white/10 bg-stone-950/90 space-y-2 shrink-0">
+          <div className="px-4 py-3 border-t border-white/10 bg-stone-950 space-y-2 shrink-0">
             {viewMode === "room" && (
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 shrink-0 mr-1">
@@ -987,8 +1466,9 @@ export function MobileFotolienzoAppShell({
               </div>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
     </div>
   );
 }

@@ -96,9 +96,10 @@ model CharacterTemplate {
   category            String   @default("Personajes") // "Navidad" | "Culturas" | "Personajes" | "Realeza" | "Profesiones" | "Tendencias"
   universe            String   @default("General")
   description         String?
-  character_image_url String
-  mask_url            String?
-  fusion_sample_url   String?
+  character_image_url   String
+  mask_url              String?
+  fusion_sample_url     String?
+  lifestyle_preview_url String?
   accent_color        String?  @default("bg-terracotta-500")
   tag_color           String?  @default("bg-white/90 text-stone-800 border-stone-200/80")
   prompt              String?  @default("")
@@ -122,6 +123,7 @@ model CharacterTemplate {
 model GenerationJob {
   id                     String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   user_id                String?  @db.Uuid
+  guest_email            String?
   template_id            String
   pet_name               String   @default("Mi Mascota")
   species                String   @default("dog")
@@ -147,6 +149,7 @@ model GenerationJob {
   orderItems OrderItem[]
 
   @@index([user_id])
+  @@index([guest_email])
   @@index([status])
   @@map("generation_jobs")
 }
@@ -159,7 +162,7 @@ model Order {
   id                       String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   order_code               String    @unique // Ej: ORD-2026-0001
   tracking_id              String    @unique // Ej: APO-849201 (Para seguimiento en 3 pasos)
-  buyer_id                 String    @db.Uuid
+  buyer_id                 String?   @db.Uuid // Nullable: null para órdenes de invitados (sin cuenta)
   status                   String    @default("pending") // "pending" | "manufacturing" | "in_transit" | "delivered" | "completed" | "cancelled"
   payment_status           String    @default("partial_pending") // "partial_pending" | "partial_paid" | "paid_full" | "refunded"
   payment_method           String    @default("yape") // "yape" | "plin" | "bank_transfer"
@@ -177,7 +180,7 @@ model Order {
   created_at               DateTime  @default(now()) @db.Timestamptz
   updated_at               DateTime  @default(now()) @updatedAt @db.Timestamptz
 
-  buyer               Profile              @relation("BuyerOrders", fields: [buyer_id], references: [id])
+  buyer               Profile?             @relation("BuyerOrders", fields: [buyer_id], references: [id], onDelete: SetNull)
   shipping            OrderShipping?
   invoice             OrderInvoice?
   packages            OrderPackage[]
@@ -451,7 +454,7 @@ model ApiIntegration {
 model PaymentIntent {
   id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   idempotency_key     String    @unique
-  buyer_id            String    @db.Uuid
+  buyer_id            String?   @db.Uuid
   provider            String    // "culqi" | "paypal" | "mercadopago" | "pagoefectivo" | "stripe"
   status              String    @default("created") // "created" | "processing" | "requires_action" | "authorized_pending_order" | "succeeded" | "failed" | "refunded" | "needs_reconciliation" | "expired"
   currency            String    @default("PEN")
@@ -480,4 +483,25 @@ model PaymentIntent {
   @@index([expires_at])
   @@index([provider, provider_order_id])
   @@map("payment_intents")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// LEAD RECOVERY CART — Vinculación de correo y recuperación de creaciones / carritos
+// ═══════════════════════════════════════════════════════════════════════
+
+model LeadRecoveryCart {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email             String    @unique
+  name              String?
+  items             Json      @default("[]")
+  last_product_type String    @default("cuadros_personalizados")
+  last_job_id       String?
+  source            String    @default("studio_gate")
+  converted_at      DateTime? @db.Timestamptz
+  created_at        DateTime  @default(now()) @db.Timestamptz
+  updated_at        DateTime  @default(now()) @updatedAt @db.Timestamptz
+
+  @@index([updated_at])
+  @@index([converted_at])
+  @@map("lead_recovery_carts")
 }

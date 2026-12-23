@@ -47,7 +47,7 @@ export interface ChargePaymentRequest {
   amountMajor: number;
   amountMinor: number;
   idempotencyKey: string;
-  buyerId: string;
+  buyerId: string | null;
   description: string;
   tokenId?: string;
   installments?: number;

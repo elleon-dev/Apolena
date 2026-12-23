@@ -2,15 +2,24 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import {
   ChevronDown,
   Maximize2,
   X,
   Truck,
-  Sparkles,
-  Layers,
+  MessageCircle,
   ZoomIn,
 } from "lucide-react";
+
+export interface FaqSizePriceItem {
+  dimension: string;
+  badge: string;
+  isFavorite?: boolean;
+  description: string;
+  pricePen: number;
+  originalPricePen?: number | null;
+}
 
 interface FaqItem {
   id: number;
@@ -26,379 +35,296 @@ interface FaqItem {
 const FAQS: FaqItem[] = [
   {
     id: 1,
-    question: "¿Cómo puedo pedir el retrato de mi mascota?",
+    question: "¿Puedo ver cómo queda antes de pagar?",
     textAnswer:
-      "Elige tu diseño favorito, selecciona el formato y sube una foto de tu mascota. Con ella nuestra plataforma creará el retrato personalizado.",
+      "Sí. Al subir la foto generas 2 propuestas gratis en segundos y apruebas tu favorita antes de comprar o imprimir.",
   },
   {
     id: 2,
-    question: "¿Qué tipo de foto necesito enviar?",
+    question: "¿Qué tamaños y precios de cuadros ofrecen?",
     answerIntro:
-      "Una foto nítida, con buena iluminación y donde se vea claramente su carita. Evitar fotos borrosas, oscuras, cortadas o con filtros.",
-    hasImages: true,
-  },
-  {
-    id: 3,
-    question: "¿Solo hacen retratos de gatos y perros?",
-    textAnswer:
-      "¡También podemos trabajar con otras mascotas! ¡Cuy, tortugas, caballo, loros, conejo, ovejas y mucho más!",
-  },
-  {
-    id: 4,
-    question: "¿El retrato está pintado a mano?",
-    textAnswer:
-      "No. Somos una empresa de impresión digital. Creamos nuestras plantillas con una herramienta digital e impreso en lienzo por artesanos. No es una pintura hecha a mano.",
-  },
-  {
-    id: 5,
-    question: "¿Qué tamaños de retratos ofrecen?",
-    answerIntro:
-      "Tenemos cinco tamaños para que elijas el que mejor se adapte a tu espacio:",
+      "Ofrecemos 5 medidas listas para colgar en lienzo canvas 300 DPI (Bastidor 3D incluido; marcos opcionales desde +S/ 45):",
     isSizesList: true,
   },
   {
-    id: 6,
-    question: "¿Puedo ver el diseño antes de que lo impriman?",
+    id: 3,
+    question: "¿Qué pasa si no me gusta el resultado o llega dañado?",
     textAnswer:
-      "Al momento de generar las muestras, automáticamente podrás visualizar dos ejemplos finales. Si no estás satisfecho puedes volver a generar la imagenes o puedes comunicarte con nuestro equipo de diseño para ayudarte con tu imagen digital!",
+      "Nunca pagas a ciegas: primero revisas tus 2 propuestas gratis y solo ordenas si te encanta. Además, si tu cuadro sufriera algún daño durante el transporte, lo reponemos sin costo.",
   },
   {
-    id: 7,
+    id: 4,
     question: "¿El precio incluye delivery?",
     isDeliveryInfo: true,
   },
   {
-    id: 8,
+    id: 5,
     question: "¿Cuánto tarda en llegar mi pedido?",
     isShippingTimes: true,
   },
+  {
+    id: 6,
+    question: "¿Qué métodos de pago aceptan?",
+    textAnswer:
+      "Aceptamos Yape, Plin y transferencia bancaria (BCP / interbancaria). Siempre ves y apruebas tu diseño gratis antes de pagar.",
+  },
+  {
+    id: 7,
+    question: "¿Qué tipo de foto necesito subir?",
+    answerIntro:
+      "Una foto nítida, con buena luz y donde se vea claramente la carita de tu mascota (sin filtros ni recortes).",
+    hasImages: true,
+  },
+  {
+    id: 8,
+    question: "¿Solo trabajan con perros y gatos?",
+    textAnswer:
+      "Hacemos retratos de todo tipo de mascotas: perros, gatos, conejos, cuyes, aves, tortugas, caballos y más.",
+  },
 ];
 
-const SIZES_DATA = [
+const DEFAULT_SIZES_DATA: FaqSizePriceItem[] = [
   {
-    dimension: "20 cm × 30 cm",
-    title: "Un detalle especial",
+    dimension: "20 × 30 cm",
     badge: "Compacto",
-    description:
-      "Ideal para escritorios, repisas o un regalo personalizado.",
+    description: "Ideal para escritorios, repisas o un regalo.",
+    pricePen: 160,
   },
   {
-    dimension: "30 cm × 40 cm",
-    title: "Un toque de personalidad",
-    badge: "Nuestro favorito",
+    dimension: "30 × 40 cm",
+    badge: "Favorito",
     isFavorite: true,
-    description:
-      "Perfecto para dormitorios, rincones acogedores o combinar con otros cuadros.",
+    description: "Perfecto para dormitorios y rincones acogedores.",
+    pricePen: 190,
   },
   {
-    dimension: "40 cm × 60 cm",
-    title: "El equilibrio ideal",
+    dimension: "40 × 60 cm",
     badge: "Más elegido",
-    description:
-      "Destaca en tu pared y permite apreciar los detalles del retrato.",
+    description: "Equilibrio ideal para sala o espacio principal.",
+    pricePen: 210,
   },
   {
-    dimension: "50 cm × 70 cm",
-    title: "Todas las miradas",
+    dimension: "50 × 70 cm",
     badge: "Protagonista",
-    description:
-      "Ideal para darle protagonismo a tu mascota en la sala o entrada.",
+    description: "Gran presencia para sala o entrada.",
+    pricePen: 240,
   },
   {
-    dimension: "60 cm × 90 cm",
-    title: "A lo grande",
-    badge: "Impacto visual",
-    description:
-      "Nuestro formato más grande, perfecto para paredes amplias y un gran impacto visual.",
+    dimension: "60 × 90 cm",
+    badge: "Gran formato",
+    description: "Máximo impacto visual en paredes amplias.",
+    pricePen: 275,
   },
 ];
 
-export default function FaqSection() {
-  const [openId, setOpenId] = useState<number | null>(2); // Abrir la pregunta 2 con imágenes por defecto
+interface FaqSectionProps {
+  sizes?: FaqSizePriceItem[];
+  supportWhatsapp?: string | null;
+  provinceShippingPen?: number;
+}
+
+function formatPenShort(amount: number): string {
+  return Number.isInteger(amount) ? String(amount) : amount.toFixed(2);
+}
+
+function buildWhatsappHref(phone?: string | null): string | null {
+  const digits = (phone || "").replace(/\D/g, "");
+  if (!digits) return null;
+  const full = digits.length === 9 ? `51${digits}` : digits;
+  const msg = encodeURIComponent(
+    "Hola Apolena, tengo una consulta antes de hacer mi pedido",
+  );
+  return `https://wa.me/${full}?text=${msg}`;
+}
+
+export default function FaqSection({
+  sizes,
+  supportWhatsapp = null,
+  provinceShippingPen = 20,
+}: FaqSectionProps) {
+  const [openId, setOpenId] = useState<number | null>(null);
   const [activeModalImage, setActiveModalImage] = useState<{
     src: string;
     alt: string;
     title: string;
   } | null>(null);
 
+  const resolvedSizes =
+    sizes && sizes.length > 0 ? sizes : DEFAULT_SIZES_DATA;
+  const whatsappHref = buildWhatsappHref(supportWhatsapp);
+
   const toggleFaq = (id: number) => {
     setOpenId(openId === id ? null : id);
   };
 
   return (
-    <section id="faq" className="w-full py-20 bg-[#FFFBF2] text-[#141414] scroll-mt-20">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6">
-        {/* Header de la sección */}
-        <div className="text-center mb-12 space-y-2">
-          <span className="inline-block px-4 py-1.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] font-bold text-xs uppercase tracking-widest border border-[#174B3D]/20">
-            Resolvemos tus Dudas
+    <section
+      id="faq"
+      className="cv-auto w-full py-12 sm:py-16 lg:py-20 bg-[#FFFBF2] text-[#141414] scroll-mt-20"
+    >
+      <div className="max-w-3xl mx-auto px-4 sm:px-6">
+        {/* Header breve y claro */}
+        <div className="text-left sm:text-center mb-6 sm:mb-10 space-y-1.5">
+          <span className="inline-block px-3 py-1 rounded-full bg-[#174B3D]/10 text-[#174B3D] font-bold text-[10px] sm:text-xs uppercase tracking-widest border border-[#174B3D]/20">
+            Resolvemos tus dudas
           </span>
-          <h2 className="font-serif text-3xl sm:text-4xl font-extrabold tracking-tight text-[#174B3D]">
-            Preguntas Frecuentes
+          <h2 className="font-serif text-[26px] sm:text-4xl font-extrabold tracking-tight text-[#174B3D] leading-[1.12]">
+            Preguntas frecuentes
           </h2>
-          <p className="mt-2 text-sm sm:text-base text-[#141414]/75 max-w-xl mx-auto">
-            Todo lo que necesitas saber para pedir el cuadro personalizado de tu mascota con total tranquilidad y garantía artesanal.
-          </p>
         </div>
 
-        {/* Lista de Preguntas */}
-        <div className="space-y-4">
+        {/* Lista de preguntas orientadas a objeciones de compra */}
+        <div className="space-y-2.5 sm:space-y-3">
           {FAQS.map((faq) => {
             const isOpen = openId === faq.id;
 
             return (
               <div
                 key={faq.id}
-                className="border border-[#c6a26c]/40 rounded-2xl bg-white overflow-hidden transition-all duration-200 shadow-xs"
+                className="border border-[#E8DEC8] rounded-2xl bg-white overflow-hidden transition-all duration-200 shadow-2xs"
               >
                 <button
                   type="button"
                   onClick={() => toggleFaq(faq.id)}
                   aria-expanded={isOpen}
-                  className="w-full text-left px-6 py-5 flex justify-between items-center gap-4 hover:bg-[#FFFBF2] transition-colors cursor-pointer"
+                  className="w-full text-left px-4 py-3.5 sm:px-5 sm:py-4 flex justify-between items-center gap-3 hover:bg-[#FAF7F2] transition-colors cursor-pointer"
                 >
-                  <span className="font-bold text-base sm:text-lg text-[#174B3D] flex items-center gap-3">
-                    <span className="text-[#c6a26c] font-serif font-bold text-sm sm:text-base">
-                      {faq.id}.
-                    </span>
-                    <span>{faq.question}</span>
+                  <span className="font-bold text-sm sm:text-base text-[#174B3D] leading-snug">
+                    {faq.question}
                   </span>
                   <ChevronDown
-                    className={`w-5 h-5 text-[#c6a26c] transition-transform duration-300 shrink-0 ${
+                    className={`w-4 h-4 sm:w-5 sm:h-5 text-[#c6a26c] transition-transform duration-300 shrink-0 ${
                       isOpen ? "rotate-180" : ""
                     }`}
                   />
                 </button>
 
                 {isOpen && (
-                  <div className="px-6 pb-6 pt-2 text-sm sm:text-base text-[#141414]/85 border-t border-[#E8DEC8] space-y-4">
-                    {/* 1. Respuesta de Texto Estándar */}
+                  <div className="px-4 pb-4 pt-2.5 sm:px-5 sm:pb-5 text-xs sm:text-sm text-stone-700 border-t border-[#F0E7D8] space-y-3">
                     {faq.textAnswer && (
-                      <p className="leading-relaxed text-stone-700">
-                        {faq.textAnswer}
-                      </p>
+                      <p className="leading-relaxed">{faq.textAnswer}</p>
                     )}
 
-                    {/* 2. Pregunta de Fotografía con Imágenes Adjuntas */}
                     {faq.hasImages && (
-                      <div className="space-y-4">
-                        <p className="leading-relaxed text-stone-700 font-medium">
-                          {faq.answerIntro}
-                        </p>
-
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-                          {/* Card 1: Guía rápida para fotografiar a tu mascota */}
-                          <div className="bg-[#FAF0E4]/60 border border-[#DECFBE] rounded-2xl p-3 sm:p-4 flex flex-col justify-between gap-3 shadow-2xs hover:border-[#c6a26c] transition-all">
-                            <div className="space-y-1">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#174B3D] bg-white px-2.5 py-0.5 rounded-full border border-[#DECFBE]">
-                                  <Sparkles className="w-3 h-3 text-[#c6a26c]" />
-                                  <span>Guía de Fotografía</span>
-                                </span>
-                              </div>
-                              <h4 className="font-serif text-sm font-bold text-[#174B3D]">
-                                Una buena foto, un retrato increíble
-                              </h4>
-                              <p className="text-xs text-stone-600">
-                                Luz natural, a su altura, rostro completo y foto nítida.
-                              </p>
-                            </div>
-
-                            <div
-                              onClick={() =>
-                                setActiveModalImage({
-                                  src: "/faq/guia-foto-mascota.jpg",
-                                  alt: "Guía rápida para fotografiar a tu mascota",
-                                  title:
-                                    "Guía Oficial: Una buena foto, un retrato increíble",
-                                })
-                              }
-                              className="relative aspect-[3/4] w-full rounded-xl overflow-hidden bg-white border border-[#DECFBE] cursor-pointer group"
-                            >
-                              <Image
-                                src="/faq/guia-foto-mascota.jpg"
-                                alt="Guía rápida para fotografiar a tu mascota"
-                                fill
-                                sizes="(max-width: 768px) 100vw, 400px"
-                                className="object-contain transition-transform duration-300 group-hover:scale-102"
-                              />
-                              <div className="absolute inset-0 bg-stone-950/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 text-[#174B3D] text-xs font-bold shadow-md">
-                                  <ZoomIn className="w-3.5 h-3.5 text-[#c6a26c]" />
-                                  <span>Ampliar guía</span>
-                                </span>
-                              </div>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setActiveModalImage({
-                                  src: "/faq/guia-foto-mascota.jpg",
-                                  alt: "Guía rápida para fotografiar a tu mascota",
-                                  title:
-                                    "Guía Oficial: Una buena foto, un retrato increíble",
-                                })
-                              }
-                              className="w-full py-2 px-3 rounded-xl bg-white border border-[#DECFBE] hover:bg-[#FAF0E4] text-[#174B3D] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
-                            >
-                              <Maximize2 className="w-3.5 h-3.5 text-[#c6a26c]" />
-                              <span>Ver guía completa en alta resolución</span>
-                            </button>
-                          </div>
-
-                          {/* Card 2: De una foto a un retrato único */}
-                          <div className="bg-[#FAF0E4]/60 border border-[#DECFBE] rounded-2xl p-3 sm:p-4 flex flex-col justify-between gap-3 shadow-2xs hover:border-[#c6a26c] transition-all">
-                            <div className="space-y-1">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#174B3D] bg-white px-2.5 py-0.5 rounded-full border border-[#DECFBE]">
-                                  <Layers className="w-3 h-3 text-[#c6a26c]" />
-                                  <span>Proceso y Acabado</span>
-                                </span>
-                              </div>
-                              <h4 className="font-serif text-sm font-bold text-[#174B3D]">
-                                De una foto a un retrato único
-                              </h4>
-                              <p className="text-xs text-stone-600">
-                                Foto de ejemplo &rarr; Retrato APOLENA &rarr; Cuadro terminado en lienzo.
-                              </p>
-                            </div>
-
-                            <div
-                              onClick={() =>
-                                setActiveModalImage({
-                                  src: "/faq/de-foto-a-retrato.jpg",
-                                  alt: "De una foto a un retrato único en cuadro terminado",
-                                  title:
-                                    "Transformación: De una foto a un retrato único",
-                                })
-                              }
-                              className="relative aspect-[3/4] w-full rounded-xl overflow-hidden bg-white border border-[#DECFBE] cursor-pointer group"
-                            >
-                              <Image
-                                src="/faq/de-foto-a-retrato.jpg"
-                                alt="De una foto a un retrato único en cuadro terminado"
-                                fill
-                                sizes="(max-width: 768px) 100vw, 400px"
-                                className="object-contain transition-transform duration-300 group-hover:scale-102"
-                              />
-                              <div className="absolute inset-0 bg-stone-950/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 text-[#174B3D] text-xs font-bold shadow-md">
-                                  <ZoomIn className="w-3.5 h-3.5 text-[#c6a26c]" />
-                                  <span>Ampliar ejemplo</span>
-                                </span>
-                              </div>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setActiveModalImage({
-                                  src: "/faq/de-foto-a-retrato.jpg",
-                                  alt: "De una foto a un retrato único en cuadro terminado",
-                                  title:
-                                    "Transformación: De una foto a un retrato único",
-                                })
-                              }
-                              className="w-full py-2 px-3 rounded-xl bg-white border border-[#DECFBE] hover:bg-[#FAF0E4] text-[#174B3D] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
-                            >
-                              <Maximize2 className="w-3.5 h-3.5 text-[#c6a26c]" />
-                              <span>Ver ejemplos en alta resolución</span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* 3. Pregunta de Tamaños de Cuadros */}
-                    {faq.isSizesList && (
                       <div className="space-y-3">
-                        <p className="leading-relaxed text-stone-700 font-medium">
-                          {faq.answerIntro}
-                        </p>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
-                          {SIZES_DATA.map((size) => (
-                            <div
-                              key={size.dimension}
-                              className={`p-3.5 rounded-xl border text-left flex flex-col justify-between gap-2 ${
-                                size.isFavorite
-                                  ? "bg-[#FAF0E4] border-[#174B3D] ring-1 ring-[#174B3D]/20 shadow-xs"
-                                  : "bg-white border-[#E8DEC8] hover:border-[#c6a26c]"
-                              }`}
+                        <p className="leading-relaxed">{faq.answerIntro}</p>
+                        <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
+                          {[
+                            {
+                              src: "/faq/guia-foto-mascota.jpg",
+                              alt: "Guía rápida para fotografiar a tu mascota",
+                              title: "Guía de fotografía",
+                            },
+                            {
+                              src: "/faq/de-foto-a-retrato.jpg",
+                              alt: "De una foto a un retrato en cuadro terminado",
+                              title: "De foto a cuadro",
+                            },
+                          ].map((img) => (
+                            <button
+                              key={img.src}
+                              type="button"
+                              onClick={() => setActiveModalImage(img)}
+                              className="group relative aspect-[3/4] w-full rounded-xl overflow-hidden bg-white border border-[#DECFBE] cursor-pointer"
                             >
-                              <div className="space-y-1">
-                                <div className="flex items-center justify-between gap-1.5">
-                                  <span className="font-extrabold text-[#174B3D] text-sm">
-                                    {size.dimension}
-                                  </span>
-                                  <span
-                                    className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                                      size.isFavorite
-                                        ? "bg-[#174B3D] text-white"
-                                        : "bg-[#FFFBF2] text-[#94713F] border border-[#DECFBE]"
-                                    }`}
-                                  >
-                                    {size.badge}
-                                  </span>
-                                </div>
-                                <h4 className="font-serif font-bold text-xs text-stone-800">
-                                  {size.title}
-                                </h4>
-                              </div>
-                              <p className="text-xs text-stone-600 leading-relaxed">
-                                {size.description}
-                              </p>
-                            </div>
+                              <Image
+                                src={img.src}
+                                alt={img.alt}
+                                fill
+                                quality={78}
+                                loading="lazy"
+                                sizes="(max-width: 768px) 45vw, 320px"
+                                className="object-contain"
+                              />
+                              <span className="absolute bottom-2 inset-x-2 py-1 px-2 rounded-full bg-white/95 border border-[#DECFBE] text-[#174B3D] text-[10px] font-bold inline-flex items-center justify-center gap-1 shadow-xs">
+                                <ZoomIn className="w-3 h-3 text-[#c6a26c]" />
+                                <span className="truncate">{img.title}</span>
+                              </span>
+                            </button>
                           ))}
                         </div>
                       </div>
                     )}
 
-                    {/* 4. Pregunta de Delivery */}
-                    {faq.isDeliveryInfo && (
-                      <div className="space-y-4 leading-relaxed text-stone-700">
-                        <div className="p-4 rounded-xl bg-sage-50/60 border border-sage-200 text-stone-800 space-y-1">
-                          <p className="font-bold text-[#174B3D] text-base flex items-center gap-2">
-                            <Truck className="w-5 h-5 text-[#174B3D]" />
-                            <span>¡Sí! El delivery está incluido para entregas en Lima Metropolitana.</span>
-                          </p>
-                        </div>
-
-                        <div className="p-4 rounded-xl bg-[#FAF0E4]/60 border border-[#DECFBE] space-y-2">
-                          <h4 className="font-serif font-bold text-sm sm:text-base text-[#174B3D]">
-                            Entregas a provincias
-                          </h4>
-                          <p className="text-xs sm:text-sm text-stone-700 leading-relaxed">
-                            Hay un recargo adicional de <strong>20 soles</strong> para envíos a provincia. Recibirás tu pedido en un plazo estimado de <strong>5 a 7 días hábiles</strong>, según el destino y la cobertura de la empresa de transporte. Antes de confirmar tu pedido, te indicaremos si la entrega será a domicilio o mediante recojo en agencia.
-                          </p>
+                    {faq.isSizesList && (
+                      <div className="space-y-2.5">
+                        <p className="leading-relaxed">{faq.answerIntro}</p>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          {resolvedSizes.map((size) => {
+                            const hasDisc = Boolean(
+                              size.originalPricePen &&
+                                size.originalPricePen > size.pricePen,
+                            );
+                            return (
+                              <div
+                                key={size.dimension}
+                                className={`p-2.5 sm:p-3 rounded-xl border text-left space-y-1 ${
+                                  size.isFavorite
+                                    ? "bg-[#FAF0E4] border-[#174B3D]"
+                                    : "bg-[#FAF8F5] border-[#E8DEC8]"
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-1">
+                                  <span className="font-extrabold text-[#174B3D] text-xs sm:text-sm">
+                                    {size.dimension}
+                                  </span>
+                                  <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-white text-[#94713F] border border-[#DECFBE]">
+                                    {size.badge}
+                                  </span>
+                                </div>
+                                <div className="flex items-baseline gap-1.5">
+                                  {hasDisc && size.originalPricePen && (
+                                    <span className="text-[10.5px] text-stone-400 line-through tabular-nums">
+                                      S/ {formatPenShort(size.originalPricePen)}
+                                    </span>
+                                  )}
+                                  <span
+                                    className={`text-xs sm:text-sm font-extrabold tabular-nums ${
+                                      hasDisc
+                                        ? "text-[#DC2626]"
+                                        : "text-[#174B3D]"
+                                    }`}
+                                  >
+                                    S/ {formatPenShort(size.pricePen)}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-stone-600 leading-snug">
+                                  {size.description}
+                                </p>
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
                     )}
 
-                    {/* 5. Pregunta de Tiempos de Entrega y Transporte */}
-                    {faq.isShippingTimes && (
-                      <div className="space-y-4 leading-relaxed text-stone-700">
-                        <div className="space-y-2">
-                          <p>
-                            El plazo es de <strong>3 a 5 días hábiles</strong>, contados desde la confirmación del pedido en <strong>Lima Metropolitana</strong>.
-                          </p>
-                          <p>
-                            <strong>Provincias:</strong> de <strong>5 a 7 días hábiles</strong>. Nos apoyamos con la empresa de transportes <strong>OLVA COURIER o SHALOM</strong>, y el recojo será en agencia.
-                          </p>
-                          <p className="text-xs sm:text-sm text-stone-600">
-                            Una vez despachado tu pedido, te enviaremos la confirmación por <strong>WhatsApp o correo electrónico</strong>, junto con los datos de seguimiento disponibles (Tracking ID y número de guía).
-                          </p>
-                        </div>
+                    {faq.isDeliveryInfo && (
+                      <div className="space-y-2 leading-relaxed">
+                        <p className="font-semibold text-[#174B3D] flex items-center gap-2">
+                          <Truck className="w-4 h-4 shrink-0" />
+                          <span>
+                            Sí, el delivery está incluido en Lima Metropolitana.
+                          </span>
+                        </p>
+                        <p className="text-stone-600">
+                          Para provincias el envío tiene un recargo fijo de{" "}
+                          <strong>S/ {formatPenShort(provinceShippingPen)}</strong>{" "}
+                          vía Olva Courier o Shalom.
+                        </p>
+                      </div>
+                    )}
 
-                        <div className="p-4 rounded-xl bg-[#FAF0E4]/60 border border-[#DECFBE] space-y-1.5 text-xs sm:text-sm">
-                          <h4 className="font-serif font-bold text-[#174B3D]">
-                            Días hábiles y posibles demoras
-                          </h4>
-                          <p className="text-stone-700 leading-relaxed">
-                            Los plazos se cuentan de lunes a viernes, sin incluir feriados. El tiempo que tardes en aprobar el diseño o solicitar cambios se suma al plazo total. Si surge alguna demora en la producción o el transporte, te informaremos y coordinaremos una nueva fecha estimada.
-                          </p>
-                        </div>
+                    {faq.isShippingTimes && (
+                      <div className="space-y-1.5 leading-relaxed">
+                        <p>
+                          <strong>Lima Metropolitana:</strong> 3 a 5 días
+                          hábiles desde tu confirmación.
+                        </p>
+                        <p>
+                          <strong>Provincias:</strong> 5 a 7 días hábiles (Olva
+                          Courier o Shalom) con seguimiento en vivo por Tracking
+                          ID.
+                        </p>
                       </div>
                     )}
                   </div>
@@ -406,6 +332,38 @@ export default function FaqSection() {
               </div>
             );
           })}
+        </div>
+
+        {/* Cierre asistido dinámico por WhatsApp (desde platform_settings, cero hardcode) */}
+        <div className="mt-6 text-center">
+          {whatsappHref ? (
+            <a
+              href={whatsappHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white hover:bg-[#FAF0E4] border border-[#E8DEC8] text-[#174B3D] text-xs sm:text-sm font-bold shadow-2xs transition-colors"
+            >
+              <span className="w-5 h-5 rounded-full bg-[#25D366] text-white inline-flex items-center justify-center shrink-0">
+                <svg
+                  viewBox="0 0 32 32"
+                  fill="currentColor"
+                  aria-hidden="true"
+                  className="w-3.5 h-3.5"
+                >
+                  <path d="M16.002 3.2c-7.058 0-12.8 5.742-12.8 12.8 0 2.255.59 4.455 1.71 6.394L3.1 28.9l6.678-1.752a12.75 12.75 0 0 0 6.224 1.618h.005c7.057 0 12.798-5.742 12.798-12.8 0-3.42-1.332-6.635-3.751-9.054A12.72 12.72 0 0 0 16.002 3.2Zm0 23.404h-.004a10.6 10.6 0 0 1-5.404-1.48l-.388-.23-3.963 1.04 1.058-3.863-.253-.402a10.576 10.576 0 0 1-1.622-5.669c0-5.85 4.76-10.61 10.614-10.61 2.834 0 5.498 1.104 7.5 3.109a10.54 10.54 0 0 1 3.104 7.503c0 5.851-4.76 10.602-10.642 10.602Zm5.82-7.943c-.319-.16-1.886-.93-2.179-1.037-.292-.106-.505-.16-.718.16-.212.319-.824 1.037-1.01 1.25-.186.213-.372.24-.691.08-.319-.16-1.347-.497-2.565-1.583-.948-.846-1.588-1.89-1.774-2.209-.186-.319-.02-.491.14-.65.143-.143.319-.372.478-.558.16-.186.213-.319.319-.532.106-.213.053-.399-.027-.558-.08-.16-.718-1.729-.984-2.368-.259-.622-.522-.538-.718-.548-.186-.01-.399-.01-.611-.01-.213 0-.558.08-.851.399-.292.319-1.116 1.09-1.116 2.66 0 1.569 1.143 3.085 1.302 3.298.16.213 2.25 3.436 5.45 4.818.761.329 1.355.525 1.819.672.764.243 1.46.209 2.01.127.613-.092 1.886-.771 2.152-1.516.266-.745.266-1.383.186-1.516-.08-.133-.292-.213-.611-.372Z" />
+                </svg>
+              </span>
+              <span>¿Otra duda? Escríbenos por WhatsApp</span>
+            </a>
+          ) : (
+            <Link
+              href="/contacto"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white hover:bg-[#FAF0E4] border border-[#E8DEC8] text-[#174B3D] text-xs sm:text-sm font-bold shadow-2xs transition-colors"
+            >
+              <MessageCircle className="w-4 h-4 text-[#174B3D] shrink-0" />
+              <span>¿Otra duda? Contáctanos aquí</span>
+            </Link>
+          )}
         </div>
       </div>
 
@@ -421,28 +379,22 @@ export default function FaqSection() {
             className="relative max-w-2xl w-full max-h-[92vh] bg-white rounded-3xl overflow-hidden shadow-2xl flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Modal Header */}
-            <div className="px-5 py-4 bg-[#FAF0E4] border-b border-[#DECFBE] flex items-center justify-between">
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#94713F] block">
-                  Apolena Studio
-                </span>
-                <h3 className="font-serif text-sm sm:text-base font-bold text-[#174B3D]">
-                  {activeModalImage.title}
-                </h3>
-              </div>
+            <div className="px-5 py-3.5 bg-[#FAF0E4] border-b border-[#DECFBE] flex items-center justify-between">
+              <h3 className="font-serif text-sm sm:text-base font-bold text-[#174B3D] inline-flex items-center gap-2">
+                <Maximize2 className="w-4 h-4 text-[#c6a26c]" />
+                <span>{activeModalImage.title}</span>
+              </h3>
               <button
                 type="button"
                 onClick={() => setActiveModalImage(null)}
-                className="w-8 h-8 rounded-full bg-white hover:bg-stone-200 text-stone-700 flex items-center justify-center transition-colors"
+                className="w-8 h-8 rounded-full bg-white hover:bg-stone-200 text-stone-700 flex items-center justify-center transition-colors cursor-pointer"
                 aria-label="Cerrar modal"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Modal Image Body */}
-            <div className="relative flex-1 min-h-[380px] sm:min-h-[520px] max-h-[78vh] bg-[#FFFBF2] p-2 flex items-center justify-center overflow-auto">
+            <div className="relative flex-1 min-h-[360px] sm:min-h-[500px] max-h-[78vh] bg-[#FFFBF2] p-2 flex items-center justify-center overflow-auto">
               <Image
                 src={activeModalImage.src}
                 alt={activeModalImage.alt}

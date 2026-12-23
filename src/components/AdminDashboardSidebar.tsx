@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import {
   Hammer,
+  ShoppingCart,
   Frame,
   Image as ImageIcon,
   Users,
@@ -24,6 +25,7 @@ import {
 
 export type AdminDashboardTab =
   | "orders"
+  | "abandoned"
   | "cuadros"
   | "fotolienzo"
   | "users"
@@ -36,6 +38,7 @@ export type AdminDashboardTab =
 export interface AdminSidebarBadges {
   orders: number;
   pendingOrders: number;
+  abandonedCarts: number;
   cuadros: number;
   fotolienzo: number;
   users: number;
@@ -79,6 +82,11 @@ export const ADMIN_TAB_META: Record<
     title: "Gestión de Órdenes",
     subtitle:
       "Valida pagos, despacha al proveedor y controla el tracking en tiempo real.",
+  },
+  abandoned: {
+    title: "Carritos y Embudo",
+    subtitle:
+      "Visualiza quién generó cuadros, en qué etapa se quedó y recupera ventas abandonadas.",
   },
   cuadros: {
     title: "Cuadros Personalizados",
@@ -145,6 +153,14 @@ export function AdminDashboardSidebar({
           icon: Hammer,
           badge: badges.orders,
           highlightDot: badges.pendingOrders > 0,
+        },
+        {
+          id: "abandoned",
+          label: "Carritos y Embudo",
+          shortLabel: "Carritos",
+          icon: ShoppingCart,
+          badge: badges.abandonedCarts,
+          highlightDot: badges.abandonedCarts > 0,
         },
         {
           id: "emails",

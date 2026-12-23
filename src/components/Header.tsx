@@ -20,11 +20,11 @@ import {
 import { useCart } from "@/components/CartProvider";
 import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
 import type { AIProviderId } from "@/lib/types";
-import { supabaseBrowser } from "@/lib/supabase-browser";
 import {
   type SessionUserInfo,
   getCachedSessionUser,
   getHydrationSafeSessionUser,
+  hasAuthSessionHint,
   isSessionHydratedOnClient,
   refreshSessionUser,
   setCachedSessionUser,
@@ -38,6 +38,7 @@ export interface HeaderProps {
   selectedProvider?: AIProviderId;
   onOpenSettings?: () => void;
   hasActiveKey?: boolean;
+  promoBannerText?: string | null;
 }
 
 function getInitials(name?: string | null, email?: string | null): string {
@@ -55,6 +56,7 @@ interface ServiceMenuItem {
   description: string;
   imageSrc: string;
   imageAlt: string;
+  imageObjectPosition?: string;
   href: string | null;
   badge: string;
   footerLabel: string;
@@ -67,23 +69,26 @@ const SERVICE_MENU_ITEMS: ServiceMenuItem[] = [
     title: "Estilos personalizados",
     description:
       "Convertimos a tu mascota en un personaje icónico sobre lienzo canvas.",
-    imageSrc: "/images/services/estilos-personalizados.jpg?v=2",
+    imageSrc: "/images/quienes-somos/perro-policia.jpg",
     imageAlt:
-      "Cuadros personalizados de gato y perro convertidos en personajes junto a las mascotas reales",
+      "Cuadro canvas 3D de perrito en estilo policía junto a la mascota real",
+    imageObjectPosition: "object-[center_20%]",
     href: "/products/cuadros-personalizados",
     badge: "Disponible",
-    footerLabel: "Desde S/ 160 · Explorar estilos",
+    footerLabel: "Ver vista previa gratis · Explorar estilos",
   },
   {
     id: "fotolienzo",
     title: "Fotolienzo",
     description:
       "Imprimimos tu fotografía favorita de tu mascota directamente en canvas.",
-    imageSrc: "/images/services/fotolienzo.jpg",
-    imageAlt: "Fotografía real de mascota impresa directamente en cuadro fotolienzo",
+    imageSrc: "/images/fotolienzo/fotolienzo-home.webp",
+    imageAlt:
+      "Fotolienzo enmarcado de dueño abrazando a su mascota listo para decorar",
+    imageObjectPosition: "object-[center_35%]",
     href: "/products/fotolienzo",
     badge: "Disponible",
-    footerLabel: "Desde S/ 160 · Subir mi foto",
+    footerLabel: "Tu foto original · Subir mi foto",
     isComingSoon: false,
   },
 ];
@@ -100,7 +105,7 @@ const MOBILE_NAV_ITEMS = [
   { label: "Contacto", href: "/contacto" },
 ];
 
-export function Header(_props: HeaderProps = {}) {
+export function Header({ promoBannerText = null }: HeaderProps = {}) {
   const router = useRouter();
   const pathname = usePathname();
   const { itemCount: cartItemCount, openDrawer: openCartDrawer } = useCart();
@@ -134,17 +139,22 @@ export function Header(_props: HeaderProps = {}) {
       setAuthLoaded(true);
     });
 
-    refreshSessionUser()
-      .then((user) => {
-        if (!mounted) return;
-        setSessionUser(user);
-        setAuthLoaded(true);
-      })
-      .catch(() => {
-        if (mounted) {
+    // Visitantes anónimos sin caché local ni cookie-hint omiten GET /api/auth/me (0 llamadas extra en Home)
+    if (!cached && !hasAuthSessionHint()) {
+      setAuthLoaded(true);
+    } else {
+      refreshSessionUser()
+        .then((user) => {
+          if (!mounted) return;
+          setSessionUser(user);
           setAuthLoaded(true);
-        }
-      });
+        })
+        .catch(() => {
+          if (mounted) {
+            setAuthLoaded(true);
+          }
+        });
+    }
 
     return () => {
       mounted = false;
@@ -186,9 +196,12 @@ export function Header(_props: HeaderProps = {}) {
     try {
       setCachedSessionUser(null);
       clearSavedCreations();
+      const supabaseSignOut = import("@/lib/supabase-browser")
+        .then(({ supabaseBrowser }) => supabaseBrowser?.auth.signOut())
+        .catch(() => null);
       await Promise.allSettled([
         fetch("/api/auth/logout", { method: "POST" }),
-        supabaseBrowser?.auth.signOut(),
+        supabaseSignOut,
       ]);
       setSessionUser(null);
       setIsUserMenuOpen(false);
@@ -217,22 +230,20 @@ export function Header(_props: HeaderProps = {}) {
         />
       )}
 
-      {/* 1. Barra Superior de Anuncio: Delivery Incluido (solo visible en Home) */}
+      {/* 1. Barra Superior de Anuncio: 1 línea compacta en mobile (solo visible en Home) */}
       {isHomePage && (
-        <div className="bg-[#0e362b] text-white py-2 px-4 text-center border-b border-[#c6a26c]/25">
-          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-center gap-x-2.5 gap-y-0.5 text-[11px] sm:text-xs font-bold tracking-[0.12em] uppercase">
-            <span className="inline-flex items-center gap-1.5">
-              <Truck className="w-3.5 h-3.5 text-[#c6a26c] shrink-0" />
-              <span>Delivery incluido en tu pedido</span>
-            </span>
-            {ENABLE_HOLIDAY_THEME && (
-              <>
-                <span className="hidden sm:inline text-[#c6a26c]/60">·</span>
-                <span className="inline-flex items-center gap-1 text-[#e8cf9b]">
-                  <Sparkles className="w-3 h-3 text-[#d9b673] shrink-0" />
-                  <span>Edición Navidad &amp; Año Nuevo</span>
-                </span>
-              </>
+        <div className="bg-[#0e362b] text-white py-1.5 sm:py-2 px-3 sm:px-4 text-center border-b border-[#c6a26c]/25">
+          <div className="max-w-7xl mx-auto flex items-center justify-center gap-x-2.5 text-[10px] sm:text-xs font-bold tracking-[0.08em] sm:tracking-[0.11em] uppercase">
+            {promoBannerText ? (
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <Sparkles className="w-3.5 h-3.5 text-[#f0d59c] shrink-0" />
+                <span>{promoBannerText}</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <Truck className="w-3.5 h-3.5 text-[#c6a26c] shrink-0" />
+                <span>Delivery incluido en Lima Metropolitana</span>
+              </span>
             )}
           </div>
         </div>
@@ -241,13 +252,13 @@ export function Header(_props: HeaderProps = {}) {
       {/* 2. Barra Principal de Navegación (Fondo Marfil Cálido #FFFBF2) */}
       <div className="bg-[#FFFBF2] text-[#174B3D] border-b border-[#E8DEC8]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-20 sm:h-22 gap-4">
+          <div className="flex items-center justify-between h-16 sm:h-20 gap-4">
             {/* Logotipo Oficial Apolena */}
             <Link
               href="/"
               className="flex items-center gap-3 group py-1 shrink-0"
             >
-              <div className="relative w-40 h-11 sm:w-48 sm:h-12 transition-transform duration-300 group-hover:scale-105">
+              <div className="relative w-36 h-9 sm:w-48 sm:h-12 transition-transform duration-300 group-hover:scale-105">
                 <Image
                   src="/logo-green.png"
                   alt="Apolena — Retratos Personalizados de Mascotas"
@@ -308,13 +319,13 @@ export function Header(_props: HeaderProps = {}) {
                         {SERVICE_MENU_ITEMS.map((service) => {
                           const cardContent = (
                             <>
-                              <div className="relative w-full aspect-[16/10] overflow-hidden bg-[#EFE6D5]">
+                              <div className="relative w-full aspect-[4/3] overflow-hidden bg-[#EFE6D5]">
                                 <Image
                                   src={service.imageSrc}
                                   alt={service.imageAlt}
                                   fill
                                   sizes="270px"
-                                  className={`object-cover transition-transform duration-500 ${
+                                  className={`object-cover ${service.imageObjectPosition || "object-center"} transition-transform duration-500 ${
                                     service.isComingSoon
                                       ? "opacity-90 group-hover:scale-[1.03]"
                                       : "group-hover:scale-105"
@@ -722,13 +733,13 @@ export function Header(_props: HeaderProps = {}) {
                       {SERVICE_MENU_ITEMS.map((service) => {
                         const mobileCard = (
                           <>
-                            <div className="relative w-full aspect-[16/9] overflow-hidden bg-[#EFE6D5]">
+                            <div className="relative w-full aspect-[4/3] overflow-hidden bg-[#EFE6D5]">
                               <Image
                                 src={service.imageSrc}
                                 alt={service.imageAlt}
                                 fill
                                 sizes="260px"
-                                className="object-cover"
+                                className={`object-cover ${service.imageObjectPosition || "object-center"}`}
                               />
                               <span
                                 className={`absolute top-2 right-2 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider backdrop-blur-md ${

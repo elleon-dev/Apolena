@@ -3,8 +3,16 @@
 import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import * as z from "zod";
 import { Header } from "@/components/Header";
-import { supabaseBrowser } from "@/lib/supabase-browser";
+import { FormInput } from "@/components/ui/FormFields";
+import { InAppBrowserAuthNotice } from "@/components/InAppBrowserAuthNotice";
+import {
+  detectInAppBrowser,
+  type InAppBrowserInfo,
+} from "@/lib/in-app-browser";
 import { setCachedSessionUser } from "@/lib/client-session";
 import {
   UserPlus,
@@ -17,6 +25,31 @@ import {
   Loader2,
   PackageCheck,
 } from "lucide-react";
+
+const registerSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "Ingresa tu nombre completo (mínimo 2 caracteres)."),
+  email: z
+    .string()
+    .trim()
+    .min(1, "El correo electrónico es obligatorio.")
+    .email("Ingresa un correo electrónico válido."),
+  phone: z
+    .string()
+    .trim()
+    .min(7, "Ingresa un número de celular / WhatsApp válido.")
+    .refine(
+      (val) => val.replace(/\D/g, "").length >= 7,
+      "Ingresa al menos 7 dígitos en tu celular / WhatsApp.",
+    ),
+  password: z
+    .string()
+    .min(6, "La contraseña debe tener al menos 6 caracteres."),
+});
+
+type RegisterFormData = z.infer<typeof registerSchema>;
 
 function GoogleIcon() {
   return (
@@ -46,22 +79,44 @@ function RegisterForm() {
   const searchParams = useSearchParams();
   const callbackUrl = searchParams.get("callbackUrl");
 
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [inAppBrowser, setInAppBrowser] = useState<InAppBrowserInfo>({
+    isInApp: false,
+    appName: null,
+  });
+
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    watch,
+    formState: { errors },
+  } = useForm<RegisterFormData>({
+    resolver: zodResolver(registerSchema),
+    mode: "onTouched",
+    defaultValues: {
+      name: "",
+      email: "",
+      phone: "",
+      password: "",
+    },
+  });
+
+  const currentEmail = watch("email");
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      setInAppBrowser(detectInAppBrowser());
+    }
     const qEmail = searchParams.get("email");
     const qName = searchParams.get("name");
     const qPhone = searchParams.get("phone");
-    if (qEmail && !email) setEmail(qEmail);
-    if (qName && !name) setName(qName);
-    if (qPhone && !phone) setPhone(qPhone);
-  }, [searchParams]);
+    if (qEmail) setValue("email", qEmail, { shouldDirty: false });
+    if (qName) setValue("name", qName, { shouldDirty: false });
+    if (qPhone) setValue("phone", qPhone, { shouldDirty: false });
+  }, [searchParams, setValue]);
 
   const handleGoogleLogin = () => {
     setError(null);
@@ -73,15 +128,14 @@ function RegisterForm() {
     window.location.href = targetUrl.toString();
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const onSubmit = async (values: RegisterFormData) => {
     setError(null);
     setIsLoading(true);
     try {
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, phone, password }),
+        body: JSON.stringify(values),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -102,13 +156,14 @@ function RegisterForm() {
   };
 
   const isCheckoutFlow = callbackUrl?.includes("checkout");
+  const trimmedEmail = currentEmail?.trim() || "";
 
   const loginLinkHref = callbackUrl
-    ? `/auth/login?callbackUrl=${encodeURIComponent(callbackUrl)}${email ? `&email=${encodeURIComponent(email)}` : ""}`
+    ? `/auth/login?callbackUrl=${encodeURIComponent(callbackUrl)}${trimmedEmail ? `&email=${encodeURIComponent(trimmedEmail)}` : ""}`
     : "/auth/login";
 
   return (
-    <div className="max-w-md w-full mx-auto bg-white border border-[#c6a26c]/40 rounded-3xl p-8 shadow-soft space-y-6">
+    <div className="max-w-md w-full mx-auto bg-white border border-[#c6a26c]/40 rounded-3xl p-6 sm:p-8 shadow-soft space-y-5">
       <div className="text-center space-y-2">
         <div className="w-12 h-12 rounded-2xl bg-[#174B3D]/10 border border-[#174B3D]/20 text-[#174B3D] flex items-center justify-center mx-auto">
           <UserPlus className="w-5 h-5" />
@@ -117,7 +172,8 @@ function RegisterForm() {
           Crea tu cuenta en Apolena
         </h1>
         <p className="text-xs text-[#141414]/70">
-          Guarda tus retratos generados y haz seguimiento de tus cuadros personalizados.
+          Guarda tus retratos generados y haz seguimiento de tus cuadros
+          personalizados.
         </p>
       </div>
 
@@ -125,7 +181,8 @@ function RegisterForm() {
         <div className="p-3.5 rounded-2xl bg-amber-50/90 border border-amber-200 text-amber-900 text-xs flex items-center gap-2.5">
           <PackageCheck className="w-4 h-4 shrink-0 text-[#c6a26c]" />
           <span>
-            <strong>¡Casi listo!</strong> Crea tu contraseña para asociar tu pedido y recibir tu Tracking ID.
+            <strong>¡Casi listo!</strong> Crea tu contraseña para asociar tu
+            pedido y recibir tu Tracking ID.
           </span>
         </div>
       )}
@@ -137,107 +194,91 @@ function RegisterForm() {
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={handleGoogleLogin}
-        disabled={isGoogleLoading || isLoading}
-        className="w-full py-3.5 px-6 rounded-full bg-white hover:bg-[#FFFBF2] border border-[#E8DEC8] disabled:opacity-60 text-[#141414] text-xs font-semibold flex items-center justify-center gap-2.5 shadow-sm transition-all"
-      >
-        {isGoogleLoading ? (
-          <>
-            <Loader2 className="w-4 h-4 animate-spin text-[#174B3D]" />
-            <span>Redirigiendo a Google...</span>
-          </>
-        ) : (
-          <>
-            <GoogleIcon />
-            <span>Continuar con Google</span>
-          </>
-        )}
-      </button>
+      {inAppBrowser.isInApp ? (
+        <InAppBrowserAuthNotice
+          appName={inAppBrowser.appName}
+          mode="register"
+        />
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={handleGoogleLogin}
+            disabled={isGoogleLoading || isLoading}
+            className="w-full py-3.5 px-6 rounded-full bg-white hover:bg-[#FFFBF2] border border-[#E8DEC8] disabled:opacity-60 text-[#141414] text-xs font-semibold flex items-center justify-center gap-2.5 shadow-sm transition-all cursor-pointer"
+          >
+            {isGoogleLoading ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin text-[#174B3D]" />
+                <span>Redirigiendo a Google...</span>
+              </>
+            ) : (
+              <>
+                <GoogleIcon />
+                <span>Continuar con Google</span>
+              </>
+            )}
+          </button>
 
-      <div className="relative flex items-center justify-center">
-        <div className="border-t border-[#E8DEC8] w-full" />
-        <span className="bg-white px-3 text-[11px] font-medium text-stone-400 uppercase tracking-wider shrink-0">
-          o regístrate con tu correo
-        </span>
-        <div className="border-t border-[#E8DEC8] w-full" />
-      </div>
-
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-[#174B3D] block">
-            Nombre completo
-          </label>
-          <div className="relative">
-            <User className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Ej. Valeria Mendoza"
-              className="w-full pl-10 pr-4 py-3 rounded-2xl bg-[#FFFBF2] border border-[#E8DEC8] text-xs text-[#141414] focus:border-[#174B3D] focus:bg-white focus:outline-none"
-            />
+          <div className="relative flex items-center justify-center">
+            <div className="border-t border-[#E8DEC8] w-full" />
+            <span className="bg-white px-3 text-[11px] font-medium text-stone-400 uppercase tracking-wider shrink-0">
+              o regístrate con tu correo
+            </span>
+            <div className="border-t border-[#E8DEC8] w-full" />
           </div>
-        </div>
+        </>
+      )}
 
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-[#174B3D] block">
-            Correo electrónico
-          </label>
-          <div className="relative">
-            <Mail className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="tu@correo.com"
-              className="w-full pl-10 pr-4 py-3 rounded-2xl bg-[#FFFBF2] border border-[#E8DEC8] text-xs text-[#141414] focus:border-[#174B3D] focus:bg-white focus:outline-none"
-            />
-          </div>
-        </div>
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-3.5" noValidate>
+        <FormInput
+          label="Nombre completo"
+          required
+          type="text"
+          autoComplete="name"
+          placeholder="Ej. Valeria Mendoza"
+          icon={<User className="w-3.5 h-3.5 text-[#174B3D]" />}
+          error={errors.name?.message}
+          {...register("name")}
+        />
 
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-[#174B3D] block">
-            Celular / WhatsApp
-          </label>
-          <div className="relative">
-            <Phone className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="tel"
-              required
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="999 888 777"
-              className="w-full pl-10 pr-4 py-3 rounded-2xl bg-[#FFFBF2] border border-[#E8DEC8] text-xs text-[#141414] focus:border-[#174B3D] focus:bg-white focus:outline-none"
-            />
-          </div>
-        </div>
+        <FormInput
+          label="Correo electrónico"
+          required
+          type="email"
+          autoComplete="email"
+          placeholder="tu@correo.com"
+          icon={<Mail className="w-3.5 h-3.5 text-[#174B3D]" />}
+          error={errors.email?.message}
+          {...register("email")}
+        />
 
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-[#174B3D] block">
-            Contraseña (mín. 6 caracteres)
-          </label>
-          <div className="relative">
-            <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className="w-full pl-10 pr-4 py-3 rounded-2xl bg-[#FFFBF2] border border-[#E8DEC8] text-xs text-[#141414] focus:border-[#174B3D] focus:bg-white focus:outline-none"
-            />
-          </div>
-        </div>
+        <FormInput
+          label="Celular / WhatsApp"
+          required
+          type="tel"
+          autoComplete="tel"
+          placeholder="999 888 777"
+          icon={<Phone className="w-3.5 h-3.5 text-[#174B3D]" />}
+          error={errors.phone?.message}
+          {...register("phone")}
+        />
+
+        <FormInput
+          label="Contraseña (mín. 6 caracteres)"
+          required
+          type="password"
+          autoComplete="new-password"
+          placeholder="••••••••"
+          icon={<Lock className="w-3.5 h-3.5 text-[#174B3D]" />}
+          error={errors.password?.message}
+          {...register("password")}
+        />
 
         <button
           type="submit"
           disabled={isLoading}
-          className="w-full py-3.5 px-6 rounded-full bg-[#174B3D] hover:bg-[#134034] disabled:opacity-60 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-soft transition-all"
+          className="w-full py-3.5 px-6 rounded-full bg-[#174B3D] hover:bg-[#134034] disabled:opacity-60 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-soft transition-all mt-1 cursor-pointer"
         >
           {isLoading ? (
             <>

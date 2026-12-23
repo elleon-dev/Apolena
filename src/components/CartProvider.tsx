@@ -8,6 +8,7 @@ import React, {
   useMemo,
   useState,
 } from "react";
+import dynamic from "next/dynamic";
 import {
   buildCartItemSignature,
   CART_MAX_ITEM_QUANTITY,
@@ -22,7 +23,12 @@ import {
   type CartCouponSnapshot,
   type CartItem,
 } from "@/lib/cart";
-import { CartDrawer } from "@/components/CartDrawer";
+import { getKnownLeadEmail, syncLeadActivity } from "@/lib/lead-capture";
+
+const CartDrawer = dynamic(
+  () => import("@/components/CartDrawer").then((mod) => mod.CartDrawer),
+  { ssr: false },
+);
 
 interface CartContextValue {
   items: CartItem[];
@@ -56,6 +62,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [coupon, setCouponState] = useState<CartCouponSnapshot | null>(null);
   const [isHydrated, setIsHydrated] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [hasOpenedDrawer, setHasOpenedDrawer] = useState(false);
 
   const hydrateFromStorage = useCallback(() => {
     const stored = loadStoredCart();
@@ -81,6 +88,96 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     };
   }, [hydrateFromStorage]);
 
+  // Sincronización silenciosa del carrito con lead_recovery_carts si ya existe un correo conocido
+  useEffect(() => {
+    if (!isHydrated || items.length === 0) return;
+    const email = getKnownLeadEmail();
+    if (!email) return;
+
+    const timer = window.setTimeout(() => {
+      const jobIds = items
+        .map((it) => it.generation_job_id)
+        .filter((id): id is string => Boolean(id));
+      const hasFotolienzo = items.some(
+        (it) => it.customizations?.product_type === "fotolienzo",
+      );
+      syncLeadActivity({
+        email,
+        source: hasFotolienzo ? "fotolienzo" : "studio_auto",
+        jobIds,
+        cartItems: items,
+        lastProductType: hasFotolienzo
+          ? "fotolienzo"
+          : "cuadros_personalizados",
+        lastJobId: jobIds[0] || null,
+      });
+    }, 1200);
+
+    return () => window.clearTimeout(timer);
+  }, [isHydrated, items]);
+
+  // Revalidación automática contra servidor de cupones cacheados en localStorage
+  // (evita mantener cupones eliminados, desactivados o vencidos en el carrito)
+  useEffect(() => {
+    if (!isHydrated || !coupon?.code || items.length === 0) return;
+    let cancelled = false;
+
+    const rawSubtotal = items.reduce(
+      (sum, it) =>
+        sum +
+        (Number(it.unit_price || 0) +
+          (it.customizations?.allow_coupon_stacking === false
+            ? Math.max(0, Number(it.customizations?.catalog_discount_pen || 0))
+            : 0)) *
+          Math.max(1, it.quantity || 1),
+      0,
+    );
+
+    fetch("/api/coupons/validate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: coupon.code,
+        subtotal: Number(rawSubtotal.toFixed(2)),
+      }),
+    })
+      .then((r) => r.json().catch(() => null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        if (!data.valid || !data.coupon) {
+          const latest = loadStoredCart();
+          if (latest.coupon?.code === coupon.code) {
+            setCouponState(null);
+            saveStoredCart({
+              items: latest.items,
+              coupon: null,
+              updated_at: new Date().toISOString(),
+            });
+          }
+          try {
+            const rawDraft = localStorage.getItem("apolena_checkout_draft");
+            if (rawDraft) {
+              const parsed = JSON.parse(rawDraft);
+              if (parsed?.coupon?.code === coupon.code) {
+                delete parsed.coupon;
+                localStorage.setItem(
+                  "apolena_checkout_draft",
+                  JSON.stringify(parsed),
+                );
+              }
+            }
+          } catch {}
+        }
+      })
+      .catch(() => {
+        // Error de red puntual: no borrar el cupón silenciosamente
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isHydrated, coupon?.code, items.length, isDrawerOpen]);
+
   const persist = useCallback(
     (nextItems: CartItem[], nextCoupon: CartCouponSnapshot | null) => {
       setItems(nextItems);
@@ -94,7 +191,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  const openDrawer = useCallback(() => setIsDrawerOpen(true), []);
+  const openDrawer = useCallback(() => {
+    setHasOpenedDrawer(true);
+    setIsDrawerOpen(true);
+  }, []);
   const closeDrawer = useCallback(() => setIsDrawerOpen(false), []);
 
   const addItem = useCallback(
@@ -134,6 +234,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       persist(nextItems, nextCoupon);
 
       if (options?.openDrawer !== false) {
+        setHasOpenedDrawer(true);
         setIsDrawerOpen(true);
       }
 
@@ -177,6 +278,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       persist(nextItems, nextCoupon);
 
       if (options?.openDrawer !== false) {
+        setHasOpenedDrawer(true);
         setIsDrawerOpen(true);
       }
 
@@ -266,7 +368,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   return (
     <CartContext.Provider value={value}>
       {children}
-      <CartDrawer />
+      {hasOpenedDrawer ? <CartDrawer /> : null}
     </CartContext.Provider>
   );
 }

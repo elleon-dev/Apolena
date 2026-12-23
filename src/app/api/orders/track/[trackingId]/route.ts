@@ -19,11 +19,7 @@ export async function GET(
 
   const sessionUser = await getSessionUser(request).catch(() => null);
   const isOwner = Boolean(
-    sessionUser &&
-      (sessionUser.id === order.buyer_id ||
-        (order.shipping?.email &&
-          sessionUser.email.toLowerCase() ===
-            order.shipping.email.toLowerCase())),
+    sessionUser && order.buyer_id && sessionUser.id === order.buyer_id,
   );
 
   const isCompletedAndPaid =
@@ -55,5 +51,6 @@ export async function GET(
     order: safeOrder,
     isOwner,
     canDownloadHdMaster,
+    isGuestOrder: !order.buyer_id,
   });
 }

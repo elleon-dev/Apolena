@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { isAdminRole } from "@/lib/auth";
 import {
   getAuthoritativeSessionUser,
   getPlatformSettings,
   updatePlatformSettings,
   updateProductCustomizationConfig,
+  upsertSingleCharacterTemplate,
 } from "@/lib/db-service";
 
 export async function GET(request: Request) {
@@ -31,11 +33,27 @@ export async function PUT(request: Request) {
 
     const body = await request.json();
 
+    if (body.characterUpsert?.character) {
+      const savedCharacter = await upsertSingleCharacterTemplate(
+        body.characterUpsert.character,
+      );
+      try {
+        revalidatePath("/");
+        revalidatePath("/products/cuadros-personalizados");
+      } catch {}
+      return NextResponse.json({ character: savedCharacter });
+    }
+
     if (body.productUpdate && body.productId) {
       const updatedProduct = await updateProductCustomizationConfig(
         body.productId,
         body.productUpdate,
       );
+      try {
+        revalidatePath("/");
+        revalidatePath("/products/cuadros-personalizados");
+        revalidatePath("/products/fotolienzo");
+      } catch {}
       return NextResponse.json({ product: updatedProduct });
     }
 
@@ -50,6 +68,11 @@ export async function PUT(request: Request) {
     }
 
     const settings = await updatePlatformSettings(body.settings, user.id);
+    try {
+      revalidatePath("/");
+      revalidatePath("/products/cuadros-personalizados");
+      revalidatePath("/products/fotolienzo");
+    } catch {}
     return NextResponse.json({ settings });
   } catch (error: any) {
     return NextResponse.json(

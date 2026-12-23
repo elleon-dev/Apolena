@@ -7,6 +7,9 @@ interface ProtectedArtworkCanvasProps {
   alt?: string;
   className?: string;
   maxHeightPx?: number;
+  cover?: boolean;
+  objectPosition?: string;
+  onDimensionsChange?: (dims: { width: number; height: number }) => void;
 }
 
 /**
@@ -19,8 +22,13 @@ export function ProtectedArtworkCanvas({
   alt = "Retrato Protegido Apolena",
   className = "",
   maxHeightPx = 560,
+  cover = false,
+  objectPosition,
+  onDimensionsChange,
 }: ProtectedArtworkCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const onDimensionsChangeRef = useRef(onDimensionsChange);
+  onDimensionsChangeRef.current = onDimensionsChange;
 
   useEffect(() => {
     if (!src) return;
@@ -46,6 +54,7 @@ export function ProtectedArtworkCanvas({
 
       const natW = artImg.naturalWidth || 800;
       const natH = artImg.naturalHeight || 1100;
+      onDimensionsChangeRef.current?.({ width: natW, height: natH });
 
       const scale = Math.min(860 / natW, 860 / natH, 1);
       const w = Math.max(300, Math.round(natW * scale));
@@ -115,11 +124,16 @@ export function ProtectedArtworkCanvas({
       onContextMenu={(e) => e.preventDefault()}
       onDragStart={(e) => e.preventDefault()}
       style={{
-        maxHeight: `${maxHeightPx}px`,
+        ...(cover ? {} : { maxHeight: `${maxHeightPx}px` }),
+        ...(objectPosition ? { objectPosition } : {}),
         WebkitTouchCallout: "none",
         userSelect: "none",
       }}
-      className={`w-auto h-auto max-w-full object-contain block select-none pointer-events-none ${className}`}
+      className={
+        cover
+          ? `w-full h-full object-cover block select-none pointer-events-none ${className}`
+          : `w-auto h-auto max-w-full object-contain block select-none pointer-events-none ${className}`
+      }
     />
   );
 }

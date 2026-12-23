@@ -1,8 +1,14 @@
 import crypto from "crypto";
-import { resolveIntegrationCredential } from "@/lib/integrations-service";
+import {
+  recordIntegrationFailure,
+  recordIntegrationSuccess,
+  resolveIntegrationCredential,
+} from "@/lib/integrations-service";
 
 const META_GRAPH_API_VERSION = "v21.0";
 const META_CAPI_TIMEOUT_MS = 4000;
+const META_CAPI_TELEMETRY_THROTTLE_MS = 60_000;
+let lastMetaCapiSuccessRecordedAt = 0;
 const BOT_USER_AGENT_REGEX =
   /googlebot|apis-google|google-safety|adsbot-google|googleother|google-inspectiontool|mediapartners-google|chrome-lighthouse|bingbot|slurp|duckduckbot|baiduspider|yandexbot|facebookexternalhit|facebot|whatsapp|twitterbot|linkedinbot|telegrambot|slackbot|discordbot|applebot|pinterest/i;
 
@@ -328,11 +334,25 @@ export async function sendMetaEvent(
 
     const json = await res.json().catch(() => null);
     if (!res.ok) {
+      const apiErrMsg = json?.error?.message || res.statusText;
       console.warn(
         `[meta-capi] Error ${res.status} sending ${input.eventName} (${input.eventId}):`,
-        json?.error?.message || res.statusText,
+        apiErrMsg,
       );
+      if (res.status === 401 || res.status === 403) {
+        void recordIntegrationFailure(
+          "meta_capi",
+          `HTTP ${res.status}: ${apiErrMsg}`,
+          "error",
+        );
+      }
       return { sent: false, skippedReason: `http_${res.status}` };
+    }
+
+    const nowMs = Date.now();
+    if (nowMs - lastMetaCapiSuccessRecordedAt >= META_CAPI_TELEMETRY_THROTTLE_MS) {
+      lastMetaCapiSuccessRecordedAt = nowMs;
+      void recordIntegrationSuccess("meta_capi", { checked: false });
     }
 
     return {

@@ -7,6 +7,7 @@ import {
   SessionUser,
   signSessionToken,
   SESSION_COOKIE_NAME,
+  SESSION_HINT_COOKIE_NAME,
 } from "@/lib/auth";
 
 export async function POST(req: NextRequest) {
@@ -97,6 +98,12 @@ export async function POST(req: NextRequest) {
 
     response.cookies.set(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 7,
+    });
+    response.cookies.set(SESSION_HINT_COOKIE_NAME, "1", {
+      httpOnly: false,
       sameSite: "lax",
       path: "/",
       maxAge: 60 * 60 * 24 * 7,

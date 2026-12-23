@@ -35,6 +35,7 @@ interface StoredPurchaseTrack {
 
 interface StoredCheckoutSuccess {
   order: any;
+  isGuestOrder?: boolean;
   purchaseTrack?: StoredPurchaseTrack;
   savedAt?: number;
 }
@@ -46,6 +47,7 @@ function CheckoutSuccessContent() {
 
   const [ready, setReady] = useState(false);
   const [order, setOrder] = useState<any | null>(null);
+  const [isGuestOrder, setIsGuestOrder] = useState<boolean>(false);
   const [copiedText, setCopiedText] = useState<string | null>(null);
 
   useEffect(() => {
@@ -68,6 +70,11 @@ function CheckoutSuccessContent() {
 
     if (stored?.order) {
       setOrder(stored.order);
+      setIsGuestOrder(
+        typeof stored.isGuestOrder === "boolean"
+          ? stored.isGuestOrder
+          : !stored.order.buyer_id,
+      );
       setReady(true);
 
       // Disparar evento de conversión Purchase (GA4 + Meta Pixel navegador con mismo event_id de CAPI)
@@ -102,12 +109,22 @@ function CheckoutSuccessContent() {
     if (queryOrderCode) {
       // Recarga o acceso directo con ?order=ORD-... sin sessionStorage
       setOrder(null);
-      setReady(true);
+      fetch("/api/auth/me")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          setIsGuestOrder(!d?.user);
+        })
+        .catch(() => {
+          setIsGuestOrder(true);
+        })
+        .finally(() => {
+          setReady(true);
+        });
       return;
     }
 
-    // Acceso directo sin orden ni query param -> redirigir a Mis Órdenes
-    router.replace("/orders");
+    // Acceso directo sin orden ni query param -> redirigir a Tracking
+    router.replace("/track");
   }, [queryOrderCode, router]);
 
   const copyToClipboard = (text: string) => {
@@ -277,8 +294,9 @@ function CheckoutSuccessContent() {
       <div className="p-4 rounded-2xl bg-cream-50 border border-cream-200 flex items-center gap-3 text-xs text-stone-600">
         <Mail className="w-4 h-4 text-terracotta-500 flex-shrink-0" />
         <span>
-          Te hemos enviado el resumen oficial a tu correo y te notificaremos
-          apenas tu cuadro pase a fabricación y despacho.
+          {isGuestOrder
+            ? "Guarda tu código de orden (Order ID): también lo enviamos a tu correo para que puedas rastrear tu pedido en cualquier momento desde la sección Tracking."
+            : "Te hemos enviado el resumen oficial a tu correo y te notificaremos apenas tu cuadro pase a fabricación y despacho."}
         </span>
       </div>
 
@@ -292,13 +310,23 @@ function CheckoutSuccessContent() {
             <span>Rastrear Orden en Vivo</span>
           </Link>
         )}
-        <Link
-          href="/orders"
-          className="w-full sm:w-auto px-6 py-3.5 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-soft transition-all"
-        >
-          <span>Ver Mis Órdenes y Steps</span>
-          <ArrowRight className="w-4 h-4" />
-        </Link>
+        {isGuestOrder ? (
+          <Link
+            href="/"
+            className="w-full sm:w-auto px-6 py-3.5 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-soft transition-all"
+          >
+            <span>Volver al Inicio</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        ) : (
+          <Link
+            href="/orders"
+            className="w-full sm:w-auto px-6 py-3.5 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-soft transition-all"
+          >
+            <span>Ver Mis Órdenes y Steps</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        )}
       </div>
     </div>
   );

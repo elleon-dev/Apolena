@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import dynamic from "next/dynamic";
 import Script from "next/script";
 import {
   Plus_Jakarta_Sans,
@@ -9,6 +10,14 @@ import "./globals.css";
 import { AuthHashListener } from "@/components/AuthHashListener";
 import { CouponUrlListener } from "@/components/CouponUrlListener";
 import { CartProvider } from "@/components/CartProvider";
+
+const LiveSocialProofToast = dynamic(
+  () =>
+    import("@/components/LiveSocialProofToast").then(
+      (mod) => mod.LiveSocialProofToast,
+    ),
+  { ssr: false },
+);
 import { GoogleAnalytics } from "@/components/GoogleAnalytics";
 import { MetaPixel } from "@/components/MetaPixel";
 import { JsonLd } from "@/components/JsonLd";
@@ -18,15 +27,13 @@ import { resolvePublicTrackingConfig } from "@/lib/integrations-service";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
   variable: "--font-jakarta",
   display: "swap",
 });
 
 const playfairDisplay = Playfair_Display({
   subsets: ["latin"],
-  weight: ["500", "600", "700"],
-  style: ["normal", "italic"],
+  style: ["normal"],
   variable: "--font-playfair",
   display: "swap",
 });
@@ -56,7 +63,7 @@ export const metadata: Metadata = {
     template: "%s | Apolena",
   },
   description:
-    "Crea cuadros personalizados de tu perro o gato en estilos artísticos con IA o imprime tu foto favorita en Fotolienzo Fine Art a 300 DPI. Bastidor 3D y marcos de galería listos para colgar. Delivery incluido en Lima Metropolitana y envíos a todo el Perú.",
+    "Crea cuadros personalizados de tu perro o gato en estilos artísticos o imprime tu foto favorita en Fotolienzo Fine Art a 300 DPI. Bastidor 3D y marcos de galería listos para colgar. Delivery incluido en Lima Metropolitana y envíos a todo el Perú.",
   applicationName: "Apolena",
   authors: [{ name: "Apolena", url: baseUrl }],
   generator: "Next.js",
@@ -91,7 +98,7 @@ export const metadata: Metadata = {
     title:
       "Apolena — Cuadros Personalizados y Fotolienzos para Mascotas en Lienzo",
     description:
-      "Estilos Personalizados con IA y Fotolienzos 300 DPI con tu fotografía real. Lienzo tensado a mano en bastidor 3D o marcos de galería. Delivery incluido en Lima y envíos a todo el Perú.",
+      "Estilos Personalizados y Fotolienzos 300 DPI con tu fotografía real. Lienzo tensado a mano en bastidor 3D o marcos de galería. Delivery incluido en Lima y envíos a todo el Perú.",
     images: [
       {
         url: "/og-image.jpg",
@@ -105,7 +112,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Apolena — Cuadros Personalizados y Fotolienzos de Mascotas",
     description:
-      "Convierte la foto de tu mascota en un cuadro artístico con IA o un Fotolienzo Fine Art 300 DPI. Delivery incluido en Lima Metropolitana.",
+      "Convierte la foto de tu mascota en un cuadro artístico o un Fotolienzo Fine Art 300 DPI. Delivery incluido en Lima Metropolitana.",
     images: ["/og-image.jpg"],
     creator: "@apolenastudio",
   },
@@ -165,6 +172,7 @@ export default async function RootLayout({
         <AuthHashListener />
         <CouponUrlListener />
         <CartProvider>{children}</CartProvider>
+        <LiveSocialProofToast />
         <SpeedInsights />
         {cfBeaconToken && (
           <Script

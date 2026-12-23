@@ -1,7 +1,7 @@
 "use client";
 
-import React from "react";
-import { Frame, Eye, PenTool, Loader2, Download } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Frame, Eye, PenTool, Loader2, Download, Sparkles, Check } from "lucide-react";
 import {
   resolvePrintBleedSpec,
   CANVAS_WRAP_BLEED_CM,
@@ -9,6 +9,29 @@ import {
 import type { OrderSpecCardProps } from "../../types";
 import { OrderDedicationBox } from "../../shared/OrderDedicationBox";
 import { OrderProductBadge } from "../../shared/OrderProductBadge";
+import type { CharacterShowcaseMap } from "@/lib/character-showcase";
+
+let cachedShowcaseMap: CharacterShowcaseMap | null = null;
+let inflightShowcaseReq: Promise<CharacterShowcaseMap> | null = null;
+
+function loadShowcaseMapOnce(): Promise<CharacterShowcaseMap> {
+  if (cachedShowcaseMap) return Promise.resolve(cachedShowcaseMap);
+  if (inflightShowcaseReq) return inflightShowcaseReq;
+  inflightShowcaseReq = fetch("/api/admin/characters/showcase", {
+    cache: "no-store",
+  })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => {
+      const map = (data?.map || {}) as CharacterShowcaseMap;
+      cachedShowcaseMap = map;
+      return map;
+    })
+    .catch(() => ({}))
+    .finally(() => {
+      inflightShowcaseReq = null;
+    });
+  return inflightShowcaseReq;
+}
 
 /**
  * Ficha técnica de imprenta 300 DPI específica para órdenes de
@@ -43,6 +66,69 @@ export function CuadroOrderSpecCard({
   const inscriptionName = item?.customizations?.pet_inscription?.enabled
     ? item.customizations.pet_inscription.pet_name?.trim() || null
     : null;
+
+  const characterSlug = (item?.customizations?.theme_id || "")
+    .trim()
+    .toLowerCase();
+  const safeShowcaseUrl =
+    masterArtUrl &&
+    !masterArtUrl.startsWith("data:") &&
+    masterArtUrl !== "/samples/cat-suit.jpg"
+      ? masterArtUrl.trim()
+      : null;
+  const showcaseItemKey = `${order.id}:${item?.id || characterSlug}`;
+  const canToggleShowcase = Boolean(
+    order.status !== "cancelled" &&
+      characterSlug &&
+      characterSlug !== "custom-reference" &&
+      safeShowcaseUrl,
+  );
+
+  const [isFeaturedInShowcase, setIsFeaturedInShowcase] = useState(false);
+  const [isTogglingShowcase, setIsTogglingShowcase] = useState(false);
+
+  useEffect(() => {
+    if (!canToggleShowcase) return;
+    let active = true;
+    loadShowcaseMapOnce().then((map) => {
+      if (!active) return;
+      const entries = map[characterSlug] || [];
+      setIsFeaturedInShowcase(
+        entries.some(
+          (e) => e.id === showcaseItemKey || e.imageUrl === safeShowcaseUrl,
+        ),
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, [canToggleShowcase, characterSlug, showcaseItemKey, safeShowcaseUrl]);
+
+  const handleToggleShowcase = async () => {
+    if (!canToggleShowcase || !safeShowcaseUrl || isTogglingShowcase) return;
+    setIsTogglingShowcase(true);
+    try {
+      const res = await fetch("/api/admin/characters/showcase", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          characterSlug,
+          itemKey: showcaseItemKey,
+          orderCode: order.order_code,
+          imageUrl: safeShowcaseUrl,
+          petName: inscriptionName || null,
+          themeName: item?.customizations?.theme_name || null,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data) {
+        setIsFeaturedInShowcase(Boolean(data.isFeatured));
+        if (data.map) cachedShowcaseMap = data.map;
+      }
+    } finally {
+      setIsTogglingShowcase(false);
+    }
+  };
 
   return (
     <div className="p-5 rounded-2xl bg-cream-50 border border-cream-200 space-y-3">
@@ -194,6 +280,32 @@ export function CuadroOrderSpecCard({
               </>
             )}
           </button>
+
+          {canToggleShowcase && (
+            <button
+              type="button"
+              disabled={isTogglingShowcase}
+              onClick={handleToggleShowcase}
+              className={`w-full py-2 px-4 rounded-full text-xs font-bold flex items-center justify-center gap-1.5 border transition-all cursor-pointer disabled:opacity-60 ${
+                isFeaturedInShowcase
+                  ? "bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200"
+                  : "bg-white hover:bg-[#FAF5EB] text-[#174B3D] border-[#D9C7AE]"
+              }`}
+            >
+              {isTogglingShowcase ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : isFeaturedInShowcase ? (
+                <Check className="w-3.5 h-3.5 text-emerald-700" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5 text-[#c6a26c]" />
+              )}
+              <span>
+                {isFeaturedInShowcase
+                  ? "Mostrándose en galería del estilo (clic para quitar)"
+                  : "Mostrar este retrato en galería del estilo (hover)"}
+              </span>
+            </button>
+          )}
         </>
       ) : (
         <p className="text-stone-500">Sin especificaciones adjuntas.</p>

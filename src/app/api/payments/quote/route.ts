@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getAuthoritativeSessionUser } from "@/lib/db-service";
 import { computeAuthoritativeCheckoutQuote } from "@/lib/payments/authoritative-quote";
 import { DEFAULT_CURRENCY } from "@/lib/payments/currencies";
 
@@ -25,17 +24,6 @@ const quoteSchema = z.object({
 
 export async function POST(request: Request) {
   try {
-    const sessionUser = await getAuthoritativeSessionUser(request);
-    if (!sessionUser) {
-      return NextResponse.json(
-        {
-          error: "Debes iniciar sesión antes de iniciar el pago.",
-          requires_auth: true,
-        },
-        { status: 401 },
-      );
-    }
-
     const body = await request.json().catch(() => null);
     const parsed = quoteSchema.safeParse(body);
     if (!parsed.success) {

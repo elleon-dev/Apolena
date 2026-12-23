@@ -74,6 +74,7 @@ export function EditOrderModal({
     register,
     handleSubmit,
     reset,
+    setValue,
     watch,
     formState: { errors, isSubmitting },
   } = useForm<EditOrderFormValues>({
@@ -397,6 +398,22 @@ export function EditOrderModal({
                 department={watchedDepartment}
                 value={deliveryPin}
                 onChange={setDeliveryPin}
+                onAutoFillLocation={(detected) => {
+                  if (detected.source === "gps") {
+                    if (detected.department) {
+                      setValue("department", detected.department, { shouldDirty: true, shouldValidate: true });
+                    }
+                    if (detected.province) {
+                      setValue("province", detected.province, { shouldDirty: true, shouldValidate: true });
+                    }
+                    if (detected.district) {
+                      setValue("district", detected.district, { shouldDirty: true, shouldValidate: true });
+                    }
+                    if (detected.address) {
+                      setValue("address", detected.address, { shouldDirty: true, shouldValidate: true });
+                    }
+                  }
+                }}
               />
             )}
           </div>

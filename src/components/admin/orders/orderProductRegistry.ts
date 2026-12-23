@@ -34,7 +34,7 @@ export const ORDER_PRODUCT_REGISTRY: Record<
     CardContent: CuadroOrderCardContent,
     SpecCard: CuadroOrderSpecCard,
     buildSupplierHeaderLines: (item) => [
-      `• Producto: Cuadro Personalizado IA`,
+      `• Producto: Cuadro Personalizado`,
       `• Temática / Personaje: ${item?.customizations?.theme_name || "Personalizado"}`,
       `• Mascotas en retrato: ${item?.customizations?.pet_count || 1}`,
     ],

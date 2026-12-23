@@ -21,12 +21,7 @@ const cancelSchema = z.object({
 export async function POST(request: Request) {
   try {
     const sessionUser = await getAuthoritativeSessionUser(request);
-    if (!sessionUser) {
-      return NextResponse.json(
-        { error: "No autenticado." },
-        { status: 401 },
-      );
-    }
+    const buyerId = sessionUser ? sessionUser.id : null;
 
     const body = await request.json().catch(() => null);
     const parsed = cancelSchema.safeParse(body);
@@ -50,7 +45,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ released: false });
     }
 
-    if (intent.buyer_id !== sessionUser.id) {
+    if (intent.buyer_id !== buyerId) {
       return NextResponse.json(
         { error: "No autorizado para cancelar este intento de pago." },
         { status: 403 },

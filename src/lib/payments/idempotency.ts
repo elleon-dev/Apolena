@@ -4,8 +4,8 @@ import { mapPrismaOrderToRecord, type OrderRecord } from "@/lib/db-service";
 const LOCK_TTL_MS = 90 * 1000;
 const inFlightCharges = new Map<string, number>();
 
-export function acquireChargeLock(buyerId: string, idempotencyKey: string): boolean {
-  const compositeKey = `${buyerId}:${idempotencyKey}`;
+export function acquireChargeLock(buyerId: string | null, idempotencyKey: string): boolean {
+  const compositeKey = `${buyerId ?? "guest"}:${idempotencyKey}`;
   const now = Date.now();
 
   for (const [key, expiresAt] of Array.from(inFlightCharges.entries())) {
@@ -22,8 +22,8 @@ export function acquireChargeLock(buyerId: string, idempotencyKey: string): bool
   return true;
 }
 
-export function releaseChargeLock(buyerId: string, idempotencyKey: string): void {
-  inFlightCharges.delete(`${buyerId}:${idempotencyKey}`);
+export function releaseChargeLock(buyerId: string | null, idempotencyKey: string): void {
+  inFlightCharges.delete(`${buyerId ?? "guest"}:${idempotencyKey}`);
 }
 
 /**
@@ -32,7 +32,7 @@ export function releaseChargeLock(buyerId: string, idempotencyKey: string): void
  * para prevenir doble cobro en reintentos de red o doble clic.
  */
 export async function findExistingOrderByIdempotencyKey(
-  buyerId: string,
+  buyerId: string | null,
   idempotencyKey: string,
 ): Promise<OrderRecord | null> {
   const cleanKey = idempotencyKey.trim();

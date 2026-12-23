@@ -9,8 +9,9 @@ import { SendToSupplierModal } from "@/components/SendToSupplierModal";
 import { AdminCouponsTab } from "@/components/AdminCouponsTab";
 import { AdminSubscribersTab } from "@/components/AdminSubscribersTab";
 import { AdminProductDiscountPanel } from "@/components/AdminProductDiscountPanel";
-import { AdminAbandonedRecoveryPanel } from "@/components/AdminAbandonedRecoveryPanel";
+import { AdminAbandonedCartsPanel } from "@/components/admin/AdminAbandonedCartsPanel";
 import { AdminIntegrationsPanel } from "@/components/AdminIntegrationsPanel";
+import { AdminCatalogInsightsModal } from "@/components/AdminCatalogInsightsModal";
 import {
   formatBudgetMoney,
   type AiProviderBudgetSnapshot,
@@ -25,6 +26,10 @@ import {
   getPetInscriptionCssStyle,
   type PetInscriptionColorId,
 } from "@/lib/pet-inscription";
+import {
+  MAX_CHARACTER_VARIANTS,
+  parseCharacterVariantUrls,
+} from "@/lib/character-variants";
 import {
   AdminDashboardSidebar,
   ADMIN_TAB_META,
@@ -93,6 +98,7 @@ import {
   ImagePlus,
   Layers,
   Save,
+  BarChart3,
   Upload,
   RefreshCw,
   SlidersHorizontal,
@@ -246,6 +252,8 @@ export default function AdminDashboardPage() {
   const USERS_PAGE_SIZE = 12;
   const CHARS_GRID_PAGE_SIZE = 12;
 
+  const [abandonedCartsCount, setAbandonedCartsCount] = useState<number>(0);
+
   // Contadores rápidos de sidebar y estado de carga lazy por módulo
   const [sidebarCounts, setSidebarCounts] = useState<{
     emails: number;
@@ -309,6 +317,8 @@ export default function AdminDashboardPage() {
 
   // Character Modal State
   const [showCharacterModal, setShowCharacterModal] = useState(false);
+  const [showCatalogInsightsModal, setShowCatalogInsightsModal] =
+    useState(false);
   const [previewCharacterImage, setPreviewCharacterImage] = useState<{
     url: string;
     title: string;
@@ -334,6 +344,8 @@ export default function AdminDashboardPage() {
     maskUrl: "/masks/default-mask.png",
     characterImageUrl: "",
     fusionSampleUrl: "",
+    lifestylePreviewUrl: "",
+    variantPreviewUrls: [],
     prompt: "",
     negativePrompt:
       "human face, human hands, cartoon, illustration, low quality, blurry, deformed eyes",
@@ -617,6 +629,10 @@ export default function AdminDashboardPage() {
         CANVAS_WRAP_BLEED_CM,
         inscriptionPetName,
         inscriptionPetColor,
+        {
+          cropPosition: item.customizations?.crop_position || null,
+          orientation: item.customizations?.orientation || null,
+        },
       );
 
       const productSlug =
@@ -739,6 +755,23 @@ export default function AdminDashboardPage() {
       }
     },
   });
+
+  // Cargar contador inicial de carritos y retratos recuperables (30 días) para el badge del sidebar
+  useEffect(() => {
+    if (!currentUser || !isAdminRole(currentUser.role)) return;
+    let cancelled = false;
+    fetch("/api/admin/abandoned-carts?range=30d", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!cancelled && typeof json?.funnel?.recoverableCount === "number") {
+          setAbandonedCartsCount(json.funnel.recoverableCount);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser]);
 
   const loadEmailsPage = useCallback(
     async (opts?: {
@@ -1669,6 +1702,8 @@ export default function AdminDashboardPage() {
       maskUrl: "/masks/default-mask.png",
       characterImageUrl: "",
       fusionSampleUrl: "",
+      lifestylePreviewUrl: "",
+      variantPreviewUrls: [],
       prompt: "",
       negativePrompt:
         "human face, human hands, cartoon, illustration, low quality, blurry, deformed eyes",
@@ -1682,8 +1717,14 @@ export default function AdminDashboardPage() {
     setAnalysisSuccessMsg(null);
     setAnalysisErrorMsg(null);
     setShowAdvancedSample(false);
+    const existingVariants = parseCharacterVariantUrls(
+      char.lifestylePreviewUrl,
+      char.variantPreviewUrls,
+    );
     setCharForm({
       ...char,
+      lifestylePreviewUrl: existingVariants[0] || "",
+      variantPreviewUrls: existingVariants,
       isAvailable: char.isAvailable !== false,
     });
     setShowCharacterModal(true);
@@ -1719,6 +1760,11 @@ export default function AdminDashboardPage() {
       cleanId = candidateId;
     }
 
+    const cleanVariantUrls = parseCharacterVariantUrls(
+      charForm.lifestylePreviewUrl,
+      charForm.variantPreviewUrls,
+    ).slice(0, MAX_CHARACTER_VARIANTS);
+
     const characterRecord: FamousCharacter = {
       ...charForm,
       id: cleanId,
@@ -1726,6 +1772,8 @@ export default function AdminDashboardPage() {
         charForm.characterTitle || charForm.name || "Colección Apolena",
       universe: charForm.universe || "Colección Apolena",
       fusionSampleUrl: charForm.fusionSampleUrl || charForm.characterImageUrl,
+      lifestylePreviewUrl: cleanVariantUrls[0] || "",
+      variantPreviewUrls: cleanVariantUrls,
       maskUrl: charForm.maskUrl || "/masks/default-mask.png",
       tagColor:
         charForm.tagColor || "bg-white/90 text-stone-800 border-stone-200/80",
@@ -1735,22 +1783,57 @@ export default function AdminDashboardPage() {
         "human face, human hands, cartoon, illustration, low quality, blurry, deformed eyes",
     };
 
-    const nextCharacters = editingCharacterId
-      ? currentChars.map((c) =>
-          c.id === editingCharacterId ? characterRecord : c,
-        )
-      : [characterRecord, ...currentChars.filter((c) => c.id !== cleanId)];
-
-    setShowCharacterModal(false);
-    await persistWallArtConfig(
-      {
-        ...wallArtConfig,
-        characters: nextCharacters,
-      },
-      editingCharacterId
-        ? `Personaje "${characterRecord.name}" actualizado.`
-        : `Personaje "${characterRecord.name}" agregado al Estudio IA.`,
-    );
+    setIsSavingCuadros(true);
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          characterUpsert: {
+            character: characterRecord,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.character) {
+        const savedChar: FamousCharacter = data.character;
+        const targetId = activeCatalogProduct?.id;
+        setProducts((prev) =>
+          prev.map((p) => {
+            if (p.id !== targetId) return p;
+            const prevChars = p.customization_config?.characters || [];
+            const nextChars = editingCharacterId
+              ? prevChars.map((c) =>
+                  c.id === editingCharacterId ? savedChar : c,
+                )
+              : [savedChar, ...prevChars.filter((c) => c.id !== savedChar.id)];
+            return {
+              ...p,
+              customization_config: {
+                ...p.customization_config,
+                characters: nextChars,
+              },
+            };
+          }),
+        );
+        showToast(
+          "success",
+          editingCharacterId
+            ? `Personaje "${savedChar.name}" actualizado.`
+            : `Personaje "${savedChar.name}" agregado al Estudio.`,
+        );
+        setShowCharacterModal(false);
+      } else {
+        showToast(
+          "error",
+          data.error || "No se pudo guardar el personaje.",
+        );
+      }
+    } catch {
+      showToast("error", "Error de conexión al guardar el personaje.");
+    } finally {
+      setIsSavingCuadros(false);
+    }
   };
 
   const [draggedCharId, setDraggedCharId] = useState<string | null>(null);
@@ -2499,6 +2582,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
           badges={{
             orders: orders.length,
             pendingOrders: totalPending,
+            abandonedCarts: abandonedCartsCount,
             cuadros: loadedModules.products
               ? cuadrosBadgeCount
               : sidebarCounts.cuadros,
@@ -3153,6 +3237,11 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                               <span className="text-sm font-bold text-stone-900">
                                 {order.order_code}
                               </span>
+                              {!order.buyer_id && (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-stone-100 text-stone-700 border border-stone-300 text-[10px] font-semibold">
+                                  Invitado
+                                </span>
+                              )}
                               <OrderProductBadge order={order} compact />
                               {consolidation.isMultiItem && (
                                 <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] border border-[#174B3D]/25 text-[10px] font-bold">
@@ -3499,6 +3588,28 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
               </div>
             )}
           </div>
+        ) : activeTab === "abandoned" ? (
+          /* ================================================================= */
+          /* TAB: CARRITOS PENDIENTES / ABANDONADOS Y EMBUDO                   */
+          /* ================================================================= */
+          <AdminAbandonedCartsPanel
+            onRecoverableCountChange={setAbandonedCartsCount}
+            onOpenOrder={(orderCode) => {
+              setOrderStatusFilter("priority_all");
+              setOrderProductTypeFilter("all");
+              setOrderSearch(orderCode);
+              setOrdersPage(1);
+              setActiveTab("orders");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            onEmailDispatched={() => {
+              if (emailPage !== 1) {
+                setEmailPage(1);
+              } else {
+                void loadEmailsPage({ page: 1 });
+              }
+            }}
+          />
         ) : activeTab === "users" ? (
           /* ================================================================= */
           /* TAB 2: GESTIÓN DE USUARIOS Y ROLES (RBAC)                         */
@@ -4086,8 +4197,21 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                   <Layers className="w-3.5 h-3.5 text-terracotta-400" />
                   <span>Acabados ({wallArtConfig.finishes?.length || 0})</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCatalogInsightsModal(true)}
+                  className="px-3.5 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all bg-[#174B3D]/10 text-[#174B3D] hover:bg-[#174B3D] hover:text-white border border-[#174B3D]/25 cursor-pointer"
+                >
+                  <BarChart3 className="w-3.5 h-3.5" />
+                  <span>Insights</span>
+                </button>
               </div>
             </div>
+
+            <AdminCatalogInsightsModal
+              isOpen={showCatalogInsightsModal}
+              onClose={() => setShowCatalogInsightsModal(false)}
+            />
 
             {/* SUB-SECTION 1B: GESTOR DINÁMICO DE CATEGORÍAS (solo en Cuadros Personalizados) */}
             {!isFotolienzoTab && cuadrosSection === "categories" && (
@@ -5602,11 +5726,217 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                       )}
                     </div>
 
+                    {/* PASO 2: MEJORES VARIANTES DEL PERSONAJE (HASTA 10 IMÁGENES EN GALERÍA / HOVER) */}
+                    {(() => {
+                      const currentVariants = parseCharacterVariantUrls(
+                        charForm.lifestylePreviewUrl,
+                        charForm.variantPreviewUrls,
+                      );
+                      const remainingSlots = Math.max(
+                        0,
+                        MAX_CHARACTER_VARIANTS - currentVariants.length,
+                      );
+
+                      const handleAddVariantFiles = (files: FileList | null) => {
+                        if (!files || files.length === 0) return;
+                        if (remainingSlots <= 0) {
+                          showToast(
+                            "error",
+                            `Solo puedes subir hasta ${MAX_CHARACTER_VARIANTS} variantes por personaje.`,
+                          );
+                          return;
+                        }
+                        const selectedFiles = Array.from(files).slice(
+                          0,
+                          remainingSlots,
+                        );
+                        if (files.length > remainingSlots) {
+                          showToast(
+                            "error",
+                            `Límite de ${MAX_CHARACTER_VARIANTS} imágenes alcanzado. Se agregaron las primeras ${remainingSlots}.`,
+                          );
+                        }
+                        selectedFiles.forEach((file) => {
+                          handleImageFileToDataUrl(file, (dataUrl) => {
+                            setCharForm((prev) => {
+                              const prevList = parseCharacterVariantUrls(
+                                prev.lifestylePreviewUrl,
+                                prev.variantPreviewUrls,
+                              );
+                              if (prevList.length >= MAX_CHARACTER_VARIANTS) {
+                                return prev;
+                              }
+                              const nextList = [...prevList, dataUrl].slice(
+                                0,
+                                MAX_CHARACTER_VARIANTS,
+                              );
+                              return {
+                                ...prev,
+                                lifestylePreviewUrl: nextList[0] || "",
+                                variantPreviewUrls: nextList,
+                              };
+                            });
+                          });
+                        });
+                      };
+
+                      const handleRemoveVariantAt = (idxToRemove: number) => {
+                        setCharForm((prev) => {
+                          const prevList = parseCharacterVariantUrls(
+                            prev.lifestylePreviewUrl,
+                            prev.variantPreviewUrls,
+                          );
+                          const nextList = prevList.filter(
+                            (_, idx) => idx !== idxToRemove,
+                          );
+                          return {
+                            ...prev,
+                            lifestylePreviewUrl: nextList[0] || "",
+                            variantPreviewUrls: nextList,
+                          };
+                        });
+                      };
+
+                      return (
+                        <div className="space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <label className="text-xs font-bold text-stone-800 flex flex-wrap items-center gap-1.5">
+                              <span>2. Mejores Variantes del Personaje</span>
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-cream-100 text-stone-600 border border-cream-200">
+                                Opcional · Hasta {MAX_CHARACTER_VARIANTS} imágenes
+                              </span>
+                            </label>
+                            <span className="text-[11px] font-semibold text-stone-500 tabular-nums">
+                              {currentVariants.length} / {MAX_CHARACTER_VARIANTS}
+                            </span>
+                          </div>
+
+                          {currentVariants.length === 0 ? (
+                            <label className="flex items-center gap-3.5 p-3.5 rounded-2xl border border-dashed border-cream-300 bg-cream-50/40 hover:bg-cream-50 hover:border-[#174B3D]/50 transition-all cursor-pointer">
+                              <div className="w-11 h-11 rounded-xl bg-white border border-cream-200 flex items-center justify-center shrink-0 text-[#174B3D]">
+                                <ImagePlus className="w-5 h-5" />
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <span className="text-xs font-bold text-stone-800 block">
+                                  Subir mejores variantes de este personaje
+                                </span>
+                                <span className="text-[11px] text-stone-500 block mt-0.5">
+                                  Puedes seleccionar varias fotos a la vez (máx.{" "}
+                                  {MAX_CHARACTER_VARIANTS}). Se mostrarán al pasar el
+                                  cursor o tocar el estilo en la tienda.
+                                </span>
+                              </div>
+                              <span className="px-3 py-1.5 rounded-full bg-white border border-cream-200 text-[11px] font-semibold text-stone-700 shrink-0">
+                                Subir imágenes
+                              </span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                multiple
+                                onChange={(e) => {
+                                  handleAddVariantFiles(e.target.files);
+                                  e.target.value = "";
+                                }}
+                                className="hidden"
+                              />
+                            </label>
+                          ) : (
+                            <div className="p-3.5 rounded-2xl border border-cream-200 bg-cream-50/50 space-y-3">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="text-[11px] text-stone-500">
+                                  Visibles en la galería al pasar el cursor o tocar el
+                                  estilo en la landing y el estudio.
+                                </p>
+                                {remainingSlots > 0 && (
+                                  <label className="px-3 py-1 rounded-full bg-white hover:bg-cream-100 text-[#174B3D] font-semibold text-[11px] inline-flex items-center gap-1.5 border border-[#174B3D]/25 cursor-pointer shrink-0">
+                                    <ImagePlus className="w-3.5 h-3.5" />
+                                    <span>Agregar ({remainingSlots} disp.)</span>
+                                    <input
+                                      type="file"
+                                      accept="image/*"
+                                      multiple
+                                      onChange={(e) => {
+                                        handleAddVariantFiles(e.target.files);
+                                        e.target.value = "";
+                                      }}
+                                      className="hidden"
+                                    />
+                                  </label>
+                                )}
+                              </div>
+
+                              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
+                                {currentVariants.map((variantUrl, idx) => (
+                                  <div
+                                    key={`${variantUrl.slice(0, 48)}-${idx}`}
+                                    className="group/var relative aspect-[4/5] rounded-xl overflow-hidden border border-cream-200 bg-white shadow-2xs"
+                                  >
+                                    <img
+                                      src={variantUrl}
+                                      alt={`Variante ${idx + 1} de ${charForm.name || "personaje"}`}
+                                      className="w-full h-full object-cover"
+                                    />
+                                    <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-black/60 text-white text-[9px] font-bold leading-none">
+                                      #{idx + 1}
+                                    </span>
+                                    <div className="absolute inset-x-1 bottom-1 flex items-center justify-between gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setPreviewCharacterImage({
+                                            url: variantUrl,
+                                            title: `${charForm.name || "Estilo"} · Variante #${idx + 1}`,
+                                            subtitle:
+                                              "Mejores variantes del personaje (visible en hover y galería)",
+                                          })
+                                        }
+                                        title="Ver completa"
+                                        className="w-6 h-6 rounded-full bg-white/95 hover:bg-white text-stone-800 flex items-center justify-center shadow-xs cursor-pointer"
+                                      >
+                                        <Maximize2 className="w-3 h-3" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRemoveVariantAt(idx)}
+                                        title="Quitar variante"
+                                        className="w-6 h-6 rounded-full bg-white/95 hover:bg-red-50 text-red-600 flex items-center justify-center shadow-xs cursor-pointer"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+
+                                {remainingSlots > 0 && (
+                                  <label className="aspect-[4/5] rounded-xl border border-dashed border-cream-300 bg-white/70 hover:bg-white hover:border-[#174B3D]/50 flex flex-col items-center justify-center gap-1 text-[#174B3D] cursor-pointer transition-all">
+                                    <ImagePlus className="w-4 h-4" />
+                                    <span className="text-[10px] font-semibold">
+                                      Añadir
+                                    </span>
+                                    <input
+                                      type="file"
+                                      accept="image/*"
+                                      multiple
+                                      onChange={(e) => {
+                                        handleAddVariantFiles(e.target.files);
+                                        e.target.value = "";
+                                      }}
+                                      className="hidden"
+                                    />
+                                  </label>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+
                     {/* PASO 2: CAMPOS ESENCIALES DEL PERSONAJE */}
                     <div className="pt-2 border-t border-cream-200 space-y-3.5">
                       <div className="flex items-center justify-between">
                         <label className="font-semibold text-stone-900 block text-sm">
-                          2. Datos del Personaje
+                          3. Datos del Personaje
                         </label>
                         <label className="inline-flex items-center gap-2 font-medium text-stone-700 cursor-pointer text-xs">
                           <input
@@ -5675,44 +6005,28 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                           </select>
                         </div>
                       </div>
-
-                      <div className="space-y-1">
-                        <label className="font-semibold text-stone-800 block">
-                          Descripción visible para el cliente
-                        </label>
-                        <textarea
-                          rows={2}
-                          required
-                          value={charForm.description}
-                          onChange={(e) =>
-                            setCharForm({
-                              ...charForm,
-                              description: e.target.value,
-                            })
-                          }
-                          placeholder="Describe el vestuario, iluminación y atmósfera para el cliente..."
-                          className="w-full px-3.5 py-2 rounded-xl bg-cream-50 border border-cream-200 focus:outline-none focus:border-terracotta-500 text-xs"
-                        />
-                      </div>
                     </div>
 
                     <div className="flex items-center justify-end gap-2 pt-3 border-t border-cream-200">
                       <button
                         type="button"
+                        disabled={isSavingCuadros}
                         onClick={() => setShowCharacterModal(false)}
-                        className="px-4 py-2.5 rounded-full bg-cream-100 hover:bg-cream-200 text-stone-700 font-semibold"
+                        className="px-4 py-2.5 rounded-full bg-cream-100 hover:bg-cream-200 disabled:opacity-50 text-stone-700 font-semibold cursor-pointer disabled:cursor-not-allowed"
                       >
                         Cancelar
                       </button>
                       <button
                         type="submit"
                         disabled={isSavingCuadros}
-                        className="px-5 py-2.5 rounded-full bg-stone-900 hover:bg-stone-800 text-white font-semibold shadow-soft flex items-center gap-1.5"
+                        className="px-5 py-2.5 rounded-full bg-stone-900 hover:bg-stone-800 disabled:opacity-75 text-white font-semibold shadow-soft flex items-center gap-1.5 cursor-pointer disabled:cursor-wait"
                       >
                         {isSavingCuadros && (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         )}
-                        <span>Guardar Personaje</span>
+                        <span>
+                          {isSavingCuadros ? "Guardando..." : "Guardar Personaje"}
+                        </span>
                       </button>
                     </div>
                   </form>
@@ -6928,15 +7242,6 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
           /* TAB 4: COLA DE CORREOS TRANSACCIONALES (email_queue)              */
           /* ================================================================= */
           <div className="space-y-6">
-            <AdminAbandonedRecoveryPanel
-              onDispatched={() => {
-                if (emailPage !== 1) {
-                  setEmailPage(1);
-                } else {
-                  void loadEmailsPage({ page: 1 });
-                }
-              }}
-            />
           <div className="bg-white border border-cream-200 rounded-3xl p-6 sm:p-8 shadow-soft space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-cream-200">
               <div className="space-y-1">

@@ -30,7 +30,7 @@ const TX_OPTIONS = { maxWait: 5000, timeout: 15000 } as const;
 
 interface RawIntentLockRow {
   id: string;
-  buyer_id: string;
+  buyer_id: string | null;
   status: string;
   order_id: string | null;
   coupon_code: string | null;
@@ -75,7 +75,7 @@ function computeValidationSubtotalForSnapshot(
 }
 
 async function resolveExistingIntentStateAfterConflict(
-  buyerId: string,
+  buyerId: string | null,
   idempotencyKey: string,
 ): Promise<AcquireIntentResult | null> {
   const row = await prisma.paymentIntent.findUnique({
@@ -118,7 +118,7 @@ async function resolveExistingIntentStateAfterConflict(
  * atómicamente el cupón antes de llamar a cualquier pasarela de pago externa.
  */
 export async function acquireOrResumePaymentIntent(params: {
-  buyerId: string;
+  buyerId: string | null;
   provider: PaymentProviderId;
   idempotencyKey: string;
   quote: AuthoritativeQuoteResult;

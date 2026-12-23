@@ -25,8 +25,8 @@ export async function GET(
 
   const isAdmin = isAdminRole(user.role);
 
-  // Aislamiento de datos RBAC: Un rol "user" solo puede consultar sus propias órdenes
-  if (!isAdmin && order.buyer_id !== user.id) {
+  // Aislamiento de datos RBAC: Un rol "user" solo puede consultar sus propias órdenes registradas
+  if (!isAdmin && (!order.buyer_id || order.buyer_id !== user.id)) {
     return NextResponse.json(
       { error: "No tienes permiso para ver esta orden." },
       { status: 403 },

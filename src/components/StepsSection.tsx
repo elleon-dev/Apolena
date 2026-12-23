@@ -1,133 +1,192 @@
 "use client";
 
-import React from "react";
+import React, { useRef, useState } from "react";
 import Image from "next/image";
-import { ArrowRight } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, Sparkles } from "lucide-react";
 
 interface StepItem {
   number: string;
+  shortLabel: string;
   badgeText: string;
   title: string;
   description: string;
   imageSrc: string;
   imageAlt: string;
-  accentBg: string;
 }
 
 const STEPS: StepItem[] = [
   {
     number: "01",
-    badgeText: "Paso Inicial",
-    title: "Elige tu estilo y sube su foto",
-    description:
-      "Selecciona tu personaje o estilo artístico favorito y sube una foto clara de tu mascota en minutos.",
+    shortLabel: "1. Foto",
+    badgeText: "Paso 1",
+    title: "Elige un estilo y sube su foto",
+    description: "Solo necesitas una foto clara desde tu celular.",
     imageSrc: "/images/steps/img1.jpg",
-    imageAlt: "Ilustración 2D elegir estilo y subir foto de mascota",
-    accentBg: "bg-[#FFFBF2] border-[#c6a26c]/45",
+    imageAlt: "Elegir estilo y subir foto de tu mascota desde el celular",
   },
   {
     number: "02",
-    badgeText: "Revisión 100% Garantizada",
-    title: "Aprueba tu diseño personalizado",
-    description:
-      "Visualiza 2 propuestas artísticas al instante en nuestro estudio y elige tu favorita antes de pasar a fabricación.",
+    shortLabel: "2. Gratis",
+    badgeText: "Paso 2 · Gratis",
+    title: "Mira 2 propuestas al instante",
+    description: "Eliges tu favorito antes de pagar o imprimir.",
     imageSrc: "/images/steps/img2.jpg",
-    imageAlt: "Ilustración 2D diseño y paleta de arte",
-    accentBg: "bg-[#174B3D]/10 border-[#174B3D]/25",
+    imageAlt: "Visualizar y aprobar el retrato personalizado de tu mascota",
   },
   {
     number: "03",
-    badgeText: "Entrega a Domicilio",
-    title: "Atesóralo para siempre",
-    description:
-      "Recibe tu lienzo de museo listo para colgar. Exhibe a tu mejor amigo con orgullo o regálalo a alguien especial.",
+    shortLabel: "3. Envío",
+    badgeText: "Paso 3 · Delivery",
+    title: "Recíbelo listo para colgar",
+    description: "Cuadro en lienzo canvas directo hasta tu puerta.",
     imageSrc: "/images/steps/img3.jpg",
-    imageAlt: "Ilustración 2D cuadro de mascota terminado",
-    accentBg: "bg-[#FFFBF2] border-[#c6a26c]/45",
+    imageAlt: "Cuadro terminado en lienzo canvas listo para colgar",
   },
 ];
 
 export default function StepsSection() {
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const cardRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  const handleTrackScroll = () => {
+    const el = trackRef.current;
+    if (!el) return;
+    const center = el.scrollLeft + el.clientWidth / 2;
+    let closestIdx = 0;
+    let minDistance = Number.POSITIVE_INFINITY;
+    cardRefs.current.forEach((card, idx) => {
+      if (!card) return;
+      const cardCenter = card.offsetLeft + card.offsetWidth / 2;
+      const dist = Math.abs(center - cardCenter);
+      if (dist < minDistance) {
+        minDistance = dist;
+        closestIdx = idx;
+      }
+    });
+    setActiveIndex(closestIdx);
+  };
+
+  const scrollToStep = (idx: number) => {
+    setActiveIndex(idx);
+    const card = cardRefs.current[idx];
+    if (card) {
+      card.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+        inline: "center",
+      });
+    }
+  };
+
   return (
     <section
       id="como-funciona"
-      className="w-full py-20 bg-[#FFFBF2] text-[#141414] border-b border-[#c6a26c]/25 relative overflow-hidden scroll-mt-20"
+      className="cv-auto w-full py-12 sm:py-16 lg:py-20 bg-[#FFFBF2] text-[#141414] border-y border-[#c6a26c]/25 relative overflow-hidden scroll-mt-20"
     >
-      {/* Fondo con resplandor ambiental sutil */}
-      <div className="absolute -top-24 -left-24 w-96 h-96 bg-[#c6a26c]/15 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-24 -right-24 w-96 h-96 bg-[#174B3D]/10 rounded-full blur-3xl pointer-events-none" />
-
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        {/* Encabezado Principal */}
-        <div className="text-center max-w-3xl mx-auto mb-16 space-y-3">
-          <span className="inline-block px-4 py-1.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] font-bold text-xs uppercase tracking-widest border border-[#174B3D]/20">
-            Proceso Simple y Transparente
+        {/* Encabezado limpio y directo */}
+        <div className="text-left sm:text-center max-w-2xl sm:mx-auto mb-5 sm:mb-12 space-y-1.5 sm:space-y-2.5">
+          <span className="inline-block px-3 py-1 rounded-full bg-[#174B3D]/10 text-[#174B3D] font-bold text-[10px] sm:text-xs uppercase tracking-widest border border-[#174B3D]/20">
+            Así de simple
           </span>
-          <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-[#174B3D]">
-            Cómo personalizar el retrato de tu mascota
+          <h2 className="font-serif text-[26px] sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-[#174B3D] leading-[1.12]">
+            Cómo funciona en 3 pasos
           </h2>
-          <p className="text-sm sm:text-base text-[#141414]/75 max-w-xl mx-auto font-medium">
-            En solo 3 sencillos pasos transformamos cualquier fotografía en un
-            lienzo exclusivo listo para colgar.
-          </p>
         </div>
 
-        {/* Grid de 3 Pasos con Conector Flotante */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-10 relative">
+        {/* Selector rápido de pasos solo en móvil (sincronizado con el swipe) */}
+        <div
+          role="tablist"
+          aria-label="Pasos del proceso"
+          className="flex md:hidden items-center gap-2 mb-4"
+        >
+          {STEPS.map((step, idx) => {
+            const isActive = activeIndex === idx;
+            return (
+              <button
+                key={step.number}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => scrollToStep(idx)}
+                className={`flex-1 py-1.5 px-2.5 rounded-full text-xs font-bold transition-all cursor-pointer border ${
+                  isActive
+                    ? "bg-[#174B3D] text-white border-[#174B3D] shadow-xs"
+                    : "bg-white text-stone-600 border-[#E8DEC8]"
+                }`}
+              >
+                {step.shortLabel}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Mobile: carrusel horizontal con ilustraciones protagonistas · Desktop: 3 columnas */}
+        <div
+          ref={trackRef}
+          onScroll={handleTrackScroll}
+          className="flex md:grid md:grid-cols-3 gap-3.5 md:gap-7 overflow-x-auto md:overflow-visible snap-x snap-mandatory -mx-4 px-4 md:mx-0 md:px-0 pb-2 md:pb-0 no-scrollbar relative"
+        >
           {STEPS.map((step, index) => (
             <div
-              key={index}
-              className="relative flex flex-col items-center text-center p-8 rounded-3xl bg-white border border-[#c6a26c]/35 shadow-sm hover:shadow-xl transition-all duration-300 group hover:-translate-y-2"
+              key={step.number}
+              ref={(el) => {
+                cardRefs.current[index] = el;
+              }}
+              className="relative w-[78vw] max-w-[295px] md:w-auto md:max-w-none shrink-0 snap-center flex flex-col items-center text-center p-5 sm:p-6 lg:p-7 rounded-3xl bg-white border border-[#E8DEC8] shadow-soft hover:shadow-lg transition-all duration-300 group md:hover:-translate-y-1"
             >
-              {/* Badge del Número Flotante */}
-              <div className="absolute -top-5 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-[#174B3D] text-white font-extrabold text-xs shadow-md border-2 border-white flex items-center gap-1.5 whitespace-nowrap">
-                <span className="text-[#c6a26c]">{step.number}</span>
+              {/* Etiqueta superior del paso */}
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#174B3D] text-white text-[11px] font-bold tracking-wide">
+                <span className="text-[#f0d59c]">{step.number}</span>
                 <span>·</span>
-                <span className="font-semibold text-[11px] text-white">
-                  {step.badgeText}
-                </span>
-              </div>
+                <span>{step.badgeText}</span>
+              </span>
 
-              {/* Contenedor de la Imagen 2D */}
-              <div
-                className={`w-[17em] h-[17em] mt-3 mb-6 ${step.accentBg} flex items-center justify-center relative group-hover:scale-105 transition-transform duration-300`}
-              >
+              {/* Ilustración protagonista limpia sobre fondo blanco sin recuadro */}
+              <div className="relative w-full max-w-[215px] sm:max-w-[230px] aspect-square my-3 sm:my-4">
                 <Image
                   src={step.imageSrc}
                   alt={step.imageAlt}
                   fill
-                  sizes="628px"
-                  className="object-cover group-hover:scale-110 transition-transform duration-500"
+                  quality={82}
+                  loading="lazy"
+                  sizes="(min-width: 768px) 240px, 220px"
+                  className="object-contain transition-transform duration-500 group-hover:scale-105"
                 />
               </div>
 
-              {/* Título del Paso */}
-              <h3 className="font-serif font-bold text-xl text-[#174B3D] mb-3 group-hover:text-[#c6a26c] transition-colors">
-                {step.title}
-              </h3>
-
-              {/* Descripción del Paso */}
-              <p className="text-sm text-[#141414]/80 leading-relaxed">
-                {step.description}
-              </p>
+              {/* Texto breve y cristalino */}
+              <div className="space-y-1.5 mt-auto">
+                <h3 className="font-serif font-bold text-lg sm:text-xl text-[#174B3D] leading-snug">
+                  {step.title}
+                </h3>
+                <p className="text-xs sm:text-sm text-stone-600 leading-relaxed max-w-[240px] mx-auto">
+                  {step.description}
+                </p>
+              </div>
 
               {/* Flecha de conexión en Desktop */}
               {index < 2 && (
-                <div className="hidden md:flex absolute -right-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-[#FFFBF2] border border-[#c6a26c]/50 items-center justify-center text-[#174B3D] shadow-sm">
-                  <ArrowRight className="w-5 h-5 text-[#c6a26c]" />
+                <div className="hidden md:flex absolute -right-5 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-[#FFFBF2] border border-[#c6a26c]/50 items-center justify-center text-[#174B3D] shadow-sm">
+                  <ArrowRight className="w-4 h-4 text-[#c6a26c]" />
                 </div>
               )}
             </div>
           ))}
         </div>
 
-        {/* Banner Inferior de Garantía */}
-        <div className="mt-14 max-w-2xl mx-auto p-4 rounded-2xl bg-white border border-[#c6a26c]/35 text-center flex flex-col sm:flex-row items-center justify-center gap-3 shadow-sm">
-          <span className="w-2.5 h-2.5 rounded-full bg-[#c6a26c] animate-pulse" />
-          <p className="text-xs sm:text-sm font-semibold text-[#174B3D]">
-            ¿Tienes dudas sobre la foto ideal? Te asesoramos por WhatsApp antes
-            de realizar tu pedido.
-          </p>
+        {/* CTA principal directo */}
+        <div className="mt-6 sm:mt-10 flex justify-center">
+          <Link
+            href="/products/cuadros-personalizados?step=1"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] active:scale-[0.98] text-white text-sm font-bold shadow-md transition-all"
+          >
+            <Sparkles className="w-4 h-4 text-[#f0d59c] shrink-0" />
+            <span>Empezar gratis ahora</span>
+            <ArrowRight className="w-4 h-4 shrink-0" />
+          </Link>
         </div>
       </div>
     </section>

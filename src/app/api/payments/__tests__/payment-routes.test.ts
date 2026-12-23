@@ -246,11 +246,33 @@ describe("API Route: POST /api/payments/charge", () => {
     mocks.prisma.paymentIntent.findUnique.mockResolvedValue(null);
   });
 
-  it("rejects unauthenticated requests (401) and invalid payloads (400)", async () => {
+  it("supports guest checkout (buyer_id: null) and rejects invalid payloads (400)", async () => {
     mocks.getAuthoritativeSessionUser.mockResolvedValueOnce(null);
-    const r401 = await chargePOST(makeJsonReq("https://apolena.shop/api/payments/charge", validChargeBody()));
-    expect(r401.status).toBe(401);
-    expect((await r401.json()).requires_auth).toBe(true);
+    mockAdapter.charge.mockResolvedValueOnce({
+      status: "succeeded",
+      provider: "culqi",
+      providerChargeId: "chr_guest_1",
+      currency: "PEN",
+      amountMajor: 165,
+      amountMinor: 16500,
+      userMessage: "Aprobado",
+      retryable: false,
+    });
+    mocks.recordGatewayApprovalAndFinalize.mockResolvedValueOnce({
+      outcome: "succeeded",
+      order: { id: ORDER_ID, tracking_id: "TRK-GUEST-1" },
+    });
+
+    const rGuest = await chargePOST(
+      makeJsonReq("https://apolena.shop/api/payments/charge", validChargeBody()),
+    );
+    expect(rGuest.status).toBe(200);
+    const guestJson = await rGuest.json();
+    expect(guestJson.status).toBe("succeeded");
+    expect(guestJson.isGuestOrder).toBe(true);
+    expect(mocks.acquireOrResumePaymentIntent).toHaveBeenCalledWith(
+      expect.objectContaining({ buyerId: null }),
+    );
 
     const r400 = await chargePOST(
       makeJsonReq("https://apolena.shop/api/payments/charge", {

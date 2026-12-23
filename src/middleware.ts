@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   SESSION_COOKIE_NAME,
+  SESSION_HINT_COOKIE_NAME,
   verifySessionToken,
   isAdminRole,
   UserRole,
@@ -238,7 +239,25 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  return NextResponse.next();
+  const response = NextResponse.next();
+  const hasHint = request.cookies.get(SESSION_HINT_COOKIE_NAME)?.value === "1";
+  if (user && !hasHint) {
+    response.cookies.set(SESSION_HINT_COOKIE_NAME, "1", {
+      httpOnly: false,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 7,
+    });
+  } else if (!user && hasHint) {
+    response.cookies.set(SESSION_HINT_COOKIE_NAME, "", {
+      httpOnly: false,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 0,
+    });
+  }
+  return response;
 }
 
 export const config = {

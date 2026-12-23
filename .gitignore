@@ -51,8 +51,9 @@ supabase/.temp
 .apolena-master-art-vault.json
 /public/uploads/
 
-# Video experiment & generated assets
-/public/videos/
+# Video experiment & generated assets (mantener testimonios de producción)
+/public/videos/*
+!/public/videos/testimonials/
 /public/video-player/
 /hyperframes-apolena/
 scripts/generate-video.js

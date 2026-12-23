@@ -8,6 +8,9 @@ export interface FamousCharacter {
   characterImageUrl: string;
   maskUrl: string;
   fusionSampleUrl: string;
+  lifestylePreviewUrl?: string;
+  variantPreviewUrls?: string[];
+  showcaseImages?: string[];
   accentColor: string;
   tagColor: string;
   prompt: string;

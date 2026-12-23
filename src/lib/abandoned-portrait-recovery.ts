@@ -63,6 +63,11 @@ export interface AbandonedRecoveryResult {
   skippedAlreadyNotifiedJob: number;
   skippedCooldown: number;
   skippedDuplicateUser: number;
+  funnelMetrics: {
+    anonymousCompletedLast7d: number;
+    anonymousCompletedLast30d: number;
+    registeredCompletedLast7d: number;
+  };
   promo: {
     badge: string | null;
     startingPricePen: number | null;
@@ -207,6 +212,11 @@ export async function runAbandonedPortraitRecovery(
     skippedAlreadyNotifiedJob: 0,
     skippedCooldown: 0,
     skippedDuplicateUser: 0,
+    funnelMetrics: {
+      anonymousCompletedLast7d: 0,
+      anonymousCompletedLast30d: 0,
+      registeredCompletedLast7d: 0,
+    },
     promo: {
       badge: null,
       startingPricePen: null,
@@ -269,6 +279,53 @@ export async function runAbandonedPortraitRecovery(
   const newestAllowed = new Date(nowMs - minAgeHours * 60 * 60 * 1000);
   const oldestAllowed = new Date(nowMs - maxAgeHours * 60 * 60 * 1000);
   const cooldownSince = new Date(nowMs - cooldownHours * 60 * 60 * 1000);
+  const last7DaysSince = new Date(nowMs - 7 * 24 * 60 * 60 * 1000);
+  const last30DaysSince = new Date(nowMs - 30 * 24 * 60 * 60 * 1000);
+
+  // Métricas del embudo IA (anónimas vs registradas de clientes) para visibilidad real en Dashboard
+  const [
+    anonymousCompletedLast7d,
+    anonymousCompletedLast30d,
+    registeredCompletedLast7d,
+  ] = await Promise.all([
+    prisma.generationJob
+      .count({
+        where: {
+          status: "completed",
+          user_id: null,
+          created_at: { gte: last7DaysSince },
+        },
+      })
+      .catch(() => 0),
+    prisma.generationJob
+      .count({
+        where: {
+          status: "completed",
+          user_id: null,
+          created_at: { gte: last30DaysSince },
+        },
+      })
+      .catch(() => 0),
+    prisma.generationJob
+      .count({
+        where: {
+          status: "completed",
+          user_id: { not: null },
+          created_at: { gte: last7DaysSince },
+          user: {
+            is_active: true,
+            role: { notIn: ["admin", "super_admin"] },
+          },
+        },
+      })
+      .catch(() => 0),
+  ]);
+
+  emptyResult.funnelMetrics = {
+    anonymousCompletedLast7d,
+    anonymousCompletedLast30d,
+    registeredCompletedLast7d,
+  };
 
   // Correos administrativos a excluir siempre (además del filtro por rol en BD)
   const excludedAdminEmails = new Set<string>([
@@ -284,111 +341,239 @@ export async function runAbandonedPortraitRecovery(
     }
   }
 
-  // 1. Buscar retratos completados de clientes registrados (excluyendo admin y super_admin) dentro de la ventana y sin OrderItem directo
-  const jobs = await prisma.generationJob.findMany({
-    where: {
-      status: "completed",
-      user_id: { not: null },
-      output_image_url: { not: null },
-      created_at: {
-        gte: oldestAllowed,
-        lte: newestAllowed,
+  // 1. Buscar retratos completados de clientes registrados O visitantes con guest_email dentro de la ventana y sin OrderItem directo
+  const [jobs, recoveryCarts] = await Promise.all([
+    prisma.generationJob.findMany({
+      where: {
+        status: "completed",
+        output_image_url: { not: null },
+        created_at: {
+          gte: oldestAllowed,
+          lte: newestAllowed,
+        },
+        orderItems: { none: {} },
+        OR: [
+          {
+            user_id: { not: null },
+            user: {
+              is_active: true,
+              role: { notIn: ["admin", "super_admin"] },
+            },
+          },
+          {
+            user_id: null,
+            guest_email: { not: null },
+          },
+        ],
       },
-      orderItems: { none: {} },
-      user: {
-        is_active: true,
-        role: { notIn: ["admin", "super_admin"] },
-      },
-    },
-    select: {
-      id: true,
-      user_id: true,
-      template_id: true,
-      pet_name: true,
-      output_image_url: true,
-      variants: true,
-      created_at: true,
-      user: {
-        select: {
-          id: true,
-          email: true,
-          name: true,
-          role: true,
-          is_active: true,
+      select: {
+        id: true,
+        user_id: true,
+        guest_email: true,
+        template_id: true,
+        pet_name: true,
+        output_image_url: true,
+        variants: true,
+        created_at: true,
+        user: {
+          select: {
+            id: true,
+            email: true,
+            name: true,
+            role: true,
+            is_active: true,
+          },
         },
       },
-    },
-    orderBy: { created_at: "desc" },
-    take: Math.min(250, limit * 6),
-  });
+      orderBy: { created_at: "desc" },
+      take: Math.min(250, limit * 6),
+    }),
+    prisma.leadRecoveryCart
+      .findMany({
+        where: {
+          converted_at: null,
+          updated_at: {
+            gte: oldestAllowed,
+            lte: newestAllowed,
+          },
+        },
+        orderBy: { updated_at: "desc" },
+        take: Math.min(150, limit * 4),
+      })
+      .catch(() => []),
+  ]);
 
-  emptyResult.scannedJobs = jobs.length;
-  if (jobs.length === 0) {
-    return emptyResult;
+  interface NormalizedCandidateSource {
+    id: string;
+    buyerId: string | null;
+    email: string;
+    name: string | null;
+    templateId: string;
+    petName: string;
+    themeLabelOverride?: string;
+    previewUrl: string | null;
+    resumeUrl: string;
+    createdAt: Date;
   }
 
-  const validJobs = jobs.filter(
-    (j) =>
-      j.user &&
-      j.user.is_active &&
-      !isAdminRole(j.user.role) &&
-      typeof j.user.email === "string" &&
-      j.user.email.includes("@") &&
-      !excludedAdminEmails.has(j.user.email.trim().toLowerCase()),
-  );
+  const normalizedSources: NormalizedCandidateSource[] = [];
 
-  if (validJobs.length === 0) {
+  for (const j of jobs) {
+    const isReg = Boolean(j.user);
+    if (isReg && (!j.user!.is_active || isAdminRole(j.user!.role))) {
+      continue;
+    }
+    const rawEmail = (isReg ? j.user!.email : j.guest_email || "").trim();
+    if (!rawEmail.includes("@")) continue;
+    const lowerEmail = rawEmail.toLowerCase();
+    if (excludedAdminEmails.has(lowerEmail)) continue;
+
+    normalizedSources.push({
+      id: j.id,
+      buyerId: j.user?.id || null,
+      email: lowerEmail,
+      name: j.user?.name || null,
+      templateId: j.template_id,
+      petName: j.pet_name || "Mi Mascota",
+      previewUrl: resolveSafeWatermarkedPreviewUrl(j, appUrl),
+      resumeUrl: `${appUrl}/products/cuadros-personalizados?job=${encodeURIComponent(
+        j.id,
+      )}&step=3&utm_source=email&utm_medium=abandoned_portrait&utm_campaign=recovery`,
+      createdAt: j.created_at,
+    });
+  }
+
+  for (const cart of recoveryCarts) {
+    const lowerEmail = (cart.email || "").trim().toLowerCase();
+    if (!lowerEmail.includes("@") || excludedAdminEmails.has(lowerEmail)) {
+      continue;
+    }
+    const rawItems = Array.isArray(cart.items)
+      ? (cart.items as Array<Record<string, any>>)
+      : [];
+    const firstItem = rawItems[0];
+    const rawArt =
+      typeof firstItem?.generated_art_url === "string"
+        ? firstItem.generated_art_url.trim()
+        : "";
+    const safeCartPreview =
+      rawArt &&
+      !rawArt.startsWith("data:") &&
+      !rawArt.toLowerCase().includes("/masters/")
+        ? rawArt.startsWith("/")
+          ? `${appUrl}${rawArt}`
+          : rawArt
+        : null;
+    if (!safeCartPreview) continue;
+
+    const isFotolienzo =
+      firstItem?.customizations?.product_type === "fotolienzo" ||
+      cart.last_product_type === "fotolienzo";
+    const themeLabel = isFotolienzo
+      ? "Fotolienzo Personalizado"
+      : String(
+          firstItem?.customizations?.theme_name || "Cuadro Personalizado",
+        );
+
+    normalizedSources.push({
+      id: `cart:${cart.id}`,
+      buyerId: null,
+      email: lowerEmail,
+      name: cart.name || null,
+      templateId: String(
+        firstItem?.customizations?.theme_id ||
+          (isFotolienzo ? "fotolienzo" : "custom"),
+      ),
+      petName: String(
+        firstItem?.customizations?.pet_inscription?.pet_name || "Mi Mascota",
+      ),
+      themeLabelOverride: themeLabel,
+      previewUrl: safeCartPreview,
+      resumeUrl: `${appUrl}/checkout?recover=${encodeURIComponent(
+        cart.id,
+      )}&utm_source=email&utm_medium=abandoned_cart&utm_campaign=recovery`,
+      createdAt: cart.updated_at,
+    });
+  }
+
+  emptyResult.scannedJobs = normalizedSources.length;
+  if (normalizedSources.length === 0) {
     return emptyResult;
   }
 
   const userIds = Array.from(
-    new Set(validJobs.map((j) => j.user!.id)),
-  );
-  const emails = Array.from(
     new Set(
-      validJobs.flatMap((j) => {
-        const raw = j.user!.email.trim();
-        const lower = raw.toLowerCase();
-        return raw === lower ? [lower] : [lower, raw];
-      }),
+      normalizedSources
+        .map((s) => s.buyerId)
+        .filter((id): id is string => Boolean(id)),
     ),
   );
+  const emails = Array.from(new Set(normalizedSources.map((s) => s.email)));
 
-  // 2. Excluir usuarios que hayan realizado una orden no cancelada despues de generar el retrato
+  // 2. Excluir usuarios/invitados que ya realizaron una orden no cancelada (por buyer_id O por shipping.email)
   const recentOrders = await prisma.order.findMany({
     where: {
-      buyer_id: { in: userIds },
       status: { not: "cancelled" },
       created_at: { gte: oldestAllowed },
+      OR: [
+        ...(userIds.length > 0 ? [{ buyer_id: { in: userIds } }] : []),
+        {
+          shipping: {
+            email: { in: emails, mode: "insensitive" },
+          },
+        },
+      ],
     },
     select: {
       buyer_id: true,
       created_at: true,
+      shipping: { select: { email: true } },
     },
   });
 
   const latestOrderByBuyer = new Map<string, number>();
+  const latestOrderByEmail = new Map<string, number>();
   for (const order of recentOrders) {
     const orderMs = order.created_at.getTime();
-    const prevMs = latestOrderByBuyer.get(order.buyer_id) ?? 0;
-    if (orderMs > prevMs) {
-      latestOrderByBuyer.set(order.buyer_id, orderMs);
+    if (order.buyer_id) {
+      const prevMs = latestOrderByBuyer.get(order.buyer_id) ?? 0;
+      if (orderMs > prevMs) latestOrderByBuyer.set(order.buyer_id, orderMs);
+    }
+    const shipEmail = order.shipping?.email?.trim().toLowerCase();
+    if (shipEmail) {
+      const prevEmailMs = latestOrderByEmail.get(shipEmail) ?? 0;
+      if (orderMs > prevEmailMs) latestOrderByEmail.set(shipEmail, orderMs);
     }
   }
 
-  // 3. Auditar idempotencia y cooldown en email_queue
-  const priorEmails = await prisma.emailQueue.findMany({
-    where: {
-      template: ABANDONED_RECOVERY_TEMPLATE,
-      to_email: { in: emails },
-    },
-    select: {
-      to_email: true,
-      status: true,
-      data: true,
-      created_at: true,
-    },
-  });
+  // 3. Auditar idempotencia, cooldown en email_queue y bajas legales (newsletter_subscribers.is_active = false)
+  const [priorEmails, unsubscribedRows] = await Promise.all([
+    prisma.emailQueue.findMany({
+      where: {
+        template: ABANDONED_RECOVERY_TEMPLATE,
+        to_email: { in: emails },
+      },
+      select: {
+        to_email: true,
+        status: true,
+        data: true,
+        created_at: true,
+      },
+    }),
+    prisma.newsletterSubscriber
+      .findMany({
+        where: {
+          email: { in: emails },
+          is_active: false,
+        },
+        select: { email: true },
+      })
+      .catch(() => []),
+  ]);
+
+  const unsubscribedEmails = new Set(
+    unsubscribedRows.map((r) => r.email.trim().toLowerCase()),
+  );
 
   const notifiedJobIds = new Set<string>();
   const emailsInCooldown = new Set<string>();
@@ -409,30 +594,40 @@ export async function runAbandonedPortraitRecovery(
     }
   }
 
-  // 4. Seleccionar candidatos respetando 1 envio maximo por usuario
+  // 4. Seleccionar candidatos respetando 1 envio maximo por correo
   const selectedEmails = new Set<string>();
   const eligibleJobs: Array<{
-    job: (typeof validJobs)[number];
+    source: NormalizedCandidateSource;
     normalizedEmail: string;
-    previewUrl: string | null;
+    previewUrl: string;
   }> = [];
 
-  for (const job of validJobs) {
+  for (const source of normalizedSources) {
     if (eligibleJobs.length >= limit) break;
 
-    const normalizedEmail = job.user!.email.trim().toLowerCase();
-    const latestOrderMs = latestOrderByBuyer.get(job.user!.id);
-    if (latestOrderMs && latestOrderMs >= job.created_at.getTime()) {
+    const normalizedEmail = source.email;
+    const createdMs = source.createdAt.getTime();
+    const latestBuyerOrderMs = source.buyerId
+      ? latestOrderByBuyer.get(source.buyerId)
+      : undefined;
+    const latestEmailOrderMs = latestOrderByEmail.get(normalizedEmail);
+    if (
+      (latestBuyerOrderMs && latestBuyerOrderMs >= createdMs) ||
+      (latestEmailOrderMs && latestEmailOrderMs >= createdMs)
+    ) {
       emptyResult.skippedAlreadyOrdered++;
       continue;
     }
 
-    if (notifiedJobIds.has(job.id)) {
+    if (notifiedJobIds.has(source.id)) {
       emptyResult.skippedAlreadyNotifiedJob++;
       continue;
     }
 
-    if (emailsInCooldown.has(normalizedEmail)) {
+    if (
+      emailsInCooldown.has(normalizedEmail) ||
+      unsubscribedEmails.has(normalizedEmail)
+    ) {
       emptyResult.skippedCooldown++;
       continue;
     }
@@ -442,14 +637,17 @@ export async function runAbandonedPortraitRecovery(
       continue;
     }
 
-    const previewUrl = resolveSafeWatermarkedPreviewUrl(job, appUrl);
-    if (!previewUrl) {
+    if (!source.previewUrl) {
       emptyResult.skippedNoPreview++;
       continue;
     }
 
     selectedEmails.add(normalizedEmail);
-    eligibleJobs.push({ job, normalizedEmail, previewUrl });
+    eligibleJobs.push({
+      source,
+      normalizedEmail,
+      previewUrl: source.previewUrl,
+    });
   }
 
   emptyResult.eligibleCount = eligibleJobs.length;
@@ -461,7 +659,7 @@ export async function runAbandonedPortraitRecovery(
   const rawTemplateIds = Array.from(
     new Set(
       eligibleJobs
-        .map((e) => e.job.template_id?.trim())
+        .map((e) => e.source.templateId?.trim())
         .filter((v): v is string => Boolean(v)),
     ),
   );
@@ -496,22 +694,23 @@ export async function runAbandonedPortraitRecovery(
 
   // 6. Construir payloads y despachar (o solo reportar si dryRun === true)
   for (const item of eligibleJobs) {
-    const { job, normalizedEmail, previewUrl } = item;
+    const { source, normalizedEmail, previewUrl } = item;
     const recipientName =
-      job.user!.name?.trim() || normalizedEmail.split("@")[0] || "Hola";
-    const petName = job.pet_name?.trim() || "Mi Mascota";
+      source.name?.trim() || normalizedEmail.split("@")[0] || "Hola";
+    const petName = source.petName?.trim() || "Mi Mascota";
     const themeName =
-      templateMap.get(job.template_id) || humanizeSlug(job.template_id);
+      source.themeLabelOverride ||
+      templateMap.get(source.templateId) ||
+      humanizeSlug(source.templateId);
     const hasRealPetName =
       Boolean(petName) && petName.toLowerCase() !== "mi mascota";
     const hoursAgo = Math.max(
       0,
-      Math.round(((nowMs - job.created_at.getTime()) / (1000 * 60 * 60)) * 10) /
+      Math.round(((nowMs - source.createdAt.getTime()) / (1000 * 60 * 60)) * 10) /
         10,
     );
-    const resumeUrl = `${appUrl}/products/cuadros-personalizados?job=${encodeURIComponent(
-      job.id,
-    )}&step=3&utm_source=email&utm_medium=abandoned_portrait&utm_campaign=recovery`;
+    const resumeUrl = source.resumeUrl;
+    const job = { id: source.id, created_at: source.createdAt };
 
     const summary: AbandonedRecoveryCandidateSummary = {
       jobId: job.id,

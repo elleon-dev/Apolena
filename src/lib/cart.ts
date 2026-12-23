@@ -18,6 +18,7 @@ export interface CartItemCustomizations {
   theme_name?: string | null;
   orientation?: string | null;
   source_dimensions?: { width: number; height: number } | null;
+  crop_position?: { x: number; y: number } | null;
   size_id?: string | null;
   size_label?: string | null;
   cm_dimensions?: string | null;
@@ -81,6 +82,9 @@ export function buildCartItemSignature(item: AddCartItemInput): string {
     c.frame_id || "",
     c.pet_inscription?.enabled ? c.pet_inscription.pet_name.trim().toLowerCase() : "",
     c.pet_inscription?.enabled ? c.pet_inscription.color || "" : "",
+    c.crop_position
+      ? `${Math.round(c.crop_position.x * 100)},${Math.round(c.crop_position.y * 100)}`
+      : "",
     (c.dedication_note || "").trim().toLowerCase(),
   ];
   return parts.join("|");

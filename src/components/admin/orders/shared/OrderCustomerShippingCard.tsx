@@ -37,9 +37,14 @@ export function OrderCustomerShippingCard({
       </span>
 
       <div className="space-y-1.5 text-stone-700">
-        <p className="flex items-center gap-1.5 font-bold text-stone-900 text-sm">
+        <p className="flex flex-wrap items-center gap-1.5 font-bold text-stone-900 text-sm">
           <UserCheck className="w-4 h-4 text-terracotta-500" />
           <span>{order.shipping?.name}</span>
+          {!order.buyer_id && (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-stone-100 text-stone-700 border border-stone-300 text-[10px] font-semibold">
+              Invitado
+            </span>
+          )}
         </p>
         <p>
           <strong>Documento:</strong>{" "}

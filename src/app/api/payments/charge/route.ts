@@ -6,6 +6,7 @@ import {
   createOrderWithSplitPayment,
   findOrderById,
   getAuthoritativeSessionUser,
+  OrderValidationError,
   prepareOrderAssetsBeforePayment,
   type CreateOrderItemInput,
   type PreparedOrderSnapshot,
@@ -110,25 +111,15 @@ function splitFullName(fullName: string): { firstName: string; lastName: string 
 
 export async function POST(request: Request) {
   let memoryLockBuyerId: string | null = null;
+  let memoryLockAcquired = false;
   let memoryLockIdempotencyKey: string | null = null;
   let activeIntentId: string | null = null;
   let gatewayApproved = false;
 
   try {
     const sessionUser = await getAuthoritativeSessionUser(request);
-    if (!sessionUser) {
-      return NextResponse.json(
-        {
-          status: "failed",
-          error:
-            "Debes iniciar sesión antes de procesar tu pago. Tus datos de checkout están guardados.",
-          userMessage:
-            "Tu sesión expiró o no iniciaste sesión. Inicia sesión para completar el pago.",
-          requires_auth: true,
-        },
-        { status: 401 },
-      );
-    }
+    const buyerId: string | null = sessionUser ? sessionUser.id : null;
+    const isGuestOrder = !sessionUser;
 
     const body = await request.json().catch(() => null);
     const parsed = chargeSchema.safeParse(body);
@@ -150,18 +141,19 @@ export async function POST(request: Request) {
 
     const payload = parsed.data;
     const isAdmin =
-      sessionUser.role === "admin" || sessionUser.role === "super_admin";
+      sessionUser?.role === "admin" || sessionUser?.role === "super_admin";
     const useDbSaga = isDatabaseConfigured();
 
     // 1. Verificación rápida de idempotencia en BD
     const alreadyCreated = await findExistingOrderByIdempotencyKey(
-      sessionUser.id,
+      buyerId,
       payload.idempotencyKey,
     );
     if (alreadyCreated) {
       return NextResponse.json({
         status: "succeeded",
         order: sanitizeOrderArtworkForBuyer(alreadyCreated, isAdmin),
+        isGuestOrder,
         trackingId: alreadyCreated.tracking_id,
         metaEventId: null,
         idempotentReplay: true,
@@ -212,7 +204,7 @@ export async function POST(request: Request) {
 
     if (
       pending3DS &&
-      pending3DS.buyer_id === sessionUser.id &&
+      pending3DS.buyer_id === buyerId &&
       pending3DS.status === "requires_action" &&
       pending3DS.order_snapshot &&
       typeof pending3DS.order_snapshot === "object" &&
@@ -317,7 +309,7 @@ export async function POST(request: Request) {
       enrichedItems = await enrichOrderItemsWithMasterArt(itemsWithServerPrices);
       const firstNew = enrichedItems[0];
       preparedSnapshot = await prepareOrderAssetsBeforePayment({
-        buyer_id: sessionUser.id,
+        buyer_id: buyerId,
         product_id: firstNew.product_id,
         app_url: getRequestOrigin(request),
         generation_job_id: firstNew.generation_job_id,
@@ -371,7 +363,7 @@ export async function POST(request: Request) {
       let acquired;
       try {
         acquired = await acquireOrResumePaymentIntent({
-          buyerId: sessionUser.id,
+          buyerId,
           provider: adapter.id,
           idempotencyKey: payload.idempotencyKey,
           quote,
@@ -398,6 +390,7 @@ export async function POST(request: Request) {
           return NextResponse.json({
             status: "succeeded",
             order: sanitizeOrderArtworkForBuyer(existingOrder, isAdmin),
+            isGuestOrder,
             trackingId: existingOrder.tracking_id,
             metaEventId: null,
             idempotentReplay: true,
@@ -448,12 +441,13 @@ export async function POST(request: Request) {
                 district: payload.shipping.district,
                 department: payload.shipping.department,
               },
-              buyerId: sessionUser.id,
+              buyerId,
               currency: quote.currency,
             });
         return NextResponse.json({
           status: "succeeded",
           order: sanitizeOrderArtworkForBuyer(recovered.order, isAdmin),
+          isGuestOrder,
           trackingId: recovered.order.tracking_id,
           metaEventId,
           idempotentReplay: recovered.alreadyFinalized,
@@ -462,7 +456,7 @@ export async function POST(request: Request) {
 
       activeIntentId = acquired.intentId;
     } else {
-      if (!acquireChargeLock(sessionUser.id, payload.idempotencyKey)) {
+      if (!acquireChargeLock(buyerId, payload.idempotencyKey)) {
         return NextResponse.json(
           {
             status: "failed",
@@ -475,7 +469,8 @@ export async function POST(request: Request) {
           { status: 409 },
         );
       }
-      memoryLockBuyerId = sessionUser.id;
+      memoryLockBuyerId = buyerId;
+      memoryLockAcquired = true;
       memoryLockIdempotencyKey = payload.idempotencyKey;
     }
 
@@ -489,7 +484,7 @@ export async function POST(request: Request) {
       amountMajor: quote.totalInCurrency,
       amountMinor: quote.amountMinor,
       idempotencyKey: payload.idempotencyKey,
-      buyerId: sessionUser.id,
+      buyerId,
       description: `Apolena - ${totalQty} ${totalQty === 1 ? "Cuadro Personalizado" : "Cuadros Personalizados"}`,
       tokenId: payload.tokenId,
       installments: payload.installments,
@@ -598,7 +593,7 @@ export async function POST(request: Request) {
       createdOrder = finalized.order;
     } else {
       createdOrder = await createOrderWithSplitPayment({
-        buyer_id: sessionUser.id,
+        buyer_id: buyerId,
         product_id: firstEnriched.product_id,
         app_url: getRequestOrigin(request),
         generation_job_id: firstEnriched.generation_job_id,
@@ -644,13 +639,14 @@ export async function POST(request: Request) {
         district: payload.shipping.district,
         department: payload.shipping.department,
       },
-      buyerId: sessionUser.id,
+      buyerId,
       currency: chargeResult.currency,
     });
 
     return NextResponse.json({
       status: "succeeded",
       order: sanitizeOrderArtworkForBuyer(createdOrder, isAdmin),
+      isGuestOrder,
       trackingId: createdOrder.tracking_id,
       metaEventId,
       payment: {
@@ -671,6 +667,18 @@ export async function POST(request: Request) {
         error: err?.message || "unexpected_error_before_charge",
       }).catch(() => null);
     }
+    if (err instanceof OrderValidationError) {
+      return NextResponse.json(
+        {
+          status: "failed",
+          code: err.code,
+          error: err.message,
+          userMessage: err.message,
+          retryable: true,
+        },
+        { status: err.status },
+      );
+    }
     return NextResponse.json(
       {
         status: "failed",
@@ -682,7 +690,7 @@ export async function POST(request: Request) {
       { status: 500 },
     );
   } finally {
-    if (memoryLockBuyerId && memoryLockIdempotencyKey) {
+    if (memoryLockAcquired && memoryLockIdempotencyKey) {
       releaseChargeLock(memoryLockBuyerId, memoryLockIdempotencyKey);
     }
   }

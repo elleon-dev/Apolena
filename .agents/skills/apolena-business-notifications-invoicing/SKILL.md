@@ -29,18 +29,23 @@ Toda notificación por correo electrónico se registra primero en la tabla `emai
 
 3. **Al Despachar Orden al Proveedor de Fabricación (`template = "supplier_production_order"`):**
    - Disparado desde el Dashboard Administrativo (`POST /api/admin/orders/[id]/send-to-supplier`) únicamente cuando `payment_status === "paid_full"`.
-   - Soporta adjuntos binarios en Resend (`attachments` en `dispatchEmailWithResend` / `src/lib/email-service.ts`), enviando la ficha técnica completa y el Archivo Maestro HD con +4 cm por lado.
+   - Soporta adjuntos binarios en Resend (`attachments` en `dispatchEmailWithResend` / `src/lib/email-service.ts`), enviando la ficha técnica completa y el Archivo Maestro HD con +5 cm por lado.
    - Se registra en `email_queue` y actualiza `production_dispatch` + `production_dispatch_history` en `order_items.customizations`.
 
 4. **Al Registrarse una Hoja de Reclamación Virtual (`/libro-de-reclamaciones`):**
    - **Email 1 — Al Consumidor Reclamante (`template = "claim_registered_consumer"`):** Envío formal de copia y código único correlativo (`REC-YYYYMMDD-XXXX`) conforme a la Ley N° 29571 y D.S. N° 011-2011-PCM (plazo de 15 días hábiles).
    - **Email 2 — Al Equipo Legal de Apolena (`template = "claim_registered_admin"`):** Notificación inmediata con todos los detalles y pedido concreto del consumidor para su atención.
 
-5. **Recuperación Automática de Retratos Abandonados (`template = "abandoned_portrait_recovery"`):**
-   - Servicio: `src/lib/abandoned-portrait-recovery.ts` · Plantilla: `src/emails/AbandonedPortraitRecoveryEmail.tsx` · Endpoint: `GET/POST /api/cron/abandoned-portraits` (`vercel.json` cron diario `0 23 * * *` + disparo manual y vista previa en `/dashboard` → Notificaciones mediante `AdminAbandonedRecoveryPanel`).
-   - Elegibilidad: retratos `generation_jobs` con `status = "completed"`, `user_id` válido y activo perteneciente a un cliente regular (**excluye automáticamente cuentas con rol `admin` / `super_admin` y correos listados en `ADMIN_NOTIFICATION_EMAILS` / `SUPER_ADMIN_EMAIL`**), sin `order_items` ni órdenes no canceladas creadas posteriormente al trabajo, dentro de la ventana configurable (por defecto `2 h` a `7 días`).
-   - Idempotencia y Anti-Spam: registra `job_id` dentro de `email_queue.data`; nunca reenvía el mismo `job_id`, limita a 1 correo por usuario por lote y aplica enfriamiento (`cooldownHours = 72 h`) por correo destino.
-   - **Invariante de Marca de Agua:** solo incluye `output_image_url` (vista previa con marca de agua) y jamás `hd_output_image_url` ni `settings.master_variants`; enlaza al estudio en `/products/cuadros-personalizados?job=<id>&step=3` con la promoción activa del catálogo si existe.
+5. **Recuperación Automática de Retratos y Carritos Abandonados (`template = "abandoned_portrait_recovery"`):**
+   - Servicio: `src/lib/abandoned-portrait-recovery.ts` · Plantilla: `src/emails/AbandonedPortraitRecoveryEmail.tsx` · Endpoint Cron: `GET/POST /api/cron/abandoned-portraits` (`vercel.json` cron diario `0 23 * * *` + disparo manual y vista previa integrados en `/dashboard` → **Carritos y Embudo** mediante `AdminAbandonedRecoveryPanel` sincronizado con `AdminAbandonedCartsPanel`).
+   - **Captura de Correo de Primera Vez (`LeadEmailGateModal` + `POST /api/lead-capture` + `GET /api/lead-capture/recover`):**
+     - En `/products/cuadros-personalizados` (Paso 3) y `/products/fotolienzo` (Paso 2), **únicamente la primera vez** que el visitante llega a su vista previa sin sesión activa ni correo conocido (`apolena_lead_email` / `apolena_pending_checkout`), se muestra `LeadEmailGateModal` (`react-hook-form` + `zod` + `FormInput`) sobre la vista previa difuminada solicitando solo su correo electrónico (sin contraseña ni registro).
+     - Al guardarlo, se persiste en `localStorage` (`apolena_lead_email`), se vincula en $O(1)$ a `generation_jobs.guest_email`, se registra en `newsletter_subscribers` y se sincroniza en `lead_recovery_carts`. En adelante jamás se vuelve a pedir: toda nueva creación o cambio en el carrito (`CartProvider`, Fotolienzo y `/checkout`) queda vinculada silenciosamente al mismo correo.
+     - Al crear una orden en `POST /api/orders`, `lead_recovery_carts.converted_at` se marca automáticamente para detener cualquier recordatorio futuro.
+   - Elegibilidad: unifica `generation_jobs` completados de clientes registrados (`user_id`) **y** visitantes con `guest_email`, más sesiones no convertidas de `lead_recovery_carts` (incluyendo **Fotolienzo** y carritos multi-producto), excluyendo cuentas `admin` / `super_admin`, correos administrativos y cualquier correo con orden no cancelada posterior (por `buyer_id` o `order_shippings.email`), dentro de la ventana configurable (`2 h` a `7 días`).
+   - Idempotencia y Anti-Spam: registra `job_id` (o `cart:<id>`) dentro de `email_queue.data`; nunca reenvía el mismo ítem, limita a 1 correo por destinatario por lote y aplica enfriamiento (`cooldownHours = 72 h`) por correo destino.
+   - **Invariante de Marca de Agua y Enlace Mágico:** solo incluye vista previa segura/protegida (jamás `hd_output_image_url` ni `/masters/`); enlaza a `/products/cuadros-personalizados?job=<id>&step=3` o `/checkout?recover=<cartId>` (que restaura automáticamente los ítems del carrito y prellena el correo desde cualquier dispositivo).
+   - **Panel de Carritos y Embudo (`/dashboard` → Operación → Carritos y Embudo):** `AdminAbandonedCartsPanel.tsx` + `GET/POST /api/admin/abandoned-carts` (solo `admin` / `super_admin`) muestra KPIs del embudo (`Generaron retrato → En carrito → En checkout → Compraron`), monto recuperable en `S/`, etapa exacta donde abandonó cada usuario (incluyendo detección automática de `source: "checkout"` en `/checkout`), estado de envío en `email_queue`, copiado de enlace mágico y envío individual de correo de recuperación respetando `newsletter_subscribers.is_active === false`.
 
 6. **Alertas Preventivas de Saldo Bajo en Motores IA (`template = "ai_low_balance_alert"`):**
    - Servicios: `src/lib/ai-balance-shared.ts` + `src/lib/ai-balance-monitor.ts` · UI: `AdminIntegrationsPanel.tsx` + `AiBudgetModal.tsx` (`/dashboard` → Integraciones & APIs) y banner preventivo en `/dashboard` (Gestión de Órdenes).
@@ -48,8 +53,9 @@ Toda notificación por correo electrónico se registra primero en la tabla `emai
    - Descuento en tiempo real: `src/lib/ai-providers.ts` invoca `recordAiImageSpend(slug, 1)` de forma no bloqueante cada vez que un proveedor genera una imagen (incluyendo auto-reintentos del Juez IA).
    - Anti-spam: envía 1 correo automático (a todos los correos en `ADMIN_NOTIFICATION_EMAILS`, `to` + `cc`) al cruzar el umbral mínimo (`low`) y 1 aviso crítico (`critical`) cuando el saldo está próximo a cero; los avisos se rearman automáticamente al registrar una recarga o sincronizar el saldo en `/dashboard`.
 
-7. **Autenticación DNS del Remitente (`notificaciones@apolena.shop` vía Resend):**
+7. **Autenticación DNS del Remitente (`notificaciones@apolena.shop` vía Resend) y Baja Legal en 1 Clic (`GET/POST /api/unsubscribe`):**
    - Para evitar entregas a Spam en Gmail y otros proveedores, el dominio `apolena.shop` (gestionado en GoDaddy DNS) mantiene publicados y verificados los registros **DKIM** (`TXT resend._domainkey`), **SPF** (`CNAME rsend` y `CNAME send`) y **DMARC** (`TXT _dmarc`).
+   - **Pie legal obligatorio en todos los correos (`src/lib/email-unsubscribe.ts` + `dispatchEmailWithResend`):** todo correo saliente inyecta automáticamente al pie el aviso y enlace firmado con HMAC-SHA256 (`?email=...&token=...`) para darse de baja en 1 clic, junto con los encabezados RFC 8058 (`List-Unsubscribe` y `List-Unsubscribe-Post: List-Unsubscribe=One-Click`). Al darse de baja, se marca `newsletter_subscribers.is_active = false` y se excluye automáticamente de futuras campañas y correos de recuperación.
 
 ---
 
@@ -96,7 +102,7 @@ Toda notificación por correo electrónico se registra primero en la tabla `emai
 ## 6. Analítica y Atribución Meta Conversions API (CAPI) + Pixel Híbrido
 
 - **Arquitectura Híbrida sin Duplicidad (`event_id` compartido):**
-  - Servicio servidor: `src/lib/meta-capi.ts` (Meta Graph API `v21.0`, timeout 4s, fail-safe no bloqueante, filtrado de bots, hashing SHA-256 de `em`, `ph` normalizado Perú `51`, `fn`, `ln`, `ct`, `st`, `country`, `external_id`, más IP, User-Agent, `_fbp` y `_fbc`).
+  - Servicio servidor: `src/lib/meta-capi.ts` (Meta Graph API `v21.0`, timeout 4s, fail-safe no bloqueante, filtrado de bots, hashing SHA-256 de `em`, `ph` normalizado Perú `51`, `fn`, `ln`, `ct`, `st`, `country`, `external_id`, más IP, User-Agent, `_fbp` y `_fbc`; registra telemetría throttled cada 60 s en `api_integrations.meta_capi` vía `recordIntegrationSuccess` y reporta `401`/`403` vía `recordIntegrationFailure`).
   - Variables de entorno: `NEXT_PUBLIC_FACEBOOK_PIXEL_ID` (cliente y servidor), `FACEBOOK_PIXEL_ACCESS_TOKEN` (solo servidor) y opcional `FACEBOOK_TEST_EVENT_CODE` (solo pruebas en Meta Events Manager).
   - Cliente: `src/components/MetaPixel.tsx` (montado en `src/app/layout.tsx`, sin `PageView` inline para evitar duplicidad; persiste `_fbc` desde `?fbclid=...` por 90 días) + `src/lib/meta-pixel-client.ts` + puente `POST /api/analytics/meta` validado con Zod.
 - **Eventos del Embudo:**

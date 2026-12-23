@@ -94,12 +94,14 @@ export interface GenerationJobSettings {
   dedicationNote?: string;
   feedback?: GenerationJobFeedback | null;
   dismissed_from_studio?: boolean;
+  client_ip_hash?: string;
   updatedAt?: string;
 }
 
 export interface GenerationJob {
   id: string;
   userId?: string | null;
+  guestEmail?: string | null;
   templateId: string;
   petName: string;
   species: "dog" | "cat" | "both" | "other";

@@ -199,11 +199,17 @@ export async function saveJob(job: GenerationJob): Promise<void> {
         ? (job.settings as unknown as Prisma.InputJsonValue)
         : undefined;
 
+    const normalizedGuestEmail =
+      typeof job.guestEmail === "string" && job.guestEmail.includes("@")
+        ? job.guestEmail.trim().toLowerCase()
+        : null;
+
     await prisma.generationJob.upsert({
       where: { id: job.id },
       create: {
         id: job.id,
         user_id: safeUserId,
+        ...(normalizedGuestEmail ? { guest_email: normalizedGuestEmail } : {}),
         template_id: job.templateId,
         pet_name: job.petName || "Mi Mascota",
         species: job.species || "dog",
@@ -228,6 +234,7 @@ export async function saveJob(job: GenerationJob): Promise<void> {
       },
       update: {
         ...(safeUserId ? { user_id: safeUserId } : {}),
+        ...(normalizedGuestEmail ? { guest_email: normalizedGuestEmail } : {}),
         template_id: job.templateId,
         pet_name: job.petName || "Mi Mascota",
         species: job.species || "dog",

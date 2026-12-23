@@ -1,6 +1,6 @@
 ---
 name: apolena-business-catalog-customization
-description: Contrato transversal del Catálogo de Productos (products, product_images, character_templates), Almacenamiento Cloud (apolena-media), Tabla Oficial de Precios/Medidas 300 DPI +4 cm y Contrato Extensible de OrderItem en Apolena. Para flujos paso a paso de cada producto, consultar apolena-product-*.
+description: Contrato transversal del Catálogo de Productos (products, product_images, character_templates), Almacenamiento Cloud (apolena-media), Tabla Oficial de Precios/Medidas 300 DPI +5 cm y Contrato Extensible de OrderItem en Apolena. Para flujos paso a paso de cada producto, consultar apolena-product-*.
 ---
 
 # Reglas de Negocio Oficiales: Catálogo Transversal y Personalización Extensible
@@ -22,8 +22,9 @@ Este skill define la arquitectura **transversal** del catálogo de productos, pr
     - `fotolienzo` (`/products/fotolienzo`) -> ver `apolena-product-fotolienzo`.
   - Gestión dinámica en `/dashboard` (`PUT /api/admin/settings` con `{ productId, productUpdate }`).
 - **`CharacterTemplate` (`@@map("character_templates")`):**
-  - Catálogo relacional de personajes IA para `cuadros-personalizados` (`slug`, `name`, `character_title`, `category` indexada y **100% dinámica**, con semillas iniciales `Navidad` | `Culturas` | `Personajes` | `Realeza` | `Profesiones` | `Tendencias` y extensible desde `/dashboard` → **Cuadros Personalizados → Categorías** vía `AdminCategoriesSection.tsx` en `customization_config.categories` con soporte de alta, renombrado con actualización en cascada, reordenamiento y eliminación con reasignación segura), `universe`, `description`, `character_image_url`, `fusion_sample_url`, `prompt`, `negative_prompt`, `is_available`, `position`.
+  - Catálogo relacional de personajes IA para `cuadros-personalizados` (`slug`, `name`, `character_title`, `category` indexada y **100% dinámica**, con semillas iniciales `Navidad` | `Culturas` | `Personajes` | `Realeza` | `Profesiones` | `Tendencias` y extensible desde `/dashboard` → **Cuadros Personalizados → Categorías** vía `AdminCategoriesSection.tsx` en `customization_config.categories` con soporte de alta, renombrado con actualización en cascada, reordenamiento y eliminación con reasignación segura), `universe`, `description`, `character_image_url`, `fusion_sample_url`, `lifestyle_preview_url` (almacena retrocompatibilmente las **"Mejores Variantes del Personaje"**, hasta **10 imágenes** externalizadas en `apolena-media/characters/` vía `src/lib/character-variants.ts` — URL única o arreglo JSON — expuestas como `variantPreviewUrls` y rotadas en hover y tap en la landing y el estudio), `prompt`, `negative_prompt`, `is_available`, `position`.
   - **Ordenamiento en 3 Niveles (`sortCharactersByPriority`):** 1) Pines manuales Drag & Drop (`CHARACTER_ORDER_CONFIG.pinnedSlugs` vía `POST /api/admin/characters/reorder`), 2) Likes DESC (`CHARACTER_ENGAGEMENT` vía `/api/characters/engagement`), 3) Fecha de creación DESC (`created_at DESC`).
+  - **Galería Curada de Resultados Reales en Hover (`CHARACTER_SHOWCASE_GALLERY`):** administrable con 1 clic desde la ficha de cada orden en `/dashboard` (`CuadroOrderSpecCard` → `GET/POST /api/admin/characters/showcase` + `src/lib/character-showcase.ts`, máx. 5 retratos web seguros por personaje, jamás `/masters/` ni base64). Se renderiza en `CharacterHoverGalleryOverlay` (carga diferida al hacer hover, 0 KB iniciales) rotando estilo Stories junto a `lifestyle_preview_url` en la landing y `/products/cuadros-personalizados`.
   - Asistente de alta rápida en `/api/admin/analyze-character` (100% neutro respecto a especie, sin exponer campo técnico de prompt al admin).
 - **`ProductImage` (`@@map("product_images")`):** galería por `product_id` ordenada por `position`.
 
@@ -53,13 +54,13 @@ Gestionado desde `src/lib/image-storage.ts` (prohibido persistir Base64 en Postg
    - **Foto Lienzo - Estilo 3D (`canvas-bastidor`):** + S/ 0.00 (Incluido).
    - **Marco Minimalista Negro / Natural / Blanco:** + S/ 45.00.
    - **Marco Madera Gold (`frame-wood-gold`):** + S/ 55.00.
-3. **Regla de Remangado de Imprenta (`CANVAS_WRAP_BLEED_CM = 4`):**
-   - Al exportar el Archivo Maestro HD para imprenta desde `/dashboard` (`exportPrintReadyImage` / `resolvePrintBleedSpec`), se agregan automáticamente **+4 cm en espejo (*Mirror Gallery Wrap*) en los 4 lados** (+8 cm ancho, +8 cm alto), sin líneas guía visibles, respetando orientación vertical u horizontal (`cm_dimensions`).
+3. **Regla de Remangado de Imprenta (`CANVAS_WRAP_BLEED_CM = 5`):**
+   - Al exportar el Archivo Maestro HD para imprenta desde `/dashboard` (`exportPrintReadyImage` / `resolvePrintBleedSpec`), se agregan automáticamente **+5 cm en espejo (*Mirror Gallery Wrap*) en los 4 lados** (+10 cm ancho, +10 cm alto), sin líneas guía visibles, respetando orientación vertical u horizontal (`cm_dimensions`).
    - El **Recuerdo Digital HD** para el cliente post-entrega (`delivered`/`completed` + `paid_full`) se exporta con `bleedCm = 0`.
 4. **Inscripción Opcional de Nombre (`pet_inscription`):**
    - Si `pet_inscription.enabled === true` y `pet_name` no está vacío, se renderiza en tipografía Brush (`Kaushan Script` / `Caveat`), esquina inferior derecha en diagonal `-6°/-7°` con contraste de 3 capas (halo difuso + trazo fino detrás del relleno + relleno principal) gestionado de forma centralizada en `src/lib/pet-inscription.ts` y `PetInscriptionColorPicker.tsx`.
    - Colores curados soportados en `pet_inscription.color`: `"white"` (por defecto, retrocompatible con órdenes históricas), `"gold"` (Dorado Apolena), `"green"` (Verde Apolena `#174B3D` con halo marfil) y `"dark"` (Negro / Grafito con halo claro). Se aplica de forma idéntica en vista previa, muestra, tarjeta compartible, Archivo Maestro HD 300 DPI y Recuerdo Digital HD.
-   - **Regla de no-espejo en imprenta:** En `exportPrintReadyImage`, el nombre se dibuja **después** de generar los bordes en espejo de `+4 cm` y recortado al área frontal útil `(bleedPxX, bleedPxY, faceW, faceH)`, evitando que el texto aparezca reflejado al revés en los bordes laterales/inferior del bastidor.
+   - **Regla de no-espejo en imprenta:** En `exportPrintReadyImage`, el nombre se dibuja **después** de generar los bordes en espejo de `+5 cm` y recortado al área frontal útil `(bleedPxX, bleedPxY, faceW, faceH)`, evitando que el texto aparezca reflejado al revés en los bordes laterales/inferior del bastidor.
 
 ---
 

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getJobById, updateJobSettings } from "@/lib/supabase";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, isAdminRole } from "@/lib/auth";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
 import type { GenerationJobSettings } from "@/lib/types";
 
@@ -32,7 +32,7 @@ export async function GET(
         { status: 401 },
       );
     }
-    if (sessionUser.id !== job.userId) {
+    if (sessionUser.id !== job.userId && !isAdminRole(sessionUser.role)) {
       return NextResponse.json(
         {
           success: false,
@@ -43,10 +43,13 @@ export async function GET(
     }
   }
 
-  // Never expose the clean unwatermarked hdOutputImageUrl to the public studio endpoint
+  // Never expose the clean unwatermarked hdOutputImageUrl or internal IP hash to the public studio endpoint
+  const { client_ip_hash: _omitIpHash, ...publicSettings } =
+    job.settings || {};
   const safeClientJob = {
     ...job,
     hdOutputImageUrl: job.outputImageUrl,
+    settings: job.settings ? publicSettings : undefined,
   };
 
   return NextResponse.json({

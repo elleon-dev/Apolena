@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 
 export const SESSION_COOKIE_NAME = "apolena_session";
+export const SESSION_HINT_COOKIE_NAME = "apolena_auth_hint";
 
 export const SUPER_ADMIN_EMAIL = "nmoriano26@gmail.com";
 

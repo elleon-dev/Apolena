@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { SESSION_COOKIE_NAME } from "@/lib/auth";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
 import { reserveCouponUsageTx } from "@/lib/coupons";
 import { resolveBestDiscountOrder } from "@/lib/pricing-discounts";
@@ -8,6 +7,7 @@ import {
   getAuthoritativeSessionUser,
   getOrdersByBuyer,
   materializeOrderInTransaction,
+  OrderValidationError,
   PaymentMethod,
   prepareOrderAssetsBeforePayment,
   runPostOrderSideEffects,
@@ -36,14 +36,17 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    let sessionUser = await getAuthoritativeSessionUser(request);
-    let newSessionToken: string | null = null;
+    const sessionUser = await getAuthoritativeSessionUser(request).catch(
+      () => null,
+    );
 
     const shipping = body.shipping;
+    const trimmedEmail =
+      typeof shipping?.email === "string" ? shipping.email.trim() : "";
     if (
       !shipping?.name ||
       !shipping?.phone ||
-      !shipping?.email ||
+      !trimmedEmail ||
       !shipping?.address ||
       !shipping?.district
     ) {
@@ -51,6 +54,16 @@ export async function POST(request: Request) {
         {
           error:
             "Completa todos tus datos de contacto y dirección de entrega para el delivery.",
+        },
+        { status: 400 },
+      );
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      return NextResponse.json(
+        {
+          error:
+            "Ingresa un correo electrónico válido para enviarte tu código de orden y seguimiento.",
         },
         { status: 400 },
       );
@@ -76,18 +89,6 @@ export async function POST(request: Request) {
             "Se requiere un cupón del 100% válido para confirmar una orden de cortesía sin cobro.",
         },
         { status: 400 },
-      );
-    }
-
-    // Seguridad e integridad de cuentas: Se exige autenticación previa para generar la orden
-    if (!sessionUser) {
-      return NextResponse.json(
-        {
-          error:
-            "Debes iniciar sesión o registrar tu cuenta antes de completar tu pedido. Esto garantiza el seguimiento seguro y resguardo de tus obras.",
-          requires_auth: true,
-        },
-        { status: 401 },
       );
     }
 
@@ -150,7 +151,7 @@ export async function POST(request: Request) {
 
     const firstEnriched = enrichedItems[0];
     const orderInput = {
-      buyer_id: sessionUser.id,
+      buyer_id: sessionUser ? sessionUser.id : null,
       product_id: firstEnriched.product_id,
       app_url: getRequestOrigin(request),
       generation_job_id: firstEnriched.generation_job_id,
@@ -169,7 +170,7 @@ export async function POST(request: Request) {
       shipping: {
         name: shipping.name,
         phone: shipping.phone,
-        email: shipping.email,
+        email: trimmedEmail,
         address: shipping.address,
         department: shipping.department || "Lima",
         province: shipping.province || "Lima",
@@ -239,35 +240,36 @@ export async function POST(request: Request) {
       createdOrder,
       enrichedItems,
       shipping: {
-        email: shipping.email,
+        email: trimmedEmail,
         phone: shipping.phone,
         name: shipping.name,
         district: shipping.district,
         department: shipping.department,
       },
-      buyerId: sessionUser.id,
+      buyerId: sessionUser?.id || null,
       currency: "PEN",
     });
 
-    const isAdmin =
-      sessionUser.role === "admin" || sessionUser.role === "super_admin";
-    const response = NextResponse.json({
+    const isAdmin = Boolean(
+      sessionUser &&
+        (sessionUser.role === "admin" || sessionUser.role === "super_admin"),
+    );
+    return NextResponse.json({
       order: sanitizeOrderArtworkForBuyer(createdOrder, isAdmin),
       trackingId: createdOrder.tracking_id,
       metaEventId,
+      isGuestOrder: !sessionUser,
     });
-
-    if (newSessionToken) {
-      response.cookies.set(SESSION_COOKIE_NAME, newSessionToken, {
-        httpOnly: true,
-        sameSite: "lax",
-        path: "/",
-        maxAge: 60 * 60 * 24 * 7,
-      });
-    }
-
-    return response;
   } catch (error: any) {
+    if (error instanceof OrderValidationError) {
+      return NextResponse.json(
+        {
+          error: error.message,
+          code: error.code,
+        },
+        { status: error.status },
+      );
+    }
     return NextResponse.json(
       { error: error?.message || "No se pudo generar la orden de compra." },
       { status: 500 },
