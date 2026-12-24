@@ -4,7 +4,7 @@ import React from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
-import { Instagram, ShieldCheck, Truck } from "lucide-react";
+import { BookOpen, Instagram, ShieldCheck, Truck } from "lucide-react";
 
 const FooterNewsletterForm = dynamic(
   () => import("@/components/FooterNewsletterForm"),
@@ -188,7 +188,7 @@ export function Footer() {
                     href="/terminos"
                     className="hover:text-[#c6a26c] transition-colors"
                   >
-                    Términos
+                    Términos y Condiciones
                   </Link>
                 </li>
                 <li>
@@ -196,15 +196,24 @@ export function Footer() {
                     href="/privacidad"
                     className="hover:text-[#c6a26c] transition-colors"
                   >
-                    Privacidad
+                    Política de Privacidad
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/terminos#cambios-y-devoluciones"
+                    className="hover:text-[#c6a26c] transition-colors"
+                  >
+                    Cambios y Devoluciones
                   </Link>
                 </li>
                 <li>
                   <Link
                     href="/libro-de-reclamaciones"
-                    className="hover:text-[#c6a26c] transition-colors"
+                    className="inline-flex items-center gap-1.5 text-[#f0d59c] hover:text-white font-semibold transition-colors"
                   >
-                    Reclamaciones
+                    <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                    <span>Libro de Reclamaciones</span>
                   </Link>
                 </li>
               </ul>
@@ -230,16 +239,22 @@ export function Footer() {
               <ShieldCheck className="w-3.5 h-3.5 text-[#c6a26c] shrink-0" />
               <span>Pagos verificados en Perú:</span>
             </span>
-            {["Yape", "Plin", "Transferencia BCP / Interbancaria"].map(
-              (method) => (
-                <span
-                  key={method}
-                  className="px-2.5 py-0.5 rounded-full bg-[#11382D] border border-[#c6a26c]/35 text-[11px] font-semibold text-white/90"
-                >
-                  {method}
-                </span>
-              ),
-            )}
+            {[
+              "Visa",
+              "Mastercard",
+              "Amex",
+              "Diners",
+              "Yape",
+              "Plin",
+              "Transferencia BCP",
+            ].map((method) => (
+              <span
+                key={method}
+                className="px-2.5 py-0.5 rounded-full bg-[#11382D] border border-[#c6a26c]/35 text-[11px] font-semibold text-white/90"
+              >
+                {method}
+              </span>
+            ))}
           </div>
 
           <span className="inline-flex items-center justify-center sm:justify-end gap-1.5 text-[11px] text-white/80">
@@ -248,9 +263,15 @@ export function Footer() {
           </span>
         </div>
 
-        {/* Copyright */}
-        <div className="border-t border-white/10 pt-4 text-center sm:text-left text-xs text-white/65">
-          <p>© {currentYear} Apolena · Todos los derechos reservados.</p>
+        {/* Copyright e Información Fiscal Legal */}
+        <div className="border-t border-white/10 pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-center sm:text-left text-[11px] sm:text-xs text-white/70">
+          <p>
+            © {currentYear} Apolena · Titular: Aldo Ticlla Valiente · RUC:
+            10487276958 · Jirón Vigil 265, Barranco, Lima, Perú
+          </p>
+          <p className="text-white/65">
+            apolenaperu@gmail.com · +51 993 920 853
+          </p>
         </div>
       </div>
     </footer>

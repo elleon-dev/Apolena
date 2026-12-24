@@ -2716,6 +2716,26 @@ export default function personalizedWallArt() {
                         <p className="text-xs text-stone-500">
                           JPG, PNG o WEBP
                         </p>
+                        <button
+                          type="button"
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            if (isValidatingPetPhoto) return;
+                            try {
+                              const res = await fetch("/samples/dog-sample.jpg");
+                              const blob = await res.blob();
+                              const sampleFile = new File(
+                                [blob],
+                                "mascota-ejemplo.jpg",
+                                { type: blob.type || "image/jpeg" },
+                              );
+                              readAndCompressImage(sampleFile, setPetImage);
+                            } catch {}
+                          }}
+                          className="mt-3 text-xs font-semibold text-[#174B3D] hover:underline underline-offset-4 cursor-pointer"
+                        >
+                          ¿Sin foto a la mano? Probar con foto de ejemplo
+                        </button>
                         {fusionError && (
                           <div className="mt-3 max-w-sm rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium leading-relaxed text-red-700">
                             {fusionError}
