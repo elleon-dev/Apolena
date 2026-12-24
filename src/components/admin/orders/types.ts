@@ -172,6 +172,11 @@ export const ORDER_ITEM_STATUS_META: Record<
     shortLabel: "Entregado",
     badgeClass: "bg-sage-100 text-sage-800 border-sage-200",
   },
+  cancelled: {
+    label: "Cancelado / Anulado",
+    shortLabel: "Cancelado",
+    badgeClass: "bg-rose-50 text-rose-700 border-rose-200",
+  },
 };
 
 export function getOrderItemStatusMeta(status?: string | null) {

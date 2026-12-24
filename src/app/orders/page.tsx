@@ -534,7 +534,15 @@ export default function CommonUserOrdersPage() {
                           )}
                         </button>
 
-                        {order.status === "delivered" || order.status === "completed" ? (
+                        {order.status === "cancelled" ||
+                        order.payment_status === "refunded" ? (
+                          <span className="text-xs px-3 py-1 rounded-full bg-rose-50 text-rose-700 font-semibold border border-rose-200">
+                            {order.payment_status === "refunded"
+                              ? "Cancelada · Reembolsada"
+                              : "Orden Cancelada"}
+                          </span>
+                        ) : order.status === "delivered" ||
+                          order.status === "completed" ? (
                           <span className="text-xs px-3 py-1 rounded-full bg-[#174B3D] text-white font-bold flex items-center gap-1">
                             <CheckCircle2 className="w-3.5 h-3.5 text-[#c6a26c]" />
                             <span>Entregado · Completado</span>
@@ -582,6 +590,7 @@ export default function CommonUserOrdersPage() {
 
                     <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
                       {order.status === "pending" &&
+                        order.payment_status !== "refunded" &&
                         user &&
                         Boolean(order.buyer_id && user.id === order.buyer_id) && (
                           <button

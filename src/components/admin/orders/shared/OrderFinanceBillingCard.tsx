@@ -67,9 +67,22 @@ export function OrderFinanceBillingCard({
         </div>
         <div className="flex justify-between font-bold text-stone-900 pt-1 border-t border-cream-100 text-sm">
           <span>Total Orden:</span>
-          <span>S/ {order.total_amount.toFixed(2)}</span>
+          <span
+            className={
+              order.payment_status === "refunded"
+                ? "line-through text-stone-400"
+                : ""
+            }
+          >
+            S/ {order.total_amount.toFixed(2)}
+          </span>
         </div>
-        {order.remaining_amount > 0 ? (
+        {order.payment_status === "refunded" ? (
+          <div className="flex justify-between text-[11px] text-rose-700 font-semibold pt-1">
+            <span>Estado Financiero:</span>
+            <span>Reembolsado al cliente</span>
+          </div>
+        ) : order.remaining_amount > 0 ? (
           <>
             <div className="flex justify-between text-[11px] text-sage-700 font-semibold pt-1">
               <span>1er 50% Adelanto:</span>
@@ -193,9 +206,17 @@ export function OrderFinanceBillingCard({
                 </div>
               </div>
             ) : isOnlineGateway ? (
-              <div className="pt-1.5 mt-1 border-t border-cream-100 flex flex-wrap items-center justify-between gap-2 text-[10px] text-emerald-800 font-semibold">
+              <div
+                className={`pt-1.5 mt-1 border-t border-cream-100 flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold ${
+                  tx.status === "refunded"
+                    ? "text-rose-700"
+                    : "text-emerald-800"
+                }`}
+              >
                 <span>
-                  Cobro verificado automáticamente por pasarela ({tx.currency || "PEN"})
+                  {tx.status === "refunded"
+                    ? `Cobro reembolsado / anulado en pasarela (${tx.currency || "PEN"})`
+                    : `Cobro verificado automáticamente por pasarela (${tx.currency || "PEN"})`}
                 </span>
                 {meta?.authorizationCode && (
                   <span className="font-mono text-stone-600">

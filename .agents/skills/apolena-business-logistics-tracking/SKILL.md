@@ -33,7 +33,7 @@ Toda orden generada en `orders` posee:
 
 ## 2. Máquina de Estados Oficial y Flujo Guiado Obligatorio (`Pendiente` → `En Fabricación` → `En Camino` → `Entregado`)
 
-El seguimiento visual (`OrderTrackingStepper`) y los cards KPI superiores del Dashboard (`/dashboard`: `Pendientes` | `En Fabricación` | `En Camino` | `Entregados` | `Volumen Total Órdenes`) operan sobre **4 estados lineales con transiciones estrictamente guiadas** (en el encabezado del expediente de orden, los tags `Pendiente`, `En Fabricación` y `En Camino` son solo informativos/no clicables; únicamente el tag `Entregado` es clicable cuando la orden está `En Camino`, abriendo un modal de confirmación):
+El seguimiento visual (`OrderTrackingStepper`) y los cards KPI superiores del Dashboard (`/dashboard`: `Pendientes` | `En Fabricación` | `En Camino` | `Entregados` | `Canceladas` | `Volumen Total Órdenes`) operan sobre **4 estados lineales con transiciones estrictamente guiadas** más el estado de excepción `cancelled` (en el encabezado del expediente de orden, los tags `Pendiente`, `En Fabricación` y `En Camino` son solo informativos/no clicables; únicamente el tag `Entregado` es clicable cuando la orden está `En Camino`, abriendo un modal de confirmación). `Volumen Total Órdenes` se calcula mediante `computeOrderDashboardMetrics` (`src/lib/orders-metrics.ts`) con 2 decimales exactos (`formatMoney(totalRevenuePen, "PEN")`) y excluye siempre las órdenes con `status === "cancelled"` o `payment_status === "refunded"`:
 
 ### Estado 1 — Pendiente (`status = "pending"`) — Estado Inicial Obligatorio
 
@@ -60,7 +60,11 @@ El seguimiento visual (`OrderTrackingStepper`) y los cards KPI superiores del Da
 - **Cierre automático:** Cuando `status === "delivered"` (o el estado histórico `"completed"`) **Y** `payment_status === "paid_full"`, la orden se considera culminada: registra `delivered_at` y `completed_at`, habilita al usuario para dejar su reseña en `reviews` y desbloquea automáticamente la descarga del **Recuerdo Digital HD (sin marca de agua, sin el margen de +4 cm de imprenta y con el nombre de la mascota únicamente si el cliente lo activó)**.
 - Las órdenes históricas en estado `completed` se agrupan y cuentan junto con `delivered` en los KPIs y filtros de `/dashboard` y `/orders`.
 
-_(Estado adicional de excepción: `cancelled` si una orden es anulada por administración antes de su entrega)._
+### Estado de Excepción — Cancelada / Reembolsada (`status = "cancelled"` y/o `payment_status = "refunded"`)
+
+- **Disparadores:** Anulación manual por administración (`cancel_order`) **o** recepción automática de webhook de reembolso de pasarela (`refund.creation.succeeded` → `markIntentRefundedFromWebhook` en `src/lib/payments/payment-orchestrator.ts`).
+- **Transición automática por reembolso:** Cuando llega un reembolso de pasarela sobre una orden que aún no fue entregada (`status` distinto de `delivered` / `completed`), la transacción marca `payment_intents.status = "refunded"`, `payment_transactions.status = "refunded"`, `orders.payment_status = "refunded"` y transiciona atómicamente `orders.status`, `order_packages.status` y `order_items.status` a **`"cancelled"`**, emitiendo además `broadcastAdminOrderEvent` para refrescar `/dashboard` en tiempo real. Si una orden ya entregada recibe un reembolso posterior, conserva su historial logístico (`delivered`/`completed`) marcando `payment_status = "refunded"`.
+- **Conteo KPI y filtros (`/dashboard`, `/orders`, `/track`):** Las órdenes canceladas o reembolsadas jamás se cuentan en `Pendientes`, `Atención Prioritaria` ni `Volumen Total Órdenes`; se agrupan en el KPI y filtro dedicado **`Canceladas`** y muestran el estado **`Cancelada · Reembolsada`** en tarjetas, `OrderTrackingStepper`, `OrderFinanceBillingCard` y vistas de cliente.
 
 ---
 

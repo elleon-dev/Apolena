@@ -56,6 +56,13 @@ import { OrderTrackingStepper } from "@/components/OrderTrackingStepper";
 import { parseDeliveryPinFromOrder } from "@/lib/delivery-location";
 import { useCharacterEngagement } from "@/hooks/useCharacterEngagement";
 import { useRealtimeAdminOrders } from "@/hooks/useRealtimeAdminOrders";
+import { formatMoney } from "@/lib/payments/currencies";
+import {
+  computeOrderDashboardMetrics,
+  isOrderCancelledOrRefunded,
+  matchesOrderStatusFilter,
+  type OrderDashboardStatusFilter,
+} from "@/lib/orders-metrics";
 import {
   Shield,
   ShieldCheck,
@@ -114,6 +121,7 @@ import {
   ArrowUp,
   ArrowDown,
   Tag,
+  XCircle,
 } from "lucide-react";
 import type {
   OrderRecord,
@@ -164,7 +172,7 @@ interface SessionUser {
  * las órdenes recientes/pendientes que requieren atención inmediata.
  */
 function getOrderOperationalPriority(order: OrderRecord): number {
-  if (order.status === "cancelled") return 99;
+  if (isOrderCancelledOrRefunded(order)) return 99;
   if (order.status === "delivered" || order.status === "completed") return 50;
   // Si aún falta verificar el pago, máxima alerta (Prioridad 1)
   if (order.payment_status === "partial_pending") return 1;
@@ -389,14 +397,8 @@ export default function AdminDashboardPage() {
 
   // Filters & Modal for Orders
   const [orderSearch, setOrderSearch] = useState("");
-  const [orderStatusFilter, setOrderStatusFilter] = useState<
-    | "priority_all"
-    | "active_pending"
-    | "pending"
-    | "manufacturing"
-    | "in_transit"
-    | "delivered"
-  >("priority_all");
+  const [orderStatusFilter, setOrderStatusFilter] =
+    useState<OrderDashboardStatusFilter>("priority_all");
   const [orderProductTypeFilter, setOrderProductTypeFilter] = useState<
     "all" | ProductType
   >("all");
@@ -1273,14 +1275,14 @@ export default function AdminDashboardPage() {
         : orders.filter((o) =>
             getOrderProductTypes(o).includes(orderProductTypeFilter),
           );
+    const scopedMetrics = computeOrderDashboardMetrics(scoped);
     return {
-      all: scoped.length,
-      pending: scoped.filter((o) => o.status === "pending").length,
-      manufacturing: scoped.filter((o) => o.status === "manufacturing").length,
-      in_transit: scoped.filter((o) => o.status === "in_transit").length,
-      delivered: scoped.filter(
-        (o) => o.status === "delivered" || o.status === "completed",
-      ).length,
+      all: scopedMetrics.all,
+      pending: scopedMetrics.pending,
+      manufacturing: scopedMetrics.manufacturing,
+      in_transit: scopedMetrics.in_transit,
+      delivered: scopedMetrics.delivered,
+      cancelled: scopedMetrics.cancelled,
     };
   }, [orders, orderProductTypeFilter]);
 
@@ -1293,20 +1295,8 @@ export default function AdminDashboardPage() {
         return false;
       }
 
-      if (orderStatusFilter === "active_pending") {
-        if (
-          order.status === "delivered" ||
-          order.status === "completed" ||
-          order.status === "cancelled"
-        ) {
-          return false;
-        }
-      } else if (orderStatusFilter === "delivered") {
-        if (order.status !== "delivered" && order.status !== "completed") {
-          return false;
-        }
-      } else if (orderStatusFilter !== "priority_all") {
-        if (order.status !== orderStatusFilter) return false;
+      if (!matchesOrderStatusFilter(order, orderStatusFilter)) {
+        return false;
       }
 
       const q = orderSearch.trim().toLowerCase();
@@ -2526,23 +2516,16 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
     }
   };
 
-  // KPI Counters
-  const totalPending = orders.filter((o) => o.status === "pending").length;
-  const totalManufacturing = orders.filter(
-    (o) => o.status === "manufacturing",
-  ).length;
-  const totalInTransit = orders.filter((o) => o.status === "in_transit").length;
-  const totalDelivered = orders.filter(
-    (o) => o.status === "delivered" || o.status === "completed",
-  ).length;
-  const totalActivePending =
-    totalPending + totalManufacturing + totalInTransit;
-  const totalUnverifiedAdvance = orders.filter(
-    (o) => o.payment_status === "partial_pending" && o.status !== "cancelled",
-  ).length;
-  const totalRevenuePen = orders
-    .filter((o) => o.status !== "cancelled")
-    .reduce((acc, o) => acc + Number(o.total_amount || 0), 0);
+  // KPI Counters (excluyen órdenes canceladas/reembolsadas de pendientes y volumen de ventas)
+  const orderMetrics = computeOrderDashboardMetrics(orders);
+  const totalPending = orderMetrics.pending;
+  const totalManufacturing = orderMetrics.manufacturing;
+  const totalInTransit = orderMetrics.in_transit;
+  const totalDelivered = orderMetrics.delivered;
+  const totalCancelled = orderMetrics.cancelled;
+  const totalActivePending = orderMetrics.activePending;
+  const totalUnverifiedAdvance = orderMetrics.unverifiedAdvance;
+  const totalRevenuePen = orderMetrics.totalRevenuePen;
 
   // Guardia estricta en cliente: Jamás renderizar el Dashboard Administrativo si no es admin o super_admin verificado
   if (isLoading || !currentUser || !isAdminRole(currentUser.role)) {
@@ -2712,7 +2695,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
 
           {/* KPI METRICS STRIP (VISIBLE EN GESTIÓN DE ÓRDENES) */}
           {activeTab === "orders" && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3.5">
               <button
                 type="button"
                 onClick={() => {
@@ -2794,12 +2777,45 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                 </p>
               </button>
 
-              <div className="col-span-2 sm:col-span-1 bg-white border border-cream-200 rounded-2xl p-4 sm:p-5 shadow-soft">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("orders");
+                  setOrderStatusFilter("cancelled");
+                }}
+                className={`text-left bg-white border rounded-2xl p-4 sm:p-5 shadow-soft transition-all hover:border-rose-400 cursor-pointer ${
+                  orderStatusFilter === "cancelled" && activeTab === "orders"
+                    ? "border-rose-500 ring-2 ring-rose-500/15"
+                    : totalCancelled > 0
+                      ? "border-rose-200"
+                      : "border-cream-200"
+                }`}
+              >
+                <span
+                  className={`text-[11px] font-semibold block ${
+                    totalCancelled > 0 ? "text-rose-700" : "text-stone-500"
+                  }`}
+                >
+                  Canceladas
+                </span>
+                <p
+                  className={`font-serif text-2xl sm:text-3xl font-bold mt-1 ${
+                    totalCancelled > 0 ? "text-rose-700" : "text-stone-900"
+                  }`}
+                >
+                  {totalCancelled}
+                </p>
+              </button>
+
+              <div
+                title="Suma exacta de órdenes vigentes (excluye canceladas y reembolsadas)"
+                className="bg-white border border-cream-200 rounded-2xl p-4 sm:p-5 shadow-soft"
+              >
                 <span className="text-[11px] font-medium text-stone-500 block">
                   Volumen Total Órdenes
                 </span>
-                <p className="font-serif text-2xl sm:text-3xl font-bold text-stone-900 mt-1">
-                  S/ {totalRevenuePen.toFixed(0)}
+                <p className="font-serif text-2xl sm:text-3xl font-bold text-stone-900 mt-1 tabular-nums">
+                  {formatMoney(totalRevenuePen, "PEN")}
                 </p>
               </div>
             </div>
@@ -3054,6 +3070,10 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                       id: "delivered",
                       label: `Entregados (${scopedStatusCounts.delivered})`,
                     },
+                    {
+                      id: "cancelled",
+                      label: `Canceladas (${scopedStatusCounts.cancelled})`,
+                    },
                   ].map((tab) => (
                     <button
                       key={tab.id}
@@ -3161,16 +3181,25 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                   const productEntry = resolveOrderProductEntry(order);
                   const ProductCardContent = productEntry.CardContent;
                   const isBusy = updatingOrderId === order.id;
+                  const isCancelledOrRefunded = isOrderCancelledOrRefunded(order);
                   const isPendingOrder =
                     order.status !== "delivered" &&
                     order.status !== "completed" &&
-                    order.status !== "cancelled";
+                    !isCancelledOrRefunded;
                   const needsAdvanceVerification =
                     order.payment_status === "partial_pending" &&
-                    order.status !== "cancelled";
+                    !isCancelledOrRefunded;
 
-                  const stepBadge =
-                    order.status === "pending"
+                  const stepBadge = isCancelledOrRefunded
+                    ? {
+                        label:
+                          order.payment_status === "refunded"
+                            ? "Cancelada · Reembolsada"
+                            : "Cancelada",
+                        cls: "bg-rose-50 text-rose-700 border-rose-200",
+                        progress: 0,
+                      }
+                    : order.status === "pending"
                       ? {
                           label: "Pendiente",
                           cls: "bg-amber-100 text-amber-900 border-amber-300",
@@ -3188,21 +3217,15 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                               cls: "bg-sky-50 text-sky-800 border-sky-200",
                               progress: 2,
                             }
-                          : order.status === "cancelled"
-                            ? {
-                                label: "Cancelada",
-                                cls: "bg-rose-50 text-rose-700 border-rose-200",
-                                progress: 0,
-                              }
-                            : {
-                                label:
-                                  order.remaining_amount > 0 &&
-                                  order.payment_status !== "paid_full"
-                                    ? "Entregado (Cobrar Saldo)"
-                                    : "Entregado",
-                                cls: "bg-sage-100 text-sage-800 border-sage-200",
-                                progress: 3,
-                              };
+                          : {
+                              label:
+                                order.remaining_amount > 0 &&
+                                order.payment_status !== "paid_full"
+                                  ? "Entregado (Cobrar Saldo)"
+                                  : "Entregado",
+                              cls: "bg-sage-100 text-sage-800 border-sage-200",
+                              progress: 3,
+                            };
 
                   return (
                     <div
@@ -3334,7 +3357,13 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                             Total & Estado Pago
                           </span>
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-bold text-stone-900 whitespace-nowrap">
+                            <span
+                              className={`font-bold whitespace-nowrap ${
+                                order.payment_status === "refunded"
+                                  ? "line-through text-stone-400"
+                                  : "text-stone-900"
+                              }`}
+                            >
                               S/ {order.total_amount.toFixed(2)}
                             </span>
                             <span
@@ -3513,7 +3542,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                               >
                                 <CheckCircle2 className="w-3 h-3" />
                                 <span>
-                                  {`Confirmar Saldo (S/ ${order.remaining_amount.toFixed(0)})`}
+                                  {`Confirmar Saldo (S/ ${order.remaining_amount.toFixed(2)})`}
                                 </span>
                               </button>
                             )}
@@ -3533,7 +3562,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
 
                           {/* Botón Editar Tracking & Courier (habilitado desde En Fabricación en adelante) */}
                           {order.status !== "pending" &&
-                            order.status !== "cancelled" && (
+                            !isCancelledOrRefunded && (
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -7597,7 +7626,19 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    {selectedOrder.status === "pending" && (
+                    {isOrderCancelledOrRefunded(selectedOrder) && (
+                      <span className="px-3.5 py-2 rounded-full border bg-rose-50 text-rose-700 border-rose-200 font-semibold flex items-center gap-1.5 shadow-soft select-none cursor-default">
+                        <XCircle className="w-3.5 h-3.5" />
+                        <span>
+                          {selectedOrder.payment_status === "refunded"
+                            ? "Cancelada · Reembolsada"
+                            : "Cancelada"}
+                        </span>
+                      </span>
+                    )}
+
+                    {selectedOrder.status === "pending" &&
+                      !isOrderCancelledOrRefunded(selectedOrder) && (
                       <span
                         title="Se completa automáticamente al verificar el pago 100%"
                         className="px-3.5 py-2 rounded-full border bg-amber-100 text-amber-900 border-amber-300 font-semibold flex items-center gap-1.5 shadow-soft select-none cursor-default"

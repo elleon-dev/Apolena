@@ -9,6 +9,7 @@ import {
   type PreparedOrderSnapshot,
   type PreverifiedGatewayPaymentInput,
 } from "@/lib/db-service";
+import { broadcastAdminOrderEvent } from "@/lib/realtime-broadcast";
 import {
   releaseCouponUsageTx,
   reserveCouponUsageTx,
@@ -705,13 +706,15 @@ export async function authorizeIntentFromWebhookAndFinalize(
 
 /**
  * Marca atómicamente (FOR UPDATE) un PaymentIntent como `refunded` desde webhook,
- * liberando el cupón una sola vez aunque lleguen múltiples webhooks concurrentes.
+ * liberando el cupón una sola vez aunque lleguen múltiples webhooks concurrentes,
+ * sincronizando la orden (y sus paquetes/ítems a `cancelled` si aún no fue entregada)
+ * y notificando en tiempo real al dashboard administrativo.
  */
 export async function markIntentRefundedFromWebhook(
   intentId: string,
   eventType: string,
 ): Promise<boolean> {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const locked = await tx.$queryRaw<
       Array<{
         id: string;
@@ -728,7 +731,7 @@ export async function markIntentRefundedFromWebhook(
     `;
     const row = locked[0];
     if (!row || row.status === "refunded") {
-      return false;
+      return { refunded: false as const, orderId: null, orderCode: null };
     }
 
     if (row.coupon_reserved && row.coupon_code) {
@@ -745,19 +748,62 @@ export async function markIntentRefundedFromWebhook(
       },
     });
 
+    let orderCode: string | null = null;
+
     if (row.order_id) {
       await tx.paymentTransaction.updateMany({
         where: { order_id: row.order_id },
         data: { status: "refunded" },
       });
+
+      const existingOrder = await tx.order.findUnique({
+        where: { id: row.order_id },
+        select: { id: true, order_code: true, status: true },
+      });
+      orderCode = existingOrder?.order_code || null;
+
+      const shouldCancelLifecycle = existingOrder
+        ? existingOrder.status !== "delivered" &&
+          existingOrder.status !== "completed" &&
+          existingOrder.status !== "cancelled"
+        : true;
+
       await tx.order.update({
         where: { id: row.order_id },
-        data: { payment_status: "refunded" },
+        data: {
+          payment_status: "refunded",
+          ...(shouldCancelLifecycle ? { status: "cancelled" } : {}),
+        },
       });
+
+      if (shouldCancelLifecycle) {
+        await tx.orderPackage.updateMany({
+          where: { order_id: row.order_id },
+          data: { status: "cancelled" },
+        });
+        await tx.orderItem.updateMany({
+          where: { package: { order_id: row.order_id } },
+          data: { status: "cancelled" },
+        });
+      }
     }
 
-    return true;
+    return {
+      refunded: true as const,
+      orderId: row.order_id,
+      orderCode,
+    };
   }, TX_OPTIONS);
+
+  if (result.refunded && result.orderId) {
+    await broadcastAdminOrderEvent({
+      action: "updated",
+      orderId: result.orderId,
+      orderCode: result.orderCode || undefined,
+    });
+  }
+
+  return result.refunded;
 }
 
 /**

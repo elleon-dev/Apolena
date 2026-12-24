@@ -45,14 +45,19 @@ export function OrderTrackingStepper({
   deliveredAt,
   completedAt,
 }: OrderTrackingStepperProps) {
-  if (status === "cancelled") {
+  if (status === "cancelled" || paymentStatus === "refunded") {
+    const isRefunded = paymentStatus === "refunded";
     return (
-      <div className="p-5 rounded-2xl bg-terracotta-50 border border-terracotta-100 text-terracotta-700 flex items-center gap-3">
-        <XCircle className="w-6 h-6 flex-shrink-0" />
+      <div className="p-5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 flex items-center gap-3">
+        <XCircle className="w-6 h-6 flex-shrink-0 text-rose-600" />
         <div>
-          <p className="text-sm font-semibold">Orden Cancelada</p>
-          <p className="text-xs opacity-80">
-            Este pedido ha sido anulado por administración.
+          <p className="text-sm font-semibold">
+            {isRefunded ? "Orden Cancelada y Reembolsada" : "Orden Cancelada"}
+          </p>
+          <p className="text-xs text-rose-700/90 mt-0.5">
+            {isRefunded
+              ? "Este pedido fue anulado y el pago fue reembolsado al medio de pago original."
+              : "Este pedido ha sido anulado por administración."}
           </p>
         </div>
       </div>

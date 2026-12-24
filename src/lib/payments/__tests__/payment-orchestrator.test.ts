@@ -19,7 +19,14 @@ const mocks = vi.hoisted(() => {
       updateMany: vi.fn(),
     },
     order: {
+      findUnique: vi.fn(),
       update: vi.fn(),
+    },
+    orderPackage: {
+      updateMany: vi.fn(),
+    },
+    orderItem: {
+      updateMany: vi.fn(),
     },
   };
 
@@ -42,6 +49,7 @@ const mocks = vi.hoisted(() => {
     runPostOrderSideEffects: vi.fn(),
     findOrderById: vi.fn(),
     enqueueEmail: vi.fn(),
+    broadcastAdminOrderEvent: vi.fn(),
   };
 });
 
@@ -60,6 +68,10 @@ vi.mock("@/lib/db-service", () => ({
   runPostOrderSideEffects: mocks.runPostOrderSideEffects,
   findOrderById: mocks.findOrderById,
   enqueueEmail: mocks.enqueueEmail,
+}));
+
+vi.mock("@/lib/realtime-broadcast", () => ({
+  broadcastAdminOrderEvent: mocks.broadcastAdminOrderEvent,
 }));
 
 import {
@@ -206,7 +218,11 @@ describe("payments/payment-orchestrator (Saga + Outbox + Reconciliation)", () =>
     mocks.tx.paymentIntent.update.mockReset();
     mocks.tx.paymentIntent.findUnique.mockReset();
     mocks.tx.paymentTransaction.updateMany.mockReset();
+    mocks.tx.order.findUnique.mockReset();
     mocks.tx.order.update.mockReset();
+    mocks.tx.orderPackage.updateMany.mockReset();
+    mocks.tx.orderItem.updateMany.mockReset();
+    mocks.broadcastAdminOrderEvent.mockReset().mockResolvedValue(undefined);
     mocks.prisma.paymentIntent.findUnique.mockReset();
     mocks.prisma.paymentIntent.findMany.mockReset();
     mocks.prisma.paymentIntent.update.mockReset();
@@ -756,7 +772,7 @@ describe("payments/payment-orchestrator (Saga + Outbox + Reconciliation)", () =>
     expect(already).toEqual({ orderId: ORDER_ID });
     expect(mocks.tx.paymentIntent.update).not.toHaveBeenCalled();
 
-    // 2. markIntentRefundedFromWebhook releases coupon once and updates order + paymentTransaction
+    // 2. markIntentRefundedFromWebhook releases coupon once, cancels active order + packages/items, and broadcasts
     mocks.tx.$queryRaw.mockResolvedValueOnce([
       {
         id: INTENT_ID,
@@ -766,6 +782,11 @@ describe("payments/payment-orchestrator (Saga + Outbox + Reconciliation)", () =>
         coupon_reserved: true,
       },
     ]);
+    mocks.tx.order.findUnique.mockResolvedValueOnce({
+      id: ORDER_ID,
+      order_code: "ORD-2026-0004",
+      status: "pending",
+    });
     expect(await markIntentRefundedFromWebhook(INTENT_ID, "refund.creation.succeeded")).toBe(true);
     expect(mocks.releaseCouponUsageTx).toHaveBeenCalledWith(mocks.tx, "VIP20");
     expect(mocks.tx.paymentTransaction.updateMany).toHaveBeenCalledWith({
@@ -774,8 +795,47 @@ describe("payments/payment-orchestrator (Saga + Outbox + Reconciliation)", () =>
     });
     expect(mocks.tx.order.update).toHaveBeenCalledWith({
       where: { id: ORDER_ID },
+      data: { payment_status: "refunded", status: "cancelled" },
+    });
+    expect(mocks.tx.orderPackage.updateMany).toHaveBeenCalledWith({
+      where: { order_id: ORDER_ID },
+      data: { status: "cancelled" },
+    });
+    expect(mocks.tx.orderItem.updateMany).toHaveBeenCalledWith({
+      where: { package: { order_id: ORDER_ID } },
+      data: { status: "cancelled" },
+    });
+    expect(mocks.broadcastAdminOrderEvent).toHaveBeenCalledWith({
+      action: "updated",
+      orderId: ORDER_ID,
+      orderCode: "ORD-2026-0004",
+    });
+
+    // 2b. Delivered order refunded post-delivery preserves delivered status while marking payment_status = refunded
+    mocks.tx.order.update.mockClear();
+    mocks.tx.orderPackage.updateMany.mockClear();
+    mocks.tx.orderItem.updateMany.mockClear();
+    mocks.tx.$queryRaw.mockResolvedValueOnce([
+      {
+        id: INTENT_ID,
+        status: "succeeded",
+        order_id: ORDER_ID,
+        coupon_code: null,
+        coupon_reserved: false,
+      },
+    ]);
+    mocks.tx.order.findUnique.mockResolvedValueOnce({
+      id: ORDER_ID,
+      order_code: "ORD-2026-0005",
+      status: "delivered",
+    });
+    expect(await markIntentRefundedFromWebhook(INTENT_ID, "refund.creation.succeeded")).toBe(true);
+    expect(mocks.tx.order.update).toHaveBeenCalledWith({
+      where: { id: ORDER_ID },
       data: { payment_status: "refunded" },
     });
+    expect(mocks.tx.orderPackage.updateMany).not.toHaveBeenCalled();
+    expect(mocks.tx.orderItem.updateMany).not.toHaveBeenCalled();
 
     // 3. Duplicate refund webhook -> returns false and does NOT double-release coupon!
     mocks.releaseCouponUsageTx.mockClear();
