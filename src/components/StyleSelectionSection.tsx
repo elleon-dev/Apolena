@@ -371,6 +371,26 @@ export default function StyleSelectionSection({
             {subtitleText ||
               "Toca un cuadro para subir la foto de tu mascota y ver su vista previa gratis en segundos."}
           </p>
+
+          <div className="mt-2.5 inline-flex flex-wrap items-baseline gap-1.5 text-xs sm:text-sm font-semibold text-stone-700">
+            <span>Cuadros desde</span>
+            {hasDiscount && originalFromPricePen ? (
+              <>
+                <span className="line-through text-stone-400 tabular-nums">
+                  S/ {formatPenShort(originalFromPricePen)}
+                </span>
+                <strong className="text-[#DC2626] font-extrabold tabular-nums">
+                  S/ {formatPenShort(fromPricePen)}
+                </strong>
+              </>
+            ) : (
+              <strong className="text-[#174B3D] font-extrabold tabular-nums">
+                S/ {formatPenShort(fromPricePen)}
+              </strong>
+            )}
+            <span className="text-stone-400">·</span>
+            <span className="text-[#174B3D]">Delivery incluido Lima</span>
+          </div>
         </div>
 
         {/* Barra de Filtros Horizontal Scrolleable + Flechas Desktop */}

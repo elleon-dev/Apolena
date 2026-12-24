@@ -10,6 +10,7 @@ import {
   Share2,
   HelpCircle,
   Scale,
+  BookOpen,
   Palette,
   ArrowRight,
   Lock,
@@ -39,10 +40,17 @@ export default function PrivacidadPage() {
             Política de Privacidad de Apolena
           </h1>
           <p className="text-xs sm:text-sm text-[#141414]/75 max-w-2xl mx-auto leading-relaxed">
-            En Apolena (<strong>https://www.apolena.shop</strong>) respetamos tu privacidad y protegemos tus datos personales conforme a la Ley N.º 29733 (Ley de Protección de Datos Personales del Perú) y las políticas de uso de datos de plataformas de autenticación como Google.
+            En Apolena (<strong>https://www.apolena.shop</strong>), operado por{" "}
+            <strong>Aldo Ticlla Valiente</strong> (RUC{" "}
+            <strong>10487276958</strong>, domicilio en{" "}
+            <strong>Jirón Vigil 265, Barranco, Lima, Perú</strong>), respetamos
+            tu privacidad y protegemos tus datos personales conforme a la Ley
+            N.º 29733 (Ley de Protección de Datos Personales del Perú) y las
+            políticas de uso de datos de plataformas de autenticación como
+            Google.
           </p>
           <span className="text-xs text-stone-600 block font-medium">
-            Última actualización · 26/11/2026 · Lima, Perú
+            Última actualización · Diciembre 2026 · Lima, Perú
           </span>
         </div>
 
@@ -123,6 +131,9 @@ export default function PrivacidadPage() {
               <li>
                 <strong>Notificaciones y entrega física:</strong> envío de correos transaccionales sobre tu pedido y coordinación de despacho con nuestro servicio de reparto o agencia de envíos (reciben únicamente nombre, teléfono y dirección de entrega).
               </li>
+              <li>
+                <strong>Procesamiento seguro de pagos:</strong> los pagos con tarjeta o billeteras digitales se procesan mediante pasarelas certificadas PCI-DSS; Apolena nunca almacena números completos de tarjeta ni códigos CVV.
+              </li>
             </ul>
             <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/80 text-stone-800 text-xs">
               Nunca publicamos la fotografía de tu mascota ni tu retrato en redes sociales o publicidad sin tu autorización previa.
@@ -194,7 +205,22 @@ export default function PrivacidadPage() {
         </div>
 
         {/* Acceso a otros documentos informativos */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+          <Link
+            href="/libro-de-reclamaciones"
+            className="p-5 rounded-2xl bg-white border border-[#c6a26c]/30 hover:border-[#174B3D] flex items-center justify-between group transition-all shadow-xs"
+          >
+            <div>
+              <span className="text-xs font-bold text-[#174B3D] flex items-center gap-1.5">
+                <BookOpen className="w-4 h-4 text-[#c6a26c]" />
+                Libro de Reclamaciones
+              </span>
+              <p className="text-[11px] text-stone-500 mt-1">
+                Registra un reclamo o queja oficial conforme a INDECOPI.
+              </p>
+            </div>
+            <ArrowRight className="w-4 h-4 text-[#c6a26c] group-hover:translate-x-1 transition-transform shrink-0 ml-2" />
+          </Link>
           <Link
             href="/terminos"
             className="p-5 rounded-2xl bg-white border border-[#c6a26c]/30 hover:border-[#174B3D] flex items-center justify-between group transition-all shadow-xs"

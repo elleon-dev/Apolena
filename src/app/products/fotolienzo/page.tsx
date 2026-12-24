@@ -1001,6 +1001,30 @@ function FotolienzoStudioContent() {
                         <Camera className="w-4 h-4 text-[#f0d59c]" />
                         <span>Seleccionar fotografía</span>
                       </span>
+                      <button
+                        type="button"
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          if (isUploading) return;
+                          try {
+                            const res = await fetch("/samples/dog-sample.jpg");
+                            const blob = await res.blob();
+                            const sampleFile = new File(
+                              [blob],
+                              "mascota-ejemplo.jpg",
+                              { type: blob.type || "image/jpeg" },
+                            );
+                            await handleFileSelected(sampleFile);
+                          } catch {
+                            setUploadError(
+                              "No se pudo cargar la foto de ejemplo. Sube una imagen desde tu dispositivo.",
+                            );
+                          }
+                        }}
+                        className="text-xs font-semibold text-[#174B3D] hover:underline underline-offset-4 cursor-pointer pt-1"
+                      >
+                        ¿Sin foto a la mano? Probar con foto de ejemplo
+                      </button>
                     </>
                   )}
                 </div>

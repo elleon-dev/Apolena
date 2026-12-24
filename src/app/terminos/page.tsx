@@ -13,7 +13,7 @@ import {
   Truck,
   RotateCcw,
   MessageCircle,
-  Mail,
+  BookOpen,
   ArrowRight,
   ShieldCheck,
 } from "lucide-react";
@@ -34,7 +34,7 @@ export default function TerminosPage() {
             Términos y Condiciones de APOLENA
           </h1>
           <span className="text-xs text-stone-600 block font-medium">
-            Última actualización · 18/11/2026 · Lima, Perú
+            Última actualización · Diciembre 2026 · Lima, Perú
           </span>
         </div>
 
@@ -44,10 +44,15 @@ export default function TerminosPage() {
           <section className="space-y-2">
             <h2 className="font-serif text-base sm:text-lg font-bold text-[#174B3D] flex items-center gap-2">
               <Store className="w-4 h-4 text-[#c6a26c] shrink-0" />
-              <span>1. Quiénes somos</span>
+              <span>1. Quiénes somos e identificación del proveedor</span>
             </h2>
             <p>
-              APOLENA es una tienda en línea de retratos personalizados de mascotas en Lima, Perú. Para consultas sobre tu pedido puedes escribirnos a{" "}
+              <strong>APOLENA</strong> (<code>https://www.apolena.shop</code>) es
+              una tienda en línea de cuadros y fotolienzos personalizados en
+              Perú, operada por <strong>Aldo Ticlla Valiente</strong>, con{" "}
+              <strong>RUC 10487276958</strong> y domicilio en{" "}
+              <strong>Jirón Vigil 265, Barranco, Lima, Perú</strong>. Para
+              consultas sobre tu pedido puedes escribirnos a{" "}
               <a
                 href="mailto:apolenaperu@gmail.com"
                 className="text-[#174B3D] font-semibold underline decoration-[#c6a26c] underline-offset-2 hover:text-[#c6a26c] transition-colors"
@@ -61,7 +66,7 @@ export default function TerminosPage() {
                 rel="noopener noreferrer"
                 className="text-[#174B3D] font-semibold underline decoration-[#c6a26c] underline-offset-2 hover:text-[#c6a26c] transition-colors"
               >
-                993 920 853
+                +51 993 920 853
               </a>
               .
             </p>
@@ -102,7 +107,7 @@ export default function TerminosPage() {
               <span>4. Precios, pago y confirmación</span>
             </h2>
             <p>
-              Los precios se muestran en soles e incluyen los impuestos aplicables. Antes de pagar podrás revisar el estilo, tamaño, acabado y precio final, así como la cobertura y el plazo de entrega. El envío está incluido en el precio para zona de Lima Metropolitana. Cualquier costo adicional aplicable a tu dirección se mostrará antes de que confirmes el pago.
+              Los precios se muestran en soles peruanos (S/ / PEN) e incluyen los impuestos aplicables. Aceptamos pagos en línea con tarjetas de crédito y débito (Visa, Mastercard, American Express y Diners Club), Yape, Plin y transferencias bancarias. Antes de pagar podrás revisar el estilo, tamaño, acabado y precio final, así como la cobertura y el plazo de entrega. El envío está incluido en el precio para zona de Lima Metropolitana. Cualquier costo adicional aplicable a tu dirección (provincias) se mostrará antes de que confirmes el pago.
             </p>
             <p>
               Una vez confirmado el pedido, te enviaremos su número y los detalles de la compra por correo. Si detectas un error en la foto, la dirección o las opciones seleccionadas, escríbenos cuanto antes para revisar si todavía podemos corregirlo.
@@ -123,32 +128,52 @@ export default function TerminosPage() {
             </p>
           </section>
 
-          {/* Sección 6: Cambios, cancelaciones y problemas con tu cuadro */}
-          <section className="space-y-3">
+          {/* Sección 6: Cambios, cancelaciones y devoluciones */}
+          <section
+            id="cambios-y-devoluciones"
+            className="space-y-3 scroll-mt-24"
+          >
             <h2 className="font-serif text-base sm:text-lg font-bold text-[#174B3D] flex items-center gap-2">
               <RotateCcw className="w-4 h-4 text-[#c6a26c] shrink-0" />
-              <span>6. Cambios, cancelaciones y problemas con tu cuadro</span>
+              <span>6. Política de Cambios, Cancelaciones y Devoluciones</span>
             </h2>
             <p>
-              <strong>Si cambias de opinión:</strong> Escríbenos cuanto antes para solicitar un cambio o una cancelación antes de que empiece la producción. Una vez iniciada la producción, los pedidos personalizados no admiten cambios ni devoluciones por un cambio de opinión, sin perjuicio de los derechos que te reconoce la ley.
+              <strong>Si cambias de opinión:</strong> Escríbenos dentro de las
+              primeras horas posteriores a tu compra (antes de que el pedido
+              ingrese a fabricación) para solicitar un cambio o cancelación con
+              reembolso íntegro. Una vez iniciada la producción personalizada,
+              no aplican cambios ni devoluciones por cambio de opinión, sin
+              perjuicio de los derechos que te reconoce la ley.
             </p>
             <p>
-              <strong>Si tu cuadro llega dañado, presenta un defecto o difiere de lo ofrecido:</strong> Escríbenos a{" "}
+              <strong>Si tu cuadro llega dañado, presenta un defecto o difiere de lo ofrecido:</strong>{" "}
+              Tienes hasta <strong>7 días calendario</strong> desde la recepción
+              para escribirnos a{" "}
               <a
                 href="mailto:apolenaperu@gmail.com"
                 className="text-[#174B3D] font-semibold underline decoration-[#c6a26c] underline-offset-2 hover:text-[#c6a26c] transition-colors"
               >
                 apolenaperu@gmail.com
               </a>{" "}
-              con tu número de pedido y una descripción del problema. Puedes adjuntar fotos del cuadro y del empaque si las tienes. Revisaremos el caso y coordinaremos, según corresponda, la corrección, reposición o devolución del importe, conforme al Código de Protección y Defensa del Consumidor.
+              o al WhatsApp +51 993 920 853 indicando tu número de pedido y
+              fotos del producto/empaque. Evaluaremos tu caso en máximo 48 horas
+              hábiles y coordinaremos sin costo adicional la reposición o la
+              devolución del 100% del importe pagado.
+            </p>
+            <p>
+              <strong>Plazo de reembolso:</strong> Una vez aprobada la
+              devolución, el extorno se tramita al mismo medio de pago o tarjeta
+              utilizada en la compra dentro de <strong>3 a 5 días hábiles</strong>{" "}
+              (el abono visible en el estado de cuenta de tu banco puede tomar
+              entre 7 y 15 días hábiles adicionales según la entidad emisora).
             </p>
           </section>
 
-          {/* Sección 7: Atención y Reclamaciones */}
+          {/* Sección 7: Atención y Libro de Reclamaciones */}
           <section className="space-y-2">
             <h2 className="font-serif text-base sm:text-lg font-bold text-[#174B3D] flex items-center gap-2">
               <MessageCircle className="w-4 h-4 text-[#c6a26c] shrink-0" />
-              <span>7. Atención y Reclamos</span>
+              <span>7. Atención y Libro de Reclamaciones</span>
             </h2>
             <p>
               Puedes comunicarte con nosotros en{" "}
@@ -165,9 +190,17 @@ export default function TerminosPage() {
                 rel="noopener noreferrer"
                 className="text-[#174B3D] font-semibold underline decoration-[#c6a26c] underline-offset-2 hover:text-[#c6a26c] transition-colors"
               >
-                993 920 853
+                +51 993 920 853
               </a>
-              . Recibirás una respuesta en un plazo máximo de 15 días hábiles.
+              . Además, ponemos a tu disposición nuestro{" "}
+              <Link
+                href="/libro-de-reclamaciones"
+                className="text-[#174B3D] font-bold underline decoration-[#c6a26c] underline-offset-2"
+              >
+                Libro de Reclamaciones Virtual
+              </Link>{" "}
+              conforme a la Ley N.° 29571 (respuesta en un plazo máximo de 15
+              días hábiles).
             </p>
             <p className="text-xs text-stone-600">
               Las condiciones informadas al momento de la compra se aplican a tu pedido. Las actualizaciones que publiquemos se aplicarán a los pedidos confirmados a partir de su entrada en vigor.
@@ -176,7 +209,22 @@ export default function TerminosPage() {
         </div>
 
         {/* Acceso a otros documentos informativos */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+          <Link
+            href="/libro-de-reclamaciones"
+            className="p-5 rounded-2xl bg-white border border-[#c6a26c]/30 hover:border-[#174B3D] flex items-center justify-between group transition-all shadow-xs"
+          >
+            <div>
+              <span className="text-xs font-bold text-[#174B3D] flex items-center gap-1.5">
+                <BookOpen className="w-4 h-4 text-[#c6a26c]" />
+                Libro de Reclamaciones
+              </span>
+              <p className="text-[11px] text-stone-500 mt-1">
+                Registra un reclamo o queja oficial conforme a INDECOPI.
+              </p>
+            </div>
+            <ArrowRight className="w-4 h-4 text-[#c6a26c] group-hover:translate-x-1 transition-transform shrink-0 ml-2" />
+          </Link>
           <Link
             href="/privacidad"
             className="p-5 rounded-2xl bg-white border border-[#c6a26c]/30 hover:border-[#174B3D] flex items-center justify-between group transition-all shadow-xs"
