@@ -20,6 +20,16 @@ import {
 } from "@/lib/payments/currencies";
 import type { SupportedCurrency } from "@/lib/payments/types";
 
+export class QuoteCouponError extends Error {
+  code = "INVALID_COUPON";
+  status = 400;
+
+  constructor(message: string) {
+    super(message);
+    this.name = "QuoteCouponError";
+  }
+}
+
 export interface QuoteRequestItem {
   product_id?: string | null;
   product_type?: string | null;
@@ -254,7 +264,7 @@ export async function computeAuthoritativeCheckoutQuote(
       effectiveResolution.validationSubtotalForCoupon,
     );
     if (!couponCheck.valid || !couponCheck.coupon) {
-      throw new Error(
+      throw new QuoteCouponError(
         couponCheck.error || "El cupón de descuento ingresado no es válido.",
       );
     }
@@ -264,7 +274,7 @@ export async function computeAuthoritativeCheckoutQuote(
       couponCheck.coupon,
     );
     if (withCoupon.couponBeatenByPromo) {
-      throw new Error(
+      throw new QuoteCouponError(
         `Tu descuento promocional actual (-S/ ${withCoupon.beatenByPromoSavings.toFixed(2)}) supera al cupón ${couponCheck.coupon.code}.`,
       );
     }

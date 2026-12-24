@@ -593,6 +593,96 @@ describe("payments/providers/culqi + registry + stubs", () => {
     ).toBe(false);
   });
 
+  it("extracts original charge_id on refund webhooks and parses Culqi v2.0 camelCase / unwrapped payloads", async () => {
+    mockHealthySandboxCreds();
+    const authHeaders = {
+      Authorization: `Basic ${Buffer.from(`apolena:${DUMMY_WH_SECRET}`).toString("base64")}`,
+    };
+
+    // 1. Wrapped refund webhook (snake_case): MUST extract charge_id (chr_...), NEVER ref_...
+    const refundSnakeBody = JSON.stringify({
+      type: "refund.creation.succeeded",
+      data: {
+        object: "refund",
+        id: "ref_live_abc123",
+        charge_id: "chr_live_original_1",
+        amount: 555,
+        currency_code: "PEN",
+      },
+    });
+    const resRefundSnake = await culqiPaymentProvider.verifyWebhook!(
+      new Request("https://www.apolena.shop/api/payments/webhooks/culqi", {
+        method: "POST",
+        headers: authHeaders,
+        body: refundSnakeBody,
+      }),
+      refundSnakeBody,
+    );
+    expect(resRefundSnake.valid).toBe(true);
+    expect(resRefundSnake.status).toBe("refunded");
+    expect(resRefundSnake.providerChargeId).toBe("chr_live_original_1");
+    expect(resRefundSnake.amountMajor).toBe(5.55);
+
+    // 2. Unwrapped refund webhook (camelCase v2.0)
+    const refundCamelBody = JSON.stringify({
+      object: "refund",
+      id: "ref_live_xyz789",
+      chargeId: "chr_live_original_2",
+      amount: 555,
+      currencyCode: "PEN",
+    });
+    const resRefundCamel = await culqiPaymentProvider.verifyWebhook!(
+      new Request("https://www.apolena.shop/api/payments/webhooks/culqi", {
+        method: "POST",
+        headers: authHeaders,
+        body: refundCamelBody,
+      }),
+      refundCamelBody,
+    );
+    expect(resRefundCamel.valid).toBe(true);
+    expect(resRefundCamel.status).toBe("refunded");
+    expect(resRefundCamel.providerChargeId).toBe("chr_live_original_2");
+    expect(resRefundCamel.currency).toBe("PEN");
+
+    // 3. Unwrapped Culqi v2.0 camelCase charge payload (matches real CulqiPanel Live log)
+    const chargeCamelBody = JSON.stringify({
+      object: "charge",
+      id: "chr_live_YDaeDwLsAHpjQtoI",
+      amount: 555,
+      currentAmount: 555,
+      currencyCode: "PEN",
+      authorizationCode: "587419",
+      source: {
+        object: "token",
+        cardNumber: "455788******2282",
+        iin: { cardBrand: "Visa" },
+      },
+      metadata: {
+        paymentIntentId: "intent-live-1",
+        idempotencyKey: "idem-live-1",
+      },
+    });
+    const resChargeCamel = await culqiPaymentProvider.verifyWebhook!(
+      new Request("https://www.apolena.shop/api/payments/webhooks/culqi", {
+        method: "POST",
+        headers: authHeaders,
+        body: chargeCamelBody,
+      }),
+      chargeCamelBody,
+    );
+    expect(resChargeCamel.valid).toBe(true);
+    expect(resChargeCamel.status).toBe("verified");
+    expect(resChargeCamel.eventType).toBe("charge.creation.succeeded");
+    expect(resChargeCamel.providerChargeId).toBe("chr_live_YDaeDwLsAHpjQtoI");
+    expect(resChargeCamel.currency).toBe("PEN");
+    expect(resChargeCamel.amountMajor).toBe(5.55);
+    expect(resChargeCamel.authorizationCode).toBe("587419");
+    expect(resChargeCamel.cardBrand).toBe("Visa");
+    expect(resChargeCamel.cardLast4).toBe("2282");
+    expect(resChargeCamel.paymentIntentId).toBe("intent-live-1");
+    expect(resChargeCamel.idempotencyKey).toBe("idem-live-1");
+  });
+
   it("registers future stub providers cleanly in PAYMENT_PROVIDER_REGISTRY", async () => {
     expect(getPaymentProvider("culqi")?.id).toBe("culqi");
     expect(getPaymentProvider("paypal")?.id).toBe("paypal");

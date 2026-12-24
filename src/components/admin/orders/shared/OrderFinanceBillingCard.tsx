@@ -129,10 +129,16 @@ export function OrderFinanceBillingCard({
                 className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
                   tx.status === "verified"
                     ? "bg-sage-100 text-sage-800"
-                    : "bg-amber-100 text-amber-800"
+                    : tx.status === "refunded"
+                      ? "bg-rose-100 text-rose-800"
+                      : "bg-amber-100 text-amber-800"
                 }`}
               >
-                {tx.status === "verified" ? "Verificado" : "Por Verificar"}
+                {tx.status === "verified"
+                  ? "Verificado"
+                  : tx.status === "refunded"
+                    ? "Reembolsado"
+                    : "Por Verificar"}
               </span>
             </div>
 

@@ -833,68 +833,137 @@ export const culqiPaymentProvider: PaymentProviderAdapter = {
       return { valid: false, reason: "Invalid JSON payload" };
     }
 
-    const eventType = String(parsed?.type || "");
-    const rawData =
-      typeof parsed?.data === "string"
-        ? (() => {
-            try {
-              return JSON.parse(parsed.data);
-            } catch {
-              return {};
-            }
-          })()
-        : parsed?.data || {};
+    const rawEventType =
+      typeof parsed?.type === "string" ? parsed.type.trim() : "";
 
+    let rawData: Record<string, any> = {};
+    if (typeof parsed?.data === "string") {
+      try {
+        rawData = JSON.parse(parsed.data);
+      } catch {
+        rawData = {};
+      }
+    } else if (parsed?.data && typeof parsed.data === "object") {
+      rawData = parsed.data;
+    } else if (
+      parsed &&
+      typeof parsed === "object" &&
+      typeof parsed.object === "string" &&
+      parsed.object !== "event"
+    ) {
+      // Culqi Webhook v2.0 puede enviar el recurso directamente sin envoltorio { type, data }
+      rawData = parsed;
+    }
+
+    const resourceObject =
+      typeof rawData?.object === "string"
+        ? rawData.object.toLowerCase()
+        : "";
+    const isRefundEvent =
+      rawEventType.toLowerCase().includes("refund") ||
+      resourceObject === "refund" ||
+      (typeof rawData?.id === "string" && rawData.id.startsWith("ref_"));
+
+    const explicitChargeId =
+      (typeof rawData?.charge_id === "string" && rawData.charge_id.trim()) ||
+      (typeof rawData?.chargeId === "string" && rawData.chargeId.trim()) ||
+      null;
+    const rawId =
+      typeof rawData?.id === "string" && rawData.id.trim()
+        ? rawData.id.trim()
+        : null;
+
+    // En webhooks de reembolso (`refund.creation.succeeded`), `rawData.id` es `ref_...`
+    // y el cargo original viene en `charge_id` / `chargeId` (`chr_...`).
     const providerChargeId =
-      typeof rawData?.id === "string"
-        ? rawData.id
-        : typeof rawData?.charge_id === "string"
-          ? rawData.charge_id
-          : null;
+      explicitChargeId ||
+      (!isRefundEvent && rawId ? rawId : null);
+
     const providerOrderId =
-      typeof rawData?.order_id === "string" ? rawData.order_id : null;
+      (typeof rawData?.order_id === "string" && rawData.order_id.trim()) ||
+      (typeof rawData?.orderId === "string" && rawData.orderId.trim()) ||
+      null;
 
     const rawMeta =
       rawData?.metadata && typeof rawData.metadata === "object"
         ? (rawData.metadata as Record<string, unknown>)
         : {};
     const paymentIntentId =
-      typeof rawMeta.payment_intent_id === "string"
-        ? rawMeta.payment_intent_id
-        : null;
+      (typeof rawMeta.payment_intent_id === "string" &&
+        rawMeta.payment_intent_id) ||
+      (typeof rawMeta.paymentIntentId === "string" &&
+        rawMeta.paymentIntentId) ||
+      null;
     const idempotencyKey =
-      typeof rawMeta.idempotency_key === "string"
-        ? rawMeta.idempotency_key
-        : null;
+      (typeof rawMeta.idempotency_key === "string" &&
+        rawMeta.idempotency_key) ||
+      (typeof rawMeta.idempotencyKey === "string" && rawMeta.idempotencyKey) ||
+      null;
 
     const authorizationCode =
-      typeof rawData?.authorization_code === "string"
-        ? rawData.authorization_code
+      (typeof rawData?.authorization_code === "string" &&
+        rawData.authorization_code) ||
+      (typeof rawData?.authorizationCode === "string" &&
+        rawData.authorizationCode) ||
+      null;
+
+    const sourceObj =
+      rawData?.source && typeof rawData.source === "object"
+        ? rawData.source
         : null;
+    const iinObj =
+      sourceObj?.iin && typeof sourceObj.iin === "object"
+        ? sourceObj.iin
+        : null;
+
     const cardBrand =
-      typeof rawData?.source?.iin?.card_brand === "string"
-        ? rawData.source.iin.card_brand
-        : null;
+      (typeof iinObj?.card_brand === "string" && iinObj.card_brand) ||
+      (typeof iinObj?.cardBrand === "string" && iinObj.cardBrand) ||
+      null;
+    const rawCardNumber =
+      (typeof sourceObj?.card_number === "string" && sourceObj.card_number) ||
+      (typeof sourceObj?.cardNumber === "string" && sourceObj.cardNumber) ||
+      null;
     const cardLast4 =
-      typeof rawData?.source?.last_four === "string"
-        ? rawData.source.last_four
-        : typeof rawData?.source?.card_number === "string"
-          ? rawData.source.card_number.slice(-4)
-          : null;
+      (typeof sourceObj?.last_four === "string" && sourceObj.last_four) ||
+      (typeof sourceObj?.lastFour === "string" && sourceObj.lastFour) ||
+      (rawCardNumber ? rawCardNumber.slice(-4) : null);
+
     const paymentSubtype =
-      typeof rawMeta.payment_subtype === "string"
-        ? rawMeta.payment_subtype
-        : cardBrand
-          ? "card"
-          : null;
+      (typeof rawMeta.payment_subtype === "string" &&
+        rawMeta.payment_subtype) ||
+      (typeof rawMeta.paymentSubtype === "string" && rawMeta.paymentSubtype) ||
+      (cardBrand ? "card" : null);
+
     const amountMajor =
       typeof rawData?.amount === "number"
         ? Number((rawData.amount / 100).toFixed(2))
         : null;
-    const currency =
-      typeof rawData?.currency_code === "string"
-        ? normalizeCurrency(rawData.currency_code)
-        : null;
+    const rawCurrencyCode =
+      (typeof rawData?.currency_code === "string" && rawData.currency_code) ||
+      (typeof rawData?.currencyCode === "string" && rawData.currencyCode) ||
+      null;
+    const currency = rawCurrencyCode ? normalizeCurrency(rawCurrencyCode) : null;
+
+    let eventType = rawEventType;
+    if (!eventType) {
+      if (isRefundEvent) {
+        eventType = "refund.creation.succeeded";
+      } else if (resourceObject === "charge") {
+        const outcomeType = String(rawData?.outcome?.type || "").toLowerCase();
+        if (
+          rawData?.paid === true ||
+          outcomeType === "venta_exitosa" ||
+          (typeof rawData?.currentAmount === "number" &&
+            rawData.currentAmount > 0 &&
+            !outcomeType.includes("error"))
+        ) {
+          eventType = "charge.creation.succeeded";
+        } else if (outcomeType) {
+          eventType = "charge.creation.failed";
+        }
+      }
+    }
 
     let status: WebhookVerificationResult["status"] = "pending";
     if (
@@ -904,7 +973,7 @@ export const culqiPaymentProvider: PaymentProviderAdapter = {
       status = "verified";
     } else if (eventType.includes("failed")) {
       status = "failed";
-    } else if (eventType.includes("refund")) {
+    } else if (eventType.includes("refund") || isRefundEvent) {
       status = "refunded";
     }
 

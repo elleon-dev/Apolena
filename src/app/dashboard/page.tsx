@@ -3348,11 +3348,13 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                             >
                               {order.payment_status === "paid_full"
                                 ? "100% Pagado"
-                                : order.payment_status === "partial_paid"
-                                  ? "50% Verificado"
-                                  : order.remaining_amount > 0
-                                    ? "50% Por Verificar"
-                                    : "Pago Por Verificar"}
+                                : order.payment_status === "refunded"
+                                  ? "Reembolsado"
+                                  : order.payment_status === "partial_paid"
+                                    ? "50% Verificado"
+                                    : order.remaining_amount > 0
+                                      ? "50% Por Verificar"
+                                      : "Pago Por Verificar"}
                             </span>
                           </div>
                         </div>

@@ -278,7 +278,7 @@ export interface OrderRecord {
     order_id: string;
     payment_stage: PaymentStage;
     payment_method: PaymentMethod;
-    status: "pending_verification" | "verified" | "rejected";
+    status: "pending_verification" | "verified" | "rejected" | "refunded";
     amount: number;
     currency: string;
     operation_number: string | null;

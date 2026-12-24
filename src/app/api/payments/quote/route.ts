@@ -59,8 +59,11 @@ export async function POST(request: Request) {
     });
   } catch (err: any) {
     return NextResponse.json(
-      { error: err?.message || "No se pudo calcular la cotización del pedido." },
-      { status: 400 },
+      {
+        error: err?.message || "No se pudo calcular la cotización del pedido.",
+        ...(typeof err?.code === "string" ? { code: err.code } : {}),
+      },
+      { status: typeof err?.status === "number" ? err.status : 400 },
     );
   }
 }

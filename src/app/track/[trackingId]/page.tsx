@@ -504,7 +504,9 @@ export default function TrackingDetailPage({
                           {formatMoney(displayAmount, txCurrency)} ·{" "}
                           {order.payment_status === "paid_full"
                             ? "Verificado (100%)"
-                            : "En verificación"}
+                            : order.payment_status === "refunded"
+                              ? "Reembolsado"
+                              : "En verificación"}
                         </span>
                       </div>
                     );
