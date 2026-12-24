@@ -107,6 +107,7 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/api/auth") ||
     pathname.startsWith("/api/cron") ||
     pathname.startsWith("/api/health") ||
+    pathname.startsWith("/api/payments/webhooks") ||
     pathname.startsWith("/auth/login") ||
     pathname.startsWith("/auth/callback");
 
