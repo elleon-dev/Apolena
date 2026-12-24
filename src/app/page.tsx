@@ -3,6 +3,7 @@ import Header from "@/components/Header";
 import BannerCarousel from "@/components/BannerCarousel";
 import StyleSelectionSection from "@/components/StyleSelectionSection";
 import HomeFinalCtaSection from "@/components/HomeFinalCtaSection";
+import HomePaymentMethodsSection from "@/components/HomePaymentMethodsSection";
 import Footer from "@/components/Footer";
 import MobileStickyHomeCta from "@/components/MobileStickyHomeCta";
 import FloatingWhatsappSupport from "@/components/FloatingWhatsappSupport";
@@ -392,6 +393,9 @@ export default async function Home() {
         supportWhatsapp={supportWhatsapp}
         provinceShippingPen={provinceShippingPen}
       />
+
+      {/* 8B. Medios de Pago Oficiales Aceptados vía Culqi (0 KB JS cliente) */}
+      <HomePaymentMethodsSection />
 
       {/* 9. Cierre Final de Conversión Pre-Footer (captura la compra justo tras resolver dudas) */}
       <HomeFinalCtaSection
