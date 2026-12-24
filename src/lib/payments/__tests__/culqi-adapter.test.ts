@@ -89,6 +89,12 @@ describe("payments/providers/culqi + registry + stubs", () => {
     mocks.recordIntegrationFailure.mockResolvedValue(undefined);
     delete process.env.NEXT_PUBLIC_CULQI_PUBLIC_KEY;
     delete process.env.CULQI_WEBHOOK_SECRET;
+    delete process.env.CULQI_SANDBOX_PUBLIC_KEY;
+    delete process.env.CULQI_SANDBOX_SECRET_KEY;
+    delete process.env.CULQI_SANDBOX_WEBHOOK_SECRET;
+    delete process.env.ALLOW_LIVE_CULQI_IN_DEV;
+    delete process.env.VERCEL;
+    delete process.env.VERCEL_ENV;
   });
 
   afterEach(() => {
@@ -102,6 +108,46 @@ describe("payments/providers/culqi + registry + stubs", () => {
     expect(detectCulqiEnvironment(DUMMY_PK_LIVE, DUMMY_SK_TEST)).toBe("mismatch");
     expect(detectCulqiEnvironment("", DUMMY_SK_TEST)).toBe("missing");
     expect(detectCulqiEnvironment(DUMMY_PK_TEST, "")).toBe("missing");
+  });
+
+  it("isolates dev/preview via CULQI_SANDBOX_* override, blocks accidental Live charges in dev, and ignores sandbox override in Vercel Production", async () => {
+    // DB has Live production keys saved
+    mocks.resolveIntegrationCredential.mockResolvedValue({
+      slug: "culqi",
+      isEnabled: true,
+      apiKey: DUMMY_SK_LIVE,
+      source: "database",
+      config: {
+        publicKey: DUMMY_PK_LIVE,
+        webhookSecret: "live_wh_secret",
+        enableCard: true,
+        enableYape: true,
+      },
+    });
+
+    // 1. Non-production runtime WITHOUT CULQI_SANDBOX_* -> blocks Live keys cleanly
+    expect(await culqiPaymentProvider.getPublicConfig()).toBeNull();
+    const blocked = await culqiPaymentProvider.charge(buildBaseChargeReq());
+    expect(blocked.status).toBe("failed");
+    expect(blocked.declineCode).toBe("live_blocked_in_dev");
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // 2. Non-production runtime WITH CULQI_SANDBOX_* -> overrides DB Live keys with Sandbox
+    process.env.CULQI_SANDBOX_PUBLIC_KEY = DUMMY_PK_TEST;
+    process.env.CULQI_SANDBOX_SECRET_KEY = DUMMY_SK_TEST;
+    process.env.CULQI_SANDBOX_WEBHOOK_SECRET = "sandbox_wh_secret";
+
+    const devCfg = await culqiPaymentProvider.getPublicConfig();
+    expect(devCfg?.environment).toBe("sandbox");
+    expect(devCfg?.publicConfig.publicKey).toBe(DUMMY_PK_TEST);
+
+    // 3. Vercel Production runtime (VERCEL=1, VERCEL_ENV="production") -> IGNORES CULQI_SANDBOX_* and uses DB Live keys
+    process.env.VERCEL = "1";
+    process.env.VERCEL_ENV = "production";
+
+    const prodCfg = await culqiPaymentProvider.getPublicConfig();
+    expect(prodCfg?.environment).toBe("live");
+    expect(prodCfg?.publicConfig.publicKey).toBe(DUMMY_PK_LIVE);
   });
 
   it("exposes sanitized public config without leaking secretKey or webhookSecret", async () => {

@@ -41,10 +41,23 @@ interface CulqiCredentials {
   secretKey: string;
   webhookSecret: string;
   environment: "sandbox" | "live" | "mismatch" | "missing";
+  blockedLiveInNonProd: boolean;
   enableCard: boolean;
   enableYape: boolean;
   enableInstallments: boolean;
   enablePagoEfectivo: boolean;
+}
+
+/**
+ * Determina si el servidor se está ejecutando en Producción real (`www.apolena.shop`).
+ * En `localhost` (`next dev`) y en Previews de Vercel (`VERCEL_ENV !== "production"`),
+ * devuelve `false` para aislar credenciales de Sandbox y evitar cobros Live accidentales.
+ */
+export function isProductionPaymentRuntime(): boolean {
+  if (process.env.VERCEL === "1" || process.env.VERCEL_ENV) {
+    return process.env.VERCEL_ENV === "production";
+  }
+  return process.env.NODE_ENV === "production";
 }
 
 export function detectCulqiEnvironment(
@@ -76,12 +89,12 @@ async function resolveCulqiCredentials(
   const cred = await resolveIntegrationCredential("culqi", { forceRefresh });
   const cfg = cred.config || {};
 
-  const publicKey =
+  const dbPublicKey =
     (typeof cfg.publicKey === "string" && cfg.publicKey.trim()) ||
     process.env.NEXT_PUBLIC_CULQI_PUBLIC_KEY?.trim() ||
     "";
-  const secretKey = cred.apiKey?.trim() || "";
-  const webhookSecret =
+  const dbSecretKey = cred.apiKey?.trim() || "";
+  const dbWebhookSecret =
     (typeof cfg.webhookSecret === "string" && cfg.webhookSecret.trim()) ||
     process.env.CULQI_WEBHOOK_SECRET?.trim() ||
     "";
@@ -91,12 +104,43 @@ async function resolveCulqiCredentials(
   const enableInstallments = cfg.enableInstallments === true;
   const enablePagoEfectivo = cfg.enablePagoEfectivo === true;
 
+  const isProdRuntime = isProductionPaymentRuntime();
+  const sandboxPk = process.env.CULQI_SANDBOX_PUBLIC_KEY?.trim() || "";
+  const sandboxSk = process.env.CULQI_SANDBOX_SECRET_KEY?.trim() || "";
+  const sandboxWh = process.env.CULQI_SANDBOX_WEBHOOK_SECRET?.trim() || "";
+
+  // En desarrollo local (localhost) y Previews de Vercel:
+  // 1) Si existen CULQI_SANDBOX_* en .env.local / Preview, tienen prioridad sobre las llaves Live de BD.
+  if (!isProdRuntime && sandboxPk && sandboxSk) {
+    return {
+      isEnabled: cred.isEnabled,
+      publicKey: sandboxPk,
+      secretKey: sandboxSk,
+      webhookSecret: sandboxWh || dbWebhookSecret,
+      environment: detectCulqiEnvironment(sandboxPk, sandboxSk),
+      blockedLiveInNonProd: false,
+      enableCard,
+      enableYape,
+      enableInstallments,
+      enablePagoEfectivo,
+    };
+  }
+
+  const resolvedEnv = detectCulqiEnvironment(dbPublicKey, dbSecretKey);
+
+  // 2) Seguro anti-accidentes: impedir cobros Live desde localhost/preview si no se configuró override Sandbox
+  const blockedLiveInNonProd =
+    !isProdRuntime &&
+    resolvedEnv === "live" &&
+    process.env.ALLOW_LIVE_CULQI_IN_DEV !== "true";
+
   return {
     isEnabled: cred.isEnabled,
-    publicKey,
-    secretKey,
-    webhookSecret,
-    environment: detectCulqiEnvironment(publicKey, secretKey),
+    publicKey: dbPublicKey,
+    secretKey: dbSecretKey,
+    webhookSecret: dbWebhookSecret,
+    environment: resolvedEnv,
+    blockedLiveInNonProd,
     enableCard,
     enableYape,
     enableInstallments,
@@ -220,7 +264,7 @@ export const culqiPaymentProvider: PaymentProviderAdapter = {
 
   async getPublicConfig(): Promise<PublicPaymentProviderInfo | null> {
     const creds = await resolveCulqiCredentials(false);
-    if (!creds.isEnabled) return null;
+    if (!creds.isEnabled || creds.blockedLiveInNonProd) return null;
     if (
       creds.environment === "missing" ||
       creds.environment === "mismatch" ||
@@ -259,6 +303,20 @@ export const culqiPaymentProvider: PaymentProviderAdapter = {
 
   async charge(req: ChargePaymentRequest): Promise<ChargePaymentResult> {
     const creds = await resolveCulqiCredentials(false);
+    if (creds.blockedLiveInNonProd) {
+      return {
+        status: "failed",
+        provider: "culqi",
+        currency: req.currency,
+        amountMajor: req.amountMajor,
+        amountMinor: req.amountMinor,
+        userMessage:
+          "Los cobros en Producción (Live) están bloqueados en entorno local/preview por seguridad. Configura CULQI_SANDBOX_PUBLIC_KEY y CULQI_SANDBOX_SECRET_KEY en .env.local para probar en Sandbox.",
+        merchantMessage: "Live Culqi keys blocked in non-production runtime",
+        declineCode: "live_blocked_in_dev",
+        retryable: false,
+      };
+    }
     if (!creds.isEnabled || creds.environment === "missing") {
       return {
         status: "failed",
