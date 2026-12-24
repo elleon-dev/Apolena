@@ -728,7 +728,7 @@ export function DeliveryMapPicker({
       </div>
 
       {/* Contenedor del Mapa Interactivo */}
-      <div className="relative rounded-2xl overflow-hidden border-2 border-[#c6a26c]/40 shadow-soft bg-stone-900">
+      <div className="relative isolate z-0 rounded-2xl overflow-hidden border-2 border-[#c6a26c]/40 shadow-soft bg-stone-900">
         {/* Botón Superior Derecho: Cambiar entre Satélite Híbrido y Calles */}
         <div className="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-[400] flex items-center gap-1.5">
           <button

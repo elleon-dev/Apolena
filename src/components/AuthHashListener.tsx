@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
+import { shouldRedirectToOAuthCallback } from "@/lib/auth-redirect-guard";
 
 /**
  * Escucha global para redirecciones de OAuth (Google / Supabase).
@@ -15,15 +16,11 @@ export function AuthHashListener() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    if (pathname === "/auth/callback") return;
 
     const hash = window.location.hash || "";
     const search = window.location.search || "";
 
-    const hasAccessToken = hash.includes("access_token=");
-    const hasCode = new URLSearchParams(search).has("code");
-
-    if (hasAccessToken || hasCode) {
+    if (shouldRedirectToOAuthCallback(pathname || "", search, hash)) {
       router.replace(`/auth/callback${search}${hash}`);
     }
   }, [pathname, router]);

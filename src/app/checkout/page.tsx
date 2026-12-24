@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState, Suspense } from "react";
+import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -16,6 +17,11 @@ import {
   runCulqi3DSChallenge,
 } from "@/lib/payments/culqi-browser";
 import { DEFAULT_CURRENCY, formatMoney } from "@/lib/payments/currencies";
+import {
+  getCheckoutPhaseLabel,
+  isCheckoutPhaseBlocking,
+  type CheckoutPaymentPhase,
+} from "@/lib/payments/checkout-flow-state";
 import type {
   PublicPaymentProviderInfo,
   SupportedCurrency,
@@ -37,6 +43,7 @@ import {
   ArrowRight,
   Loader2,
   AlertCircle,
+  Lock,
   ShieldCheck,
   PenTool,
   Minus,
@@ -266,7 +273,10 @@ function CheckoutContent() {
   // Submission & Confirmation State
   const [isDraftReady, setIsDraftReady] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [paymentStepLabel, setPaymentStepLabel] = useState<string | null>(null);
+  const [paymentPhase, setPaymentPhase] =
+    useState<CheckoutPaymentPhase>("idle");
+  const isPaymentBlockingOverlay = isCheckoutPhaseBlocking(paymentPhase);
+  const paymentStepLabel = getCheckoutPhaseLabel(paymentPhase);
   const [isMobileSummaryOpen, setIsMobileSummaryOpen] = useState(false);
   const [showReferenceField, setShowReferenceField] = useState(false);
   const isRedirectingToSuccessRef = useRef(false);
@@ -277,6 +287,26 @@ function CheckoutContent() {
   );
   const [appliedCoupon, setAppliedCoupon] =
     useState<AppliedCouponClient | null>(null);
+
+  // Bloquear scroll y advertir antes de cerrar/recargar pestaña mientras el cobro corre en el servidor
+  useEffect(() => {
+    if (!isPaymentBlockingOverlay) return;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (isRedirectingToSuccessRef.current) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+    };
+  }, [isPaymentBlockingOverlay]);
 
   useEffect(() => {
     let hasValidDraft = false;
@@ -905,12 +935,7 @@ function CheckoutContent() {
       );
     } catch {}
 
-    const q = new URLSearchParams({
-      provider: params.provider,
-      reason: params.reason,
-    });
-    if (params.code) q.set("code", params.code);
-    router.push(`/checkout/failed?${q.toString()}`);
+    router.push("/checkout/failed");
   };
 
   const onInvalidOrderSubmit = (invalidErrors: FieldErrors<CheckoutFormValues>) => {
@@ -947,11 +972,7 @@ function CheckoutContent() {
 
     persistPendingCheckoutForm(values);
     setIsSubmitting(true);
-    setPaymentStepLabel(
-      isCourtesyOrder
-        ? "Confirmando orden de cortesía..."
-        : "Validando total oficial...",
-    );
+    setPaymentPhase(isCourtesyOrder ? "creating_courtesy" : "validating_quote");
 
     const scrollToError = () => {
       setTimeout(() => {
@@ -1032,7 +1053,7 @@ function CheckoutContent() {
       };
 
       const executeCourtesyOrder = async (couponCodeOverride?: string | null) => {
-        setPaymentStepLabel("Confirmando orden de cortesía...");
+        setPaymentPhase("creating_courtesy");
         const res = await fetch("/api/orders", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1146,7 +1167,8 @@ function CheckoutContent() {
           return;
         }
 
-        setPaymentStepLabel("Abriendo pasarela segura Culqi...");
+        // Liberar el overlay propio antes de abrir el modal de Culqi Checkout v4
+        setPaymentPhase("culqi_modal_open");
         const tokenizeOutcome = await openCulqiTokenCheckout({
           publicKey,
           amountMinor: Number(quoteData.amountMinor),
@@ -1159,7 +1181,7 @@ function CheckoutContent() {
         });
 
         if (tokenizeOutcome.status === "cancelled") {
-          setPaymentStepLabel(null);
+          setPaymentPhase("idle");
           return;
         }
 
@@ -1200,7 +1222,7 @@ function CheckoutContent() {
           };
         };
 
-        setPaymentStepLabel("Procesando cobro seguro...");
+        setPaymentPhase("charging_card");
         let attempt = await sendCharge(null);
 
         const releaseCancelled3DSIntent = async (
@@ -1216,9 +1238,8 @@ function CheckoutContent() {
         };
 
         if (attempt.data?.status === "requires_3ds") {
-          setPaymentStepLabel(
-            "Esperando verificación de seguridad 3D Secure...",
-          );
+          // Liberar el overlay propio para que el banco muestre su desafío 3D Secure sin obstrucción
+          setPaymentPhase("culqi_3ds_open");
           try {
             const threeDS = await runCulqi3DSChallenge({
               publicKey,
@@ -1239,7 +1260,7 @@ function CheckoutContent() {
               });
               return;
             }
-            setPaymentStepLabel("Confirmando autorización 3DS...");
+            setPaymentPhase("confirming_3ds");
             attempt = await sendCharge(threeDS);
           } catch (threeDsErr: any) {
             await releaseCancelled3DSIntent(
@@ -1317,8 +1338,8 @@ function CheckoutContent() {
       });
     } finally {
       if (!isRedirectingToSuccessRef.current) {
+        setPaymentPhase("idle");
         setIsSubmitting(false);
-        setPaymentStepLabel(null);
       }
     }
   };
@@ -2125,6 +2146,45 @@ function CheckoutContent() {
           </form>
         )}
       </main>
+
+      {/* Overlay bloqueante a pantalla completa durante el cobro en servidor */}
+      {isPaymentBlockingOverlay &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-busy="true"
+            aria-live="assertive"
+            className="fixed inset-0 z-[9999] bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+          >
+            <div className="w-full max-w-sm rounded-3xl bg-white border border-cream-200 shadow-2xl p-6 sm:p-7 text-center space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-[#174B3D]/10 text-[#174B3D] flex items-center justify-center mx-auto relative">
+                <Loader2 className="w-7 h-7 animate-spin" />
+              </div>
+
+              <div className="space-y-1.5">
+                <h2 className="font-serif text-xl font-semibold text-stone-900">
+                  {paymentStepLabel || "Procesando tu pago seguro..."}
+                </h2>
+                <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
+                  Por favor <strong>no cierres ni recargues</strong> esta
+                  ventana. Esto tomará solo unos segundos.
+                </p>
+              </div>
+
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-cream-50 border border-cream-200 text-[11px] font-medium text-stone-700">
+                <Lock className="w-3.5 h-3.5 text-[#174B3D]" />
+                <span>
+                  {isCourtesyOrder
+                    ? "Validando pedido de cortesía"
+                    : `Pago protegido · ${formatMoney(totalAmount, activeCurrency)}`}
+                </span>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

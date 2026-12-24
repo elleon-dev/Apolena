@@ -48,15 +48,28 @@ vi.mock("@/lib/prisma", () => ({
   isDatabaseConfigured: mocks.isDatabaseConfigured,
 }));
 
-vi.mock("@/lib/db-service", () => ({
-  getAuthoritativeSessionUser: mocks.getAuthoritativeSessionUser,
-  findOrderById: mocks.findOrderById,
-  prepareOrderAssetsBeforePayment: mocks.prepareOrderAssetsBeforePayment,
-  materializeOrderInTransaction: mocks.materializeOrderInTransaction,
-  runPostOrderSideEffects: mocks.runPostOrderSideEffects,
-  createOrderWithSplitPayment: mocks.createOrderWithSplitPayment,
-  getOrdersByBuyer: mocks.getOrdersByBuyer,
-}));
+vi.mock("@/lib/db-service", () => {
+  class OrderValidationError extends Error {
+    status: number;
+    code: string;
+    constructor(message: string, code = "ORDER_VALIDATION_ERROR", status = 400) {
+      super(message);
+      this.name = "OrderValidationError";
+      this.code = code;
+      this.status = status;
+    }
+  }
+  return {
+    OrderValidationError,
+    getAuthoritativeSessionUser: mocks.getAuthoritativeSessionUser,
+    findOrderById: mocks.findOrderById,
+    prepareOrderAssetsBeforePayment: mocks.prepareOrderAssetsBeforePayment,
+    materializeOrderInTransaction: mocks.materializeOrderInTransaction,
+    runPostOrderSideEffects: mocks.runPostOrderSideEffects,
+    createOrderWithSplitPayment: mocks.createOrderWithSplitPayment,
+    getOrdersByBuyer: mocks.getOrdersByBuyer,
+  };
+});
 
 vi.mock("@/lib/order-creation-helpers", () => ({
   enrichOrderItemsWithMasterArt: mocks.enrichOrderItemsWithMasterArt,
@@ -93,6 +106,8 @@ vi.mock("@/lib/coupons", () => ({
   reserveCouponUsageTx: mocks.reserveCouponUsageTx,
 }));
 
+import { OrderValidationError } from "@/lib/db-service";
+import { POST as quotePOST } from "@/app/api/payments/quote/route";
 import { POST as chargePOST } from "@/app/api/payments/charge/route";
 import { POST as webhookPOST } from "@/app/api/payments/webhooks/[provider]/route";
 import { POST as cancelPOST } from "@/app/api/payments/cancel/route";
@@ -860,5 +875,263 @@ describe("API Route: POST /api/payments/cancel & POST /api/orders (Courtesy)", (
     expect(mocks.reserveCouponUsageTx).toHaveBeenCalledTimes(1);
     expect(mocks.materializeOrderInTransaction).toHaveBeenCalledTimes(1);
     expect(mocks.runPostOrderSideEffects).toHaveBeenCalledTimes(1);
+  });
+
+  it("supports guest checkout end-to-end: public quote, guest declined card (402), INVALID_COUPON (400), guest 3DS cancel isolation, and guest 100% courtesy order", async () => {
+    // 1. POST /api/payments/quote works for guests without 401
+    mocks.getAuthoritativeSessionUser.mockResolvedValue(null);
+    mocks.computeAuthoritativeCheckoutQuote.mockResolvedValueOnce({
+      currency: "PEN",
+      subtotalPen: 255,
+      discountAmountPen: 255,
+      shippingCostPen: 0,
+      totalPen: 0,
+      totalInCurrency: 0,
+      amountMinor: 0,
+      isCourtesyOrder: true,
+      appliedCouponCode: "MARCHABLANCA",
+      quoteToken: "qt_guest_1",
+      itemsSummary: [],
+    });
+    const rQuote = await quotePOST(
+      makeJsonReq("https://apolena.shop/api/payments/quote", {
+        currency: "PEN",
+        coupon_code: "MARCHABLANCA",
+        shipping: { department: "Lima" },
+        items: [{ product_id: "prod-1", quantity: 1 }],
+      }),
+    );
+    expect(rQuote.status).toBe(200);
+    const quoteJson = await rQuote.json();
+    expect(quoteJson.isCourtesyOrder).toBe(true);
+    expect(quoteJson.totalPen).toBe(0);
+
+    // 2. Guest declined card (invalid_transaction) -> 402 with real Spanish userMessage + coupon released
+    mocks.computeAuthoritativeCheckoutQuote.mockResolvedValueOnce({
+      currency: "PEN",
+      subtotalPen: 216.5,
+      discountAmountPen: 0,
+      shippingCostPen: 0,
+      totalPen: 216.5,
+      totalInCurrency: 216.5,
+      amountMinor: 21650,
+      isCourtesyOrder: false,
+      appliedCouponCode: null,
+      itemsSummary: [
+        {
+          index: 0,
+          productId: "prod-1",
+          productType: "fotolienzo",
+          quantity: 1,
+          unitPricePen: 216.5,
+          originalSizePricePen: 290,
+          catalogDiscountPen: 73.5,
+          catalogDiscountLabel: "Promo",
+          allowCouponStacking: false,
+          framePricePen: 45,
+          finishPricePen: 0,
+          subtotalPen: 216.5,
+        },
+      ],
+      quoteToken: "qt_guest_2",
+    });
+    mocks.enrichOrderItemsWithMasterArt.mockResolvedValueOnce(
+      validChargeBody().items,
+    );
+    mocks.prepareOrderAssetsBeforePayment.mockResolvedValueOnce({
+      order_id: ORDER_ID,
+      items: [],
+      shipping: validChargeBody().shipping,
+      invoice: validChargeBody().invoice,
+    });
+    mocks.acquireOrResumePaymentIntent.mockResolvedValueOnce({
+      state: "acquired",
+      intentId: INTENT_ID,
+    });
+    mocks.findExistingOrderByIdempotencyKey.mockResolvedValueOnce(null);
+    const guestMockAdapter = {
+      id: "culqi",
+      name: "Culqi",
+      flow: "embedded_modal",
+      supportedCurrencies: ["PEN", "USD"],
+      getPublicConfig: vi.fn(),
+      charge: vi.fn().mockResolvedValueOnce({
+        status: "failed",
+        provider: "culqi",
+        currency: "PEN",
+        amountMajor: 216.5,
+        amountMinor: 21650,
+        declineCode: "invalid_transaction",
+        userMessage:
+          "Tu banco no autorizó esta transacción con la tarjeta ingresada.",
+        retryable: true,
+      }),
+    };
+    mocks.getPaymentProvider.mockReturnValue(guestMockAdapter);
+
+    const rDeclined = await chargePOST(
+      makeJsonReq("https://apolena.shop/api/payments/charge", validChargeBody()),
+    );
+    expect(rDeclined.status).toBe(402);
+    const declinedJson = await rDeclined.json();
+    expect(declinedJson.code).toBe("invalid_transaction");
+    expect(declinedJson.userMessage).toContain("no autorizó esta transacción");
+    expect(mocks.markIntentFailedAndReleaseCoupon).toHaveBeenCalledWith(
+      INTENT_ID,
+      expect.anything(),
+    );
+
+    // 3. OrderValidationError (INVALID_COUPON) in /api/payments/charge -> 400 INVALID_COUPON
+    mocks.findExistingOrderByIdempotencyKey.mockResolvedValueOnce(null);
+    mocks.computeAuthoritativeCheckoutQuote.mockResolvedValueOnce({
+      currency: "PEN",
+      subtotalPen: 165,
+      discountAmountPen: 20,
+      shippingCostPen: 0,
+      totalPen: 145,
+      totalInCurrency: 145,
+      amountMinor: 14500,
+      isCourtesyOrder: false,
+      appliedCouponCode: "EXPIRED20",
+      itemsSummary: [],
+      quoteToken: "qt_guest_3",
+    });
+    mocks.enrichOrderItemsWithMasterArt.mockResolvedValueOnce(
+      validChargeBody().items,
+    );
+    mocks.prepareOrderAssetsBeforePayment.mockRejectedValueOnce(
+      new OrderValidationError("El cupón expiró.", "INVALID_COUPON", 400),
+    );
+    const rBadCoupon = await chargePOST(
+      makeJsonReq(
+        "https://apolena.shop/api/payments/charge",
+        validChargeBody({ coupon_code: "EXPIRED20" }),
+      ),
+    );
+    expect(rBadCoupon.status).toBe(400);
+    expect((await rBadCoupon.json()).code).toBe("INVALID_COUPON");
+
+    // 4. Guest 3DS cancel: allowed on own guest intent (buyer_id: null), forbidden (403) on user intent
+    mocks.markIntentFailedAndReleaseCoupon.mockClear();
+    mocks.prisma.paymentIntent.findUnique.mockResolvedValueOnce({
+      id: INTENT_ID,
+      buyer_id: BUYER_USER.id,
+      status: "requires_action",
+    });
+    const rGuestForbidden = await cancelPOST(
+      makeJsonReq("https://apolena.shop/api/payments/cancel", {
+        idempotencyKey: IDEM_KEY,
+        reason: "3ds_cancelled",
+      }),
+    );
+    expect(rGuestForbidden.status).toBe(403);
+    expect(mocks.markIntentFailedAndReleaseCoupon).not.toHaveBeenCalled();
+
+    mocks.prisma.paymentIntent.findUnique.mockResolvedValueOnce({
+      id: INTENT_ID,
+      buyer_id: null,
+      status: "requires_action",
+    });
+    const rGuestCancelOk = await cancelPOST(
+      makeJsonReq("https://apolena.shop/api/payments/cancel", {
+        idempotencyKey: IDEM_KEY,
+        reason: "3ds_cancelled",
+      }),
+    );
+    expect(rGuestCancelOk.status).toBe(200);
+    expect((await rGuestCancelOk.json()).released).toBe(true);
+    expect(mocks.markIntentFailedAndReleaseCoupon).toHaveBeenCalledWith(
+      INTENT_ID,
+      { error: "3ds_cancelled" },
+    );
+
+    // 5. Guest 100% courtesy order (POST /api/orders, buyer_id: null, isGuestOrder: true)
+    mocks.reserveCouponUsageTx.mockClear();
+    mocks.materializeOrderInTransaction.mockClear();
+    mocks.computeAuthoritativeCheckoutQuote.mockResolvedValueOnce({
+      isCourtesyOrder: true,
+      totalPen: 0,
+      shippingCostPen: 0,
+      appliedCouponCode: "MARCHABLANCA",
+      itemsSummary: [
+        {
+          index: 0,
+          productId: "prod-1",
+          productType: "cuadros_personalizados",
+          quantity: 1,
+          unitPricePen: 255,
+          originalSizePricePen: 255,
+          catalogDiscountPen: 0,
+          catalogDiscountLabel: null,
+          allowCouponStacking: false,
+          framePricePen: 45,
+          finishPricePen: 0,
+          subtotalPen: 255,
+        },
+      ],
+    });
+    mocks.enrichOrderItemsWithMasterArt.mockResolvedValueOnce(
+      validChargeBody().items,
+    );
+    mocks.prepareOrderAssetsBeforePayment.mockResolvedValueOnce({
+      order_id: ORDER_ID,
+      buyer_id: null,
+      items: [
+        {
+          id: "item-guest-1",
+          package_id: "pkg-guest-1",
+          product_id: "prod-1",
+          product_type: "cuadros_personalizados",
+          generation_job_id: null,
+          generation_job_settings: null,
+          quantity: 1,
+          unit_price: 255,
+          subtotal: 255,
+          pet_photo_url: null,
+          generated_art_url: "https://storage.example/art.jpg",
+          customizations: { size_id: "size-40x60" },
+        },
+      ],
+    });
+    mocks.reserveCouponUsageTx.mockResolvedValueOnce({
+      ok: true,
+      coupon: {
+        id: "cp-mb",
+        code: "MARCHABLANCA",
+        type: "percentage",
+        value: 100,
+      },
+    });
+    mocks.materializeOrderInTransaction.mockResolvedValueOnce({
+      order: {
+        id: ORDER_ID,
+        order_code: "ORD-2026-0005",
+        tracking_id: "APO-2026-GUEST",
+        payment_status: "paid_full",
+        buyer_id: null,
+      },
+      queuedEmailIds: ["eg1", "eg2"],
+      generationJobsToDismiss: [],
+      resolvedItemProductType: "cuadros_personalizados",
+      emailPayloads: [],
+    });
+
+    const rGuestCourtesy = await ordersPOST(
+      makeJsonReq("https://apolena.shop/api/orders", {
+        payment_method: "courtesy",
+        coupon_code: "MARCHABLANCA",
+        items: validChargeBody().items,
+        shipping: validChargeBody().shipping,
+        invoice: { type: "boleta", number: "75074882" },
+      }),
+    );
+    expect(rGuestCourtesy.status).toBe(200);
+    const guestCourtesyJson = await rGuestCourtesy.json();
+    expect(guestCourtesyJson.isGuestOrder).toBe(true);
+    expect(guestCourtesyJson.order.order_code).toBe("ORD-2026-0005");
+    expect(mocks.prepareOrderAssetsBeforePayment).toHaveBeenLastCalledWith(
+      expect.objectContaining({ buyer_id: null }),
+    );
+    expect(mocks.reserveCouponUsageTx).toHaveBeenCalledTimes(1);
   });
 });

@@ -319,6 +319,14 @@ describe("payments/providers/culqi + registry + stubs", () => {
       { code: "operation_not_permitted", expectText: "compras por internet" },
       { code: "stolen_card", expectText: "seguridad del banco" },
       { code: "limit_exceeded", expectText: "límite de compras" },
+      { code: "invalid_transaction", expectText: "no autorizó esta transacción" },
+      { code: "do_not_honor", expectText: "no autorizó esta transacción" },
+      { code: "contact_issuer", expectText: "no autorizó esta transacción" },
+      { code: "issuer_declined", expectText: "no autorizó esta transacción" },
+      { code: "restricted_card", expectText: "compras por internet" },
+      { code: "issuer_not_available", expectText: "no respondió a tiempo" },
+      { code: "processing_error", expectText: "no respondió a tiempo" },
+      { code: "security_violation", expectText: "seguridad del banco" },
     ];
 
     for (const c of cases) {
@@ -335,6 +343,27 @@ describe("payments/providers/culqi + registry + stubs", () => {
       expect(res.userMessage).toContain(c.expectText);
       expect(res.retryable).toBe(true);
     }
+
+    // Guest checkout (buyerId: null) serializes buyer_id as "guest" in Culqi metadata
+    fetchSpy.mockResolvedValueOnce({
+      ok: true,
+      status: 201,
+      json: async () => ({
+        object: "charge",
+        id: "chr_test_guest_ok",
+        paid: true,
+        outcome: { type: "venta_exitosa" },
+        authorization_code: "G001",
+      }),
+    });
+    const rGuest = await culqiPaymentProvider.charge(
+      buildBaseChargeReq({ buyerId: null }),
+    );
+    expect(rGuest.status).toBe("succeeded");
+    const lastSentBody = JSON.parse(
+      fetchSpy.mock.calls[fetchSpy.mock.calls.length - 1][1].body,
+    );
+    expect(lastSentBody.metadata.buyer_id).toBe("guest");
 
     // 401 unauthorized -> retryable false + recordIntegrationFailure("error")
     fetchSpy.mockResolvedValueOnce({

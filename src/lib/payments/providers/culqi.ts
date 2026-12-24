@@ -133,31 +133,74 @@ function translateCulqiError(payload: Record<string, unknown> | null, httpStatus
     rawUserMsg ||
     "El banco o la tarjeta rechazó el cobro. Verifica tus datos o intenta con otro medio de pago.";
 
-  if (combined.includes("insufficient_funds") || combined.includes("fondos insuficientes")) {
+  if (
+    combined.includes("insufficient_funds") ||
+    combined.includes("fondos insuficientes")
+  ) {
     userMessage =
-      "Fondos insuficientes en tu tarjeta o cuenta. Verifica tu saldo disponible o intenta con otra tarjeta.";
-  } else if (combined.includes("expired_card") || combined.includes("expir")) {
+      "Fondos insuficientes en tu tarjeta o cuenta. Verifica tu saldo disponible o intenta con otra tarjeta o Yape.";
+  } else if (
+    combined.includes("expired_card") ||
+    combined.includes("invalid_expiration") ||
+    combined.includes("expir")
+  ) {
     userMessage =
-      "Tu tarjeta figura como vencida. Verifica la fecha de expiración o utiliza otra tarjeta.";
-  } else if (combined.includes("incorrect_cvv") || combined.includes("cvv")) {
+      "Tu tarjeta figura como vencida o la fecha de expiración es incorrecta. Revísala o usa otra tarjeta.";
+  } else if (
+    combined.includes("incorrect_cvv") ||
+    combined.includes("invalid_cvv") ||
+    combined.includes("cvv")
+  ) {
     userMessage =
       "El código de seguridad (CVV/CVC) es incorrecto. Revísalo e inténtalo nuevamente.";
-  } else if (combined.includes("invalid_card") || combined.includes("número de tarjeta")) {
+  } else if (
+    combined.includes("invalid_card") ||
+    combined.includes("incorrect_number") ||
+    combined.includes("número de tarjeta")
+  ) {
     userMessage =
       "El número de tarjeta ingresado no es válido. Verifica los dígitos e inténtalo nuevamente.";
   } else if (
     combined.includes("ecommerce") ||
     combined.includes("compras por internet") ||
-    combined.includes("operation_not_permitted")
+    combined.includes("operation_not_permitted") ||
+    combined.includes("restricted_card") ||
+    combined.includes("card_not_supported")
   ) {
     userMessage =
-      "Tu tarjeta no tiene habilitadas las compras por internet o en comercio electrónico. Actívalo desde la app de tu banco y reintenta.";
-  } else if (combined.includes("stolen") || combined.includes("lost") || combined.includes("fraud")) {
+      "Tu tarjeta no tiene habilitadas las compras por internet o esta operación no está permitida. Actívalo desde la app de tu banco o paga con Yape.";
+  } else if (
+    combined.includes("stolen") ||
+    combined.includes("lost") ||
+    combined.includes("fraud") ||
+    combined.includes("pickup_card") ||
+    combined.includes("security_violation")
+  ) {
     userMessage =
       "La operación fue rechazada por seguridad del banco emisor. Contáctate con tu banco o intenta con otra tarjeta.";
-  } else if (combined.includes("limit") || combined.includes("exceeded")) {
+  } else if (
+    combined.includes("limit") ||
+    combined.includes("exceeded") ||
+    combined.includes("withdrawal_limit")
+  ) {
     userMessage =
-      "Se superó el límite de compras permitido por tu tarjeta o cuenta para hoy. Ajusta tu límite en tu banco o usa otro método.";
+      "Se superó el límite de compras permitido por tu tarjeta para hoy. Ajusta tu límite en la app de tu banco o usa otro medio de pago.";
+  } else if (
+    combined.includes("issuer_not_available") ||
+    combined.includes("processing_error") ||
+    combined.includes("try_again")
+  ) {
+    userMessage =
+      "Tu banco no respondió a tiempo en este momento. Espera unos segundos y vuelve a intentarlo o paga con Yape.";
+  } else if (
+    combined.includes("invalid_transaction") ||
+    combined.includes("do_not_honor") ||
+    combined.includes("contact_issuer") ||
+    combined.includes("issuer_declined") ||
+    combined.includes("card_declined")
+  ) {
+    userMessage =
+      "Tu banco no autorizó esta transacción con la tarjeta ingresada. Verifica que tengas compras por internet activadas o intenta con otra tarjeta o Yape.";
   } else if (httpStatus === 401 || httpStatus === 403) {
     userMessage =
       "La pasarela de pagos presenta un problema de credenciales temporales. Por favor intenta nuevamente en unos minutos o escríbenos por WhatsApp.";

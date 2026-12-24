@@ -277,6 +277,77 @@ describe("payments/payment-orchestrator (Saga + Outbox + Reconciliation)", () =>
     expect(mocks.tx.paymentIntent.create).not.toHaveBeenCalled();
   });
 
+  it("supports guest PaymentIntent (buyerId: null) and blocks cross-hijacking between guest and authenticated intents", async () => {
+    // 1. Guest creates a new PaymentIntent with buyer_id: null
+    mocks.tx.$queryRaw.mockResolvedValueOnce([]);
+    mocks.tx.paymentIntent.create.mockResolvedValueOnce({ id: INTENT_ID });
+
+    const guestAcquired = await acquireOrResumePaymentIntent({
+      buyerId: null,
+      provider: "culqi",
+      idempotencyKey: IDEMPOTENCY_KEY,
+      quote: buildQuote(),
+      preparedSnapshot: buildSnapshot({ buyer_id: null }),
+    });
+
+    expect(guestAcquired).toEqual({ state: "acquired", intentId: INTENT_ID });
+    expect(mocks.tx.paymentIntent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ buyer_id: null }),
+      }),
+    );
+
+    // 2. Guest (null) CANNOT hijack an authenticated user's PaymentIntent
+    mocks.tx.$queryRaw.mockResolvedValueOnce([
+      {
+        id: INTENT_ID,
+        buyer_id: BUYER_ID,
+        status: "requires_action",
+        order_id: null,
+        coupon_code: null,
+        coupon_reserved: false,
+        provider_charge_id: null,
+        locked_until: null,
+        expires_at: new Date(Date.now() + 60_000),
+        order_snapshot: {},
+      },
+    ]);
+    await expect(
+      acquireOrResumePaymentIntent({
+        buyerId: null,
+        provider: "culqi",
+        idempotencyKey: IDEMPOTENCY_KEY,
+        quote: buildQuote(),
+        preparedSnapshot: buildSnapshot({ buyer_id: null }),
+      }),
+    ).rejects.toThrow("pertenece a otro usuario");
+
+    // 3. Authenticated user CANNOT hijack a guest PaymentIntent (buyer_id: null)
+    mocks.tx.$queryRaw.mockResolvedValueOnce([
+      {
+        id: INTENT_ID,
+        buyer_id: null,
+        status: "requires_action",
+        order_id: null,
+        coupon_code: null,
+        coupon_reserved: false,
+        provider_charge_id: null,
+        locked_until: null,
+        expires_at: new Date(Date.now() + 60_000),
+        order_snapshot: {},
+      },
+    ]);
+    await expect(
+      acquireOrResumePaymentIntent({
+        buyerId: BUYER_ID,
+        provider: "culqi",
+        idempotencyKey: IDEMPOTENCY_KEY,
+        quote: buildQuote(),
+        preparedSnapshot: buildSnapshot(),
+      }),
+    ).rejects.toThrow("pertenece a otro usuario");
+  });
+
   it("enforces cross-user guard, idempotency states, terminal audit guards, and P2002 race handling", async () => {
     // 1. Cross-user key hijacking rejected
     mocks.tx.$queryRaw.mockResolvedValueOnce([
