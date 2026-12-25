@@ -12,7 +12,6 @@ import {
   Crop,
   Info,
   Loader2,
-  PenTool,
   RefreshCw,
   Share2,
   ShieldCheck,
@@ -38,7 +37,11 @@ import { OrderSummaryCard } from "@/components/canvas/OrderSummaryCard";
 import { PencilDedicationCard } from "@/components/canvas/PencilDedicationCard";
 import { PetPhotoCropModal } from "@/components/canvas/PetPhotoCropModal";
 import { SavedCreationsBar } from "@/components/canvas/SavedCreationsBar";
-import type { SavedStudioCreation } from "@/lib/studio-drafts";
+import { ChangePhotoButton } from "@/components/canvas/StudioActionButton";
+import {
+  type SavedStudioCreation,
+  loadSavedCreations,
+} from "@/lib/studio-drafts";
 import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import { LeadEmailGateModal } from "@/components/LeadEmailGateModal";
 import {
@@ -343,6 +346,41 @@ function RetratoALapizStudioContent() {
 
     const jobParam = searchParams.get("job");
     if (jobParam) {
+      // Hidratación instantánea (0ms) desde localStorage si ya tenemos la obra en caché (evita flash del Paso 1)
+      const cachedMatch = loadSavedCreations().find(
+        (c) => c.jobId === jobParam && isPencilPortraitTemplate(c.characterId),
+      );
+      if (cachedMatch) {
+        const cachedVariants: PencilProposal[] =
+          Array.isArray(cachedMatch.variants) && cachedMatch.variants.length > 0
+            ? cachedMatch.variants
+                .filter((v) => Boolean(v?.imageUrl))
+                .map((v, idx) => ({
+                  id: String(v.id || `proposal-${idx + 1}`),
+                  label: `Propuesta ${idx + 1}`,
+                  imageUrl: v.imageUrl,
+                }))
+            : cachedMatch.fusedResultUrl
+              ? [
+                  {
+                    id: "proposal-1",
+                    label: "Propuesta 1",
+                    imageUrl: cachedMatch.fusedResultUrl,
+                  },
+                ]
+              : [];
+        if (cachedVariants.length > 0) {
+          setActiveJobId(cachedMatch.jobId);
+          setProposals(cachedVariants);
+          setSelectedProposalIdx(0);
+          if (cachedMatch.petImageUrl) setPetImage(cachedMatch.petImageUrl);
+          if (cachedMatch.petInscriptionName) {
+            setPetName(cachedMatch.petInscriptionName);
+          }
+          setStep(2);
+        }
+      }
+
       fetch(`/api/jobs/${encodeURIComponent(jobParam)}`, { cache: "no-store" })
         .then(async (res) => {
           if (res.status === 401) {
@@ -858,30 +896,20 @@ function RetratoALapizStudioContent() {
 
         {/* Cabecera compacta de pasos */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-          <div className="space-y-0.5">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#174B3D]">
-              <PenTool className="w-3.5 h-3.5 text-[#c6a26c]" />
-              <span>Retrato a Lápiz · Paso {step} de 2</span>
-            </div>
-            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#174B3D] leading-tight">
-              {step === 1
-                ? "Convierte su foto en un dibujo a lápiz"
-                : "Personaliza tu Retrato a Lápiz"}
-            </h1>
-          </div>
+          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#174B3D] leading-tight">
+            {step === 1
+              ? "Convierte su foto en un dibujo a lápiz"
+              : "Retrato a Lápiz"}
+          </h1>
 
           {step === 2 && (
-            <button
-              type="button"
+            <ChangePhotoButton
+              className="hidden lg:inline-flex"
               onClick={() => {
                 setStep(1);
                 setGenError(null);
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white border border-[#E8DEC8] text-xs font-bold text-stone-700 hover:bg-[#FAF5EB] transition-colors cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Cambiar foto</span>
-            </button>
+            />
           )}
         </div>
 
@@ -1025,14 +1053,9 @@ function RetratoALapizStudioContent() {
                               <Crop className="w-3.5 h-3.5" />
                               <span>Recortar / enfocar</span>
                             </button>
-                            <button
-                              type="button"
+                            <ChangePhotoButton
                               onClick={() => fileInputRef.current?.click()}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-[#E8DEC8] text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
-                            >
-                              <RefreshCw className="w-3.5 h-3.5" />
-                              <span>Cambiar foto</span>
-                            </button>
+                            />
                           </div>
                         </div>
                       </div>
@@ -1185,10 +1208,6 @@ function RetratoALapizStudioContent() {
                     color: "dark",
                     dedicationQuote,
                     layout: "bottom-centered",
-                  }}
-                  onChangePhoto={() => {
-                    setStep(1);
-                    window.scrollTo({ top: 0, behavior: "smooth" });
                   }}
                   belowStageSlot={
                     <div className="space-y-2">

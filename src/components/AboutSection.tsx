@@ -61,7 +61,7 @@ export default function AboutSection() {
           <div className="lg:col-span-7 space-y-5 text-left">
             <div className="space-y-2">
               <span className="inline-block px-3 py-1 rounded-full bg-white/10 border border-[#c6a26c]/40 text-[#e8cf9b] text-[10px] sm:text-xs font-bold tracking-widest uppercase">
-                Atelier Apolena · Perú
+                Apolena Studio · Perú
               </span>
 
               <h2 className="font-serif text-[26px] sm:text-4xl font-extrabold text-white leading-[1.12]">

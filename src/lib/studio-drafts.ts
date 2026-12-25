@@ -22,6 +22,11 @@ export interface SavedStudioCreation {
   dedicationNote?: string;
   productSlug: string;
   updatedAt: string;
+  fotolienzoMeta?: {
+    width: number;
+    height: number;
+    orientation: "portrait" | "landscape" | "square";
+  };
 }
 
 export function loadSavedCreations(): SavedStudioCreation[] {
@@ -107,16 +112,35 @@ export function syncStudioStorageOwner(userId: string | null): boolean {
   }
 }
 
+export function isFotolienzoCreation(
+  item?: Pick<SavedStudioCreation, "characterId" | "productSlug"> | null,
+): boolean {
+  if (!item) return false;
+  return item.characterId === "fotolienzo" || item.productSlug === "fotolienzo";
+}
+
 export function replaceSavedCreations(
   list: SavedStudioCreation[],
 ): SavedStudioCreation[] {
-  const next = list.slice(0, MAX_SAVED_CREATIONS);
-  persistSavedCreations(next);
-  const currentActive = getActiveCreationId();
-  if (currentActive && !next.some((c) => c.jobId === currentActive)) {
-    setActiveCreationId(next[0]?.jobId || null);
+  // Preservar borradores locales de Fotolienzo (no pasan por generation_jobs)
+  const localFotolienzo = loadSavedCreations().filter((c) =>
+    isFotolienzoCreation(c),
+  );
+  const byId = new Map<string, SavedStudioCreation>();
+  for (const item of [...list, ...localFotolienzo]) {
+    if (!byId.has(item.jobId)) {
+      byId.set(item.jobId, item);
+    }
   }
-  return next;
+  const merged = Array.from(byId.values())
+    .sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""))
+    .slice(0, MAX_SAVED_CREATIONS);
+  persistSavedCreations(merged);
+  const currentActive = getActiveCreationId();
+  if (currentActive && !merged.some((c) => c.jobId === currentActive)) {
+    setActiveCreationId(merged[0]?.jobId || null);
+  }
+  return merged;
 }
 
 export function upsertSavedCreation(

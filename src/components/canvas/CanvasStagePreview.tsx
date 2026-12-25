@@ -9,11 +9,14 @@ import {
   Home,
   Maximize2,
   Move,
-  RefreshCw,
   RotateCcw,
   Ruler,
   X,
 } from "lucide-react";
+import {
+  ChangePhotoButton,
+  StudioActionButton,
+} from "@/components/canvas/StudioActionButton";
 import type { FrameOption, PrintPreset } from "@/lib/print-export";
 import {
   getPetInscriptionCssStyle,
@@ -238,24 +241,13 @@ export function CanvasStagePreview({
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
+            <StudioActionButton
+              variant="soft"
+              icon={<Maximize2 className="w-3.5 h-3.5 text-[#174B3D]" />}
+              label="Ampliar"
               onClick={() => setIsZoomOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-cream-50 hover:bg-cream-100 border border-cream-200 text-xs font-semibold text-stone-700 transition-colors cursor-pointer"
-            >
-              <Maximize2 className="w-3.5 h-3.5 text-[#174B3D]" />
-              <span>Ampliar</span>
-            </button>
-            {onChangePhoto && (
-              <button
-                type="button"
-                onClick={onChangePhoto}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-[#FAF0E4] border border-[#D9C7AE] text-xs font-semibold text-[#174B3D] transition-colors cursor-pointer"
-              >
-                <RefreshCw className="w-3.5 h-3.5 text-[#94713F]" />
-                <span>Cambiar foto</span>
-              </button>
-            )}
+            />
+            {onChangePhoto && <ChangePhotoButton onClick={onChangePhoto} />}
           </div>
         </div>
 

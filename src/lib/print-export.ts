@@ -719,7 +719,7 @@ export async function exportPrintReadyImage(
  */
 export async function exportWatermarkedPreviewImage(
   imageSrc: string,
-  themeName: string = "Atelier Apolena",
+  themeName: string = "Apolena Studio",
   petName?: string | null,
   petNameColor?: PetInscriptionColorId | null,
 ): Promise<{ dataUrl: string; widthPx: number; heightPx: number }> {

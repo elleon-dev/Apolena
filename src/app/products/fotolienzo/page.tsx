@@ -36,7 +36,15 @@ import { CanvasStagePreview } from "@/components/canvas/CanvasStagePreview";
 import { MobileFotolienzoAppShell } from "@/components/canvas/MobileFotolienzoAppShell";
 import SocialShareModal from "@/components/SocialShareModal";
 import { PetInscriptionCard } from "@/components/canvas/PetInscriptionCard";
+import { SavedCreationsBar } from "@/components/canvas/SavedCreationsBar";
+import { ChangePhotoButton } from "@/components/canvas/StudioActionButton";
 import { LeadEmailGateModal } from "@/components/LeadEmailGateModal";
+import {
+  type SavedStudioCreation,
+  isFotolienzoCreation,
+  loadSavedCreations,
+  upsertSavedCreation,
+} from "@/lib/studio-drafts";
 import {
   getKnownLeadEmail,
   saveKnownLeadEmail,
@@ -223,6 +231,7 @@ function FotolienzoStudioContent() {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadedPhoto, setUploadedPhoto] =
     useState<UploadedFotolienzoPhoto | null>(null);
+  const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
   const [knownLeadEmail, setKnownLeadEmail] = useState<string | null>(null);
   const [isLeadCheckReady, setIsLeadCheckReady] = useState(false);
   const [bypassEmailGateFromRecovery, setBypassEmailGateFromRecovery] =
@@ -333,8 +342,38 @@ function FotolienzoStudioContent() {
 
   useEffect(() => {
     const editId = searchParams.get("editCartItem");
+    const draftIdParam = searchParams.get("draft");
     if (editId) {
       hydrateFromCartItem(editId);
+    } else if (draftIdParam) {
+      const savedDraft = loadSavedCreations().find(
+        (c) => c.jobId === draftIdParam && isFotolienzoCreation(c),
+      );
+      if (savedDraft) {
+        setActiveDraftId(savedDraft.jobId);
+        setUploadedPhoto({
+          hdUrl: savedDraft.petImageUrl || savedDraft.fusedResultUrl,
+          previewUrl: savedDraft.fusedResultUrl,
+          width: savedDraft.fotolienzoMeta?.width || 2400,
+          height: savedDraft.fotolienzoMeta?.height || 3600,
+          orientation: savedDraft.fotolienzoMeta?.orientation || "portrait",
+        });
+        setIncludePetInscription(Boolean(savedDraft.includePetInscription));
+        setPetInscriptionName(savedDraft.petInscriptionName || "");
+        if (savedDraft.selectedPrintPresetId) {
+          const matchedSize = catalogSizes.find(
+            (s) => s.id === savedDraft.selectedPrintPresetId,
+          );
+          if (matchedSize) setSelectedSize(matchedSize);
+        }
+        if (savedDraft.selectedFrameId) {
+          const matchedFrame = catalogFrames.find(
+            (f) => f.id === savedDraft.selectedFrameId,
+          );
+          if (matchedFrame) setSelectedFrame(matchedFrame);
+        }
+        setStep(2);
+      }
     } else if (searchParams.get("step") === "1") {
       handleStartFresh();
     }
@@ -572,14 +611,38 @@ function FotolienzoStudioContent() {
         return;
       }
 
-      setUploadedPhoto({
+      const nextPhoto: UploadedFotolienzoPhoto = {
         hdUrl: data.hdUrl,
         previewUrl: data.previewUrl,
         width: Number(data.width) || dims.width,
         height: Number(data.height) || dims.height,
         orientation: (data.orientation || "portrait") as CanvasOrientation,
-      });
+      };
+      const newDraftId = `fotolienzo-${Date.now()}`;
+      setActiveDraftId(newDraftId);
+      setUploadedPhoto(nextPhoto);
       setCropPosition(DEFAULT_CROP_POSITION);
+      upsertSavedCreation({
+        jobId: newDraftId,
+        characterId: "fotolienzo",
+        characterName: "Fotolienzo",
+        petImageUrl: nextPhoto.hdUrl,
+        petSpecies: "other",
+        fusedResultUrl: nextPhoto.previewUrl,
+        variants: [],
+        selectedVariantId: "fotolienzo-direct",
+        selectedPrintPresetId: selectedSize.id,
+        selectedFrameId: selectedFrame.id,
+        includePetInscription,
+        petInscriptionName,
+        productSlug: "fotolienzo",
+        updatedAt: new Date().toISOString(),
+        fotolienzoMeta: {
+          width: nextPhoto.width,
+          height: nextPhoto.height,
+          orientation: nextPhoto.orientation,
+        },
+      });
     } catch (err: unknown) {
       const msg =
         err instanceof Error
@@ -702,6 +765,44 @@ function FotolienzoStudioContent() {
       cartItems: buildFotolienzoLeadItems(),
     });
   };
+
+  // Mantener sincronizado el borrador actual de Fotolienzo en "Mis creaciones"
+  useEffect(() => {
+    if (!uploadedPhoto) return;
+    const draftId =
+      activeDraftId || `fotolienzo-${uploadedPhoto.width}x${uploadedPhoto.height}`;
+    if (!activeDraftId) {
+      setActiveDraftId(draftId);
+    }
+    upsertSavedCreation({
+      jobId: draftId,
+      characterId: "fotolienzo",
+      characterName: "Fotolienzo",
+      petImageUrl: uploadedPhoto.hdUrl,
+      petSpecies: "other",
+      fusedResultUrl: uploadedPhoto.previewUrl,
+      variants: [],
+      selectedVariantId: "fotolienzo-direct",
+      selectedPrintPresetId: selectedSize.id,
+      selectedFrameId: selectedFrame.id,
+      includePetInscription,
+      petInscriptionName,
+      productSlug: "fotolienzo",
+      updatedAt: new Date().toISOString(),
+      fotolienzoMeta: {
+        width: uploadedPhoto.width,
+        height: uploadedPhoto.height,
+        orientation: uploadedPhoto.orientation,
+      },
+    });
+  }, [
+    uploadedPhoto,
+    activeDraftId,
+    selectedSize.id,
+    selectedFrame.id,
+    includePetInscription,
+    petInscriptionName,
+  ]);
 
   // Sincronización silenciosa de avance en Fotolienzo Paso 2 si ya conocemos el correo del usuario
   useEffect(() => {
@@ -846,6 +947,51 @@ function FotolienzoStudioContent() {
       <Header />
 
       <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 w-full space-y-5">
+        {/* Barra Genérica Persistente de Creaciones Guardadas (navega entre los 3 productos sin perder avance) */}
+        <SavedCreationsBar
+          currentProduct="fotolienzo"
+          activeJobId={activeDraftId}
+          isActiveInStage={step === 2 && Boolean(uploadedPhoto)}
+          refreshKey={activeDraftId}
+          className="mb-1"
+          onSelectCreation={(item: SavedStudioCreation) => {
+            setActiveDraftId(item.jobId);
+            setUploadedPhoto({
+              hdUrl: item.petImageUrl || item.fusedResultUrl,
+              previewUrl: item.fusedResultUrl,
+              width: item.fotolienzoMeta?.width || 2400,
+              height: item.fotolienzoMeta?.height || 3600,
+              orientation: item.fotolienzoMeta?.orientation || "portrait",
+            });
+            setIncludePetInscription(Boolean(item.includePetInscription));
+            setPetInscriptionName(item.petInscriptionName || "");
+            if (item.selectedPrintPresetId) {
+              const matchedSize = catalogSizes.find(
+                (s) => s.id === item.selectedPrintPresetId,
+              );
+              if (matchedSize) setSelectedSize(matchedSize);
+            }
+            if (item.selectedFrameId) {
+              const matchedFrame = catalogFrames.find(
+                (f) => f.id === item.selectedFrameId,
+              );
+              if (matchedFrame) setSelectedFrame(matchedFrame);
+            }
+            setStep(2);
+          }}
+          onRemoveCreation={(removedId) => {
+            if (activeDraftId === removedId) {
+              setActiveDraftId(null);
+              handleStartFresh();
+            }
+          }}
+          onNewCreation={() => {
+            setActiveDraftId(null);
+            handleStartFresh();
+          }}
+          newLabel="Nueva foto"
+        />
+
         {/* Encabezado Compacto */}
         {step === 1 ? (
           <div className="max-w-2xl mx-auto space-y-2.5 text-center">
@@ -887,17 +1033,13 @@ function FotolienzoStudioContent() {
             </h1>
 
             <div className="flex items-center gap-2">
-              <button
-                type="button"
+              <ChangePhotoButton
+                className="hidden lg:inline-flex"
                 onClick={() => {
                   setStep(1);
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold bg-white border border-[#D9C7AE] text-[#174B3D] hover:bg-[#FAF0E4] transition-colors cursor-pointer"
-              >
-                <ArrowLeft className="w-3 h-3" />
-                <span>Cambiar foto</span>
-              </button>
+              />
 
               <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold bg-[#174B3D] text-white">
                 <span className="w-4 h-4 rounded-full bg-[#c6a26c] text-[#174B3D] flex items-center justify-center text-[10px] font-extrabold">
@@ -1243,10 +1385,6 @@ function FotolienzoStudioContent() {
                     enabled: includePetInscription,
                     petName: petInscriptionName,
                     color: petInscriptionColor,
-                  }}
-                  onChangePhoto={() => {
-                    setStep(1);
-                    window.scrollTo({ top: 0, behavior: "smooth" });
                   }}
                 />
               </div>

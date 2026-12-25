@@ -94,15 +94,22 @@ export async function PATCH(
         "bad_proportions",
         "too_dark",
         "cropped_ears",
+        "custom",
       ]);
-      const rawReason = String(body.feedback.reason || "");
-      if (validReasons.has(rawReason)) {
+      const rawReason = String(body.feedback.reason || "custom");
+      const rawComment =
+        typeof body.feedback.comment === "string"
+          ? body.feedback.comment.trim().slice(0, 300)
+          : null;
+      if (validReasons.has(rawReason) && (rawReason !== "custom" || rawComment)) {
         allowedSettings.feedback = {
           reason: rawReason as
             | "no_match_pet"
             | "bad_proportions"
             | "too_dark"
-            | "cropped_ears",
+            | "cropped_ears"
+            | "custom",
+          comment: rawComment || null,
           variantId:
             typeof body.feedback.variantId === "string"
               ? body.feedback.variantId.slice(0, 40)

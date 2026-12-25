@@ -28,6 +28,10 @@ import { OrderSummaryCard } from "@/components/canvas/OrderSummaryCard";
 import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import { PetInscriptionCard } from "@/components/canvas/PetInscriptionCard";
 import { SavedCreationsBar } from "@/components/canvas/SavedCreationsBar";
+import {
+  ChangePhotoButton,
+  StudioActionButton,
+} from "@/components/canvas/StudioActionButton";
 import { LeadEmailGateModal } from "@/components/LeadEmailGateModal";
 import { CharacterHoverGalleryOverlay } from "@/components/CharacterHoverGalleryOverlay";
 import { parseCharacterVariantUrls } from "@/lib/character-variants";
@@ -87,6 +91,7 @@ import {
 } from "@/lib/pricing-discounts";
 import {
   SavedStudioCreation,
+  isFotolienzoCreation,
   loadSavedCreations,
   upsertSavedCreation,
   removeSavedCreation,
@@ -431,25 +436,27 @@ export default function personalizedWallArt() {
     useState<boolean>(false);
   const [showFeedbackOptions, setShowFeedbackOptions] =
     useState<boolean>(false);
+  const [feedbackComment, setFeedbackComment] = useState<string>("");
   const [feedbackSentJobId, setFeedbackSentJobId] = useState<string | null>(
     null,
   );
   const [appliedCoupon, setAppliedCoupon] =
     useState<AppliedCouponClient | null>(null);
 
-  const handleSubmitPortraitFeedback = async (
-    reason: "no_match_pet" | "bad_proportions" | "too_dark" | "cropped_ears",
-  ) => {
-    if (!activeGenerationJobId) return;
+  const handleSubmitPortraitFeedback = async () => {
+    const cleanComment = feedbackComment.trim();
+    if (!activeGenerationJobId || !cleanComment) return;
     setFeedbackSentJobId(activeGenerationJobId);
     setShowFeedbackOptions(false);
+    setFeedbackComment("");
     try {
       await fetch(`/api/jobs/${encodeURIComponent(activeGenerationJobId)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           feedback: {
-            reason,
+            reason: "custom",
+            comment: cleanComment.slice(0, 300),
             variantId: selectedVariantId || null,
           },
         }),
@@ -498,6 +505,12 @@ export default function personalizedWallArt() {
 
   const applySavedCreationToStudio = useCallback(
     (creation: SavedStudioCreation, goToStep3: boolean = true) => {
+      if (isFotolienzoCreation(creation)) {
+        router.push(
+          `/products/fotolienzo?draft=${encodeURIComponent(creation.jobId)}&step=2`,
+        );
+        return;
+      }
       if (isPencilPortraitTemplate(creation.characterId)) {
         router.push(
           `/products/retrato-a-lapiz?job=${encodeURIComponent(creation.jobId)}&step=2`,
@@ -828,8 +841,18 @@ export default function personalizedWallArt() {
       })
       .catch(() => {});
 
-    // Caso 1: Deep-link o recarga directa con ?job=<id> (validando propiedad en backend antes de mostrar)
+    // Caso 1: Deep-link o recarga directa con ?job=<id> (hidratación instantánea desde caché + validación en backend)
     if (jobParam) {
+      const cachedStyleMatch = localCreations.find(
+        (c) =>
+          c.jobId === jobParam &&
+          !isPencilPortraitTemplate(c.characterId) &&
+          !isFotolienzoCreation(c),
+      );
+      if (cachedStyleMatch) {
+        applySavedCreationToStudio(cachedStyleMatch, true);
+      }
+
       fetch(`/api/jobs/${encodeURIComponent(jobParam)}`, { cache: "no-store" })
         .then(async (res) => {
           if (res.status === 401) {
@@ -869,9 +892,13 @@ export default function personalizedWallArt() {
       return;
     }
 
-    // Caso 2: Navegación explícita con ?character=<slug> desde la página principal
+    // Caso 2: Navegación explícita con ?character=<slug> desde la página principal, mega-menú o /products
     if (charParam) {
-      const found = FAMOUS_CHARACTERS.find(
+      const pool =
+        catalogCharactersRef.current.length > 0
+          ? catalogCharactersRef.current
+          : FAMOUS_CHARACTERS;
+      const found = pool.find(
         (c) =>
           c.id === charParam ||
           c.id.toLowerCase() === charParam.toLowerCase() ||
@@ -879,7 +906,16 @@ export default function personalizedWallArt() {
           charParam.toLowerCase().includes(c.id.toLowerCase()),
       );
       if (found) {
+        pendingCharacterIdRef.current = null;
         setSelectedCharacter(found);
+        setHasSelectedCharacter(true);
+        setUseCustomTheme(false);
+        if (stepParam !== "3") {
+          setStep(2);
+        }
+      } else {
+        // Personaje creado en BD aún cargando: marcarlo como pendiente para seleccionarlo apenas llegue /api/products
+        pendingCharacterIdRef.current = charParam;
         setHasSelectedCharacter(true);
         setUseCustomTheme(false);
         if (stepParam !== "3") {
@@ -943,10 +979,11 @@ export default function personalizedWallArt() {
       } catch {}
     }
 
-    // Caso 4: Recarga normal o regreso sin parámetros -> restaurar última creación activa de Estilos Personalizados (nunca redirigir automáticamente a Retrato a Lápiz)
+    // Caso 4: Recarga normal o regreso sin parámetros -> restaurar última creación activa de Estilos Personalizados (nunca redirigir automáticamente a otro producto)
     if (!charParam && stepParam !== "1" && stepParam !== "2") {
       const styleCreations = localCreations.filter(
-        (c) => !isPencilPortraitTemplate(c.characterId),
+        (c) =>
+          !isPencilPortraitTemplate(c.characterId) && !isFotolienzoCreation(c),
       );
       const activeId = getActiveCreationId();
       const targetCreation =
@@ -2018,7 +2055,9 @@ export default function personalizedWallArt() {
               setSavedCreations(remaining);
               if (activeGenerationJobId === removedId) {
                 const nextStyle = remaining.find(
-                  (c) => !isPencilPortraitTemplate(c.characterId),
+                  (c) =>
+                    !isPencilPortraitTemplate(c.characterId) &&
+                    !isFotolienzoCreation(c),
                 );
                 if (nextStyle) {
                   applySavedCreationToStudio(nextStyle, true);
@@ -2072,7 +2111,7 @@ export default function personalizedWallArt() {
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cream-100 text-stone-700 text-xs font-medium">
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-terracotta-500" />
                 <span>
-                  Atelier Apolena · Elaborando 2 propuestas artísticas
+                  Apolena Studio · Elaborando 2 propuestas artísticas
                 </span>
               </div>
               <h2 className="font-serif text-2xl font-semibold text-stone-900">
@@ -3184,25 +3223,15 @@ export default function personalizedWallArt() {
                 </span>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  className="px-3.5 py-1.5 rounded-full bg-white hover:bg-cream-50 border border-cream-200 text-stone-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <Upload className="w-3.5 h-3.5 text-[#94713F]" />
-                  <span>Cambiar foto</span>
-                </button>
-                <button
-                  type="button"
+                <ChangePhotoButton onClick={handleReset} />
+                <StudioActionButton
+                  icon={<Sparkles className="w-3.5 h-3.5 text-[#94713F]" />}
+                  label="Probar otro estilo"
                   onClick={() => {
                     setStep(1);
                     window.scrollTo({ top: 0, behavior: "smooth" });
                   }}
-                  className="px-3.5 py-1.5 rounded-full bg-white hover:bg-cream-50 border border-[#D9C7AE] text-[#174B3D] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <RefreshCw className="w-3.5 h-3.5 text-[#94713F]" />
-                  <span>Probar otro estilo</span>
-                </button>
+                />
               </div>
             </div>
 
@@ -3884,7 +3913,7 @@ export default function personalizedWallArt() {
                               </span>
                             </p>
                           ) : (
-                            <div className="space-y-1.5">
+                            <div className="space-y-2">
                               <div className="flex items-center justify-between gap-2">
                                 <span className="text-[11px] font-semibold text-stone-700">
                                   ¿Qué deberíamos mejorar?
@@ -3897,42 +3926,27 @@ export default function personalizedWallArt() {
                                   Cerrar
                                 </button>
                               </div>
-                              <div className="flex flex-wrap gap-1.5">
-                                {[
-                                  {
-                                    id: "no_match_pet",
-                                    label: "No se parece a mi mascota",
-                                  },
-                                  {
-                                    id: "bad_proportions",
-                                    label: "Proporción cabeza/cuerpo rara",
-                                  },
-                                  {
-                                    id: "too_dark",
-                                    label: "Muy oscuro / cambió el fondo",
-                                  },
-                                  {
-                                    id: "cropped_ears",
-                                    label: "Recortó orejas o cabeza",
-                                  },
-                                ].map((opt) => (
-                                  <button
-                                    key={opt.id}
-                                    type="button"
-                                    onClick={() =>
-                                      handleSubmitPortraitFeedback(
-                                        opt.id as
-                                          | "no_match_pet"
-                                          | "bad_proportions"
-                                          | "too_dark"
-                                          | "cropped_ears",
-                                      )
-                                    }
-                                    className="px-2.5 py-1 rounded-full bg-cream-50 hover:bg-[#174B3D] hover:text-white border border-cream-300 text-[11px] font-medium text-stone-700 transition-colors cursor-pointer"
-                                  >
-                                    {opt.label}
-                                  </button>
-                                ))}
+                              <div className="flex items-end gap-2">
+                                <textarea
+                                  rows={2}
+                                  maxLength={300}
+                                  value={feedbackComment}
+                                  onChange={(e) =>
+                                    setFeedbackComment(e.target.value)
+                                  }
+                                  placeholder="Cuéntanos brevemente qué mejorarías..."
+                                  className="flex-1 px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-[#174B3D] resize-none"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={!feedbackComment.trim()}
+                                  onClick={() =>
+                                    void handleSubmitPortraitFeedback()
+                                  }
+                                  className="px-3.5 py-2 rounded-xl bg-[#174B3D] hover:bg-[#11392E] disabled:opacity-45 text-white text-[11px] font-bold transition-colors shrink-0 cursor-pointer"
+                                >
+                                  Enviar
+                                </button>
                               </div>
                             </div>
                           )}

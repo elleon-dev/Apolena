@@ -79,7 +79,13 @@ export interface GeneratedVariant {
 }
 
 export interface GenerationJobFeedback {
-  reason: "no_match_pet" | "bad_proportions" | "too_dark" | "cropped_ears";
+  reason:
+    | "no_match_pet"
+    | "bad_proportions"
+    | "too_dark"
+    | "cropped_ears"
+    | "custom";
+  comment?: string | null;
   variantId?: string | null;
   submittedAt: string;
 }
