@@ -28,6 +28,7 @@ export type AdminDashboardTab =
   | "orders"
   | "abandoned"
   | "cuadros"
+  | "cuadros_duo"
   | "fotolienzo"
   | "retrato_lapiz"
   | "users"
@@ -42,6 +43,7 @@ export interface AdminSidebarBadges {
   pendingOrders: number;
   abandonedCarts: number;
   cuadros: number;
+  cuadrosDuo: number;
   fotolienzo: number;
   retratoLapiz: number;
   users: number;
@@ -95,6 +97,11 @@ export const ADMIN_TAB_META: Record<
     title: "Cuadros Personalizados",
     subtitle:
       "Administra personajes IA, categorías, marcos, medidas 300 DPI y acabados.",
+  },
+  cuadros_duo: {
+    title: "Cuadros Dúo (2 Mascotas)",
+    subtitle:
+      "Administra estilos dúo de 2 mascotas, medidas 300 DPI, marcos y promociones independientes.",
   },
   fotolienzo: {
     title: "Fotolienzo Personalizado",
@@ -188,6 +195,13 @@ export function AdminDashboardSidebar({
           shortLabel: "Cuadros",
           icon: Frame,
           badge: badges.cuadros,
+        },
+        {
+          id: "cuadros_duo",
+          label: "Cuadros Dúo (2 Mascotas)",
+          shortLabel: "Dúo",
+          icon: Users,
+          badge: badges.cuadrosDuo,
         },
         {
           id: "fotolienzo",

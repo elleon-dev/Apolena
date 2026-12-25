@@ -51,7 +51,10 @@ export async function PUT(request: Request) {
       );
       try {
         revalidatePath("/");
+        revalidatePath("/products");
         revalidatePath("/products/cuadros-personalizados");
+        revalidatePath("/products/cuadros-duo");
+        revalidatePath("/products/retrato-a-lapiz");
         revalidatePath("/products/fotolienzo");
       } catch {}
       return NextResponse.json({ product: updatedProduct });

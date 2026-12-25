@@ -16,6 +16,11 @@ export interface FamousCharacter {
   prompt: string;
   negativePrompt: string;
   isAvailable?: boolean;
+  petSlots?: 1 | 2;
+  slotLabels?: {
+    left: string;
+    right: string;
+  };
 }
 
 export const FAMOUS_CHARACTERS: FamousCharacter[] = [

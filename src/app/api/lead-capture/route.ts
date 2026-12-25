@@ -9,13 +9,20 @@ const leadCaptureSchema = z.object({
   email: z.string().trim().email("Ingresa un correo electrónico válido."),
   name: z.string().trim().max(120).optional(),
   source: z
-    .enum(["studio_gate", "studio_auto", "fotolienzo", "retrato_lapiz", "checkout"])
+    .enum([
+      "studio_gate",
+      "studio_auto",
+      "fotolienzo",
+      "retrato_lapiz",
+      "cuadros_duo",
+      "checkout",
+    ])
     .optional()
     .default("studio_gate"),
   jobIds: z.array(z.string().trim()).max(25).optional(),
   cartItems: z.array(z.record(z.string(), z.any())).max(15).optional(),
   lastProductType: z
-    .enum(["cuadros_personalizados", "fotolienzo", "retrato_lapiz"])
+    .enum(["cuadros_personalizados", "cuadros_duo", "fotolienzo", "retrato_lapiz"])
     .optional(),
   lastJobId: z.string().trim().optional(),
 });

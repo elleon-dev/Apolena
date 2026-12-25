@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { validateCouponCode } from "@/lib/coupons";
 import {
+  DEFAULT_DUO_WALL_ART_PRODUCT,
   DEFAULT_FOTOLIENZO_PRODUCT,
   DEFAULT_PENCIL_PORTRAIT_PRODUCT,
   DEFAULT_WALL_ART_PRODUCT,
@@ -162,6 +163,23 @@ function resolveCatalogProduct(
           p.product_type === "retrato_lapiz" ||
           p.id === rawItem.product_id,
       ) || DEFAULT_PENCIL_PORTRAIT_PRODUCT
+    );
+  }
+
+  const isDuoWallArt =
+    rawItem.product_type === "cuadros_duo" ||
+    rawItem.customizations?.product_type === "cuadros_duo" ||
+    rawItem.product_id === "cuadros-duo" ||
+    rawItem.product_id === DEFAULT_DUO_WALL_ART_PRODUCT.id;
+
+  if (isDuoWallArt) {
+    return (
+      products.find(
+        (p) =>
+          p.slug === "cuadros-duo" ||
+          p.product_type === "cuadros_duo" ||
+          p.id === rawItem.product_id,
+      ) || DEFAULT_DUO_WALL_ART_PRODUCT
     );
   }
 

@@ -653,7 +653,9 @@ export default function AdminDashboardPage() {
           ? "fotolienzo"
           : orderProdType === "retrato_lapiz"
             ? "retrato-lapiz"
-            : "cuadro";
+            : orderProdType === "cuadros_duo"
+              ? "cuadro-duo"
+              : "cuadro";
       const fileName = `Orden-${order.order_code}-${productSlug}-${bleedSpec.faceWidthCm}x${bleedSpec.faceHeightCm}cm-impresion-${bleedSpec.totalWidthCm}x${bleedSpec.totalHeightCm}cm-300DPI.png`;
 
       if (exported.blob) {
@@ -1112,6 +1114,7 @@ export default function AdminDashboardPage() {
       void loadUsersModule();
     } else if (
       activeTab === "cuadros" ||
+      activeTab === "cuadros_duo" ||
       activeTab === "fotolienzo" ||
       activeTab === "retrato_lapiz" ||
       activeTab === "settings"
@@ -1480,18 +1483,33 @@ export default function AdminDashboardPage() {
     );
   }, [products]);
 
+  const duoProduct = useMemo(() => {
+    return (
+      products.find(
+        (p) => p.slug === "cuadros-duo" || p.product_type === "cuadros_duo",
+      ) || null
+    );
+  }, [products]);
+
   const isPencilTab = activeTab === "retrato_lapiz";
+  const isDuoTab = activeTab === "cuadros_duo";
   const isFotolienzoTab = activeTab === "fotolienzo" || isPencilTab;
   const activeCatalogProduct =
     activeTab === "fotolienzo"
       ? fotolienzoProduct
       : isPencilTab
         ? pencilProduct
-        : wallArtProduct;
+        : isDuoTab
+          ? duoProduct
+          : wallArtProduct;
 
   const cuadrosBadgeCount =
     (wallArtProduct?.customization_config?.characters?.length || 0) +
     (wallArtProduct?.customization_config?.frames?.length || 0);
+
+  const duoBadgeCount =
+    (duoProduct?.customization_config?.characters?.length || 0) +
+    (duoProduct?.customization_config?.frames?.length || 0);
 
   const fotolienzoBadgeCount =
     (fotolienzoProduct?.customization_config?.sizes?.length || 0) +
@@ -1775,10 +1793,14 @@ export default function AdminDashboardPage() {
 
     let cleanId = editingCharacterId;
     if (!cleanId) {
-      let candidateId = baseSlug;
+      const normalizedBase =
+        isDuoTab && !baseSlug.startsWith("duo-")
+          ? `duo-${baseSlug}`
+          : baseSlug;
+      let candidateId = normalizedBase;
       let counter = 1;
       while (currentChars.some((c) => c.id === candidateId)) {
-        candidateId = `${baseSlug}-${counter++}`;
+        candidateId = `${normalizedBase}-${counter++}`;
       }
       cleanId = candidateId;
     }
@@ -1788,9 +1810,22 @@ export default function AdminDashboardPage() {
       charForm.variantPreviewUrls,
     ).slice(0, MAX_CHARACTER_VARIANTS);
 
+    const existingEditingChar = editingCharacterId
+      ? currentChars.find((c) => c.id === editingCharacterId)
+      : undefined;
+
     const characterRecord: FamousCharacter = {
       ...charForm,
       id: cleanId,
+      ...(isDuoTab
+        ? {
+            petSlots: 2 as const,
+            slotLabels: existingEditingChar?.slotLabels || {
+              left: "Mascota Izquierda",
+              right: "Mascota Derecha",
+            },
+          }
+        : {}),
       characterTitle:
         charForm.characterTitle || charForm.name || "Colección Apolena",
       universe: charForm.universe || "Colección Apolena",
@@ -1805,6 +1840,28 @@ export default function AdminDashboardPage() {
         charForm.negativePrompt ||
         "human face, human hands, cartoon, illustration, low quality, blurry, deformed eyes",
     };
+
+    if (isDuoTab) {
+      const nextChars = editingCharacterId
+        ? currentChars.map((c) =>
+            c.id === editingCharacterId ? characterRecord : c,
+          )
+        : [
+            characterRecord,
+            ...currentChars.filter((c) => c.id !== characterRecord.id),
+          ];
+      await persistWallArtConfig(
+        {
+          ...wallArtConfig,
+          characters: nextChars,
+        },
+        editingCharacterId
+          ? `Personaje Dúo "${characterRecord.name}" actualizado.`
+          : `Personaje Dúo "${characterRecord.name}" agregado a Cuadros Dúo.`,
+      );
+      setShowCharacterModal(false);
+      return;
+    }
 
     setIsSavingCuadros(true);
     try {
@@ -1983,7 +2040,7 @@ export default function AdminDashboardPage() {
     setDraggedCharId(null);
     setDragOverCharId(null);
 
-    if (!sourceCharId || sourceCharId === targetCharId || !wallArtProduct) {
+    if (!sourceCharId || sourceCharId === targetCharId || !activeCatalogProduct) {
       return;
     }
 
@@ -1997,10 +2054,21 @@ export default function AdminDashboardPage() {
     const [moved] = currentChars.splice(fromIdx, 1);
     currentChars.splice(toIdx, 0, moved);
 
+    if (isDuoTab) {
+      void persistWallArtConfig(
+        {
+          ...wallArtConfig,
+          characters: currentChars,
+        },
+        "Orden de estilos Dúo actualizado.",
+      );
+      return;
+    }
+
     // 1. Actualización optimista instantánea (0 ms) para permitir múltiples movimientos seguidos sin demora
     setProducts((prev) =>
       prev.map((p) =>
-        p.id === wallArtProduct.id || p.slug === wallArtProduct.slug
+        p.id === activeCatalogProduct.id || p.slug === activeCatalogProduct.slug
           ? {
               ...p,
               customization_config: {
@@ -2431,13 +2499,13 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
     finishId: string,
     updates: Partial<ProductFinishOption>,
   ) => {
-    if (!wallArtProduct) return;
+    if (!activeCatalogProduct) return;
     const nextFinishes = (wallArtConfig.finishes || []).map((fin) =>
       fin.id === finishId ? { ...fin, ...updates } : fin,
     );
     setProducts((prev) =>
       prev.map((p) =>
-        p.id === wallArtProduct.id
+        p.id === activeCatalogProduct.id
           ? {
               ...p,
               customization_config: {
@@ -2602,6 +2670,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
             cuadros: loadedModules.products
               ? cuadrosBadgeCount
               : sidebarCounts.cuadros,
+            cuadrosDuo: loadedModules.products ? duoBadgeCount : 0,
             fotolienzo: loadedModules.products
               ? fotolienzoBadgeCount
               : sidebarCounts.fotolienzo,
@@ -4146,6 +4215,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
             )}
           </div>
         ) : activeTab === "cuadros" ||
+          activeTab === "cuadros_duo" ||
           activeTab === "fotolienzo" ||
           activeTab === "retrato_lapiz" ? (
           loadingModule === "products" && !loadedModules.products ? (
@@ -4155,9 +4225,11 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                 Cargando catálogo de{" "}
                 {activeTab === "retrato_lapiz"
                   ? "Retrato a Lápiz"
-                  : activeTab === "fotolienzo"
-                    ? "Fotolienzo"
-                    : "Cuadros Personalizados"}
+                  : activeTab === "cuadros_duo"
+                    ? "Cuadros Dúo (2 Mascotas)"
+                    : activeTab === "fotolienzo"
+                      ? "Fotolienzo"
+                      : "Cuadros Personalizados"}
                 ...
               </p>
             </div>
@@ -4176,9 +4248,13 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                     <Frame className="w-3.5 h-3.5" />
                   )}
                   <span>
-                    {isFotolienzoTab
-                      ? "Producto · /products/fotolienzo"
-                      : "Producto · /products/cuadros-personalizados"}
+                    {isPencilTab
+                      ? "Producto · /products/retrato-a-lapiz"
+                      : isDuoTab
+                        ? "Producto · /products/cuadros-duo"
+                        : isFotolienzoTab
+                          ? "Producto · /products/fotolienzo"
+                          : "Producto · /products/cuadros-personalizados"}
                   </span>
                 </div>
                 <h2 className="font-serif text-2xl font-semibold text-stone-900">

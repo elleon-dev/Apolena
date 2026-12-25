@@ -18,6 +18,12 @@ import {
 } from "@/lib/pricing-discounts";
 import { FAMOUS_CHARACTERS, FamousCharacter } from "@/data/characters";
 import {
+  DEFAULT_DUO_CHARACTERS,
+  DEFAULT_DUO_WALL_ART_PRODUCT_ID,
+  DUO_WALL_ART_PRODUCT_SLUG,
+  DUO_WALL_ART_PRODUCT_TYPE,
+} from "./duo-wall-art";
+import {
   inferCharacterCategory,
   resolveCatalogCategories,
 } from "@/lib/character-categories";
@@ -108,6 +114,7 @@ export interface ProductCustomizationConfig {
 
 export type ProductType =
   | "cuadros_personalizados"
+  | "cuadros_duo"
   | "fotolienzo"
   | "retrato_lapiz"
   | (string & {});
@@ -124,6 +131,9 @@ export function resolveProductType(input?: {
     if (norm === "fotolienzo") return "fotolienzo";
     if (norm === "retrato_lapiz" || norm === "retrato_a_lapiz") {
       return "retrato_lapiz";
+    }
+    if (norm === "cuadros_duo" || norm === "estilos_duo" || norm.startsWith("duo_")) {
+      return "cuadros_duo";
     }
     if (norm === "cuadros_personalizados" || norm === "personalized_wall_art") {
       return "cuadros_personalizados";
@@ -575,6 +585,56 @@ export const DEFAULT_PENCIL_PORTRAIT_PRODUCT: ProductRecord = {
       product_id: "00000000-0000-4000-8000-000000000103",
       url: "/images/services/retrato-a-lapiz.webp",
       alt_text: "Retrato a lápiz personalizado de mascota en marco negro",
+      position: 0,
+    },
+  ],
+  created_at: new Date().toISOString(),
+  updated_at: new Date().toISOString(),
+};
+
+export const DEFAULT_DUO_WALL_ART_PRODUCT: ProductRecord = {
+  id: DEFAULT_DUO_WALL_ART_PRODUCT_ID,
+  title: "Cuadros Dúo (2 Mascotas)",
+  slug: DUO_WALL_ART_PRODUCT_SLUG,
+  description:
+    "Retratos personalizados donde tus 2 mascotas protagonizan juntas una sola obra de arte sobre lienzo canvas 300 DPI. Elige qué mascota va en cada lado.",
+  category: "wall_art",
+  product_type: DUO_WALL_ART_PRODUCT_TYPE,
+  base_price: 190,
+  status: "active",
+  stock: 999,
+  specifications: {
+    dpi: 300,
+    canvas_material: "Lienzo de tela canvas",
+    ink: "Pigmentos minerales resistentes UV por 80+ años",
+    customizable_frame: true,
+    product_type: DUO_WALL_ART_PRODUCT_TYPE,
+    pet_slots: 2,
+  },
+  customization_config: {
+    characters: DEFAULT_DUO_CHARACTERS,
+    sizes: PRINT_PRESETS.map((s) => ({
+      ...s,
+      pricePen: s.pricePen + 30,
+      isAvailable: s.isAvailable ?? true,
+    })),
+    frames: FRAME_OPTIONS,
+    finishes: [
+      {
+        id: "full-bleed",
+        name: "Lienzo Completo (Full Bleed)",
+        description: "Tu cuadro dúo cubre de borde a borde todo el lienzo",
+        priceModifierPen: 0,
+        isAvailable: true,
+      },
+    ],
+  },
+  images: [
+    {
+      id: "00000000-0000-4000-8000-000000000205",
+      product_id: DEFAULT_DUO_WALL_ART_PRODUCT_ID,
+      url: "/images/services/cuadros-duo.webp",
+      alt_text: "Cuadro Dúo personalizado de 2 mascotas Dinastía Inca",
       position: 0,
     },
   ],
@@ -1332,20 +1392,32 @@ function isPencilPortraitProductSlug(slug?: string | null): boolean {
   return norm === "retrato-a-lapiz" || norm === "retrato_lapiz";
 }
 
+function isDuoWallArtProductSlug(slug?: string | null): boolean {
+  if (!slug) return false;
+  const norm = slug.trim().toLowerCase();
+  return norm === "cuadros-duo" || norm === "cuadros_duo";
+}
+
 function mergeFrameImagesFromWallArt(
   config: ProductCustomizationConfig,
   wallArtConfig?: ProductCustomizationConfig | null,
+  preserveCharacters = false,
 ): ProductCustomizationConfig {
   if (!wallArtConfig?.frames?.length) return config;
   return {
     ...config,
-    characters: [],
+    characters: preserveCharacters ? config.characters || [] : [],
     frames: config.frames.map((frame) => {
       const hasCustomImg =
         (Array.isArray(frame.images) && frame.images.length > 0) ||
         Boolean(frame.imageUrl);
       if (hasCustomImg) return frame;
-      const refFrame = wallArtConfig.frames.find((wf) => wf.id === frame.id);
+      const refFrame =
+        wallArtConfig.frames.find((wf) => wf.id === frame.id) ||
+        wallArtConfig.frames.find(
+          (wf) =>
+            wf.name.trim().toLowerCase() === frame.name.trim().toLowerCase(),
+        );
       if (!refFrame) return frame;
       return {
         ...frame,
@@ -1539,6 +1611,38 @@ export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
         }
       }
 
+      // Idempotent auto-seed of official Cuadros Dúo (2 Mascotas) product if absent in PostgreSQL
+      if (!rows.some((r) => isDuoWallArtProductSlug(r.slug))) {
+        const existingDuo = await prisma.product
+          .findUnique({ where: { slug: DEFAULT_DUO_WALL_ART_PRODUCT.slug } })
+          .catch(() => null);
+        if (!existingDuo) {
+          const seededDuo = await prisma.product
+            .upsert({
+              where: { slug: DEFAULT_DUO_WALL_ART_PRODUCT.slug },
+              update: {},
+              create: {
+                title: DEFAULT_DUO_WALL_ART_PRODUCT.title,
+                slug: DEFAULT_DUO_WALL_ART_PRODUCT.slug,
+                description: DEFAULT_DUO_WALL_ART_PRODUCT.description,
+                category: DEFAULT_DUO_WALL_ART_PRODUCT.category,
+                product_type: DEFAULT_DUO_WALL_ART_PRODUCT.product_type,
+                base_price: DEFAULT_DUO_WALL_ART_PRODUCT.base_price,
+                status: DEFAULT_DUO_WALL_ART_PRODUCT.status,
+                stock: DEFAULT_DUO_WALL_ART_PRODUCT.stock,
+                specifications: DEFAULT_DUO_WALL_ART_PRODUCT.specifications as any,
+                customization_config:
+                  DEFAULT_DUO_WALL_ART_PRODUCT.customization_config as any,
+              },
+              include: { images: { orderBy: { position: "asc" } } },
+            })
+            .catch(() => null);
+          if (seededDuo && (!onlyActive || seededDuo.status === "active")) {
+            rows = [...rows, seededDuo];
+          }
+        }
+      }
+
       if (rows.length > 0) {
         const wallArtRow = rows.find((r) => isWallArtProductSlug(r.slug));
         const wallArtNormConfig = wallArtRow
@@ -1570,10 +1674,13 @@ export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
                     dbCharacters ?? [],
                   ),
                 }
-              : isFotolienzoProductSlug(r.slug)
-                ? mergeFrameImagesFromWallArt(normConfig, wallArtNormConfig)
-                : (r.customization_config as unknown as ProductCustomizationConfig) ||
-                  DEFAULT_WALL_ART_PRODUCT.customization_config,
+              : isFotolienzoProductSlug(r.slug) ||
+                  isPencilPortraitProductSlug(r.slug)
+                ? mergeFrameImagesFromWallArt(normConfig, wallArtNormConfig, false)
+                : isDuoWallArtProductSlug(r.slug)
+                  ? mergeFrameImagesFromWallArt(normConfig, wallArtNormConfig, true)
+                  : (r.customization_config as unknown as ProductCustomizationConfig) ||
+                    DEFAULT_WALL_ART_PRODUCT.customization_config,
             images: r.images.map((img) => ({
               id: img.id,
               product_id: img.product_id,
@@ -1726,12 +1833,14 @@ export async function getWallArtCharacterById(
 
   try {
     const products = await getProducts(false);
-    const wallArt =
-      products.find((p) => isWallArtProductSlug(p.slug)) || products[0];
-    const chars = wallArt?.customization_config?.characters || [];
-    const found = chars.find((c) => c.id === characterId);
-    if (found) return found;
+    for (const prod of products) {
+      const chars = prod?.customization_config?.characters || [];
+      const found = chars.find((c) => c.id === characterId);
+      if (found) return found;
+    }
   } catch {}
+  const defaultDuo = DEFAULT_DUO_CHARACTERS.find((c) => c.id === characterId);
+  if (defaultDuo) return defaultDuo;
   return (
     FAMOUS_CHARACTERS.find((c) => c.id === characterId) || FAMOUS_CHARACTERS[0]
   );
@@ -2767,11 +2876,18 @@ async function ensureValidProductIdInDatabase(
     productType === "retrato-a-lapiz" ||
     candidateProductId === "retrato-a-lapiz" ||
     candidateProductId === DEFAULT_PENCIL_PORTRAIT_PRODUCT.id;
+  const isDuoWallArt =
+    productType === "cuadros_duo" ||
+    productType === "cuadros-duo" ||
+    candidateProductId === "cuadros-duo" ||
+    candidateProductId === DEFAULT_DUO_WALL_ART_PRODUCT.id;
   const targetTemplate = isFotolienzo
     ? DEFAULT_FOTOLIENZO_PRODUCT
     : isPencilPortrait
       ? DEFAULT_PENCIL_PORTRAIT_PRODUCT
-      : DEFAULT_WALL_ART_PRODUCT;
+      : isDuoWallArt
+        ? DEFAULT_DUO_WALL_ART_PRODUCT
+        : DEFAULT_WALL_ART_PRODUCT;
   const targetId = candidateProductId || targetTemplate.id;
   if (!isDatabaseConfigured()) return targetId;
 
@@ -2792,9 +2908,11 @@ async function ensureValidProductIdInDatabase(
       ? DEFAULT_FOTOLIENZO_PRODUCT.slug
       : isPencilPortrait
         ? DEFAULT_PENCIL_PORTRAIT_PRODUCT.slug
-        : !isUuid
-          ? targetId
-          : DEFAULT_WALL_ART_PRODUCT.slug;
+        : isDuoWallArt
+          ? DEFAULT_DUO_WALL_ART_PRODUCT.slug
+          : !isUuid
+            ? targetId
+            : DEFAULT_WALL_ART_PRODUCT.slug;
     const bySlug = await prisma.product.findUnique({
       where: { slug: slugLookup },
     });
@@ -3266,11 +3384,17 @@ export async function prepareOrderAssetsBeforePayment(
             rawItem.customizations?.theme_id === "retrato-a-lapiz" ||
             rawItem.product_id === "retrato-a-lapiz" ||
             rawItem.product_id === DEFAULT_PENCIL_PORTRAIT_PRODUCT.id;
+          const itemIsDuo =
+            rawItem.customizations?.product_type === "cuadros_duo" ||
+            rawItem.product_id === "cuadros-duo" ||
+            rawItem.product_id === DEFAULT_DUO_WALL_ART_PRODUCT.id;
           const itemSlugHint = itemIsFotolienzo
             ? "fotolienzo"
             : itemIsPencil
               ? "retrato-a-lapiz"
-              : "cuadros-personalizados";
+              : itemIsDuo
+                ? "cuadros-duo"
+                : "cuadros-personalizados";
           const filePrefix = idx === 0 ? undefined : `item-${idx + 1}`;
 
           const [

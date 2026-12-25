@@ -90,7 +90,7 @@ interface MobileFotolienzoAppShellProps {
   onOpenShareModal?: () => void;
   onContinue: () => void;
   ctaLabel?: string;
-  productType?: "fotolienzo" | "retrato_lapiz";
+  productType?: "fotolienzo" | "retrato_lapiz" | "cuadros_duo";
   productTitle?: string;
   inscriptionLayout?: "corner-diagonal" | "bottom-centered";
   dedicationQuote?: string;

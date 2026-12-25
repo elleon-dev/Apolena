@@ -206,6 +206,11 @@ export function getCartItemDisplayTitle(item: CartItem): string {
   if (c?.product_type === "retrato_lapiz") {
     return "Retrato a Lápiz";
   }
+  if (c?.product_type === "cuadros_duo") {
+    return c?.theme_name
+      ? `Cuadro Dúo · ${c.theme_name}`
+      : "Cuadro Dúo (2 Mascotas)";
+  }
   return c?.theme_name
     ? `Estilo Personalizado · ${c.theme_name}`
     : "Estilo Personalizado";
@@ -214,6 +219,7 @@ export function getCartItemDisplayTitle(item: CartItem): string {
 const CART_EDIT_ROUTE_BY_PRODUCT_TYPE: Record<string, string> = {
   fotolienzo: "/products/fotolienzo",
   retrato_lapiz: "/products/retrato-a-lapiz",
+  cuadros_duo: "/products/cuadros-duo",
   cuadros_personalizados: "/products/cuadros-personalizados",
 };
 
@@ -230,6 +236,7 @@ export function getCartItemEditHref(item: CartItem): string {
   params.set("editCartItem", item.id);
   if (
     (productType === "cuadros_personalizados" ||
+      productType === "cuadros_duo" ||
       productType === "retrato_lapiz") &&
     item.generation_job_id
   ) {

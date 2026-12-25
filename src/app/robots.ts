@@ -12,8 +12,34 @@ export default function robots(): MetadataRoute.Robots {
     "/partner",
     "/partner/*",
     "/api/*",
+    "/checkout/*",
+    "/orders",
+    "/orders/*",
     "/auth/callback",
     "/auth/reset-password",
+  ];
+
+  const publicPaths = [
+    "/",
+    "/products",
+    "/products/*",
+    "/quienes-somos",
+    "/contacto",
+    "/track",
+    "/llms.txt",
+    "/llms-full.txt",
+  ];
+
+  const aiCrawlers = [
+    "GPTBot",
+    "OAI-SearchBot",
+    "ChatGPT-User",
+    "ClaudeBot",
+    "anthropic-ai",
+    "PerplexityBot",
+    "Google-Extended",
+    "Applebot-Extended",
+    "Meta-ExternalAgent",
   ];
 
   return {
@@ -23,32 +49,13 @@ export default function robots(): MetadataRoute.Robots {
         allow: "/",
         disallow: privatePaths,
       },
-      {
-        userAgent: "GPTBot",
-        allow: ["/", "/products/*", "/track", "/llms.txt", "/llms-full.txt"],
+      ...aiCrawlers.map((userAgent) => ({
+        userAgent,
+        allow: publicPaths,
         disallow: privatePaths,
-      },
-      {
-        userAgent: "ClaudeBot",
-        allow: ["/", "/products/*", "/track", "/llms.txt", "/llms-full.txt"],
-        disallow: privatePaths,
-      },
-      {
-        userAgent: "PerplexityBot",
-        allow: ["/", "/products/*", "/track", "/llms.txt", "/llms-full.txt"],
-        disallow: privatePaths,
-      },
-      {
-        userAgent: "Google-Extended",
-        allow: ["/", "/products/*", "/track", "/llms.txt", "/llms-full.txt"],
-        disallow: privatePaths,
-      },
-      {
-        userAgent: "Applebot-Extended",
-        allow: ["/", "/products/*", "/track", "/llms.txt", "/llms-full.txt"],
-        disallow: privatePaths,
-      },
+      })),
     ],
     sitemap: `${baseUrl}/sitemap.xml`,
+    host: baseUrl,
   };
 }

@@ -1555,7 +1555,11 @@ function CheckoutContent() {
                     router.push(
                       draft.customizations?.product_type === "fotolienzo"
                         ? "/products/fotolienzo?step=2"
-                        : "/products/cuadros-personalizados?step=3",
+                        : draft.customizations?.product_type === "retrato_lapiz"
+                          ? "/products/retrato-a-lapiz?step=2"
+                          : draft.customizations?.product_type === "cuadros_duo"
+                            ? "/products/cuadros-duo?step=3"
+                            : "/products/cuadros-personalizados?step=3",
                     )
                   }
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-cream-200 text-stone-700 hover:text-stone-900 text-xs font-medium transition-colors shadow-2xs cursor-pointer"

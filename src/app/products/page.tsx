@@ -20,13 +20,18 @@ import {
   Sparkles,
   Star,
   Truck,
+  Users,
   X,
 } from "lucide-react";
 import { FAMOUS_CHARACTERS, type FamousCharacter } from "@/data/characters";
 import type { ProductRecord } from "@/lib/db-service";
 import { applyPricingDiscountToSizes } from "@/lib/pricing-discounts";
 
-type ProductSlugKey = "cuadros-personalizados" | "retrato-a-lapiz" | "fotolienzo";
+type ProductSlugKey =
+  | "cuadros-personalizados"
+  | "cuadros-duo"
+  | "retrato-a-lapiz"
+  | "fotolienzo";
 
 interface ShowcaseItem {
   slug: ProductSlugKey;
@@ -70,6 +75,29 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     previewNote: "Vista previa gratis en segundos",
     icon: Sparkles,
     fallbackPricePen: 160,
+  },
+  {
+    slug: "cuadros-duo",
+    href: "/products/cuadros-duo",
+    title: "Cuadros Dúo (2 Mascotas)",
+    tagline: "Dos mascotas juntas en una sola obra",
+    badge: "2 Mascotas",
+    badgeTone: "new",
+    imageSrc: "/images/services/cuadros-duo.webp",
+    imageAlt: "Cuadro dúo personalizado de dos mascotas juntas estilo Dinastía Inca",
+    imagePos: "object-center",
+    description:
+      "Inmortaliza a tus 2 mascotas en un mismo lienzo icónico: Dinastía Inca, Alianza, Universitario, Magos, Star Wars y más. Sube 2 fotos separadas o 1 foto grupal y elige qué mascota va en cada lado.",
+    idealFor: "Quienes tienen 2 compañeros inseparables y quieren lucirlos juntos.",
+    highlights: [
+      "Sube 2 fotos separadas o 1 foto con ambas mascotas",
+      "Elige qué mascota va a la izquierda y cuál a la derecha",
+      "8 estilos exclusivos para dúos · 2 propuestas gratis",
+    ],
+    ctaLabel: "Crear Cuadro Dúo GRATIS",
+    previewNote: "Vista previa gratis en segundos",
+    icon: Users,
+    fallbackPricePen: 190,
   },
   {
     slug: "retrato-a-lapiz",
@@ -268,7 +296,7 @@ function ProductsCatalogContent() {
               </div>
 
               <h1 className="font-serif text-3xl sm:text-5xl font-bold text-[#174B3D] tracking-tight leading-[1.1]">
-                Tres formas únicas de{" "}
+                Cuatro formas únicas de{" "}
                 <span className="text-[#9B1C24] italic font-semibold">
                   inmortalizar
                 </span>{" "}
@@ -323,7 +351,9 @@ function ProductsCatalogContent() {
                   ? "grid-cols-1 max-w-md mx-auto"
                   : filteredCoreProducts.length === 2
                     ? "grid-cols-1 md:grid-cols-2 max-w-4xl mx-auto"
-                    : "grid-cols-1 md:grid-cols-3"
+                    : filteredCoreProducts.length === 4
+                      ? "grid-cols-1 md:grid-cols-2"
+                      : "grid-cols-1 md:grid-cols-3"
               }`}
             >
               {filteredCoreProducts.map((item) => {

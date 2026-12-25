@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Loader2, Plus, ShoppingBag, X } from "lucide-react";
 import { FAMOUS_CHARACTERS } from "@/data/characters";
 import { isPencilPortraitTemplate } from "@/lib/pencil-portrait";
+import { DEFAULT_DUO_CHARACTERS, isDuoCharacterId } from "@/lib/duo-wall-art";
 import {
   type SavedStudioCreation,
   isFotolienzoCreation,
@@ -16,6 +17,7 @@ import {
 
 export type CreationProductKey =
   | "cuadros_personalizados"
+  | "cuadros_duo"
   | "retrato_lapiz"
   | "fotolienzo";
 
@@ -50,6 +52,7 @@ function getCreationProductKey(
 ): CreationProductKey {
   if (isFotolienzoCreation(item)) return "fotolienzo";
   if (isPencilPortraitTemplate(item.characterId)) return "retrato_lapiz";
+  if (isDuoCharacterId(item.characterId)) return "cuadros_duo";
   return "cuadros_personalizados";
 }
 
@@ -59,6 +62,12 @@ function getCreationDisplayName(item: SavedStudioCreation): string {
   }
   if (isPencilPortraitTemplate(item.characterId)) {
     return "Retrato a Lápiz";
+  }
+  if (isDuoCharacterId(item.characterId)) {
+    const knownDuo = DEFAULT_DUO_CHARACTERS.find(
+      (c) => c.id.toLowerCase() === item.characterId.toLowerCase(),
+    );
+    return item.characterName || knownDuo?.name || "Cuadro Dúo";
   }
   const known = FAMOUS_CHARACTERS.find(
     (c) => c.id.toLowerCase() === item.characterId.toLowerCase(),
@@ -72,6 +81,9 @@ function getCreationRouteUrl(item: SavedStudioCreation): string {
   }
   if (isPencilPortraitTemplate(item.characterId)) {
     return `/products/retrato-a-lapiz?job=${encodeURIComponent(item.jobId)}&step=2`;
+  }
+  if (isDuoCharacterId(item.characterId)) {
+    return `/products/cuadros-duo?job=${encodeURIComponent(item.jobId)}&step=3`;
   }
   return `/products/cuadros-personalizados?job=${encodeURIComponent(item.jobId)}&step=3`;
 }
@@ -98,9 +110,10 @@ export function SavedCreationsBar({
   const isControlled = Array.isArray(controlledCreations);
   const items = isControlled ? controlledCreations : internalCreations;
 
-  // Prefetch de las 3 rutas de estudio para que el cambio entre productos sea instantáneo
+  // Prefetch de las 4 rutas de estudio para que el cambio entre productos sea instantáneo
   useEffect(() => {
     router.prefetch("/products/cuadros-personalizados");
+    router.prefetch("/products/cuadros-duo");
     router.prefetch("/products/retrato-a-lapiz");
     router.prefetch("/products/fotolienzo");
   }, [router]);
@@ -132,6 +145,10 @@ export function SavedCreationsBar({
 
     const resolveName = (id: string) => {
       if (isPencilPortraitTemplate(id)) return "Retrato a Lápiz";
+      if (isDuoCharacterId(id)) {
+        const duoMatch = DEFAULT_DUO_CHARACTERS.find((c) => c.id === id);
+        return duoMatch?.name || "Cuadro Dúo";
+      }
       const match = FAMOUS_CHARACTERS.find((c) => c.id === id);
       return match?.name || id;
     };
@@ -271,9 +288,13 @@ export function SavedCreationsBar({
                     ? isSameProduct
                       ? "Retomar dibujo"
                       : "Abrir en Lápiz"
-                    : isSameProduct
-                      ? "Retomar obra"
-                      : "Abrir en Estilos";
+                    : itemProduct === "cuadros_duo"
+                      ? isSameProduct
+                        ? "Retomar dúo"
+                        : "Abrir en Dúo"
+                      : isSameProduct
+                        ? "Retomar obra"
+                        : "Abrir en Estilos";
 
             return (
               <div

@@ -27,6 +27,7 @@ import {
   buildPencilPortraitPrompt,
   isPencilPortraitTemplate,
 } from "./pencil-portrait";
+import { isDuoCharacter } from "./duo-wall-art";
 
 export interface PipelineProgressCallback {
   (progress: number, stepLabel: string, stage: string): void;
@@ -312,9 +313,14 @@ function buildFusionPrompt(
       : species === "dog"
         ? "SPECIES-MATCHED ANATOMY LOCK (DOG): Every visible body part — head, ears, muzzle, neck, legs, AND paws — MUST be 100% CANINE matching the exact dog breed and paw anatomy of Image 1. STRICTLY DISCARD any cat paws or other-breed limbs from the character reference image."
         : "SPECIES-MATCHED ANATOMY LOCK: Every visible body part (head, ears, muzzle, neck, legs, and paws/limbs) MUST 100% match the exact species and breed of the uploaded pet in Image 1 — STRICTLY DISCARD paws or limbs of any different species from the character reference image.";
-  const petCountText = hasSecondPet
-    ? "BOTH uploaded pets (Pet #1 from Image 1 and Pet #2 from Image 2) side by side"
-    : "the exact uploaded pet shown in Image 1";
+  const isDuo = isDuoCharacter(character);
+  const petCountText = isDuo
+    ? hasSecondPet
+      ? "BOTH uploaded pets (Pet #1 from Image 1 on the LEFT and Pet #2 from Image 2 on the RIGHT) side by side in a vertical 2:3 duo portrait"
+      : "BOTH pets visible in the uploaded group photo (Image 1) side by side in a vertical 2:3 duo portrait"
+    : hasSecondPet
+      ? "BOTH uploaded pets (Pet #1 from Image 1 and Pet #2 from Image 2) side by side"
+      : "the exact uploaded pet shown in Image 1";
 
   const isCustomRef =
     hasCustomReferenceImage || character.id === "custom-reference";
@@ -334,7 +340,11 @@ function buildFusionPrompt(
       `Theme: ${character.name} (${character.characterTitle || character.universe}). Wardrobe and atmosphere: ${safeCatalogDescription}`;
 
   const multiImageAssignment = hasVisualRef
-    ? `STUDIO ART DIRECTION — REFERENCE ROLES:
+    ? isDuo
+      ? `STUDIO ART DIRECTION — DUO REFERENCE ROLES (2 PETS):
+- ${hasSecondPet ? "IMAGE 1 (LEFT PET) & IMAGE 2 (RIGHT PET)" : "IMAGE 1 (BOTH PETS IN GROUP PHOTO)"}: THE TWO BELOVED PET SUBJECTS. Faithfully paint BOTH exact pets' individual species, breeds, facial structures, muzzle/snout shapes, fur colors, natural markings, eye colors, nose colors, ear shapes, and coat textures without blending or swapping traits between them.
+- IMAGE ${refImageIndex}: THE DUO COSTUME, HEADWEAR, LIGHTING & BACKGROUND STYLE REFERENCE ONLY. Recreate both outfits, fabric textures, embroidery, props, studio lighting, and background scenery from Image ${refImageIndex}, replacing BOTH sample animals (LEFT and RIGHT) with the customer's two pets.\n\n`
+      : `STUDIO ART DIRECTION — REFERENCE ROLES:
 - IMAGE 1${hasSecondPet ? " & IMAGE 2" : ""}: THE BELOVED PET SUBJECT. Faithfully paint this exact pet's species, breed, facial structure, muzzle/snout shape, fur colors, natural markings/spots/stripes, eye color, nose color, ear shape/posture, and coat texture across head, neck, chest, and visible paws.
 - IMAGE ${refImageIndex}: THE COSTUME, HEADWEAR, LIGHTING & BACKGROUND STYLE REFERENCE ONLY. Recreate the outfit design, fabric textures, embroidery, jewelry, headwear style, warm color palette, studio lighting, and background scenery inspired by Image ${refImageIndex}, tailored naturally onto the pet from Image 1. The animal depicted in the final painting must be solely the pet from Image 1 (do not depict the sample animal from Image ${refImageIndex}).\n\n`
     : "";
@@ -349,9 +359,9 @@ Create an ultra-realistic 8K fine art studio portrait of ${petCountText}.${
   const themeGuideSection = hasVisualRef
     ? `
 COSTUME, ACCESSORIES & BACKGROUND STYLE (INSPIRED BY IMAGE ${refImageIndex}):
-Dress the pet from Image 1 in the outfit, jewelry, headwear, lighting mood, and background setting shown in Image ${refImageIndex} ("${character.name}"):
+Dress ${isDuo ? (hasSecondPet ? "BOTH pets (Image 1 on the LEFT and Image 2 on the RIGHT)" : "BOTH pets from Image 1") : "the pet from Image 1"} in the outfit, jewelry, headwear, lighting mood, and background setting shown in Image ${refImageIndex} ("${character.name}"):
 ${themeGuideText}
-COAT CONSISTENCY NOTE: Match Image ${refImageIndex}'s wardrobe colors, embroidery, props, and background scenery faithfully while keeping the pet's natural face, fur texture, fur length, and paws 100% faithful to the pet in Image 1.`
+COAT CONSISTENCY NOTE: Match Image ${refImageIndex}'s wardrobe colors, embroidery, props, and background scenery faithfully while keeping ${isDuo ? "each pet's natural face, fur texture, fur length, and proportions 100% faithful to the uploaded pet photos" : "the pet's natural face, fur texture, fur length, and paws 100% faithful to the pet in Image 1"}.`
     : `
 THEMATIC WARDROBE & SCENE GUIDE (USE "${character.name}" AS COSTUME & ENVIRONMENT GUIDE AROUND THE USER'S PET):
 Adapt the following thematic attire, accessories, lighting mood, and background setting onto the user's pet:
@@ -623,7 +633,8 @@ async function runOpenAIFusion(
     const formData = new FormData();
     formData.append("model", editModel);
     formData.append("prompt", fusionPrompt);
-    formData.append("size", hasSecondPet ? "1536x1024" : "1024x1536");
+    const useLandscape = hasSecondPet && !isDuoCharacter(character);
+    formData.append("size", useLandscape ? "1536x1024" : "1024x1536");
     // Cost-optimized quality tier: 'medium' balances photorealism and unit cost
     formData.append("quality", "medium");
     // Always request an opaque studio canvas (prevents transparent PNG outputs on 2.6 models)
@@ -884,7 +895,7 @@ Output ONLY the raw prompt text, nothing else.`,
         model: genModel,
         prompt: detailedPrompt,
         n: 1,
-        size: hasSecondPet ? "1536x1024" : "1024x1536",
+        size: hasSecondPet && !isDuoCharacter(character) ? "1536x1024" : "1024x1536",
         quality: "medium",
         background: "opaque",
       }),
@@ -1124,7 +1135,7 @@ async function runGeminiFusion(
         ]
       : []),
     {
-      text: `${fusionPrompt}\n\nSTRICT EDITING & PHOTOREALISM RULES:\n1. Edit IMAGE 1 by COMPLETELY REPLACING its animal with the EXACT customer pet${hasSecondPet ? "s" : ""} from IMAGE 2${hasSecondPet ? " and IMAGE 3" : extraPetImages.length > 0 ? " (using the additional reference angle photos of that SAME single pet — photograph STRICTLY ONE animal)" : ""}. Zero trace of the original sample animal's face or fur may remain.\n2. Keep IMAGE 1's exact costume, jewelry/accessories, background, camera framing, brightness, and vibrant natural studio lighting — DO NOT darken the scene or add gloomy shadows.\n3. PHOTOREALISTIC DSLR FINISH & SEAMLESS BLENDING: Render as an ultra-photorealistic 50mm full-frame DSLR studio photograph (indistinguishable from a real photograph: crisp individual whiskers and fur hairs, real woven fabric texture, natural subtle film grain, shallow studio depth of field — strictly NO airbrushed, CGI, 3D-render, or digital-illustration look). Blend the pet's neck fur naturally over the collar with soft real contact shadows so it NEVER looks pasted, and keep the pet's exact natural real eye color and calm expression.\n4. Keep 100% realistic head-to-shoulders proportions and species-matched sleek, compact paws (NEVER oversized/bulky paws or bobblehead) with 20-25% headroom above the ears/hat.\n5. Output a ${hasSecondPet ? "HORIZONTAL 3:2" : "VERTICAL 2:3"} full-bleed photograph with NO picture frame, NO border, and NO watermark.`,
+      text: `${fusionPrompt}\n\nSTRICT EDITING & PHOTOREALISM RULES:\n1. Edit IMAGE 1 by COMPLETELY REPLACING its animal${isDuoCharacter(character) ? "s (BOTH the LEFT and RIGHT subjects)" : ""} with the EXACT customer pet${hasSecondPet ? "s" : ""} from IMAGE 2${hasSecondPet ? " (LEFT position) and IMAGE 3 (RIGHT position)" : extraPetImages.length > 0 ? " (using the additional reference angle photos of that SAME single pet — photograph STRICTLY ONE animal)" : ""}. Zero trace of the original sample animal's face or fur may remain.\n2. Keep IMAGE 1's exact costume, jewelry/accessories, background, camera framing, brightness, and vibrant natural studio lighting — DO NOT darken the scene or add gloomy shadows.\n3. PHOTOREALISTIC DSLR FINISH & SEAMLESS BLENDING: Render as an ultra-photorealistic 50mm full-frame DSLR studio photograph (indistinguishable from a real photograph: crisp individual whiskers and fur hairs, real woven fabric texture, natural subtle film grain, shallow studio depth of field — strictly NO airbrushed, CGI, 3D-render, or digital-illustration look). Blend the pet's neck fur naturally over the collar with soft real contact shadows so it NEVER looks pasted, and keep the pet's exact natural real eye color and calm expression.\n4. Keep 100% realistic head-to-shoulders proportions and species-matched sleek, compact paws (NEVER oversized/bulky paws or bobblehead) with 20-25% headroom above the ears/hat.\n5. Output a ${hasSecondPet && !isDuoCharacter(character) ? "HORIZONTAL 3:2" : "VERTICAL 2:3"} full-bleed photograph with NO picture frame, NO border, and NO watermark.`,
     },
   ];
 
@@ -1150,7 +1161,8 @@ async function runGeminiFusion(
         generationConfig: {
           responseModalities: ["TEXT", "IMAGE"],
           imageConfig: {
-            aspectRatio: hasSecondPet ? "3:2" : "2:3",
+            aspectRatio:
+              hasSecondPet && !isDuoCharacter(character) ? "3:2" : "2:3",
           },
         },
       }),

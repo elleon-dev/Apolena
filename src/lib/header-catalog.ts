@@ -1,6 +1,7 @@
 "use client";
 
 import { FAMOUS_CHARACTERS, type FamousCharacter } from "@/data/characters";
+import { DEFAULT_DUO_CHARACTERS } from "@/lib/duo-wall-art";
 import { applyPricingDiscountToSizes } from "@/lib/pricing-discounts";
 
 export interface CatalogStyleCategory {
@@ -31,6 +32,7 @@ export interface PredictiveSearchBundle {
 
 export interface HeaderCatalogSnapshot {
   characters: FamousCharacter[];
+  duoCharacters: FamousCharacter[];
   categories: CatalogStyleCategory[];
   bestSellers: Array<{
     id: string;
@@ -44,18 +46,19 @@ export interface HeaderCatalogSnapshot {
   }>;
   startingPrices: {
     estilos: { pricePen: number; compareAtPen: number | null };
+    duo: { pricePen: number; compareAtPen: number | null };
     lapiz: { pricePen: number; compareAtPen: number | null };
     fotolienzo: { pricePen: number; compareAtPen: number | null };
   };
 }
 
 export const POPULAR_SEARCH_TERMS = [
+  "Cuadros Dúo",
   "Retrato a Lápiz",
+  "2 Mascotas",
   "Navidad",
   "Policía",
   "Fotolienzo",
-  "Realeza",
-  "Romano",
 ];
 
 const HELPFUL_PAGES = [
@@ -107,10 +110,14 @@ function resolveProductStartingPrice(
 
 function buildSnapshotFromProducts(
   chars: FamousCharacter[],
+  duoChars: FamousCharacter[],
   startingPrices: HeaderCatalogSnapshot["startingPrices"],
 ): HeaderCatalogSnapshot {
   const activeChars = chars.filter((c) => c.isAvailable !== false);
   const safeChars = activeChars.length > 0 ? activeChars : FAMOUS_CHARACTERS;
+  const activeDuoChars = duoChars.filter((c) => c.isAvailable !== false);
+  const safeDuoChars =
+    activeDuoChars.length > 0 ? activeDuoChars : DEFAULT_DUO_CHARACTERS;
 
   const categoryMap = new Map<string, CatalogStyleCategory>();
   for (const ch of safeChars) {
@@ -131,7 +138,14 @@ function buildSnapshotFromProducts(
     }
   }
 
-  const categories = Array.from(categoryMap.values()).slice(0, 6);
+  const categories = Array.from(categoryMap.values()).slice(0, 5);
+  categories.push({
+    id: "cuadros-duo",
+    label: "Cuadros Dúo (2 Mascotas)",
+    imageSrc: "/images/services/cuadros-duo.webp",
+    href: "/products/cuadros-duo",
+    count: safeDuoChars.length,
+  });
   categories.push({
     id: "retrato-a-lapiz",
     label: "Retrato a Lápiz",
@@ -147,7 +161,7 @@ function buildSnapshotFromProducts(
     count: 1,
   });
 
-  const topChars = safeChars.slice(0, 5).map((ch) => ({
+  const topChars = safeChars.slice(0, 4).map((ch) => ({
     id: ch.id,
     title: ch.name,
     subtitle: "Lienzo 300 DPI",
@@ -158,6 +172,16 @@ function buildSnapshotFromProducts(
   }));
 
   const bestSellers = [
+    {
+      id: "cuadros-duo-featured",
+      title: "Cuadros Dúo (2 Mascotas)",
+      subtitle: "2 Mascotas juntas · Nuevo",
+      imageSrc: "/images/services/cuadros-duo.webp",
+      href: "/products/cuadros-duo",
+      badge: "2 Mascotas",
+      pricePen: startingPrices.duo.pricePen,
+      compareAtPen: startingPrices.duo.compareAtPen,
+    },
     {
       id: "retrato-a-lapiz-featured",
       title: "Retrato a Lápiz",
@@ -173,6 +197,7 @@ function buildSnapshotFromProducts(
 
   return {
     characters: safeChars,
+    duoCharacters: safeDuoChars,
     categories,
     bestSellers,
     startingPrices,
@@ -181,6 +206,7 @@ function buildSnapshotFromProducts(
 
 const DEFAULT_PRICES: HeaderCatalogSnapshot["startingPrices"] = {
   estilos: { pricePen: 160, compareAtPen: null },
+  duo: { pricePen: 190, compareAtPen: null },
   lapiz: { pricePen: 160, compareAtPen: null },
   fotolienzo: { pricePen: 160, compareAtPen: null },
 };
@@ -192,7 +218,11 @@ const CACHE_TTL_MS = 5 * 60 * 1000;
 
 export function getInitialHeaderCatalogSnapshot(): HeaderCatalogSnapshot {
   if (cachedSnapshot) return cachedSnapshot;
-  return buildSnapshotFromProducts(FAMOUS_CHARACTERS, DEFAULT_PRICES);
+  return buildSnapshotFromProducts(
+    FAMOUS_CHARACTERS,
+    DEFAULT_DUO_CHARACTERS,
+    DEFAULT_PRICES,
+  );
 }
 
 export async function fetchHeaderCatalogSnapshot(): Promise<HeaderCatalogSnapshot> {
@@ -211,6 +241,10 @@ export async function fetchHeaderCatalogSnapshot(): Promise<HeaderCatalogSnapsho
           p.slug === "cuadros-personalizados" ||
           p.product_type === "cuadros_personalizados",
       );
+      const duoProduct = products.find(
+        (p: any) =>
+          p.slug === "cuadros-duo" || p.product_type === "cuadros_duo",
+      );
       const fotolienzo = products.find(
         (p: any) => p.slug === "fotolienzo" || p.product_type === "fotolienzo",
       );
@@ -220,6 +254,7 @@ export async function fetchHeaderCatalogSnapshot(): Promise<HeaderCatalogSnapsho
       );
 
       const estilosPrice = resolveProductStartingPrice(wallArt, 160);
+      const duoPrice = resolveProductStartingPrice(duoProduct, 190);
       const fotolienzoPrice = resolveProductStartingPrice(fotolienzo, 160);
       const lapizPrice = lapiz?.customization_config?.pricingDiscount?.enabled
         ? resolveProductStartingPrice(lapiz, 160)
@@ -232,11 +267,18 @@ export async function fetchHeaderCatalogSnapshot(): Promise<HeaderCatalogSnapsho
       )
         ? wallArt.customization_config.characters
         : [];
+      const dbDuoChars: FamousCharacter[] = Array.isArray(
+        duoProduct?.customization_config?.characters,
+      )
+        ? duoProduct.customization_config.characters
+        : [];
 
       const snap = buildSnapshotFromProducts(
         dbChars.length > 0 ? dbChars : FAMOUS_CHARACTERS,
+        dbDuoChars.length > 0 ? dbDuoChars : DEFAULT_DUO_CHARACTERS,
         {
           estilos: estilosPrice,
+          duo: duoPrice,
           lapiz: lapizPrice,
           fotolienzo: fotolienzoPrice,
         },
@@ -271,6 +313,19 @@ export function buildPredictiveSearch(
       compareAtPen: snapshot.startingPrices.estilos.compareAtPen,
       keywords:
         "estilos personalizados cuadro retrato pintura oleo personaje disfraz perro gato mascota regalo",
+    },
+    {
+      id: "prod-duo",
+      title: "Cuadros Dúo (2 Mascotas)",
+      subtitle:
+        "2 mascotas juntas en un solo cuadro icónico, eligiendo el lado de cada una.",
+      imageSrc: "/images/services/cuadros-duo.webp",
+      href: "/products/cuadros-duo",
+      badge: "2 Mascotas",
+      pricePen: snapshot.startingPrices.duo.pricePen,
+      compareAtPen: snapshot.startingPrices.duo.compareAtPen,
+      keywords:
+        "duo 2 mascotas dos perros dos gatos pareja hermanos doble cuadro personalizado alianza universitario inca star wars magos halcones policia gangster",
     },
     {
       id: "prod-lapiz",
@@ -339,7 +394,29 @@ export function buildPredictiveSearch(
       compareAtPen: snapshot.startingPrices.estilos.compareAtPen,
     }));
 
-  const items = [...matchedProducts, ...matchedChars].slice(0, 6);
+  const matchedDuoChars: CatalogSearchResult[] = snapshot.duoCharacters
+    .filter((c) =>
+      matchesAllTokens(
+        `${c.name} ${c.category || ""} ${c.characterTitle || ""} ${c.universe || ""} ${c.description || ""} duo 2 mascotas dos`,
+      ),
+    )
+    .slice(0, 4)
+    .map((c) => ({
+      id: `duo-${c.id}`,
+      title: c.name,
+      subtitle: `Dúo 2 Mascotas · ${c.category || "Colección Dúo"}`,
+      imageSrc: c.characterImageUrl || c.fusionSampleUrl,
+      href: `/products/cuadros-duo?character=${encodeURIComponent(c.id)}`,
+      badge: "2 Mascotas",
+      pricePen: snapshot.startingPrices.duo.pricePen,
+      compareAtPen: snapshot.startingPrices.duo.compareAtPen,
+    }));
+
+  const items = [
+    ...matchedProducts,
+    ...matchedDuoChars,
+    ...matchedChars,
+  ].slice(0, 6);
 
   const matchedCategories = snapshot.categories
     .filter((cat) => matchesAllTokens(cat.label))

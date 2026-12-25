@@ -26,6 +26,12 @@ vi.mock("@/lib/db-service", () => ({
     product_type: "retrato_lapiz",
     customization_config: { sizes: [], frames: [], finishes: [] },
   },
+  DEFAULT_DUO_WALL_ART_PRODUCT: {
+    id: "prod-cuadros-duo",
+    slug: "cuadros-duo",
+    product_type: "cuadros_duo",
+    customization_config: { sizes: [], frames: [], finishes: [] },
+  },
   getProducts: mocks.getProducts,
   getPlatformSettings: mocks.getPlatformSettings,
 }));

@@ -75,6 +75,18 @@ export const ORDER_PRODUCT_REGISTRY: Record<
       return lines;
     },
   },
+  cuadros_duo: {
+    meta: getOrderProductMeta("cuadros_duo"),
+    CardContent: CuadroOrderCardContent,
+    SpecCard: CuadroOrderSpecCard,
+    buildSupplierHeaderLines: (item) => {
+      const themeName = item?.customizations?.theme_name || "Estilo Dúo";
+      return [
+        `• Producto: Cuadro Dúo (2 Mascotas · ${themeName})`,
+        `• Mascotas en retrato: 2`,
+      ];
+    },
+  },
 };
 
 export function resolveOrderProductEntry(

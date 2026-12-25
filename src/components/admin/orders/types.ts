@@ -72,6 +72,15 @@ export const ORDER_PRODUCT_META: Record<ProductType, OrderProductVisualMeta> = {
       "bg-stone-100 text-stone-800 border-stone-300",
     dotClassName: "bg-stone-700",
   },
+  cuadros_duo: {
+    type: "cuadros_duo",
+    label: "Cuadro Dúo (2 Mascotas)",
+    shortLabel: "Dúo",
+    supplierProductLabel: "Cuadro Dúo 2 Mascotas (Lienzo 300 DPI)",
+    badgeClassName:
+      "bg-amber-50 text-amber-900 border-amber-300",
+    dotClassName: "bg-amber-600",
+  },
 };
 
 export const ORIENTATION_LABELS: Record<string, string> = {

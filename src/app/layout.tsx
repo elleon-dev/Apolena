@@ -59,36 +59,43 @@ export const metadata: Metadata = {
   metadataBase: new URL(baseUrl),
   title: {
     default:
-      "Apolena — Cuadros Personalizados y Fotolienzos de Mascotas en Perú",
+      "Cuadros Personalizados y Productos Personalizados para Mascotas | Apolena",
     template: "%s | Apolena",
   },
   description:
-    "Crea cuadros personalizados de tu perro o gato en estilos artísticos o imprime tu foto favorita en Fotolienzo Fine Art a 300 DPI. Bastidor 3D y marcos de galería listos para colgar. Delivery incluido en Lima Metropolitana y envíos a todo el Perú.",
+    "Cuadros personalizados y productos personalizados para mascotas en Perú: retratos de perros y gatos, cuadros dúo (2 mascotas), retrato a lápiz y fotolienzo 300 DPI. Vista previa gratis antes de pagar y delivery incluido en Lima.",
   applicationName: "Apolena",
-  authors: [{ name: "Apolena", url: baseUrl }],
+  authors: [{ name: "Apolena Studio", url: baseUrl }],
   generator: "Next.js",
   keywords: [
+    "cuadros personalizados",
+    "productos personalizados para mascotas",
+    "cuadros personalizados para mascotas",
+    "cuadros personalizados peru",
+    "cuadros personalizados lima",
+    "productos personalizados mascotas peru",
+    "regalos personalizados para mascotas",
     "Apolena",
     "Apolena Studio",
-    "cuadros personalizados de mascotas",
+    "cuadro de dos mascotas juntas",
+    "cuadro duo perros gatos peru",
+    "retrato a lapiz de mascota peru",
+    "dibujo a lapiz de perro lima",
     "fotolienzo peru",
-    "fotolienzo lima",
     "fotolienzo personalizado de mascotas",
     "imprimir foto en lienzo lima",
-    "foto en canvas peru",
-    "retratos de mascotas lima",
     "cuadros para perros",
     "cuadros para gatos",
-    "lienzo bastidor mascotas",
-    "arte de mascotas peru",
-    "regalo para amantes de perros",
-    "fine art 300 dpi mascotas",
-    "cuadro personalizado lima peru",
   ],
-  creator: "Apolena",
-  publisher: "Apolena",
+  creator: "Apolena Studio",
+  publisher: "Apolena Studio",
+  category: "shopping",
   alternates: {
     canonical: "/",
+    languages: {
+      "es-PE": "/",
+      es: "/",
+    },
   },
   openGraph: {
     type: "website",
@@ -96,23 +103,24 @@ export const metadata: Metadata = {
     url: baseUrl,
     siteName: "Apolena",
     title:
-      "Apolena — Cuadros Personalizados y Fotolienzos para Mascotas en Lienzo",
+      "Cuadros Personalizados y Productos Personalizados para Mascotas | Apolena",
     description:
-      "Estilos Personalizados y Fotolienzos 300 DPI con tu fotografía real. Lienzo tensado a mano en bastidor 3D o marcos de galería. Delivery incluido en Lima y envíos a todo el Perú.",
+      "Crea cuadros personalizados y productos personalizados para mascotas en lienzo Fine Art 300 DPI: Estilos Personalizados, Cuadros Dúo (2 mascotas), Retrato a Lápiz y Fotolienzo. Vista previa gratis y delivery incluido en Lima.",
     images: [
       {
         url: "/og-image.jpg",
         width: 1200,
         height: 630,
-        alt: "Cuadros Personalizados y Fotolienzos para Mascotas Apolena",
+        alt: "Apolena — Cuadros Personalizados y Productos Personalizados para Mascotas en Perú",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Apolena — Cuadros Personalizados y Fotolienzos de Mascotas",
+    title:
+      "Cuadros Personalizados y Productos para Mascotas | Apolena",
     description:
-      "Convierte la foto de tu mascota en un cuadro artístico o un Fotolienzo Fine Art 300 DPI. Delivery incluido en Lima Metropolitana.",
+      "Cuadros personalizados, Cuadros Dúo (2 mascotas), Retrato a Lápiz y Fotolienzo 300 DPI. Vista previa gratis antes de pagar y delivery incluido en Lima.",
     images: ["/og-image.jpg"],
     creator: "@apolenastudio",
   },
@@ -161,6 +169,12 @@ export default async function RootLayout({
       <head>
         <link rel="preconnect" href="https://connect.facebook.net" />
         <link rel="dns-prefetch" href="https://connect.facebook.net" />
+        <link
+          rel="alternate"
+          type="text/plain"
+          title="Apolena Studio LLMs Guide"
+          href="/llms.txt"
+        />
         <JsonLd />
       </head>
       <body className="bg-[#FFFBF2] text-[#141414] min-h-screen selection:bg-[#c6a26c]/30 selection:text-[#174B3D]">

@@ -89,6 +89,20 @@ const SERVICE_MENU_ITEMS: ServiceMenuItem[] = [
     badge: "Más elegido",
   },
   {
+    id: "cuadros-duo",
+    title: "Cuadros Dúo (2 Mascotas)",
+    shortSubtitle: "2 mascotas juntas en un solo cuadro",
+    description:
+      "Inmortaliza a tus 2 mascotas juntas en un retrato icónico eligiendo su lado.",
+    imageSrc: "/images/services/cuadros-duo.webp",
+    imageAlt:
+      "Cuadro personalizado dúo de dos mascotas juntas estilo dinastía inca",
+    imageObjectPosition: "object-center",
+    href: "/products/cuadros-duo",
+    badge: "2 Mascotas",
+    isNew: true,
+  },
+  {
     id: "retrato-a-lapiz",
     title: "Retrato a Lápiz",
     shortSubtitle: "Grafito fino + nombre y dedicatoria",
@@ -813,7 +827,7 @@ export function Header({ promoBannerText }: HeaderProps = {}) {
         </div>
       </div>
 
-      {/* 3. FILA SECUNDARIA DESKTOP: Categorías Directas + Mega-Menú Ancho Completo (Estilo Crown & Paw) */}
+      {/* 3. FILA SECUNDARIA DESKTOP: Categorías Directas en 1 sola línea + Mega-Menú 4 columnas (Estilo Crown & Paw) */}
       <div
         ref={megaMenuRef}
         onMouseLeave={() => setActiveMegaTab(null)}
@@ -823,7 +837,7 @@ export function Header({ promoBannerText }: HeaderProps = {}) {
           <div className="flex items-center justify-between h-12 gap-4">
             <nav
               aria-label="Categorías de productos"
-              className="flex items-center gap-6 xl:gap-7"
+              className="flex items-center gap-5 xl:gap-7 min-w-0"
             >
               {/* Los más vendidos */}
               <button
@@ -840,7 +854,7 @@ export function Header({ promoBannerText }: HeaderProps = {}) {
                     prev === "bestsellers" ? null : "bestsellers",
                   );
                 }}
-                className={`relative h-12 inline-flex items-center gap-1 text-[13px] font-bold transition-colors cursor-pointer ${
+                className={`relative h-12 inline-flex items-center whitespace-nowrap shrink-0 text-[13px] font-bold transition-colors cursor-pointer ${
                   activeMegaTab === "bestsellers"
                     ? "text-[#9B1C24]"
                     : "text-[#9B1C24] hover:text-[#7A141B]"
@@ -852,7 +866,7 @@ export function Header({ promoBannerText }: HeaderProps = {}) {
                 )}
               </button>
 
-              {/* Estilos y Retratos (Mega-menú principal) */}
+              {/* Retratos de mascotas (Mega-menú principal) */}
               <button
                 type="button"
                 onMouseEnter={() => {
@@ -867,72 +881,93 @@ export function Header({ promoBannerText }: HeaderProps = {}) {
                     prev === "styles" ? null : "styles",
                   );
                 }}
-                className={`relative h-12 inline-flex items-center gap-1 text-[13px] font-semibold transition-colors cursor-pointer ${
+                className={`relative h-12 inline-flex items-center gap-1 whitespace-nowrap shrink-0 text-[13px] font-semibold transition-colors cursor-pointer ${
                   activeMegaTab === "styles" ||
                   pathname.startsWith("/products/cuadros-personalizados")
                     ? "text-[#174B3D] font-bold"
                     : "text-stone-700 hover:text-[#174B3D]"
                 }`}
               >
-                <span>Estilos y Retratos</span>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 transition-transform duration-150 ${
-                    activeMegaTab === "styles" ? "rotate-180 text-[#9B1C24]" : ""
-                  }`}
-                />
-                {activeMegaTab === "styles" && (
-                  <span className="absolute bottom-0 inset-x-0 h-[2.5px] bg-[#174B3D] rounded-full" />
+                <span>Retratos de mascotas</span>
+                {(activeMegaTab === "styles" ||
+                  pathname.startsWith("/products/cuadros-personalizados")) && (
+                  <span className="absolute bottom-0 inset-x-0 h-[2.5px] bg-[#9B1C24] rounded-full" />
                 )}
               </button>
 
-              {/* Retrato a Lápiz (Nuevo ●) */}
+              {/* Cuadros Dúo (2 Mascotas) */}
+              <Link
+                href="/products/cuadros-duo"
+                onMouseEnter={() => setActiveMegaTab(null)}
+                className={`relative h-12 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 text-[13px] font-semibold transition-colors ${
+                  pathname.startsWith("/products/cuadros-duo")
+                    ? "text-[#174B3D] font-bold"
+                    : "text-stone-700 hover:text-[#174B3D]"
+                }`}
+              >
+                <span>Cuadros Dúo</span>
+                <span
+                  aria-label="Nuevo"
+                  className="w-1.5 h-1.5 rounded-full bg-[#9B1C24] shrink-0"
+                />
+                {pathname.startsWith("/products/cuadros-duo") && (
+                  <span className="absolute bottom-0 inset-x-0 h-[2.5px] bg-[#9B1C24] rounded-full" />
+                )}
+              </Link>
+
+              {/* Retrato a Lápiz */}
               <Link
                 href="/products/retrato-a-lapiz"
                 onMouseEnter={() => setActiveMegaTab(null)}
-                className={`h-12 inline-flex items-center gap-1.5 text-[13px] font-semibold transition-colors ${
+                className={`relative h-12 inline-flex items-center whitespace-nowrap shrink-0 text-[13px] font-semibold transition-colors ${
                   pathname.startsWith("/products/retrato-a-lapiz")
                     ? "text-[#174B3D] font-bold"
                     : "text-stone-700 hover:text-[#174B3D]"
                 }`}
               >
                 <span>Retrato a Lápiz</span>
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#9B1C24]/10 text-[#9B1C24] text-[9.5px] font-extrabold uppercase">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#9B1C24]" />
-                  Nuevo
-                </span>
+                {pathname.startsWith("/products/retrato-a-lapiz") && (
+                  <span className="absolute bottom-0 inset-x-0 h-[2.5px] bg-[#9B1C24] rounded-full" />
+                )}
               </Link>
 
               {/* Fotolienzo */}
               <Link
                 href="/products/fotolienzo"
                 onMouseEnter={() => setActiveMegaTab(null)}
-                className={`h-12 inline-flex items-center text-[13px] font-semibold transition-colors ${
+                className={`relative h-12 inline-flex items-center whitespace-nowrap shrink-0 text-[13px] font-semibold transition-colors ${
                   pathname.startsWith("/products/fotolienzo")
                     ? "text-[#174B3D] font-bold"
                     : "text-stone-700 hover:text-[#174B3D]"
                 }`}
               >
-                Fotolienzo
+                <span>Fotolienzo</span>
+                {pathname.startsWith("/products/fotolienzo") && (
+                  <span className="absolute bottom-0 inset-x-0 h-[2.5px] bg-[#9B1C24] rounded-full" />
+                )}
               </Link>
 
               {/* Catálogo completo */}
               <Link
                 href="/products"
                 onMouseEnter={() => setActiveMegaTab(null)}
-                className={`h-12 inline-flex items-center text-[13px] font-semibold transition-colors ${
+                className={`relative h-12 inline-flex items-center whitespace-nowrap shrink-0 text-[13px] font-semibold transition-colors ${
                   pathname === "/products"
                     ? "text-[#174B3D] font-bold"
                     : "text-stone-700 hover:text-[#174B3D]"
                 }`}
               >
-                Todos los productos
+                <span>Todos los productos</span>
+                {pathname === "/products" && (
+                  <span className="absolute bottom-0 inset-x-0 h-[2.5px] bg-[#9B1C24] rounded-full" />
+                )}
               </Link>
 
               {/* Tracking */}
               <Link
                 href="/track"
                 onMouseEnter={() => setActiveMegaTab(null)}
-                className="h-12 inline-flex items-center text-[13px] font-semibold text-stone-600 hover:text-[#174B3D] transition-colors"
+                className="h-12 inline-flex items-center whitespace-nowrap shrink-0 text-[13px] font-semibold text-stone-600 hover:text-[#174B3D] transition-colors"
               >
                 Tracking
               </Link>
@@ -941,7 +976,7 @@ export function Header({ promoBannerText }: HeaderProps = {}) {
               <Link
                 href="/quienes-somos"
                 onMouseEnter={() => setActiveMegaTab(null)}
-                className="hidden xl:inline-flex h-12 items-center text-[13px] font-semibold text-stone-600 hover:text-[#174B3D] transition-colors"
+                className="hidden xl:inline-flex h-12 items-center whitespace-nowrap shrink-0 text-[13px] font-semibold text-stone-600 hover:text-[#174B3D] transition-colors"
               >
                 Quiénes Somos
               </Link>
@@ -950,7 +985,7 @@ export function Header({ promoBannerText }: HeaderProps = {}) {
             {/* CTA Principal Derecha */}
             <Link
               href="/products/cuadros-personalizados"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] text-white text-xs font-bold shadow-xs transition-all shrink-0"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] text-white text-xs font-bold shadow-xs transition-all whitespace-nowrap shrink-0"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#f0d59c]" />
               <span>Crear mi retrato</span>
@@ -958,14 +993,14 @@ export function Header({ promoBannerText }: HeaderProps = {}) {
           </div>
         </div>
 
-        {/* MEGA-MENÚ ANCHO COMPLETO (ESTILO CROWN & PAW) */}
+        {/* MEGA-MENÚ ANCHO COMPLETO 4 COLUMNAS (ESTILO CROWN & PAW) */}
         {activeMegaTab && (
           <div className="absolute left-0 right-0 top-full bg-white border-b border-[#E6D7BE] shadow-[0_28px_60px_rgba(23,75,61,0.16)] z-50 animate-in fade-in slide-in-from-top-1 duration-150">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
               {activeMegaTab === "styles" ? (
-                <div className="grid grid-cols-12 gap-7 items-start">
-                  {/* Columna 1 (6 cols): Comprar por Estilo */}
-                  <div className="col-span-6 space-y-3.5">
+                <div className="grid grid-cols-12 gap-6 items-start">
+                  {/* Columna 1 (5 cols): Comprar por Estilo */}
+                  <div className="col-span-5 space-y-3.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-stone-500">
                         Comprar por estilo
@@ -979,7 +1014,7 @@ export function Header({ promoBannerText }: HeaderProps = {}) {
                         <ArrowRight className="w-3 h-3" />
                       </Link>
                     </div>
-                    <div className="grid grid-cols-4 gap-3.5">
+                    <div className="grid grid-cols-4 gap-3">
                       {catalog.categories.slice(0, 8).map((cat) => (
                         <Link
                           key={cat.id}
@@ -987,7 +1022,7 @@ export function Header({ promoBannerText }: HeaderProps = {}) {
                           onClick={() => setActiveMegaTab(null)}
                           className="group space-y-1.5 text-left"
                         >
-                          <div className="relative aspect-square rounded-2xl overflow-hidden bg-[#FAF4E8] border border-[#EDE3D2] group-hover:border-[#c6a26c] transition-all">
+                          <div className="relative aspect-square rounded-xl overflow-hidden bg-[#FAF4E8] border border-[#EDE3D2] group-hover:border-[#c6a26c] transition-all">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
                               src={cat.imageSrc}
@@ -995,7 +1030,7 @@ export function Header({ promoBannerText }: HeaderProps = {}) {
                               className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
                             />
                           </div>
-                          <p className="text-[11.5px] font-semibold text-stone-800 group-hover:text-[#174B3D] leading-snug line-clamp-2">
+                          <p className="text-[11px] font-semibold text-stone-800 group-hover:text-[#174B3D] leading-snug line-clamp-2">
                             {cat.label}
                           </p>
                         </Link>
@@ -1003,25 +1038,25 @@ export function Header({ promoBannerText }: HeaderProps = {}) {
                     </div>
                   </div>
 
-                  {/* Columna 2 (3 cols): Comprar por Producto / Formato */}
-                  <div className="col-span-3 space-y-3.5 border-l border-[#F0E6D6] pl-6">
+                  {/* Columna 2 (3 cols): Comprar por Formato */}
+                  <div className="col-span-3 space-y-3.5 border-l border-[#F0E6D6] pl-5">
                     <span className="block text-[11px] font-bold uppercase tracking-[0.12em] text-stone-500">
                       Comprar por formato
                     </span>
-                    <div className="space-y-3">
+                    <div className="space-y-2.5">
                       {SERVICE_MENU_ITEMS.map((service) => (
                         <Link
                           key={service.id}
                           href={service.href}
                           onClick={() => setActiveMegaTab(null)}
-                          className="group flex items-center gap-3 p-1.5 -mx-1.5 rounded-2xl hover:bg-[#FAF5EB] transition-colors"
+                          className="group flex items-center gap-3 p-1.5 -mx-1.5 rounded-xl hover:bg-[#FAF5EB] transition-colors"
                         >
-                          <div className="relative w-14 h-14 rounded-xl overflow-hidden bg-[#F2E9D9] border border-[#E8DEC8] shrink-0">
+                          <div className="relative w-12 h-12 rounded-xl overflow-hidden bg-[#F2E9D9] border border-[#E8DEC8] shrink-0">
                             <Image
                               src={service.imageSrc}
                               alt={service.imageAlt}
                               fill
-                              sizes="56px"
+                              sizes="48px"
                               className={`object-cover ${service.imageObjectPosition || "object-center"}`}
                             />
                           </div>
@@ -1038,29 +1073,80 @@ export function Header({ promoBannerText }: HeaderProps = {}) {
                     </div>
                   </div>
 
-                  {/* Columna 3 (3 cols): Tarjeta Destacada Editorial (Nuevo Retrato a Lápiz) */}
-                  <div className="col-span-3">
+                  {/* Columna 3 (2 cols): ¿Cuántas mascotas? (Estilo Crown & Paw) */}
+                  <div className="col-span-2 space-y-3 border-l border-[#F0E6D6] pl-5">
+                    <span className="block text-[11px] font-bold uppercase tracking-[0.12em] text-stone-500">
+                      ¿Cuántas mascotas?
+                    </span>
+                    <div className="space-y-2">
+                      <Link
+                        href="/products/cuadros-personalizados"
+                        onClick={() => setActiveMegaTab(null)}
+                        className="flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-[#E6D7BE] hover:border-[#174B3D] hover:bg-[#FAF5EB] text-xs font-semibold text-stone-800 hover:text-[#174B3D] transition-all"
+                      >
+                        <span>Una mascota</span>
+                        <span className="flex items-center gap-0.5" aria-hidden="true">
+                          <span className="w-1.5 h-1.5 rounded-full bg-stone-500" />
+                        </span>
+                      </Link>
+
+                      <Link
+                        href="/products/cuadros-duo"
+                        onClick={() => setActiveMegaTab(null)}
+                        className="flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-[#174B3D]/35 bg-[#174B3D]/[0.04] hover:border-[#174B3D] hover:bg-[#174B3D]/10 text-xs font-bold text-[#174B3D] transition-all"
+                      >
+                        <span>Dos mascotas</span>
+                        <span className="flex items-center gap-0.5" aria-hidden="true">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#174B3D]" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#174B3D]" />
+                        </span>
+                      </Link>
+
+                      <Link
+                        href="/products/retrato-a-lapiz"
+                        onClick={() => setActiveMegaTab(null)}
+                        className="flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-[#E6D7BE] hover:border-[#174B3D] hover:bg-[#FAF5EB] text-xs font-semibold text-stone-800 hover:text-[#174B3D] transition-all"
+                      >
+                        <span>1 o más a lápiz</span>
+                        <span className="flex items-center gap-0.5" aria-hidden="true">
+                          <span className="w-1.5 h-1.5 rounded-full bg-stone-500" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-stone-500" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-stone-500" />
+                        </span>
+                      </Link>
+                    </div>
+
                     <Link
-                      href="/products/retrato-a-lapiz"
+                      href="/products/fotolienzo"
                       onClick={() => setActiveMegaTab(null)}
-                      className="group block rounded-2xl bg-[#174B3D] hover:bg-[#123B30] text-white p-5 space-y-4 transition-colors shadow-md"
+                      className="inline-flex items-center gap-1 pt-1 text-[11px] font-semibold text-[#9B1C24] hover:underline leading-snug"
+                    >
+                      <span>¿Foto con humanos? Ver Fotolienzo →</span>
+                    </Link>
+                  </div>
+
+                  {/* Columna 4 (2 cols): Tarjeta Destacada Editorial (Nuevo Cuadros Dúo) */}
+                  <div className="col-span-2">
+                    <Link
+                      href="/products/cuadros-duo"
+                      onClick={() => setActiveMegaTab(null)}
+                      className="group block h-full rounded-2xl bg-[#174B3D] hover:bg-[#123B30] text-white p-4 space-y-3.5 transition-colors shadow-md"
                     >
                       <div className="space-y-2">
-                        <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#f0d59c]">
+                        <span className="inline-flex items-center gap-1 text-[9.5px] font-extrabold uppercase tracking-[0.14em] text-[#f0d59c]">
                           <Sparkles className="w-3 h-3" />
-                          <span>Nuevo lanzamiento</span>
+                          <span>Nuevo · 2 Mascotas</span>
                         </span>
-                        <h3 className="font-serif text-xl font-bold leading-snug">
-                          Retrato a Lápiz
+                        <h3 className="font-serif text-lg font-bold leading-snug">
+                          Cuadros Dúo
                         </h3>
-                        <p className="text-xs text-white/80 leading-relaxed">
-                          Dibujo hiperrealista a grafito fiel a tu foto real,
-                          con nombre caligráfico y dedicatoria a 300 DPI.
+                        <p className="text-[11.5px] text-white/80 leading-relaxed">
+                          Dos mascotas juntas en una sola obra épica. Elige qué mascota va a cada lado.
                         </p>
                       </div>
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#f0d59c] underline underline-offset-4 group-hover:gap-2 transition-all">
-                        <span>Probar Retrato a Lápiz gratis</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
+                      <span className="inline-flex items-center gap-1 text-[11.5px] font-bold text-[#f0d59c] underline underline-offset-4 group-hover:gap-1.5 transition-all">
+                        <span>Crear Cuadro Dúo</span>
+                        <ArrowRight className="w-3 h-3" />
                       </span>
                     </Link>
                   </div>
@@ -1335,6 +1421,30 @@ export function Header({ promoBannerText }: HeaderProps = {}) {
                         </div>
                         <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
                       </button>
+
+                      <Link
+                        href="/products/cuadros-duo"
+                        onClick={closeDrawer}
+                        className="w-full py-3 flex items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src="/images/services/cuadros-duo.webp"
+                            alt="Cuadros Dúo (2 Mascotas)"
+                            className="w-11 h-11 rounded-xl object-cover border border-[#E8DEC8] shrink-0"
+                          />
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-sm font-bold text-stone-900 truncate">
+                              Cuadros Dúo
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-[#174B3D] text-[#f4dcab] text-[9px] font-extrabold uppercase shrink-0">
+                              2 Mascotas
+                            </span>
+                          </div>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
+                      </Link>
 
                       <Link
                         href="/products/retrato-a-lapiz"

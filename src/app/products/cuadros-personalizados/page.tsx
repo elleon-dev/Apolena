@@ -36,6 +36,7 @@ import { LeadEmailGateModal } from "@/components/LeadEmailGateModal";
 import { CharacterHoverGalleryOverlay } from "@/components/CharacterHoverGalleryOverlay";
 import { parseCharacterVariantUrls } from "@/lib/character-variants";
 import { isPencilPortraitTemplate } from "@/lib/pencil-portrait";
+import { DEFAULT_DUO_CHARACTERS, isDuoCharacterId } from "@/lib/duo-wall-art";
 import {
   collectKnownStudioJobIds,
   getKnownLeadEmail,
@@ -517,6 +518,12 @@ export default function personalizedWallArt() {
         );
         return;
       }
+      if (isDuoCharacterId(creation.characterId)) {
+        router.push(
+          `/products/cuadros-duo?job=${encodeURIComponent(creation.jobId)}&step=3`,
+        );
+        return;
+      }
       setActiveGenerationJobId(creation.jobId);
       if (creation.petImageUrl) setPetImage(creation.petImageUrl);
       setSecondPetImage(creation.secondPetImageUrl || null);
@@ -827,7 +834,9 @@ export default function personalizedWallArt() {
 
         // Si no había nada en localStorage y el usuario entró sin parámetros, restaurar su última creación de Estilos Personalizados
         const firstStyleCreation = dbCreations.find(
-          (c: SavedStudioCreation) => !isPencilPortraitTemplate(c.characterId),
+          (c: SavedStudioCreation) =>
+            !isPencilPortraitTemplate(c.characterId) &&
+            !isDuoCharacterId(c.characterId),
         );
         if (
           !jobParam &&
@@ -847,6 +856,7 @@ export default function personalizedWallArt() {
         (c) =>
           c.jobId === jobParam &&
           !isPencilPortraitTemplate(c.characterId) &&
+          !isDuoCharacterId(c.characterId) &&
           !isFotolienzoCreation(c),
       );
       if (cachedStyleMatch) {
@@ -983,7 +993,9 @@ export default function personalizedWallArt() {
     if (!charParam && stepParam !== "1" && stepParam !== "2") {
       const styleCreations = localCreations.filter(
         (c) =>
-          !isPencilPortraitTemplate(c.characterId) && !isFotolienzoCreation(c),
+          !isPencilPortraitTemplate(c.characterId) &&
+          !isDuoCharacterId(c.characterId) &&
+          !isFotolienzoCreation(c),
       );
       const activeId = getActiveCreationId();
       const targetCreation =
@@ -2057,6 +2069,7 @@ export default function personalizedWallArt() {
                 const nextStyle = remaining.find(
                   (c) =>
                     !isPencilPortraitTemplate(c.characterId) &&
+                    !isDuoCharacterId(c.characterId) &&
                     !isFotolienzoCreation(c),
                 );
                 if (nextStyle) {

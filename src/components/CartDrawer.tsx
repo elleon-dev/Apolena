@@ -41,7 +41,13 @@ export function CartDrawer() {
   } = useCart();
 
   const [navigatingTarget, setNavigatingTarget] = useState<
-    "checkout" | "cuadros-personalizados" | "fotolienzo" | "edit" | null
+    | "checkout"
+    | "cuadros-personalizados"
+    | "cuadros-duo"
+    | "retrato-a-lapiz"
+    | "fotolienzo"
+    | "edit"
+    | null
   >(null);
   const navigationOriginPathRef = useRef<string | null>(null);
 
@@ -179,20 +185,27 @@ export function CartDrawer() {
     router.push("/checkout");
   };
 
-  const handleAddProduct = (product: "cuadros-personalizados" | "fotolienzo") => {
+  const handleAddProduct = (
+    product:
+      | "cuadros-personalizados"
+      | "cuadros-duo"
+      | "retrato-a-lapiz"
+      | "fotolienzo",
+  ) => {
     if (isNavigating) return;
     try {
       if (product === "cuadros-personalizados") {
         sessionStorage.removeItem("apolena_studio_state");
+      } else if (product === "cuadros-duo") {
+        sessionStorage.removeItem("apolena_duo_wall_art_state_v1");
+      } else if (product === "retrato-a-lapiz") {
+        sessionStorage.removeItem("apolena_pencil_portrait_state_v1");
       } else {
         sessionStorage.removeItem("apolena_fotolienzo_state");
       }
     } catch {}
 
-    const targetPath =
-      product === "cuadros-personalizados"
-        ? "/products/cuadros-personalizados"
-        : "/products/fotolienzo";
+    const targetPath = `/products/${product}`;
 
     if (pathname === targetPath) {
       closeDrawer();
@@ -307,8 +320,38 @@ export function CartDrawer() {
               <button
                 type="button"
                 disabled={isNavigating}
+                onClick={() => handleAddProduct("cuadros-duo")}
+                className="w-full py-2.5 px-5 rounded-full bg-white hover:bg-[#FAF0E4] disabled:opacity-70 border border-[#D9C7AE] text-[#174B3D] text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer"
+              >
+                {navigatingTarget === "cuadros-duo" ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#174B3D]" />
+                    <span>Abriendo Cuadros Dúo...</span>
+                  </>
+                ) : (
+                  <span>Crear Cuadro Dúo (2 Mascotas)</span>
+                )}
+              </button>
+              <button
+                type="button"
+                disabled={isNavigating}
+                onClick={() => handleAddProduct("retrato-a-lapiz")}
+                className="w-full py-2.5 px-5 rounded-full bg-white hover:bg-[#FAF0E4] disabled:opacity-70 border border-[#D9C7AE] text-[#174B3D] text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer"
+              >
+                {navigatingTarget === "retrato-a-lapiz" ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#174B3D]" />
+                    <span>Abriendo Retrato a Lápiz...</span>
+                  </>
+                ) : (
+                  <span>Crear Retrato a Lápiz</span>
+                )}
+              </button>
+              <button
+                type="button"
+                disabled={isNavigating}
                 onClick={() => handleAddProduct("fotolienzo")}
-                className="w-full py-3 px-5 rounded-full bg-white hover:bg-[#FAF0E4] disabled:opacity-70 border border-[#D9C7AE] text-[#174B3D] text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer"
+                className="w-full py-2.5 px-5 rounded-full bg-white hover:bg-[#FAF0E4] disabled:opacity-70 border border-[#D9C7AE] text-[#174B3D] text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer"
               >
                 {navigatingTarget === "fotolienzo" ? (
                   <>
@@ -336,8 +379,24 @@ export function CartDrawer() {
               )}
 
               {items.map((item, idx) => {
-                const isFotolienzo =
-                  item.customizations?.product_type === "fotolienzo";
+                const itemProductType = item.customizations?.product_type;
+                const isFotolienzo = itemProductType === "fotolienzo";
+                const isPencilPortrait = itemProductType === "retrato_lapiz";
+                const isDuoWallArt = itemProductType === "cuadros_duo";
+                const badgeLabel = isFotolienzo
+                  ? "Fotolienzo"
+                  : isPencilPortrait
+                    ? "Retrato a Lápiz"
+                    : isDuoWallArt
+                      ? "Cuadros Dúo"
+                      : "Estilos Personalizados";
+                const badgeClass = isFotolienzo
+                  ? "bg-[#174B3D]/10 text-[#174B3D] border-[#174B3D]/25"
+                  : isPencilPortrait
+                    ? "bg-stone-100 text-stone-800 border-stone-300"
+                    : isDuoWallArt
+                      ? "bg-[#9B1C24]/10 text-[#9B1C24] border-[#9B1C24]/25"
+                      : "bg-amber-50 text-amber-900 border-amber-200";
                 const itemCatalogDiscAny = Math.max(
                   0,
                   Number(item.customizations?.catalog_discount_pen || 0),
@@ -419,13 +478,9 @@ export function CartDrawer() {
                       <div className="space-y-1">
                         <div className="flex items-start justify-between gap-2">
                           <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                              isFotolienzo
-                                ? "bg-[#174B3D]/10 text-[#174B3D] border-[#174B3D]/25"
-                                : "bg-amber-50 text-amber-900 border-amber-200"
-                            }`}
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeClass}`}
                           >
-                            {isFotolienzo ? "Fotolienzo" : "Estilos Personalizados"}
+                            {badgeLabel}
                           </span>
 
                           <div className="flex items-center gap-1 shrink-0">
@@ -560,6 +615,36 @@ export function CartDrawer() {
                   <button
                     type="button"
                     disabled={isNavigating}
+                    onClick={() => handleAddProduct("cuadros-duo")}
+                    className="py-2.5 px-3 rounded-xl bg-white hover:bg-[#FAF0E4] disabled:opacity-70 border border-[#E8DEC8] text-[11px] font-bold text-[#174B3D] text-center inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    {navigatingTarget === "cuadros-duo" ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                        <span>Abriendo...</span>
+                      </>
+                    ) : (
+                      <span>+ Cuadro Dúo (2 Masc.)</span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isNavigating}
+                    onClick={() => handleAddProduct("retrato-a-lapiz")}
+                    className="py-2.5 px-3 rounded-xl bg-white hover:bg-[#FAF0E4] disabled:opacity-70 border border-[#E8DEC8] text-[11px] font-bold text-[#174B3D] text-center inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    {navigatingTarget === "retrato-a-lapiz" ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                        <span>Abriendo...</span>
+                      </>
+                    ) : (
+                      <span>+ Retrato a Lápiz</span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isNavigating}
                     onClick={() => handleAddProduct("fotolienzo")}
                     className="py-2.5 px-3 rounded-xl bg-white hover:bg-[#FAF0E4] disabled:opacity-70 border border-[#E8DEC8] text-[11px] font-bold text-[#174B3D] text-center inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                   >
@@ -668,9 +753,13 @@ export function CartDrawer() {
                   ? "Preparando tu checkout..."
                   : navigatingTarget === "fotolienzo"
                     ? "Abriendo Fotolienzo..."
-                    : navigatingTarget === "cuadros-personalizados"
-                      ? "Abriendo Estilos Personalizados..."
-                      : "Cargando producto para editar..."}
+                    : navigatingTarget === "cuadros-duo"
+                      ? "Abriendo Cuadros Dúo..."
+                      : navigatingTarget === "retrato-a-lapiz"
+                        ? "Abriendo Retrato a Lápiz..."
+                        : navigatingTarget === "cuadros-personalizados"
+                          ? "Abriendo Estilos Personalizados..."
+                          : "Cargando producto para editar..."}
               </p>
               <p className="text-[11px] text-stone-600">
                 Tu carrito sigue guardado de forma segura.
