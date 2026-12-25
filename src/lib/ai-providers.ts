@@ -23,6 +23,10 @@ import {
   resolveIntegrationCredential,
 } from "./integrations-service";
 import { recordAiImageSpend } from "./ai-balance-monitor";
+import {
+  buildPencilPortraitPrompt,
+  isPencilPortraitTemplate,
+} from "./pencil-portrait";
 
 export interface PipelineProgressCallback {
   (progress: number, stepLabel: string, stage: string): void;
@@ -294,6 +298,14 @@ function buildFusionPrompt(
   hasThemeRefImage: boolean = false,
   species?: "dog" | "cat" | "both" | "other",
 ): string {
+  if (isPencilPortraitTemplate(character.id)) {
+    return buildPencilPortraitPrompt({
+      hasSecondPet,
+      petIdentityFingerprint,
+      customPrompt,
+    });
+  }
+
   const speciesAnatomyRule =
     species === "cat"
       ? "SPECIES-MATCHED ANATOMY LOCK (CAT): Every visible body part — head, ears, muzzle, neck, legs, AND paws — MUST be 100% FELINE (small, dainty, compact, soft cat paws matching the cat in Image 1). STRICTLY DISCARD any bulky dog paws or canine limbs from the character reference image."
@@ -1029,7 +1041,38 @@ async function runGeminiFusion(
           ).filter((img): img is ResolvedImageData => Boolean(img))
         : [];
 
-  const parts: any[] = [
+  const isPencilPortrait = isPencilPortraitTemplate(character.id);
+  const parts: any[] = isPencilPortrait
+    ? [
+        {
+          text: hasSecondPet
+            ? "IMAGE 1 — CUSTOMER PET 1 (DRAW THIS EXACT PET AND PET 2 BELOW AS A HAND-DRAWN GRAPHITE/CHARCOAL PENCIL PORTRAIT ON PURE WHITE PAPER — IGNORE ANY HUMANS OR BACKGROUND):"
+            : "IMAGE 1 — CUSTOMER PET PHOTO (DRAW EVERY PET SHOWN IN IMAGE 1 — WHETHER 1 PET OR MULTIPLE PETS TOGETHER — AS A HAND-DRAWN HYPER-REALISTIC GRAPHITE & CHARCOAL PENCIL PORTRAIT ON PURE WHITE COTTON PAPER, OMITTING ANY HUMANS, HANDS, OR BACKGROUND SCENERY):",
+        },
+        {
+          inlineData: {
+            mimeType: pet1Data.mimeType,
+            data: pet1Data.base64,
+          },
+        },
+        ...(pet2Data
+          ? [
+              {
+                text: "IMAGE 2 — CUSTOMER PET 2 (DRAW THIS EXACT SECOND PET SIDE-BY-SIDE WITH PET 1 IN THE SAME GRAPHITE PENCIL DRAWING):",
+              },
+              {
+                inlineData: {
+                  mimeType: pet2Data.mimeType,
+                  data: pet2Data.base64,
+                },
+              },
+            ]
+          : []),
+        {
+          text: `${fusionPrompt}\n\nSTRICT GRAPHITE PENCIL DRAWING RULES:\n1. Render STRICTLY as a monochrome black-and-white hand-drawn graphite & velvety charcoal pencil illustration on pure bright white textured cotton drawing paper (#FAFAFA). ZERO color anywhere — NEVER output a color photograph.\n2. Draw ONLY the pet${hasSecondPet ? "s" : ""} (completely omit any people, hands, grass, furniture, or background clutter from the original photo).\n3. Preserve 100% of the pet's exact breed, pose, eyes, nose, ears, and fur strokes with rich tonal contrast and fine hair-by-hair pencil hatching.\n4. Leave a clean, completely blank white paper margin (~18% height) at the bottom and clean white paper around the head/ears. Output a ${hasSecondPet ? "HORIZONTAL 3:2" : "VERTICAL 2:3"} full-bleed drawing with NO picture frame, NO pencils on a desk, NO text, NO letters, and NO watermark.`,
+        },
+      ]
+    : [
     ...(themeData
       ? [
           {
@@ -1478,12 +1521,15 @@ export async function runMultiModelFusionPipeline(
     let sharedWardrobeDesc: string | null = null;
     let learnedCharacterHints: string | null = null;
     let sharedAssets: PrecomputedFusionAssets | undefined = undefined;
-    const themeSource =
-    customThemeImageUrl ||
-    character.characterImageUrl ||
-    character.fusionSampleUrl;
+    const isPencilPortrait = isPencilPortraitTemplate(character.id);
+    const themeSource = isPencilPortrait
+      ? ""
+      : customThemeImageUrl ||
+        character.characterImageUrl ||
+        character.fusionSampleUrl;
     const isCustomRef =
-      Boolean(customThemeImageUrl) || character.id === "custom-reference";
+      !isPencilPortrait &&
+      (Boolean(customThemeImageUrl) || character.id === "custom-reference");
     const hasDetailedCatalogDesc =
       !isCustomRef && (character.description?.trim().length ?? 0) >= 40;
 
@@ -1558,8 +1604,10 @@ export async function runMultiModelFusionPipeline(
       ...input,
       customPrompt: [
         input.customPrompt?.trim(),
-        learnedCharacterHints,
-        "ARTISTIC DIRECTION (PROPOSAL 1 - OIL FINE ART): Preserve the EXACT brightness, vibrant color palette, lighting, costume, and background scene of the character reference image — strictly do NOT darken the image or add heavy shadows. Render with rich classic museum oil-painting brushwork and natural lifelike fur depth.",
+        isPencilPortrait ? null : learnedCharacterHints,
+        isPencilPortrait
+          ? "ARTISTIC DIRECTION (PROPOSAL 1 — CLASSIC GRAPHITE 2B/4B): Fine, delicate hand-drawn graphite pencil strokes on pure white cotton paper. Crisp hair-by-hair fur texture, luminous realistic eyes, gentle airy shading fading smoothly into clean white paper. Strictly monochrome black-and-white graphite, no text, no frame."
+          : "ARTISTIC DIRECTION (PROPOSAL 1 - OIL FINE ART): Preserve the EXACT brightness, vibrant color palette, lighting, costume, and background scene of the character reference image — strictly do NOT darken the image or add heavy shadows. Render with rich classic museum oil-painting brushwork and natural lifelike fur depth.",
       ]
         .filter(Boolean)
         .join("\n"),
@@ -1569,8 +1617,10 @@ export async function runMultiModelFusionPipeline(
       ...input,
       customPrompt: [
         input.customPrompt?.trim(),
-        learnedCharacterHints,
-        "ARTISTIC DIRECTION (PROPOSAL 2 - CRISP STUDIO DETAIL): Preserve the EXACT brightness, luminous ambient lighting, vibrant color palette, costume, and background scene of the character reference image — strictly NO dark/chiaroscuro mood and NO darkening of the background. Emphasize ultra-crisp fine detail in the eyes, whiskers, and fur texture with a clean, vibrant gallery finish and full-bleed edge-to-edge composition (strictly NO frames, NO canvas borders, NO walls).",
+        isPencilPortrait ? null : learnedCharacterHints,
+        isPencilPortrait
+          ? "ARTISTIC DIRECTION (PROPOSAL 2 — VELVET CHARCOAL & GRAPHITE GALLERY): Richer tonal depth and velvety charcoal-graphite shading with ultra-sharp whisker and eye highlights on clean bright white drawing paper, generous clean white margin at the bottom. Strictly monochrome black-and-white, no text, no frame."
+          : "ARTISTIC DIRECTION (PROPOSAL 2 - CRISP STUDIO DETAIL): Preserve the EXACT brightness, luminous ambient lighting, vibrant color palette, costume, and background scene of the character reference image — strictly NO dark/chiaroscuro mood and NO darkening of the background. Emphasize ultra-crisp fine detail in the eyes, whiskers, and fur texture with a clean, vibrant gallery finish and full-bleed edge-to-edge composition (strictly NO frames, NO canvas borders, NO walls).",
       ]
         .filter(Boolean)
         .join("\n"),
@@ -1606,6 +1656,7 @@ export async function runMultiModelFusionPipeline(
         generatedDataUrl: first.imageUrl,
         geminiKey,
         characterName: character.name,
+        isPencilPortrait,
       });
 
       if (!eval1) {
@@ -1641,7 +1692,9 @@ export async function runMultiModelFusionPipeline(
         const retryInput: MultiModelFusionInput = {
           ...baseInput,
           customPrompt: isFirstUnusable
-            ? "Create a classic warm museum oil painting portrait of this beloved pet wearing the festive traditional costume and background scenery. Pure artistic pet portrait, no text, no icons."
+            ? isPencilPortrait
+              ? "Create a hyper-realistic, strictly monochrome black-and-white graphite and charcoal pencil drawing of this exact pet on clean bright white textured cotton paper. Preserve the pet's exact pose, eyes, ears, and fur strokes. Pure white background, NO color, NO costumes, NO text, NO letters, NO frame."
+              : "Create a classic warm museum oil painting portrait of this beloved pet wearing the festive traditional costume and background scenery. Pure artistic pet portrait, no text, no icons."
             : [
                 baseInput.customPrompt?.trim(),
                 `ART STUDIO REFINEMENT NOTE: ${eval1.correctionNote}`,
@@ -1660,6 +1713,7 @@ export async function runMultiModelFusionPipeline(
           generatedDataUrl: second.imageUrl,
           geminiKey,
           characterName: character.name,
+          isPencilPortrait,
         });
 
         const isSecondUnusable = Boolean(

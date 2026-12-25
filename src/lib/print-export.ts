@@ -1,4 +1,5 @@
 import {
+  drawPencilDedicationOnCanvas,
   drawPetInscriptionOnCanvas,
   ensurePetInscriptionFontLoaded,
   type PetInscriptionColorId,
@@ -370,6 +371,8 @@ export async function exportPrintReadyImage(
     skipDataUrl?: boolean;
     cropPosition?: { x: number; y: number } | null;
     orientation?: "portrait" | "landscape" | "square" | null;
+    dedicationQuote?: string | null;
+    inscriptionLayout?: "corner-diagonal" | "bottom-centered";
   },
 ): Promise<{
   dataUrl: string;
@@ -638,19 +641,33 @@ export async function exportPrintReadyImage(
 
       // 3. Pintar la inscripción del nombre SOLO sobre el área frontal útil (DESPUÉS del espejo de +5 cm)
       // para que las letras nunca se reflejen invertidas en los bordes de remangado del bastidor.
-      const inscription = petName?.trim();
-      if (inscription) {
+      const inscription = petName?.trim() || "";
+      const dedicationQuote = options?.dedicationQuote?.trim() || "";
+      const isCenteredPencilLayout =
+        options?.inscriptionLayout === "bottom-centered";
+
+      if (inscription || (isCenteredPencilLayout && dedicationQuote)) {
         ctx.save();
         ctx.translate(bleedPxX, bleedPxY);
         ctx.beginPath();
         ctx.rect(0, 0, faceW, faceH);
         ctx.clip();
-        drawPetInscriptionOnCanvas(ctx, {
-          text: inscription,
-          canvasWidth: faceW,
-          canvasHeight: faceH,
-          color: petNameColor,
-        });
+        if (isCenteredPencilLayout) {
+          drawPencilDedicationOnCanvas(ctx, {
+            petName: inscription,
+            dedicationQuote,
+            canvasWidth: faceW,
+            canvasHeight: faceH,
+            color: petNameColor || "dark",
+          });
+        } else {
+          drawPetInscriptionOnCanvas(ctx, {
+            text: inscription,
+            canvasWidth: faceW,
+            canvasHeight: faceH,
+            color: petNameColor,
+          });
+        }
         ctx.restore();
       }
 

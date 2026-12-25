@@ -63,6 +63,15 @@ export const ORDER_PRODUCT_META: Record<ProductType, OrderProductVisualMeta> = {
       "bg-[#174B3D]/10 text-[#174B3D] border-[#174B3D]/25",
     dotClassName: "bg-[#174B3D]",
   },
+  retrato_lapiz: {
+    type: "retrato_lapiz",
+    label: "Retrato a Lápiz",
+    shortLabel: "Lápiz",
+    supplierProductLabel: "Retrato a Lápiz (Grafito 300 DPI)",
+    badgeClassName:
+      "bg-stone-100 text-stone-800 border-stone-300",
+    dotClassName: "bg-stone-700",
+  },
 };
 
 export const ORIENTATION_LABELS: Record<string, string> = {

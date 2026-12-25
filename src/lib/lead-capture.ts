@@ -77,10 +77,10 @@ export function collectKnownStudioJobIds(extraJobIds?: Array<string | null | und
 export interface SyncLeadPayload {
   email: string;
   name?: string | null;
-  source?: "studio_gate" | "studio_auto" | "fotolienzo" | "checkout";
+  source?: "studio_gate" | "studio_auto" | "fotolienzo" | "retrato_lapiz" | "checkout";
   jobIds?: string[];
   cartItems?: CartItem[];
-  lastProductType?: "cuadros_personalizados" | "fotolienzo";
+  lastProductType?: "cuadros_personalizados" | "fotolienzo" | "retrato_lapiz";
   lastJobId?: string | null;
 }
 

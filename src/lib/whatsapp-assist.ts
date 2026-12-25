@@ -2,7 +2,7 @@ export const DEFAULT_SUPPORT_WHATSAPP = "+51 993 920 853";
 
 export interface WhatsappAssistContext {
   stage: "studio" | "checkout";
-  productType: "cuadros_personalizados" | "fotolienzo";
+  productType: "cuadros_personalizados" | "fotolienzo" | "retrato_lapiz";
   themeName?: string | null;
   orientation?: string | null;
   sizeLabel?: string | null;
@@ -40,9 +40,12 @@ export function normalizePeruWhatsappDigits(rawPhone?: string | null): string {
 
 export function buildWhatsappAssistMessage(ctx: WhatsappAssistContext): string {
   const isFotolienzo = ctx.productType === "fotolienzo";
+  const isPencil = ctx.productType === "retrato_lapiz";
   const productLabel = isFotolienzo
     ? "Fotolienzo Personalizado"
-    : "Estilos Personalizados";
+    : isPencil
+      ? "Retrato a Lápiz"
+      : "Estilos Personalizados";
 
   const intro =
     ctx.stage === "checkout"

@@ -27,9 +27,11 @@ import {
 import { OrderSummaryCard } from "@/components/canvas/OrderSummaryCard";
 import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import { PetInscriptionCard } from "@/components/canvas/PetInscriptionCard";
+import { SavedCreationsBar } from "@/components/canvas/SavedCreationsBar";
 import { LeadEmailGateModal } from "@/components/LeadEmailGateModal";
 import { CharacterHoverGalleryOverlay } from "@/components/CharacterHoverGalleryOverlay";
 import { parseCharacterVariantUrls } from "@/lib/character-variants";
+import { isPencilPortraitTemplate } from "@/lib/pencil-portrait";
 import {
   collectKnownStudioJobIds,
   getKnownLeadEmail,
@@ -496,6 +498,12 @@ export default function personalizedWallArt() {
 
   const applySavedCreationToStudio = useCallback(
     (creation: SavedStudioCreation, goToStep3: boolean = true) => {
+      if (isPencilPortraitTemplate(creation.characterId)) {
+        router.push(
+          `/products/retrato-a-lapiz?job=${encodeURIComponent(creation.jobId)}&step=2`,
+        );
+        return;
+      }
       setActiveGenerationJobId(creation.jobId);
       if (creation.petImageUrl) setPetImage(creation.petImageUrl);
       setSecondPetImage(creation.secondPetImageUrl || null);
@@ -670,6 +678,7 @@ export default function personalizedWallArt() {
     setSavedCreations(localCreations);
 
     const resolveCharName = (id: string) => {
+      if (isPencilPortraitTemplate(id)) return "Retrato a Lápiz";
       const match =
         catalogCharactersRef.current.find((c) => c.id === id) ||
         FAMOUS_CHARACTERS.find((c) => c.id === id);
@@ -803,15 +812,18 @@ export default function personalizedWallArt() {
           setSavedCreations(authoritative);
         }
 
-        // Si no había nada en localStorage y el usuario entró sin parámetros, restaurar su última creación de BD
+        // Si no había nada en localStorage y el usuario entró sin parámetros, restaurar su última creación de Estilos Personalizados
+        const firstStyleCreation = dbCreations.find(
+          (c: SavedStudioCreation) => !isPencilPortraitTemplate(c.characterId),
+        );
         if (
           !jobParam &&
           !charParam &&
           !stepParam &&
           localCreations.length === 0 &&
-          dbCreations[0]
+          firstStyleCreation
         ) {
-          applySavedCreationToStudio(dbCreations[0], true);
+          applySavedCreationToStudio(firstStyleCreation, true);
         }
       })
       .catch(() => {});
@@ -931,13 +943,16 @@ export default function personalizedWallArt() {
       } catch {}
     }
 
-    // Caso 4: Recarga normal o regreso sin parámetros -> restaurar última creación activa (ahorra tokens)
+    // Caso 4: Recarga normal o regreso sin parámetros -> restaurar última creación activa de Estilos Personalizados (nunca redirigir automáticamente a Retrato a Lápiz)
     if (!charParam && stepParam !== "1" && stepParam !== "2") {
+      const styleCreations = localCreations.filter(
+        (c) => !isPencilPortraitTemplate(c.characterId),
+      );
       const activeId = getActiveCreationId();
       const targetCreation =
         (activeId
-          ? localCreations.find((c) => c.jobId === activeId)
-          : null) || localCreations[0];
+          ? styleCreations.find((c) => c.jobId === activeId)
+          : null) || styleCreations[0];
       if (targetCreation) {
         applySavedCreationToStudio(targetCreation, true);
       }
@@ -1987,154 +2002,35 @@ export default function personalizedWallArt() {
 
       {/* Main Container */}
       <main
-        className={`flex-1 max-w-[1440px] xl:max-w-[1520px] 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 w-full ${
-          step === 3 ? "pt-1.5 pb-3 lg:py-10" : "py-8 sm:py-12"
+        className={`flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full ${
+          step === 3 ? "pt-1.5 pb-3 lg:py-8" : "py-8 sm:py-12"
         }`}
       >
-        {/* Barra Persistente de Creaciones Guardadas (Compacta y plegable en móvil para lucir la obra above-the-fold) */}
-        {!isGenerating && savedCreations.length > 0 && (() => {
-          const activeSavedItem =
-            savedCreations.find((c) => c.jobId === activeGenerationJobId) ||
-            savedCreations[0];
-          return (
-          <div className="mb-3 sm:mb-6 bg-white/95 border border-cream-200 rounded-2xl px-3 py-2 sm:px-4 sm:py-3 shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
-            {/* Cabecera táctil compacta en móvil (1 sola línea) · Estática en sm+ */}
-            <button
-              type="button"
-              onClick={() => setIsSavedCreationsOpenMobile((prev) => !prev)}
-              aria-expanded={isSavedCreationsOpenMobile}
-              className="sm:pointer-events-none flex items-center justify-between gap-2.5 shrink-0 w-full sm:w-auto text-left cursor-pointer sm:cursor-default"
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                {activeSavedItem?.fusedResultUrl ? (
-                  <img
-                    src={activeSavedItem.fusedResultUrl}
-                    alt={activeSavedItem.characterName}
-                    className="sm:hidden w-7 h-7 rounded-full object-cover border border-[#174B3D]/30 shrink-0"
-                  />
-                ) : null}
-                <div className="hidden sm:flex w-7 h-7 rounded-xl bg-[#174B3D]/10 text-[#174B3D] items-center justify-center shrink-0">
-                  <ShoppingBag className="w-3.5 h-3.5" />
-                </div>
-                <div className="leading-tight min-w-0">
-                  <span className="text-xs font-bold text-stone-900 flex items-center gap-1.5 truncate">
-                    <span>Mis creaciones ({savedCreations.length})</span>
-                    {activeSavedItem && (
-                      <span className="sm:hidden font-semibold text-[#174B3D] truncate">
-                        · {activeSavedItem.characterName}
-                      </span>
-                    )}
-                  </span>
-                  <span className="hidden sm:block text-[10px] text-stone-500">
-                    Tu avance se guarda automáticamente al refrescar
-                  </span>
-                </div>
-              </div>
-
-              <span className="sm:hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cream-50 border border-cream-200 text-[10px] font-bold text-[#174B3D] shrink-0">
-                <span>{isSavedCreationsOpenMobile ? "Ocultar" : "Cambiar"}</span>
-                <ChevronDown
-                  className={`w-3 h-3 transition-transform duration-200 ${
-                    isSavedCreationsOpenMobile ? "rotate-180" : ""
-                  }`}
-                />
-              </span>
-            </button>
-
-            <div
-              className={`min-w-0 flex-1 w-full ${
-                isSavedCreationsOpenMobile ? "block" : "hidden sm:block"
-              }`}
-            >
-              <Swiper
-                modules={[FreeMode]}
-                slidesPerView="auto"
-                spaceBetween={8}
-                freeMode={{ enabled: true, momentumRatio: 0.75 }}
-                grabCursor
-                className="w-full !py-0.5"
-              >
-                {savedCreations.map((item) => {
-                  const isActive =
-                    step === 3 && activeGenerationJobId === item.jobId;
-                  return (
-                    <SwiperSlide key={item.jobId} className="!w-auto">
-                      <div
-                        className={`group relative flex items-center gap-2 pl-1.5 pr-7 py-1 rounded-full border text-left transition-all cursor-pointer ${
-                          isActive
-                            ? "bg-[#174B3D] text-white border-[#174B3D] shadow-xs"
-                            : "bg-cream-50 hover:bg-cream-100 text-stone-800 border-cream-200"
-                        }`}
-                        onClick={() => applySavedCreationToStudio(item, true)}
-                      >
-                        <img
-                          src={item.fusedResultUrl}
-                          alt={item.characterName}
-                          className="w-7 h-7 rounded-full object-cover border border-white/40 shrink-0"
-                        />
-                        <div className="min-w-0 max-w-[120px] leading-tight">
-                          <span className="text-[11px] font-semibold block truncate">
-                            {item.petInscriptionName.trim()
-                              ? `${item.petInscriptionName.trim()} · ${item.characterName}`
-                              : item.characterName}
-                          </span>
-                          <span
-                            className={`text-[9px] block truncate ${
-                              isActive ? "text-[#DFC18D]" : "text-stone-500"
-                            }`}
-                          >
-                            {isActive ? "Viendo ahora" : "Retomar obra"}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            removeSavedCreation(item.jobId);
-                            const nextList = savedCreations.filter(
-                              (c) => c.jobId !== item.jobId,
-                            );
-                            setSavedCreations(nextList);
-                            fetch(`/api/jobs/${encodeURIComponent(item.jobId)}`, {
-                              method: "DELETE",
-                            }).catch(() => {});
-                            if (activeGenerationJobId === item.jobId) {
-                              if (nextList[0]) {
-                                applySavedCreationToStudio(nextList[0], true);
-                              } else {
-                                handleReset();
-                              }
-                            }
-                          }}
-                          aria-label={`Eliminar creación ${item.characterName}`}
-                          className={`absolute right-1.5 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full flex items-center justify-center transition-colors ${
-                            isActive
-                              ? "text-white/70 hover:text-white hover:bg-white/15"
-                              : "text-stone-400 hover:text-stone-700 hover:bg-stone-200/70"
-                          }`}
-                        >
-                          <X className="w-2.5 h-2.5" />
-                        </button>
-                      </div>
-                    </SwiperSlide>
-                  );
-                })}
-
-                <SwiperSlide className="!w-auto">
-                  <button
-                    type="button"
-                    onClick={handleReset}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-cream-100 border border-dashed border-[#c6a26c] text-[#174B3D] text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <Plus className="w-3.5 h-3.5 text-[#94713F]" />
-                    <span>Nuevo retrato</span>
-                  </button>
-                </SwiperSlide>
-              </Swiper>
-            </div>
-          </div>
-          );
-        })()}
+        {/* Barra Genérica Persistente de Creaciones Guardadas (navega entre productos sin regenerar) */}
+        {!isGenerating && (
+          <SavedCreationsBar
+            currentProduct="cuadros_personalizados"
+            activeJobId={activeGenerationJobId}
+            isActiveInStage={step === 3}
+            creations={savedCreations}
+            onSelectCreation={(item) => applySavedCreationToStudio(item, true)}
+            onRemoveCreation={(removedId, remaining) => {
+              setSavedCreations(remaining);
+              if (activeGenerationJobId === removedId) {
+                const nextStyle = remaining.find(
+                  (c) => !isPencilPortraitTemplate(c.characterId),
+                );
+                if (nextStyle) {
+                  applySavedCreationToStudio(nextStyle, true);
+                } else {
+                  handleReset();
+                }
+              }
+            }}
+            onNewCreation={handleReset}
+            newLabel="Nuevo retrato"
+          />
+        )}
         {/* ========================================================================= */}
         {/* PANTALLA DE REVELADO / CARGA (MINIMALIST STUDIO LIGHT VIEW) */}
         {/* ========================================================================= */}
@@ -3356,162 +3252,9 @@ export default function personalizedWallArt() {
 
             {/* Main Stage: Gallery Frame & Print Formats Sidebar */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-stretch">
-              {/* Left 7 Columns: Selector Compacto de Propuestas (scroll normal) + Visor del Cuadro (Sticky) */}
+              {/* Left 7 Columns: Visor del Cuadro + Propuestas debajo (Sticky) */}
               <div className="lg:col-span-7 xl:col-span-7 space-y-3.5">
-                {/* SELECTOR COMPACTO DE PROPUESTAS (1 FILA LIMPIA PARA VER EL CUADRO ABOVE-THE-FOLD) */}
-                {generatedVariants.length > 1 && (
-                  <div className="bg-white border border-cream-200 rounded-2xl px-4 py-3 shadow-2xs space-y-2.5">
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2 shrink-0">
-                        <Sparkles className="w-4 h-4 text-[#c6a26c]" />
-                        <span className="text-xs font-bold text-stone-900">
-                          Propuestas:
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-2.5 flex-1">
-                        {generatedVariants.map((variant, idx) => {
-                          const isActiveVariant =
-                            selectedVariantId === variant.id ||
-                            (!selectedVariantId && idx === 0);
-                          const proposalTitle =
-                            variant.providerTitle ||
-                            (idx === 0
-                              ? "Propuesta 1 · Óleo"
-                              : "Propuesta 2 · Estudio");
-                          return (
-                            <button
-                              key={variant.id || `prop-${idx}`}
-                              type="button"
-                              onClick={() => {
-                                setSelectedVariantId(variant.id);
-                                setFusedResultUrl(variant.imageUrl);
-                                setModelUsedLabel(proposalTitle);
-                              }}
-                              className={`flex-1 flex items-center gap-2.5 p-1.5 pr-3 rounded-xl border text-left transition-all cursor-pointer ${
-                                isActiveVariant
-                                  ? "border-[#174B3D] bg-[#174B3D]/[0.05] ring-1 ring-[#174B3D]/20 shadow-2xs"
-                                  : "border-cream-200 bg-cream-50/60 hover:border-stone-300"
-                              }`}
-                            >
-                              <div className="relative w-10 h-10 rounded-lg overflow-hidden bg-cream-100 shrink-0 border border-cream-200">
-                                <img
-                                  src={variant.imageUrl}
-                                  alt={proposalTitle}
-                                  draggable={false}
-                                  className="w-full h-full object-cover object-top"
-                                />
-                                {isActiveVariant && (
-                                  <span className="absolute inset-0 bg-[#174B3D]/35 flex items-center justify-center">
-                                    <Check className="w-3.5 h-3.5 text-white stroke-[3]" />
-                                  </span>
-                                )}
-                              </div>
-                              <div className="min-w-0 leading-tight">
-                                <span
-                                  className={`text-xs font-bold block truncate ${
-                                    isActiveVariant
-                                      ? "text-[#174B3D]"
-                                      : "text-stone-800"
-                                  }`}
-                                >
-                                  Opción {idx + 1}
-                                </span>
-                                <span className="text-[10px] text-stone-500 block truncate">
-                                  {idx === 0 ? "Óleo clásico" : "Máximo detalle"}
-                                </span>
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {activeGenerationJobId &&
-                        !isSimulationJob &&
-                        feedbackSentJobId !== activeGenerationJobId &&
-                        !showFeedbackOptions && (
-                          <button
-                            type="button"
-                            onClick={() => setShowFeedbackOptions(true)}
-                            className="text-[11px] text-stone-400 hover:text-[#174B3D] underline underline-offset-2 shrink-0 cursor-pointer"
-                          >
-                            ¿Algo a mejorar?
-                          </button>
-                        )}
-                    </div>
-
-                    {activeGenerationJobId &&
-                      !isSimulationJob &&
-                      (feedbackSentJobId === activeGenerationJobId ||
-                        showFeedbackOptions) && (
-                        <div className="pt-2 border-t border-cream-200/80 flex flex-col gap-1.5">
-                          {feedbackSentJobId === activeGenerationJobId ? (
-                            <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1.5">
-                              <Check className="w-3.5 h-3.5 shrink-0" />
-                              <span>
-                                Gracias por tu aporte. Lo usaremos para
-                                perfeccionar futuros retratos.
-                              </span>
-                            </p>
-                          ) : (
-                            <div className="space-y-1.5">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-[11px] font-semibold text-stone-700">
-                                  ¿Qué deberíamos mejorar?
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => setShowFeedbackOptions(false)}
-                                  className="text-[10px] text-stone-400 hover:text-stone-700 cursor-pointer"
-                                >
-                                  Cerrar
-                                </button>
-                              </div>
-                              <div className="flex flex-wrap gap-1.5">
-                                {[
-                                  {
-                                    id: "no_match_pet",
-                                    label: "No se parece a mi mascota",
-                                  },
-                                  {
-                                    id: "bad_proportions",
-                                    label: "Proporción cabeza/cuerpo rara",
-                                  },
-                                  {
-                                    id: "too_dark",
-                                    label: "Muy oscuro / cambió el fondo",
-                                  },
-                                  {
-                                    id: "cropped_ears",
-                                    label: "Recortó orejas o cabeza",
-                                  },
-                                ].map((opt) => (
-                                  <button
-                                    key={opt.id}
-                                    type="button"
-                                    onClick={() =>
-                                      handleSubmitPortraitFeedback(
-                                        opt.id as
-                                          | "no_match_pet"
-                                          | "bad_proportions"
-                                          | "too_dark"
-                                          | "cropped_ears",
-                                      )
-                                    }
-                                    className="px-2.5 py-1 rounded-full bg-cream-50 hover:bg-[#174B3D] hover:text-white border border-cream-300 text-[11px] font-medium text-stone-700 transition-colors cursor-pointer"
-                                  >
-                                    {opt.label}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                  </div>
-                )}
-
-                {/* Sticky Stage: Solo el visor y sus controles acompañan al configurar */}
+                {/* Sticky Stage: El visor, sus controles y las propuestas acompañan al configurar */}
                 <div className="lg:sticky lg:top-24 space-y-3.5">
                 {/* Viewer Controls Bar (Segmented Control en Mobile · Pill en Desktop) */}
                 <div className="flex items-center justify-between gap-2 p-1 sm:p-1.5 rounded-2xl sm:rounded-full bg-white border border-cream-200 shadow-soft">
@@ -4061,6 +3804,145 @@ export default function personalizedWallArt() {
                         <span>Encaje exacto sin recorte</span>
                       </span>
                     ) : null}
+                  </div>
+                )}
+
+                {/* Selector de Propuestas debajo del cuadro (paridad 1:1 con Retrato a Lápiz) */}
+                {generatedVariants.length > 1 && (
+                  <div className="bg-white border border-cream-200 rounded-2xl px-4 py-3 shadow-2xs space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                          Propuestas
+                        </span>
+                        {activeGenerationJobId &&
+                          !isSimulationJob &&
+                          feedbackSentJobId !== activeGenerationJobId &&
+                          !showFeedbackOptions && (
+                            <button
+                              type="button"
+                              onClick={() => setShowFeedbackOptions(true)}
+                              className="text-[11px] text-stone-400 hover:text-[#174B3D] underline underline-offset-2 cursor-pointer"
+                            >
+                              ¿Algo a mejorar?
+                            </button>
+                          )}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {generatedVariants.map((variant, idx) => {
+                          const isActiveVariant =
+                            selectedVariantId === variant.id ||
+                            (!selectedVariantId && idx === 0);
+                          const proposalTitle =
+                            variant.providerTitle ||
+                            (idx === 0
+                              ? "Propuesta 1 · Óleo"
+                              : "Propuesta 2 · Estudio");
+                          return (
+                            <button
+                              key={variant.id || `prop-${idx}`}
+                              type="button"
+                              onClick={() => {
+                                setSelectedVariantId(variant.id);
+                                setFusedResultUrl(variant.imageUrl);
+                                setModelUsedLabel(proposalTitle);
+                              }}
+                              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                                isActiveVariant
+                                  ? "bg-[#174B3D]/10 border-[#174B3D] text-[#174B3D]"
+                                  : "bg-white border-[#E8DEC8] text-stone-600 hover:border-stone-400"
+                              }`}
+                            >
+                              <img
+                                src={variant.imageUrl}
+                                alt={proposalTitle}
+                                draggable={false}
+                                className="w-6 h-7 rounded-md object-cover object-top border border-[#E8DEC8]"
+                              />
+                              <span>Propuesta {idx + 1}</span>
+                              {isActiveVariant && (
+                                <Check className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {activeGenerationJobId &&
+                      !isSimulationJob &&
+                      (feedbackSentJobId === activeGenerationJobId ||
+                        showFeedbackOptions) && (
+                        <div className="pt-2 border-t border-cream-200/80 flex flex-col gap-1.5">
+                          {feedbackSentJobId === activeGenerationJobId ? (
+                            <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1.5">
+                              <Check className="w-3.5 h-3.5 shrink-0" />
+                              <span>
+                                Gracias por tu aporte. Lo usaremos para
+                                perfeccionar futuros retratos.
+                              </span>
+                            </p>
+                          ) : (
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-semibold text-stone-700">
+                                  ¿Qué deberíamos mejorar?
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setShowFeedbackOptions(false)}
+                                  className="text-[10px] text-stone-400 hover:text-stone-700 cursor-pointer"
+                                >
+                                  Cerrar
+                                </button>
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {[
+                                  {
+                                    id: "no_match_pet",
+                                    label: "No se parece a mi mascota",
+                                  },
+                                  {
+                                    id: "bad_proportions",
+                                    label: "Proporción cabeza/cuerpo rara",
+                                  },
+                                  {
+                                    id: "too_dark",
+                                    label: "Muy oscuro / cambió el fondo",
+                                  },
+                                  {
+                                    id: "cropped_ears",
+                                    label: "Recortó orejas o cabeza",
+                                  },
+                                ].map((opt) => (
+                                  <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() =>
+                                      handleSubmitPortraitFeedback(
+                                        opt.id as
+                                          | "no_match_pet"
+                                          | "bad_proportions"
+                                          | "too_dark"
+                                          | "cropped_ears",
+                                      )
+                                    }
+                                    className="px-2.5 py-1 rounded-full bg-cream-50 hover:bg-[#174B3D] hover:text-white border border-cream-300 text-[11px] font-medium text-stone-700 transition-colors cursor-pointer"
+                                  >
+                                    {opt.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                    <p className="text-center text-[11px] font-medium text-stone-500">
+                      Tu cuadro físico se imprime 100% limpio a 300 DPI, sin
+                      marcas de agua.
+                    </p>
                   </div>
                 )}
                 </div>

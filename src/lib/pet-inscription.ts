@@ -260,3 +260,128 @@ export function drawPetInscriptionOnCanvas(
 
   ctx.restore();
 }
+
+/**
+ * Dibuja el nombre caligráfico + dedicatoria opcional centrados en la franja inferior
+ * de Retrato a Lápiz (tinta grafito/negra nítida a 300 DPI sobre papel blanco).
+ */
+export function drawPencilDedicationOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  options: {
+    petName?: string | null;
+    dedicationQuote?: string | null;
+    canvasWidth: number;
+    canvasHeight: number;
+    color?: string | null;
+    referenceHeight?: number;
+  },
+): void {
+  const cleanName = options.petName?.trim() || "";
+  const cleanQuote = options.dedicationQuote?.trim() || "";
+  if (!cleanName && !cleanQuote) return;
+
+  const {
+    canvasWidth,
+    canvasHeight,
+    color = "dark",
+    referenceHeight = 560,
+  } = options;
+  const preset = resolvePetInscriptionColor(color);
+  const inkColor = color === "dark" ? "#1C1917" : preset.fillHex;
+  const { fontStack } = resolveKaushanFontStack();
+
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = inkColor;
+
+  const centerX = Math.round(canvasWidth / 2);
+  const maxTextWidth = Math.round(canvasWidth * 0.84);
+
+  // Preparar líneas envueltas de la dedicatoria (máx 2 líneas elegantes)
+  let quoteLines: string[] = [];
+  let quoteFontSize = Math.max(
+    14,
+    Math.round(16 * (canvasHeight / referenceHeight)),
+  );
+  if (cleanQuote) {
+    ctx.font = `italic 500 ${quoteFontSize}px "Playfair Display", Georgia, serif`;
+    const words = cleanQuote.split(/\s+/);
+    let currentLine = "";
+    for (const word of words) {
+      const candidate = currentLine ? `${currentLine} ${word}` : word;
+      if (ctx.measureText(candidate).width <= maxTextWidth || !currentLine) {
+        currentLine = candidate;
+      } else {
+        quoteLines.push(currentLine);
+        currentLine = word;
+      }
+    }
+    if (currentLine) quoteLines.push(currentLine);
+
+    if (quoteLines.length > 2) {
+      quoteFontSize = Math.max(12, Math.round(quoteFontSize * 0.86));
+      ctx.font = `italic 500 ${quoteFontSize}px "Playfair Display", Georgia, serif`;
+      quoteLines = [];
+      let line = "";
+      for (const word of words) {
+        const candidate = line ? `${line} ${word}` : word;
+        if (ctx.measureText(candidate).width <= maxTextWidth || !line) {
+          line = candidate;
+        } else {
+          quoteLines.push(line);
+          line = word;
+        }
+      }
+      if (line) quoteLines.push(line);
+      quoteLines = quoteLines.slice(0, 3);
+    }
+  }
+
+  const quoteLineHeight = Math.round(quoteFontSize * 1.32);
+  const bottomMargin = Math.round(canvasHeight * 0.055);
+  const quoteBlockHeight = quoteLines.length * quoteLineHeight;
+
+  if (cleanName) {
+    const len = cleanName.length;
+    const baseRef = len > 16 ? 26 : len > 11 ? 34 : len > 6 ? 40 : 48;
+    let nameFontSize = Math.max(
+      22,
+      Math.round(baseRef * (canvasHeight / referenceHeight)),
+    );
+    ctx.font = `400 ${nameFontSize}px ${fontStack}`;
+    const measured = ctx.measureText(cleanName).width;
+    if (measured > maxTextWidth) {
+      nameFontSize = Math.max(
+        18,
+        Math.floor(nameFontSize * (maxTextWidth / measured)),
+      );
+      ctx.font = `400 ${nameFontSize}px ${fontStack}`;
+    }
+
+    const nameY = cleanQuote
+      ? canvasHeight -
+        bottomMargin -
+        quoteBlockHeight -
+        Math.round(nameFontSize * 0.58)
+      : canvasHeight - Math.round(canvasHeight * 0.085);
+
+    ctx.fillStyle = inkColor;
+    ctx.fillText(cleanName, centerX, nameY);
+  }
+
+  if (quoteLines.length > 0) {
+    ctx.font = `italic 500 ${quoteFontSize}px "Playfair Display", Georgia, serif`;
+    ctx.fillStyle = inkColor;
+    const firstLineY =
+      canvasHeight -
+      bottomMargin -
+      quoteBlockHeight +
+      Math.round(quoteLineHeight / 2);
+    quoteLines.forEach((line, idx) => {
+      ctx.fillText(line, centerX, firstLineY + idx * quoteLineHeight);
+    });
+  }
+
+  ctx.restore();
+}

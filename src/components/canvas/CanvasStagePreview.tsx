@@ -47,10 +47,13 @@ interface CanvasStagePreviewProps {
     enabled: boolean;
     petName: string;
     color?: PetInscriptionColorId;
+    dedicationQuote?: string;
+    layout?: "corner-diagonal" | "bottom-centered";
   };
   cropPosition?: CropPosition;
   onChangeCropPosition?: (next: CropPosition) => void;
   onChangePhoto?: () => void;
+  belowStageSlot?: React.ReactNode;
 }
 
 export function CanvasStagePreview({
@@ -66,6 +69,7 @@ export function CanvasStagePreview({
   cropPosition,
   onChangeCropPosition,
   onChangePhoto,
+  belowStageSlot,
 }: CanvasStagePreviewProps) {
   const [viewMode, setViewMode] = useState<"canvas" | "room">("canvas");
   const [isZoomOpen, setIsZoomOpen] = useState(false);
@@ -102,6 +106,14 @@ export function CanvasStagePreview({
   const showPetName = Boolean(
     petInscription?.enabled && petInscription.petName.trim(),
   );
+  const isCenteredDedication = petInscription?.layout === "bottom-centered";
+  const dedicationQuoteTrimmed = (petInscription?.dedicationQuote || "")
+    .trim()
+    .replace(/^[“”"']+|[“”"']+$/g, "")
+    .trim();
+  const showCenteredDedication =
+    isCenteredDedication &&
+    (Boolean(petInscription?.petName?.trim()) || Boolean(dedicationQuoteTrimmed));
 
   const normalizedCrop = normalizeCropPosition(cropPosition);
   const cropObjectPosition = formatCropObjectPosition(normalizedCrop);
@@ -350,26 +362,58 @@ export function CanvasStagePreview({
                   )}
 
                   {/* Inscripción opcional del nombre de la mascota (escala proporcional cqw = imprenta) */}
-                  {showPetName && (
+                  {showCenteredDedication ? (
                     <div
-                      style={{ bottom: "8%", right: "8%" }}
-                      className="pointer-events-none select-none absolute z-20 max-w-[78%] text-right transform -rotate-[6deg] origin-bottom-right"
+                      className="pointer-events-none select-none absolute inset-x-0 bottom-0 z-20 flex flex-col items-center text-center px-[7%] pb-[5%] pt-[12%]"
+                      style={{
+                        background:
+                          "linear-gradient(to top, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0.72) 55%, rgba(255,255,255,0) 100%)",
+                      }}
                     >
-                      <span
-                        style={getPetInscriptionCssStyle(
-                          petInscription?.color,
-                          {
-                            fontSize: getResponsiveInscriptionFontSize(
-                              petNameTrimmed,
-                              { minPx: 14, maxPx: 48 },
-                            ),
-                          },
-                        )}
-                        className="font-brush tracking-wide font-normal leading-none select-none whitespace-nowrap block"
-                      >
-                        {petNameTrimmed}
-                      </span>
+                      {petNameTrimmed && (
+                        <span
+                          className="block leading-[1.05] text-[#1C1917] tracking-normal"
+                          style={{
+                            fontFamily: "var(--font-kaushan), cursive",
+                            fontSize: "clamp(16px, 9.2cqw, 44px)",
+                          }}
+                        >
+                          {petNameTrimmed}
+                        </span>
+                      )}
+                      {dedicationQuoteTrimmed && (
+                        <span
+                          className="block mt-1 italic font-serif text-[#292524] leading-[1.3] max-w-[92%]"
+                          style={{
+                            fontSize: "clamp(10px, 3.6cqw, 16px)",
+                          }}
+                        >
+                          &ldquo;{dedicationQuoteTrimmed}&rdquo;
+                        </span>
+                      )}
                     </div>
+                  ) : (
+                    showPetName && (
+                      <div
+                        style={{ bottom: "8%", right: "8%" }}
+                        className="pointer-events-none select-none absolute z-20 max-w-[78%] text-right transform -rotate-[6deg] origin-bottom-right"
+                      >
+                        <span
+                          style={getPetInscriptionCssStyle(
+                            petInscription?.color,
+                            {
+                              fontSize: getResponsiveInscriptionFontSize(
+                                petNameTrimmed,
+                                { minPx: 14, maxPx: 48 },
+                              ),
+                            },
+                          )}
+                          className="font-brush tracking-wide font-normal leading-none select-none whitespace-nowrap block"
+                        >
+                          {petNameTrimmed}
+                        </span>
+                      </div>
+                    )
                   )}
                 </div>
               </div>
@@ -465,27 +509,43 @@ export function CanvasStagePreview({
                     style={{ objectPosition: cropObjectPosition }}
                     className="w-full h-full object-cover pointer-events-none select-none"
                   />
-                  {showPetName && (
-                    <div
-                      style={{ bottom: "8%", right: "8%" }}
-                      className="absolute z-20 pointer-events-none select-none max-w-[82%] text-right transform -rotate-[6deg] origin-bottom-right"
-                    >
-                      <span
-                        style={getPetInscriptionCssStyle(
-                          petInscription?.color,
-                          {
-                            fontSize: getResponsiveInscriptionFontSize(
-                              petNameTrimmed,
-                              { minPx: 3, maxPx: 22 },
-                            ),
-                            WebkitTextStroke: `0.3px ${resolvePetInscriptionColor(petInscription?.color).strokeRgba}`,
-                          },
-                        )}
-                        className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
-                      >
-                        {petNameTrimmed}
-                      </span>
+                  {showCenteredDedication ? (
+                    <div className="pointer-events-none select-none absolute inset-x-0 bottom-[4%] z-20 flex flex-col items-center text-center px-[6%]">
+                      {petNameTrimmed && (
+                        <span
+                          className="block leading-none text-[#1C1917] truncate max-w-full"
+                          style={{
+                            fontFamily: "var(--font-kaushan), cursive",
+                            fontSize: "clamp(4px, 9cqw, 16px)",
+                          }}
+                        >
+                          {petNameTrimmed}
+                        </span>
+                      )}
                     </div>
+                  ) : (
+                    showPetName && (
+                      <div
+                        style={{ bottom: "8%", right: "8%" }}
+                        className="absolute z-20 pointer-events-none select-none max-w-[82%] text-right transform -rotate-[6deg] origin-bottom-right"
+                      >
+                        <span
+                          style={getPetInscriptionCssStyle(
+                            petInscription?.color,
+                            {
+                              fontSize: getResponsiveInscriptionFontSize(
+                                petNameTrimmed,
+                                { minPx: 3, maxPx: 22 },
+                              ),
+                              WebkitTextStroke: `0.3px ${resolvePetInscriptionColor(petInscription?.color).strokeRgba}`,
+                            },
+                          )}
+                          className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
+                        >
+                          {petNameTrimmed}
+                        </span>
+                      </div>
+                    )
                   )}
                 </div>
               </div>
@@ -522,6 +582,8 @@ export function CanvasStagePreview({
             </div>
           </div>
         )}
+
+        {belowStageSlot}
       </div>
 
       {/* Lightbox de Zoom Completo (portaled a document.body para evitar sobreposición con Header/Sidebar) */}
@@ -566,23 +628,58 @@ export function CanvasStagePreview({
                   style={{ objectPosition: cropObjectPosition }}
                   className="block w-full h-full object-cover"
                 />
-                {showPetName && (
+                {showCenteredDedication ? (
                   <div
-                    style={{ bottom: "8%", right: "8%" }}
-                    className="pointer-events-none select-none absolute z-20 max-w-[78%] text-right transform -rotate-[6deg] origin-bottom-right"
+                    className="pointer-events-none select-none absolute inset-x-0 bottom-0 z-20 flex flex-col items-center text-center px-[7%] pb-[5%] pt-[12%]"
+                    style={{
+                      background:
+                        "linear-gradient(to top, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0.72) 55%, rgba(255,255,255,0) 100%)",
+                    }}
                   >
-                    <span
-                      style={getPetInscriptionCssStyle(petInscription?.color, {
-                        fontSize: getResponsiveInscriptionFontSize(
-                          petNameTrimmed,
-                          { minPx: 18, maxPx: 56 },
-                        ),
-                      })}
-                      className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
-                    >
-                      {petNameTrimmed}
-                    </span>
+                    {petNameTrimmed && (
+                      <span
+                        className="block leading-[1.05] text-[#1C1917] tracking-normal"
+                        style={{
+                          fontFamily: "var(--font-kaushan), cursive",
+                          fontSize: "clamp(20px, 9.2cqw, 54px)",
+                        }}
+                      >
+                        {petNameTrimmed}
+                      </span>
+                    )}
+                    {dedicationQuoteTrimmed && (
+                      <span
+                        className="block mt-1.5 italic font-serif text-[#292524] leading-[1.3] max-w-[92%]"
+                        style={{
+                          fontSize: "clamp(12px, 3.6cqw, 20px)",
+                        }}
+                      >
+                        &ldquo;{dedicationQuoteTrimmed}&rdquo;
+                      </span>
+                    )}
                   </div>
+                ) : (
+                  showPetName && (
+                    <div
+                      style={{ bottom: "8%", right: "8%" }}
+                      className="pointer-events-none select-none absolute z-20 max-w-[78%] text-right transform -rotate-[6deg] origin-bottom-right"
+                    >
+                      <span
+                        style={getPetInscriptionCssStyle(
+                          petInscription?.color,
+                          {
+                            fontSize: getResponsiveInscriptionFontSize(
+                              petNameTrimmed,
+                              { minPx: 18, maxPx: 56 },
+                            ),
+                          },
+                        )}
+                        className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
+                      >
+                        {petNameTrimmed}
+                      </span>
+                    </div>
+                  )
                 )}
               </div>
             </div>

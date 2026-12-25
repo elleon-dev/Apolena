@@ -67,9 +67,16 @@ export async function evaluatePortraitQuality(params: {
   generatedDataUrl: string;
   geminiKey: string;
   characterName: string;
+  isPencilPortrait?: boolean;
 }): Promise<PortraitQualityEvaluation | null> {
-  const { pet1Data, themeData, generatedDataUrl, geminiKey, characterName } =
-    params;
+  const {
+    pet1Data,
+    themeData,
+    generatedDataUrl,
+    geminiKey,
+    characterName,
+    isPencilPortrait = false,
+  } = params;
 
   if (!geminiKey || geminiKey.includes("your_")) return null;
   const generatedImg = parseDataUrl(generatedDataUrl);
@@ -108,14 +115,25 @@ export async function evaluatePortraitQuality(params: {
       },
     },
     {
-      text: `You are a strict art quality inspector for luxury custom pet portraits. Evaluate IMAGE C against IMAGE A${themeData ? " and IMAGE B" : ""}.
+      text: `${
+        isPencilPortrait
+          ? `You are a strict art quality inspector for hyper-realistic graphite/charcoal pencil pet portraits on white cotton paper. Evaluate IMAGE C against IMAGE A.
+FIRST CHECK (CRITICAL): Is IMAGE C actually a monochrome black-and-white graphite/charcoal pencil drawing of the pet on clean white paper? If IMAGE C is an AI policy refusal graphic, a text card, an error screen, blank/corrupted, a full-color photograph/oil painting, or does NOT show a pencil drawing of the pet, you MUST set "isRefusalOrTextCard": true, "isValidPetPortrait": false, and set all 4 scores to 1.
+
+Otherwise set "isRefusalOrTextCard": false, "isValidPetPortrait": true, and score each metric from 1 (terrible) to 10 (perfect):
+1. "petFidelity": Does IMAGE C depict the EXACT same animal species, pose, face, eyes, ears, and fur markings as IMAGE A?
+2. "proportions": Are the head, ears, snout, body, and paws anatomically natural and faithful to IMAGE A?
+3. "characterMatch": Is IMAGE C strictly a museum-grade monochrome black-and-white graphite/charcoal pencil drawing on clean bright white drawing paper (with NO color, NO costumes, NO added text/names/signatures, NO drawn picture frame)? (Score <= 5 if it has color, costumes, text, or a drawn frame).
+4. "framing": Is the full pet uncropped with clean white paper margin around it (especially at the bottom) and NO picture frame, border, or table?`
+          : `You are a strict art quality inspector for luxury custom pet portraits. Evaluate IMAGE C against IMAGE A${themeData ? " and IMAGE B" : ""}.
 FIRST CHECK (CRITICAL): Is IMAGE C actually a pet portrait? If IMAGE C is an AI policy refusal graphic (e.g., a shield icon or text like "I'm sorry, but I can't assist with that"), a text card, an error screen, blank/corrupted, or does NOT show a pet portrait at all, you MUST set "isRefusalOrTextCard": true, "isValidPetPortrait": false, and set all 4 scores to 1.
 
 Otherwise set "isRefusalOrTextCard": false, "isValidPetPortrait": true, and score each metric from 1 (terrible) to 10 (perfect):
 1. "petFidelity": Does IMAGE C depict the EXACT same animal species, face, natural real eye color/expression, fur colors/markings, and ears as IMAGE A? (Score <= 5 if it kept the sample animal from Image B, changed fur/species, or over-brightened/cartoonized the face).
 2. "proportions": Are the head-to-body proportions, neck-to-collar blending, and visible paws/limbs anatomically faithful to the EXACT SPECIES of IMAGE A (e.g., dainty cat paws for a cat, canine paws for a dog)? (Score <= 5 if bobblehead, pasted/floating cutout head at the collar, wrong-species paws like chunky dog paws on a cat, or oversized/bulky/splayed paws).
 3. "characterMatch": Does IMAGE C match the costume, accessories, brightness, and vibrant colors of "${characterName}"${themeData ? " in IMAGE B" : ""}? (Score <= 5 if overly dark/gloomy or wrong costume).
-4. "framing": Is the full head/ears/hat uncropped with clean headroom and NO picture frame, border, or wall?
+4. "framing": Is the full head/ears/hat uncropped with clean headroom and NO picture frame, border, or wall?`
+      }
 
 Return STRICT JSON ONLY:
 {

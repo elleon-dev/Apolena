@@ -488,19 +488,29 @@ export function SendToSupplierModal({
 
         // Exportación directa de una sola pasada a JPEG 97% (calidad máxima 300 DPI +5 cm,
         // sin paso intermedio PNG gigante -> segundo canvas que duplicaba el tiempo).
+        const isPencilItem =
+          getItemProductType(item) === "retrato_lapiz" ||
+          (cust as any).inscription_layout === "bottom-centered";
         const exported = await exportPrintReadyImage(
           imageSrc,
           bleedSpec.preset,
           cust.finish_mode === "museum-matte" ? "museum-matte" : "full-bleed",
           CANVAS_WRAP_BLEED_CM,
           inscriptionName,
-          cust.pet_inscription?.color || "white",
+          isPencilItem ? "dark" : cust.pet_inscription?.color || "white",
           {
             format: "jpeg",
             quality: 0.97,
             skipDataUrl: true,
             cropPosition: cust.crop_position || null,
             orientation: cust.orientation || null,
+            dedicationQuote:
+              typeof (cust as any).dedication_quote === "string"
+                ? (cust as any).dedication_quote
+                : null,
+            inscriptionLayout: isPencilItem
+              ? "bottom-centered"
+              : "corner-diagonal",
           },
         );
 
@@ -511,8 +521,13 @@ export function SendToSupplierModal({
           throw new Error("No se pudo generar el archivo de impresión.");
         }
         const ext = finalBlob.type === "image/png" ? "png" : "jpg";
+        const itemProdType = getItemProductType(item);
         const itemTypeSlug =
-          getItemProductType(item) === "fotolienzo" ? "fotolienzo" : "cuadro";
+          itemProdType === "fotolienzo"
+            ? "fotolienzo"
+            : itemProdType === "retrato_lapiz"
+              ? "retrato-lapiz"
+              : "cuadro";
         const itemTag = allItems.length > 1 ? `-item${idx + 1}` : "";
         const filename = `Orden-${order.order_code}${itemTag}-${itemTypeSlug}-${bleedSpec.faceWidthCm}x${bleedSpec.faceHeightCm}cm-impresion-${bleedSpec.totalWidthCm}x${bleedSpec.totalHeightCm}cm-300DPI.${ext}`;
 

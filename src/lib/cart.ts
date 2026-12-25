@@ -203,6 +203,9 @@ export function getCartItemDisplayTitle(item: CartItem): string {
   if (c?.product_type === "fotolienzo") {
     return "Fotolienzo Personalizado";
   }
+  if (c?.product_type === "retrato_lapiz") {
+    return "Retrato a Lápiz";
+  }
   return c?.theme_name
     ? `Estilo Personalizado · ${c.theme_name}`
     : "Estilo Personalizado";
@@ -210,6 +213,7 @@ export function getCartItemDisplayTitle(item: CartItem): string {
 
 const CART_EDIT_ROUTE_BY_PRODUCT_TYPE: Record<string, string> = {
   fotolienzo: "/products/fotolienzo",
+  retrato_lapiz: "/products/retrato-a-lapiz",
   cuadros_personalizados: "/products/cuadros-personalizados",
 };
 
@@ -225,7 +229,8 @@ export function getCartItemEditHref(item: CartItem): string {
   const params = new URLSearchParams();
   params.set("editCartItem", item.id);
   if (
-    productType === "cuadros_personalizados" &&
+    (productType === "cuadros_personalizados" ||
+      productType === "retrato_lapiz") &&
     item.generation_job_id
   ) {
     params.set("job", item.generation_job_id);

@@ -91,6 +91,20 @@ const SERVICE_MENU_ITEMS: ServiceMenuItem[] = [
     footerLabel: "Tu foto original · Subir mi foto",
     isComingSoon: false,
   },
+  {
+    id: "retrato-a-lapiz",
+    title: "Retrato a Lápiz",
+    description:
+      "Dibujo hiperrealista a grafito fiel a tu foto con nombre y dedicatoria.",
+    imageSrc: "/images/services/retrato-a-lapiz.webp",
+    imageAlt:
+      "Retrato a lápiz personalizado de mascota en marco negro con nombre y dedicatoria",
+    imageObjectPosition: "object-center",
+    href: "/products/retrato-a-lapiz",
+    badge: "Nuevo",
+    footerLabel: "Grafito Fine Art · Probar gratis",
+    isComingSoon: false,
+  },
 ];
 
 const NAV_ITEMS = [
@@ -301,7 +315,7 @@ export function Header({ promoBannerText = null }: HeaderProps = {}) {
                   <div className="absolute left-1/2 -translate-x-1/2 top-full pt-2.5 z-50">
                     <div
                       role="menu"
-                      className="relative w-[580px] bg-[#FFFBF2] text-[#141414] rounded-3xl shadow-[0_24px_60px_rgba(23,75,61,0.18)] border border-[#c6a26c]/50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150"
+                      className="relative w-[780px] bg-[#FFFBF2] text-[#141414] rounded-3xl shadow-[0_24px_60px_rgba(23,75,61,0.18)] border border-[#c6a26c]/50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150"
                     >
                       {/* Cabecera Editorial del Mega-Menú */}
                       <div className="flex items-center justify-between px-5 py-3 bg-gradient-to-r from-[#174B3D] via-[#123B30] to-[#174B3D] border-b border-[#c6a26c]/40">
@@ -314,8 +328,8 @@ export function Header({ promoBannerText = null }: HeaderProps = {}) {
                         </span>
                       </div>
 
-                      {/* Grid Visual 2 Columnas */}
-                      <div className="grid grid-cols-2 gap-3.5 p-4">
+                      {/* Grid Visual 3 Columnas */}
+                      <div className="grid grid-cols-3 gap-3.5 p-4">
                         {SERVICE_MENU_ITEMS.map((service) => {
                           const cardContent = (
                             <>

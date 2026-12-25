@@ -59,6 +59,22 @@ export const ORDER_PRODUCT_REGISTRY: Record<
       return lines;
     },
   },
+  retrato_lapiz: {
+    meta: getOrderProductMeta("retrato_lapiz"),
+    CardContent: CuadroOrderCardContent,
+    SpecCard: CuadroOrderSpecCard,
+    buildSupplierHeaderLines: (item) => {
+      const lines = [
+        `• Producto: Retrato a Lápiz (Dibujo Grafito 300 DPI)`,
+        `• Mascotas en retrato: ${item?.customizations?.pet_count || 1}`,
+      ];
+      const quote = (item?.customizations as any)?.dedication_quote;
+      if (typeof quote === "string" && quote.trim()) {
+        lines.push(`• Dedicatoria en lienzo: ${quote.trim()}`);
+      }
+      return lines;
+    },
+  },
 };
 
 export function resolveOrderProductEntry(

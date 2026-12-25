@@ -7,6 +7,7 @@ import {
   ShoppingCart,
   Frame,
   Image as ImageIcon,
+  PenTool,
   Users,
   Settings,
   Ticket,
@@ -28,6 +29,7 @@ export type AdminDashboardTab =
   | "abandoned"
   | "cuadros"
   | "fotolienzo"
+  | "retrato_lapiz"
   | "users"
   | "settings"
   | "integrations"
@@ -41,6 +43,7 @@ export interface AdminSidebarBadges {
   abandonedCarts: number;
   cuadros: number;
   fotolienzo: number;
+  retratoLapiz: number;
   users: number;
   activeCoupons: number;
   subscribers: number;
@@ -97,6 +100,11 @@ export const ADMIN_TAB_META: Record<
     title: "Fotolienzo Personalizado",
     subtitle:
       "Gestiona medidas 300 DPI, marcos y acabados independientes para Fotolienzo.",
+  },
+  retrato_lapiz: {
+    title: "Retrato a Lápiz",
+    subtitle:
+      "Gestiona medidas 300 DPI, marcos y promociones independientes para Retrato a Lápiz.",
   },
   users: {
     title: "Usuarios y Roles",
@@ -187,6 +195,13 @@ export function AdminDashboardSidebar({
           shortLabel: "Fotolienzo",
           icon: ImageIcon,
           badge: badges.fotolienzo,
+        },
+        {
+          id: "retrato_lapiz",
+          label: "Retrato a Lápiz",
+          shortLabel: "Lápiz",
+          icon: PenTool,
+          badge: badges.retratoLapiz,
         },
       ],
     },

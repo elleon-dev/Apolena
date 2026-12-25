@@ -1,0 +1,35 @@
+---
+name: apolena-product-retrato-lapiz
+description: Especificación completa de inicio a fin del producto Retrato a Lápiz (/products/retrato-a-lapiz): flujo de 2 pasos, dibujo hiperrealista a grafito/carboncillo fiel a la foto real (sin disfraces), nombre caligráfico negro + dedicatoria opcional a 300 DPI, captura de correo única, carrito, checkout e imprenta 300 DPI +5 cm.
+---
+
+# Especificación Oficial del Producto: Retrato a Lápiz (`/products/retrato-a-lapiz`)
+
+Este documento define las reglas de negocio y el flujo completo del producto **Retrato a Lápiz** (`slug: "retrato-a-lapiz"`, `product_type: "retrato_lapiz"`, `template_id: "retrato-a-lapiz"`).
+
+---
+
+## 1. Propuesta de Valor y Reglas Inalterables de Calidad
+- **Dibujo fiel a la foto real (sin vestuario ni cambio de cuerpo):** el motor dual (`src/lib/pencil-portrait.ts` + `src/lib/ai-providers.ts` + `src/lib/queue.ts`) genera **2 propuestas** en grafito/carboncillo hiperrealista sobre papel de algodón blanco puro (Propuesta 1: Grafito Clásico 2B/4B; Propuesta 2: Carboncillo y Grafito Galería), aislando únicamente a la mascota (omitiendo personas/fondo) y preservando pose, mirada, pelaje pelo a pelo y accesorios reales (collar/arnés) de 1 o 2 mascotas.
+- **Juez de calidad dedicado (`src/lib/ai-quality-judge.ts`):** evalúa con `isPencilPortrait: true` fidelidad de mascota, monocromo estricto (descarta fotos a color/óleos), papel blanco limpio, ausencia de texto/marcos y auto-reintento exclusivamente en grafito.
+- **Cero texto generado por IA:** el prompt exige papel blanco limpio en el ~18% inferior y prohíbe texto, firmas, marcos o mesas en la imagen generada.
+- **Nombre + Dedicatoria vectorial a 300 DPI:** `drawPencilDedicationOnCanvas` (`src/lib/pet-inscription.ts`) y `exportPrintReadyImage` (`inscriptionLayout: "bottom-centered"`, `dedicationQuote`) estampan el nombre caligráfico en tinta negra (`dark`) y la dedicatoria opcional (máx. 110 caracteres, con 4 frases sugeridas de 1 clic en `PencilDedicationCard.tsx`) con paridad 1:1 entre la vista previa en vivo y el archivo de imprenta 300 DPI +5 cm.
+
+---
+
+## 2. Flujo de Usuario en 2 Pasos (`src/app/products/retrato-a-lapiz/page.tsx`)
+1. **Paso 1 — Sube la foto de tu mascota:**
+   - Una sola foto que puede incluir **1 o más mascotas juntas** en la misma imagen (sin botón separado de 2da mascota), con alerta informativa de consejos para subir la foto, validación visual vía `POST /api/validate-pet`, y generación dual vía `POST /api/generate` (`templateId: "retrato-a-lapiz"`).
+   - Marca de agua protegida en `previews/` y máster HD limpio en `masters/`.
+2. **Paso 2 — Personaliza y Pide (Paridad 1:1 de UI/UX y Marcos con Fotolienzo):**
+   - Puerta de correo única (`LeadEmailGateModal`, solo primera vez si no hay sesión ni correo conocido).
+   - **Desktop (`lg+`):** `CanvasStagePreview` (`lg:col-span-7` sticky con Vista Cuadro / Vista en Sala, Zoom con gesto Atrás y `belowStageSlot` para selector Propuesta 1 / Propuesta 2) + configurador `lg:col-span-5` (`SizeSelectorGrid`, `FrameSelectorList` con fotos reales de marcos heredadas de `fotolienzo` si aún no se suben propias, `PencilDedicationCard`, `OrderSummaryCard`, `WhatsappAssistButton` y tarjeta `SocialShareModal`).
+   - **Mobile (`< lg`):** `MobileFotolienzoAppShell` con `productType="retrato_lapiz"`, `inscriptionLayout="bottom-centered"`, hoja de nombre/dedicatoria con presets y `proposalsSlot`.
+   - Carrito (`useCart().addItem` con `product_type: "retrato_lapiz"`), edición desde carrito (`?editCartItem=...`), recuperación por `?job=...` y Checkout 100% integrado.
+
+---
+
+## 3. Catálogo, Dashboard y Proveedor
+- Sembrado idempotente en `src/lib/db-service.ts` (`DEFAULT_PENCIL_PORTRAIT_PRODUCT`, `slug: "retrato-a-lapiz"`).
+- Pestaña dedicada en `/dashboard` → **Catálogo de Productos → Retrato a Lápiz** con gestión independiente de medidas, precios, marcos y promociones.
+- Registrado en `Header.tsx` (`SERVICE_MENU_ITEMS`), `/products`, `ORDER_PRODUCT_REGISTRY` (`orderProductRegistry.ts`) y exportación 300 DPI +5 cm en `/dashboard`.

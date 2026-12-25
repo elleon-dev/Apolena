@@ -20,6 +20,12 @@ vi.mock("@/lib/db-service", () => ({
     product_type: "fotolienzo",
     customization_config: { sizes: [], frames: [], finishes: [] },
   },
+  DEFAULT_PENCIL_PORTRAIT_PRODUCT: {
+    id: "prod-retrato-lapiz",
+    slug: "retrato-a-lapiz",
+    product_type: "retrato_lapiz",
+    customization_config: { sizes: [], frames: [], finishes: [] },
+  },
   getProducts: mocks.getProducts,
   getPlatformSettings: mocks.getPlatformSettings,
 }));

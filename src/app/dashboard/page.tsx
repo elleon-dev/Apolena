@@ -624,21 +624,36 @@ export default function AdminDashboardPage() {
       item.customizations?.pet_inscription?.color || "white";
 
     try {
+      const isPencilItem =
+        item.customizations?.product_type === "retrato_lapiz" ||
+        (item.customizations as any)?.inscription_layout === "bottom-centered";
       const exported = await exportPrintReadyImage(
         imageSrc,
         bleedSpec.preset,
         finishMode,
         CANVAS_WRAP_BLEED_CM,
         inscriptionPetName,
-        inscriptionPetColor,
+        isPencilItem ? "dark" : inscriptionPetColor,
         {
           cropPosition: item.customizations?.crop_position || null,
           orientation: item.customizations?.orientation || null,
+          dedicationQuote:
+            typeof (item.customizations as any)?.dedication_quote === "string"
+              ? (item.customizations as any).dedication_quote
+              : null,
+          inscriptionLayout: isPencilItem
+            ? "bottom-centered"
+            : "corner-diagonal",
         },
       );
 
+      const orderProdType = getOrderProductType(order);
       const productSlug =
-        getOrderProductType(order) === "fotolienzo" ? "fotolienzo" : "cuadro";
+        orderProdType === "fotolienzo"
+          ? "fotolienzo"
+          : orderProdType === "retrato_lapiz"
+            ? "retrato-lapiz"
+            : "cuadro";
       const fileName = `Orden-${order.order_code}-${productSlug}-${bleedSpec.faceWidthCm}x${bleedSpec.faceHeightCm}cm-impresion-${bleedSpec.totalWidthCm}x${bleedSpec.totalHeightCm}cm-300DPI.png`;
 
       if (exported.blob) {
@@ -1098,6 +1113,7 @@ export default function AdminDashboardPage() {
     } else if (
       activeTab === "cuadros" ||
       activeTab === "fotolienzo" ||
+      activeTab === "retrato_lapiz" ||
       activeTab === "settings"
     ) {
       void loadProductsModule();
@@ -1455,10 +1471,23 @@ export default function AdminDashboardPage() {
     return products.find((p) => p.slug === "fotolienzo") || null;
   }, [products]);
 
-  const isFotolienzoTab = activeTab === "fotolienzo";
-  const activeCatalogProduct = isFotolienzoTab
-    ? fotolienzoProduct
-    : wallArtProduct;
+  const pencilProduct = useMemo(() => {
+    return (
+      products.find(
+        (p) =>
+          p.slug === "retrato-a-lapiz" || p.product_type === "retrato_lapiz",
+      ) || null
+    );
+  }, [products]);
+
+  const isPencilTab = activeTab === "retrato_lapiz";
+  const isFotolienzoTab = activeTab === "fotolienzo" || isPencilTab;
+  const activeCatalogProduct =
+    activeTab === "fotolienzo"
+      ? fotolienzoProduct
+      : isPencilTab
+        ? pencilProduct
+        : wallArtProduct;
 
   const cuadrosBadgeCount =
     (wallArtProduct?.customization_config?.characters?.length || 0) +
@@ -1467,6 +1496,10 @@ export default function AdminDashboardPage() {
   const fotolienzoBadgeCount =
     (fotolienzoProduct?.customization_config?.sizes?.length || 0) +
     (fotolienzoProduct?.customization_config?.frames?.length || 0);
+
+  const pencilBadgeCount =
+    (pencilProduct?.customization_config?.sizes?.length || 0) +
+    (pencilProduct?.customization_config?.frames?.length || 0);
 
   const wallArtConfig: ProductCustomizationConfig = useMemo(() => {
     const raw = activeCatalogProduct?.customization_config;
@@ -1560,7 +1593,7 @@ export default function AdminDashboardPage() {
         showToast(
           "error",
           data.error ||
-            `No se pudo guardar la configuración de ${isFotolienzoTab ? "Fotolienzo" : "Cuadros Personalizados"}.`,
+            `No se pudo guardar la configuración de ${isPencilTab ? "Retrato a Lápiz" : isFotolienzoTab ? "Fotolienzo" : "Cuadros Personalizados"}.`,
         );
       }
     } catch {
@@ -2556,7 +2589,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
           activeTab={activeTab}
           onSelectTab={(tab) => {
             setActiveTab(tab);
-            if (tab === "fotolienzo") {
+            if (tab === "fotolienzo" || tab === "retrato_lapiz") {
               setCuadrosSection((prev) =>
                 prev === "characters" || prev === "categories" ? "sizes" : prev,
               );
@@ -2572,6 +2605,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
             fotolienzo: loadedModules.products
               ? fotolienzoBadgeCount
               : sidebarCounts.fotolienzo,
+            retratoLapiz: loadedModules.products ? pencilBadgeCount : 0,
             users: loadedModules.users ? users.length : sidebarCounts.users,
             activeCoupons: loadedModules.coupons
               ? coupons.filter((c) => c.isActive).length
@@ -4111,15 +4145,19 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
               </div>
             )}
           </div>
-        ) : activeTab === "cuadros" || activeTab === "fotolienzo" ? (
+        ) : activeTab === "cuadros" ||
+          activeTab === "fotolienzo" ||
+          activeTab === "retrato_lapiz" ? (
           loadingModule === "products" && !loadedModules.products ? (
             <div className="bg-white border border-cream-200 rounded-3xl p-12 text-center space-y-2 shadow-soft">
               <Loader2 className="w-6 h-6 animate-spin text-[#174B3D] mx-auto" />
               <p className="text-xs text-stone-500">
                 Cargando catálogo de{" "}
-                {activeTab === "fotolienzo"
-                  ? "Fotolienzo"
-                  : "Cuadros Personalizados"}
+                {activeTab === "retrato_lapiz"
+                  ? "Retrato a Lápiz"
+                  : activeTab === "fotolienzo"
+                    ? "Fotolienzo"
+                    : "Cuadros Personalizados"}
                 ...
               </p>
             </div>
@@ -5237,7 +5275,11 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
 
                 <AdminProductDiscountPanel
                   productName={
-                    isFotolienzoTab ? "Fotolienzo" : "Cuadros Personalizados"
+                    isPencilTab
+                      ? "Retrato a Lápiz"
+                      : isFotolienzoTab
+                        ? "Fotolienzo"
+                        : "Cuadros Personalizados"
                   }
                   sizes={wallArtConfig.sizes || []}
                   discount={wallArtConfig.pricingDiscount || null}

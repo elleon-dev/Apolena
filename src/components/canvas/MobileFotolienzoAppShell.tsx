@@ -52,6 +52,7 @@ import {
   resolvePetInscriptionColor,
   type PetInscriptionColorId,
 } from "@/lib/pet-inscription";
+import { PENCIL_DEDICATION_PRESETS } from "@/lib/pencil-portrait";
 
 interface MobileFotolienzoAppShellProps {
   imageUrl: string;
@@ -89,6 +90,12 @@ interface MobileFotolienzoAppShellProps {
   onOpenShareModal?: () => void;
   onContinue: () => void;
   ctaLabel?: string;
+  productType?: "fotolienzo" | "retrato_lapiz";
+  productTitle?: string;
+  inscriptionLayout?: "corner-diagonal" | "bottom-centered";
+  dedicationQuote?: string;
+  onChangeDedicationQuote?: (value: string) => void;
+  proposalsSlot?: React.ReactNode;
 }
 
 type ActiveSheet = "size" | "frame" | "name" | "details" | null;
@@ -148,6 +155,12 @@ export function MobileFotolienzoAppShell({
   onOpenShareModal,
   onContinue,
   ctaLabel = "Continuar",
+  productType = "fotolienzo",
+  productTitle = "Fotolienzo Personalizado",
+  inscriptionLayout = "corner-diagonal",
+  dedicationQuote = "",
+  onChangeDedicationQuote,
+  proposalsSlot,
 }: MobileFotolienzoAppShellProps) {
   const [viewMode, setViewMode] = useState<"canvas" | "room">("canvas");
   const [activeSheet, setActiveSheet] = useState<ActiveSheet>(null);
@@ -556,23 +569,62 @@ export function MobileFotolienzoAppShell({
                   </div>
                 )}
 
-                {hasName && (
-                  <div
-                    style={{ bottom: "8%", right: "8%" }}
-                    className="pointer-events-none select-none absolute z-20 max-w-[78%] text-right transform -rotate-[6deg] origin-bottom-right"
-                  >
-                    <span
-                      style={getPetInscriptionCssStyle(petInscriptionColor, {
-                        fontSize: getResponsiveInscriptionFontSize(
-                          petNameTrimmed,
-                          { minPx: 12, maxPx: 38 },
-                        ),
-                      })}
-                      className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
+                {inscriptionLayout === "bottom-centered" ? (
+                  (hasName || dedicationQuote.trim()) && (
+                    <div
+                      className="pointer-events-none select-none absolute inset-x-0 bottom-0 z-20 flex flex-col items-center text-center px-[7%] pb-[5%] pt-[12%]"
+                      style={{
+                        background:
+                          "linear-gradient(to top, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0.72) 55%, rgba(255,255,255,0) 100%)",
+                      }}
                     >
-                      {petNameTrimmed}
-                    </span>
-                  </div>
+                      {hasName && (
+                        <span
+                          className="block leading-[1.05] text-[#1C1917]"
+                          style={{
+                            fontFamily: "var(--font-kaushan), cursive",
+                            fontSize: "clamp(14px, 9.2cqw, 36px)",
+                          }}
+                        >
+                          {petNameTrimmed}
+                        </span>
+                      )}
+                      {dedicationQuote.trim() && (
+                        <span
+                          className="block mt-1 italic font-serif text-[#292524] leading-[1.3] max-w-[92%]"
+                          style={{
+                            fontSize: "clamp(9px, 3.6cqw, 14px)",
+                          }}
+                        >
+                          &ldquo;
+                          {dedicationQuote
+                            .trim()
+                            .replace(/^[“”"']+|[“”"']+$/g, "")
+                            .trim()}
+                          &rdquo;
+                        </span>
+                      )}
+                    </div>
+                  )
+                ) : (
+                  hasName && (
+                    <div
+                      style={{ bottom: "8%", right: "8%" }}
+                      className="pointer-events-none select-none absolute z-20 max-w-[78%] text-right transform -rotate-[6deg] origin-bottom-right"
+                    >
+                      <span
+                        style={getPetInscriptionCssStyle(petInscriptionColor, {
+                          fontSize: getResponsiveInscriptionFontSize(
+                            petNameTrimmed,
+                            { minPx: 12, maxPx: 38 },
+                          ),
+                        })}
+                        className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
+                      >
+                        {petNameTrimmed}
+                      </span>
+                    </div>
+                  )
                 )}
               </div>
             </div>
@@ -623,27 +675,43 @@ export function MobileFotolienzoAppShell({
                         style={{ objectPosition: cropObjectPosition }}
                         className="w-full h-full object-cover pointer-events-none select-none"
                       />
-                      {hasName && (
-                        <div
-                          style={{ bottom: "8%", right: "8%" }}
-                          className="absolute z-20 pointer-events-none select-none max-w-[82%] text-right transform -rotate-[6deg] origin-bottom-right"
-                        >
-                          <span
-                            style={getPetInscriptionCssStyle(
-                              petInscriptionColor,
-                              {
-                                fontSize: getResponsiveInscriptionFontSize(
-                                  petNameTrimmed,
-                                  { minPx: 2.5, maxPx: 18 },
-                                ),
-                                WebkitTextStroke: `0.25px ${resolvePetInscriptionColor(petInscriptionColor).strokeRgba}`,
-                              },
-                            )}
-                            className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
+                      {inscriptionLayout === "bottom-centered" ? (
+                        hasName && (
+                          <div className="pointer-events-none select-none absolute inset-x-0 bottom-[4%] z-20 flex flex-col items-center text-center px-[6%]">
+                            <span
+                              className="block leading-none text-[#1C1917] truncate max-w-full"
+                              style={{
+                                fontFamily: "var(--font-kaushan), cursive",
+                                fontSize: "clamp(4px, 9cqw, 14px)",
+                              }}
+                            >
+                              {petNameTrimmed}
+                            </span>
+                          </div>
+                        )
+                      ) : (
+                        hasName && (
+                          <div
+                            style={{ bottom: "8%", right: "8%" }}
+                            className="absolute z-20 pointer-events-none select-none max-w-[82%] text-right transform -rotate-[6deg] origin-bottom-right"
                           >
-                            {petNameTrimmed}
-                          </span>
-                        </div>
+                            <span
+                              style={getPetInscriptionCssStyle(
+                                petInscriptionColor,
+                                {
+                                  fontSize: getResponsiveInscriptionFontSize(
+                                    petNameTrimmed,
+                                    { minPx: 2.5, maxPx: 18 },
+                                  ),
+                                  WebkitTextStroke: `0.25px ${resolvePetInscriptionColor(petInscriptionColor).strokeRgba}`,
+                                },
+                              )}
+                              className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
+                            >
+                              {petNameTrimmed}
+                            </span>
+                          </div>
+                        )
                       )}
                     </div>
                   </div>
@@ -739,10 +807,11 @@ export function MobileFotolienzoAppShell({
 
         {/* 2. CONFIGURADOR VISUAL POR PASOS (1. MEDIDA · 2. MARCO · 3. EXTRAS) */}
         <div className="px-2.5 py-3 space-y-2.5 bg-[#FAF6EE] border-t border-cream-200/80">
+          {proposalsSlot}
           {/* Título compacto */}
           <div className="flex items-center justify-between gap-2 px-1">
             <h2 className="font-serif text-lg font-bold text-stone-900 leading-tight truncate">
-              Fotolienzo Personalizado
+              {productTitle}
             </h2>
             {originalDisplayPrice && savingsPen > 0 ? (
               <span
@@ -961,10 +1030,18 @@ export function MobileFotolienzoAppShell({
                   <PenTool className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
                   <div className="min-w-0">
                     <p className="text-[11px] font-bold truncate">
-                      {hasName ? petInscriptionName.trim() : "Graba su nombre"}
+                      {hasName
+                        ? petInscriptionName.trim()
+                        : inscriptionLayout === "bottom-centered"
+                          ? "Nombre y dedicatoria"
+                          : "Graba su nombre"}
                     </p>
                     <p className="text-[10px] text-emerald-700 font-semibold truncate">
-                      {hasName ? "Incluido ✓" : "Gratis · 4 colores"}
+                      {hasName || dedicationQuote.trim()
+                        ? "Incluido ✓"
+                        : inscriptionLayout === "bottom-centered"
+                          ? "Gratis · Caligrafía"
+                          : "Gratis · 4 colores"}
                     </p>
                   </div>
                 </div>
@@ -1004,7 +1081,7 @@ export function MobileFotolienzoAppShell({
             variant="compact"
             context={{
               stage: "studio",
-              productType: "fotolienzo",
+              productType,
               orientation,
               sizeLabel: formatOrientedDimensions(
                 selectedSize,
@@ -1138,52 +1215,117 @@ export function MobileFotolienzoAppShell({
             {activeSheet === "name" && (
               <div className="space-y-4">
                 <p className="text-xs text-stone-600 leading-relaxed">
-                  Graba el nombre de tu mascota en tipografía pincel artística
-                  (elige entre 4 colores curados) en la esquina inferior derecha
-                  del fotolienzo (opcional, sin costo adicional).
+                  {inscriptionLayout === "bottom-centered"
+                    ? "Agrega el nombre caligráfico en negro y una frase o dedicatoria debajo del retrato a lápiz (opcional, sin costo adicional)."
+                    : "Graba el nombre de tu mascota en tipografía pincel artística (elige entre 4 colores curados) en la esquina inferior derecha del fotolienzo (opcional, sin costo adicional)."}
                 </p>
 
-                <div className="flex items-center justify-between p-3.5 rounded-2xl bg-cream-50 border border-cream-200">
-                  <span className="text-xs font-bold text-stone-800">
-                    Incluir nombre en el cuadro
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onTogglePetInscription(!includePetInscription)
-                    }
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
-                      includePetInscription
-                        ? "bg-[#174B3D] text-white"
-                        : "bg-white border border-cream-200 text-stone-600"
-                    }`}
-                  >
-                    {includePetInscription ? "Activado" : "Desactivado"}
-                  </button>
-                </div>
-
-                {includePetInscription && (
-                  <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
-                      Nombre a grabar
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={24}
-                      value={petInscriptionName}
-                      onChange={(e) =>
-                        onChangePetInscriptionName(e.target.value)
-                      }
-                      placeholder="Ej. Apolo, Luna, Rocky..."
-                      className="w-full px-4 py-3 rounded-2xl bg-cream-50 border border-cream-200 text-sm font-medium text-stone-900 focus:outline-none focus:border-[#174B3D]"
-                    />
-                    {onChangePetInscriptionColor && (
-                      <PetInscriptionColorPicker
-                        value={petInscriptionColor}
-                        onChange={onChangePetInscriptionColor}
+                {inscriptionLayout === "bottom-centered" ? (
+                  <div className="space-y-3">
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                        Nombre de tu mascota
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={24}
+                        value={petInscriptionName}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          onChangePetInscriptionName(v);
+                          onTogglePetInscription(Boolean(v.trim()));
+                        }}
+                        placeholder="Ej. Morita, Thiago, Luna..."
+                        className="w-full px-4 py-3 rounded-2xl bg-cream-50 border border-cream-200 text-sm font-medium text-stone-900 focus:outline-none focus:border-[#174B3D]"
                       />
+                    </div>
+                    {onChangeDedicationQuote && (
+                      <div className="space-y-2">
+                        <label className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                          Frase o dedicatoria debajo del nombre
+                        </label>
+                        <textarea
+                          rows={2}
+                          maxLength={110}
+                          value={dedicationQuote}
+                          onChange={(e) =>
+                            onChangeDedicationQuote(e.target.value.slice(0, 110))
+                          }
+                          placeholder='Ej. "Gracias por tantos años de amor, siempre estarás en nuestro corazón"'
+                          className="w-full px-4 py-2.5 rounded-2xl bg-cream-50 border border-cream-200 text-sm font-medium text-stone-900 focus:outline-none focus:border-[#174B3D] resize-none"
+                        />
+                        <div className="flex flex-wrap gap-1.5">
+                          {PENCIL_DEDICATION_PRESETS.map((preset) => {
+                            const active =
+                              dedicationQuote.trim() === preset.quote;
+                            return (
+                              <button
+                                key={preset.id}
+                                type="button"
+                                onClick={() =>
+                                  onChangeDedicationQuote(
+                                    active ? "" : preset.quote,
+                                  )
+                                }
+                                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+                                  active
+                                    ? "bg-[#174B3D] text-white border-[#174B3D]"
+                                    : "bg-[#FAF5EB] text-[#174B3D] border-[#E8DEC8]"
+                                }`}
+                              >
+                                {preset.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
                     )}
                   </div>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between p-3.5 rounded-2xl bg-cream-50 border border-cream-200">
+                      <span className="text-xs font-bold text-stone-800">
+                        Incluir nombre en el cuadro
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onTogglePetInscription(!includePetInscription)
+                        }
+                        className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                          includePetInscription
+                            ? "bg-[#174B3D] text-white"
+                            : "bg-white border border-cream-200 text-stone-600"
+                        }`}
+                      >
+                        {includePetInscription ? "Activado" : "Desactivado"}
+                      </button>
+                    </div>
+
+                    {includePetInscription && (
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                          Nombre a grabar
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={24}
+                          value={petInscriptionName}
+                          onChange={(e) =>
+                            onChangePetInscriptionName(e.target.value)
+                          }
+                          placeholder="Ej. Apolo, Luna, Rocky..."
+                          className="w-full px-4 py-3 rounded-2xl bg-cream-50 border border-cream-200 text-sm font-medium text-stone-900 focus:outline-none focus:border-[#174B3D]"
+                        />
+                        {onChangePetInscriptionColor && (
+                          <PetInscriptionColorPicker
+                            value={petInscriptionColor}
+                            onChange={onChangePetInscriptionColor}
+                          />
+                        )}
+                      </div>
+                    )}
+                  </>
                 )}
 
                 <button
@@ -1392,26 +1534,65 @@ export function MobileFotolienzoAppShell({
                       style={{ objectPosition: cropObjectPosition }}
                       className="block w-full h-full object-cover"
                     />
-                    {hasName && (
-                      <div
-                        style={{ bottom: "8%", right: "8%" }}
-                        className="pointer-events-none select-none absolute z-20 max-w-[78%] text-right transform -rotate-[6deg] origin-bottom-right"
-                      >
-                        <span
-                          style={getPetInscriptionCssStyle(
-                            petInscriptionColor,
-                            {
-                              fontSize: getResponsiveInscriptionFontSize(
-                                petNameTrimmed,
-                                { minPx: 14, maxPx: 44 },
-                              ),
-                            },
-                          )}
-                          className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
+                    {inscriptionLayout === "bottom-centered" ? (
+                      (hasName || dedicationQuote.trim()) && (
+                        <div
+                          className="pointer-events-none select-none absolute inset-x-0 bottom-0 z-20 flex flex-col items-center text-center px-[7%] pb-[5%] pt-[12%]"
+                          style={{
+                            background:
+                              "linear-gradient(to top, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0.72) 55%, rgba(255,255,255,0) 100%)",
+                          }}
                         >
-                          {petNameTrimmed}
-                        </span>
-                      </div>
+                          {hasName && (
+                            <span
+                              className="block leading-[1.05] text-[#1C1917]"
+                              style={{
+                                fontFamily: "var(--font-kaushan), cursive",
+                                fontSize: "clamp(16px, 9.2cqw, 44px)",
+                              }}
+                            >
+                              {petNameTrimmed}
+                            </span>
+                          )}
+                          {dedicationQuote.trim() && (
+                            <span
+                              className="block mt-1 italic font-serif text-[#292524] leading-[1.3] max-w-[92%]"
+                              style={{
+                                fontSize: "clamp(10px, 3.6cqw, 16px)",
+                              }}
+                            >
+                              &ldquo;
+                              {dedicationQuote
+                                .trim()
+                                .replace(/^[“”"']+|[“”"']+$/g, "")
+                                .trim()}
+                              &rdquo;
+                            </span>
+                          )}
+                        </div>
+                      )
+                    ) : (
+                      hasName && (
+                        <div
+                          style={{ bottom: "8%", right: "8%" }}
+                          className="pointer-events-none select-none absolute z-20 max-w-[78%] text-right transform -rotate-[6deg] origin-bottom-right"
+                        >
+                          <span
+                            style={getPetInscriptionCssStyle(
+                              petInscriptionColor,
+                              {
+                                fontSize: getResponsiveInscriptionFontSize(
+                                  petNameTrimmed,
+                                  { minPx: 14, maxPx: 44 },
+                                ),
+                              },
+                            )}
+                            className="font-brush tracking-wide font-normal leading-none whitespace-nowrap block"
+                          >
+                            {petNameTrimmed}
+                          </span>
+                        </div>
+                      )
                     )}
                   </div>
                 </div>

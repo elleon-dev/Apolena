@@ -109,6 +109,7 @@ export interface ProductCustomizationConfig {
 export type ProductType =
   | "cuadros_personalizados"
   | "fotolienzo"
+  | "retrato_lapiz"
   | (string & {});
 
 export function resolveProductType(input?: {
@@ -121,6 +122,9 @@ export function resolveProductType(input?: {
     if (!raw || typeof raw !== "string") continue;
     const norm = raw.trim().toLowerCase().replace(/-/g, "_");
     if (norm === "fotolienzo") return "fotolienzo";
+    if (norm === "retrato_lapiz" || norm === "retrato_a_lapiz") {
+      return "retrato_lapiz";
+    }
     if (norm === "cuadros_personalizados" || norm === "personalized_wall_art") {
       return "cuadros_personalizados";
     }
@@ -523,6 +527,54 @@ export const DEFAULT_FOTOLIENZO_PRODUCT: ProductRecord = {
       product_id: "00000000-0000-4000-8000-000000000102",
       url: "/images/services/fotolienzo.jpg",
       alt_text: "Fotolienzo personalizado de mascota en sala",
+      position: 0,
+    },
+  ],
+  created_at: new Date().toISOString(),
+  updated_at: new Date().toISOString(),
+};
+
+export const DEFAULT_PENCIL_PORTRAIT_PRODUCT: ProductRecord = {
+  id: "00000000-0000-4000-8000-000000000103",
+  title: "Retrato a Lápiz de Mascota",
+  slug: "retrato-a-lapiz",
+  description:
+    "Dibujo hiperrealista a lápiz grafito y carboncillo fiel a la foto real de tu mascota, con nombre caligráfico y dedicatoria opcional a 300 DPI en lienzo canvas.",
+  category: "wall_art",
+  product_type: "retrato_lapiz",
+  base_price: 160,
+  status: "active",
+  stock: 999,
+  specifications: {
+    dpi: 300,
+    canvas_material: "Lienzo de tela canvas",
+    ink: "Pigmentos minerales resistentes UV por 80+ años",
+    customizable_frame: true,
+    product_type: "retrato_lapiz",
+  },
+  customization_config: {
+    characters: [],
+    sizes: PRINT_PRESETS.map((s) => ({
+      ...s,
+      isAvailable: s.isAvailable ?? true,
+    })),
+    frames: FRAME_OPTIONS,
+    finishes: [
+      {
+        id: "full-bleed",
+        name: "Lienzo Completo (Full Bleed)",
+        description: "Tu retrato a lápiz cubre de borde a borde todo el cuadro",
+        priceModifierPen: 0,
+        isAvailable: true,
+      },
+    ],
+  },
+  images: [
+    {
+      id: "00000000-0000-4000-8000-000000000204",
+      product_id: "00000000-0000-4000-8000-000000000103",
+      url: "/images/services/retrato-a-lapiz.webp",
+      alt_text: "Retrato a lápiz personalizado de mascota en marco negro",
       position: 0,
     },
   ],
@@ -1274,6 +1326,12 @@ function isFotolienzoProductSlug(slug?: string | null): boolean {
   return slug.trim().toLowerCase() === "fotolienzo";
 }
 
+function isPencilPortraitProductSlug(slug?: string | null): boolean {
+  if (!slug) return false;
+  const norm = slug.trim().toLowerCase();
+  return norm === "retrato-a-lapiz" || norm === "retrato_lapiz";
+}
+
 function mergeFrameImagesFromWallArt(
   config: ProductCustomizationConfig,
   wallArtConfig?: ProductCustomizationConfig | null,
@@ -1445,6 +1503,38 @@ export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
             .catch(() => null);
           if (seededFoto && (!onlyActive || seededFoto.status === "active")) {
             rows = [...rows, seededFoto];
+          }
+        }
+      }
+
+      // Idempotent auto-seed of official Retrato a Lápiz product if absent in PostgreSQL
+      if (!rows.some((r) => isPencilPortraitProductSlug(r.slug))) {
+        const existingPencil = await prisma.product
+          .findUnique({ where: { slug: DEFAULT_PENCIL_PORTRAIT_PRODUCT.slug } })
+          .catch(() => null);
+        if (!existingPencil) {
+          const seededPencil = await prisma.product
+            .upsert({
+              where: { slug: DEFAULT_PENCIL_PORTRAIT_PRODUCT.slug },
+              update: {},
+              create: {
+                title: DEFAULT_PENCIL_PORTRAIT_PRODUCT.title,
+                slug: DEFAULT_PENCIL_PORTRAIT_PRODUCT.slug,
+                description: DEFAULT_PENCIL_PORTRAIT_PRODUCT.description,
+                category: DEFAULT_PENCIL_PORTRAIT_PRODUCT.category,
+                product_type: DEFAULT_PENCIL_PORTRAIT_PRODUCT.product_type,
+                base_price: DEFAULT_PENCIL_PORTRAIT_PRODUCT.base_price,
+                status: DEFAULT_PENCIL_PORTRAIT_PRODUCT.status,
+                stock: DEFAULT_PENCIL_PORTRAIT_PRODUCT.stock,
+                specifications: DEFAULT_PENCIL_PORTRAIT_PRODUCT.specifications as any,
+                customization_config:
+                  DEFAULT_PENCIL_PORTRAIT_PRODUCT.customization_config as any,
+              },
+              include: { images: { orderBy: { position: "asc" } } },
+            })
+            .catch(() => null);
+          if (seededPencil && (!onlyActive || seededPencil.status === "active")) {
+            rows = [...rows, seededPencil];
           }
         }
       }
@@ -2672,9 +2762,16 @@ async function ensureValidProductIdInDatabase(
     productType === "fotolienzo" ||
     candidateProductId === "fotolienzo" ||
     candidateProductId === DEFAULT_FOTOLIENZO_PRODUCT.id;
+  const isPencilPortrait =
+    productType === "retrato_lapiz" ||
+    productType === "retrato-a-lapiz" ||
+    candidateProductId === "retrato-a-lapiz" ||
+    candidateProductId === DEFAULT_PENCIL_PORTRAIT_PRODUCT.id;
   const targetTemplate = isFotolienzo
     ? DEFAULT_FOTOLIENZO_PRODUCT
-    : DEFAULT_WALL_ART_PRODUCT;
+    : isPencilPortrait
+      ? DEFAULT_PENCIL_PORTRAIT_PRODUCT
+      : DEFAULT_WALL_ART_PRODUCT;
   const targetId = candidateProductId || targetTemplate.id;
   if (!isDatabaseConfigured()) return targetId;
 
@@ -2693,9 +2790,11 @@ async function ensureValidProductIdInDatabase(
 
     const slugLookup = isFotolienzo
       ? DEFAULT_FOTOLIENZO_PRODUCT.slug
-      : !isUuid
-        ? targetId
-        : DEFAULT_WALL_ART_PRODUCT.slug;
+      : isPencilPortrait
+        ? DEFAULT_PENCIL_PORTRAIT_PRODUCT.slug
+        : !isUuid
+          ? targetId
+          : DEFAULT_WALL_ART_PRODUCT.slug;
     const bySlug = await prisma.product.findUnique({
       where: { slug: slugLookup },
     });
@@ -3162,6 +3261,16 @@ export async function prepareOrderAssetsBeforePayment(
             rawItem.customizations?.theme_id === "fotolienzo" ||
             rawItem.product_id === "fotolienzo" ||
             rawItem.product_id === DEFAULT_FOTOLIENZO_PRODUCT.id;
+          const itemIsPencil =
+            rawItem.customizations?.product_type === "retrato_lapiz" ||
+            rawItem.customizations?.theme_id === "retrato-a-lapiz" ||
+            rawItem.product_id === "retrato-a-lapiz" ||
+            rawItem.product_id === DEFAULT_PENCIL_PORTRAIT_PRODUCT.id;
+          const itemSlugHint = itemIsFotolienzo
+            ? "fotolienzo"
+            : itemIsPencil
+              ? "retrato-a-lapiz"
+              : "cuadros-personalizados";
           const filePrefix = idx === 0 ? undefined : `item-${idx + 1}`;
 
           const [
@@ -3171,10 +3280,7 @@ export async function prepareOrderAssetsBeforePayment(
             cleanGeneratedArtUrl,
             cleanMasterArtUrl,
           ] = await Promise.all([
-            ensureValidProductIdInDatabase(
-              rawItem.product_id,
-              itemIsFotolienzo ? "fotolienzo" : "cuadros-personalizados",
-            ),
+            ensureValidProductIdInDatabase(rawItem.product_id, itemSlugHint),
             rawItem.generation_job_id && isDatabaseConfigured()
               ? prisma.generationJob
                   .findUnique({ where: { id: rawItem.generation_job_id } })
@@ -3204,7 +3310,7 @@ export async function prepareOrderAssetsBeforePayment(
 
           const resolvedProductType = resolveProductType({
             productType: rawItem.customizations?.product_type,
-            slug: itemIsFotolienzo ? "fotolienzo" : "cuadros-personalizados",
+            slug: itemSlugHint,
             themeId: rawItem.customizations?.theme_id,
           });
 

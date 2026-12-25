@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { validateCouponCode } from "@/lib/coupons";
 import {
   DEFAULT_FOTOLIENZO_PRODUCT,
+  DEFAULT_PENCIL_PORTRAIT_PRODUCT,
   DEFAULT_WALL_ART_PRODUCT,
   getPlatformSettings,
   getProducts,
@@ -143,6 +144,24 @@ function resolveCatalogProduct(
           p.product_type === "fotolienzo" ||
           p.id === rawItem.product_id,
       ) || DEFAULT_FOTOLIENZO_PRODUCT
+    );
+  }
+
+  const isPencilPortrait =
+    rawItem.product_type === "retrato_lapiz" ||
+    rawItem.customizations?.product_type === "retrato_lapiz" ||
+    rawItem.customizations?.theme_id === "retrato-a-lapiz" ||
+    rawItem.product_id === "retrato-a-lapiz" ||
+    rawItem.product_id === DEFAULT_PENCIL_PORTRAIT_PRODUCT.id;
+
+  if (isPencilPortrait) {
+    return (
+      products.find(
+        (p) =>
+          p.slug === "retrato-a-lapiz" ||
+          p.product_type === "retrato_lapiz" ||
+          p.id === rawItem.product_id,
+      ) || DEFAULT_PENCIL_PORTRAIT_PRODUCT
     );
   }
 
