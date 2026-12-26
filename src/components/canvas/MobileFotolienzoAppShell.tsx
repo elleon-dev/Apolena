@@ -183,6 +183,29 @@ export function MobileFotolienzoAppShell({
     didDrag: boolean;
   } | null>(null);
   const [showStickyPreview, setShowStickyPreview] = useState(false);
+  const [headerHeight, setHeaderHeight] = useState<number>(96);
+
+  // Medir dinámicamente la altura real del <header> para que la mini-barra sticky
+  // siempre quede justo debajo sin superponerse en ningún dispositivo móvil.
+  useEffect(() => {
+    const headerEl = document.querySelector("header");
+    if (!headerEl) return;
+    const updateHeight = () => {
+      const h = Math.round(headerEl.getBoundingClientRect().height);
+      if (h > 0) setHeaderHeight(h);
+    };
+    updateHeight();
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(updateHeight);
+      ro.observe(headerEl);
+    }
+    window.addEventListener("resize", updateHeight);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", updateHeight);
+    };
+  }, []);
 
   useEffect(() => {
     const el = stageRef.current;
@@ -190,17 +213,24 @@ export function MobileFotolienzoAppShell({
     const observer = new IntersectionObserver(
       ([entry]) => {
         setShowStickyPreview(
-          !entry.isIntersecting && entry.boundingClientRect.top < 0,
+          !entry.isIntersecting && entry.boundingClientRect.top < headerHeight,
         );
       },
-      { threshold: 0.12 },
+      {
+        threshold: 0.12,
+        rootMargin: `-${headerHeight}px 0px 0px 0px`,
+      },
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [headerHeight]);
 
   const scrollToStage = () => {
-    stageRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const el = stageRef.current;
+    if (!el) return;
+    const top =
+      el.getBoundingClientRect().top + window.scrollY - headerHeight - 8;
+    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
   };
 
   const frameVisual = getVisualFramePresentation(selectedFrame);
@@ -350,7 +380,8 @@ export function MobileFotolienzoAppShell({
       {/* MINI-VISTA PREVIA VIVA STICKY AL SCROLLEAR A MEDIDAS / MARCOS */}
       <div
         aria-hidden={!showStickyPreview}
-        className={`fixed top-[64px] sm:top-[80px] inset-x-0 z-30 lg:hidden transition-all duration-200 ${
+        style={{ top: `${headerHeight}px` }}
+        className={`fixed inset-x-0 z-30 lg:hidden transition-all duration-200 ${
           showStickyPreview && !activeSheet && !isZoomOpen
             ? "translate-y-0 opacity-100"
             : "-translate-y-3 opacity-0 pointer-events-none"
