@@ -7,6 +7,9 @@ import { prisma, isDatabaseConfigured } from "@/lib/prisma";
 import { AIProviderId, ApiKeysOverride } from "@/lib/types";
 import { getSessionUser } from "@/lib/auth";
 
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
 const GUEST_GENERATION_MAX_PER_24H = 5;
 const GUEST_GENERATION_WINDOW_MS = 24 * 60 * 60 * 1000;
 const GUEST_WINDOW_COOKIE_NAME = "apolena_guest_gen_window";

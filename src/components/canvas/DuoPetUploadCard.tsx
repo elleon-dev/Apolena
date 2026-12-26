@@ -31,6 +31,8 @@ interface DuoPetUploadCardProps {
   onChangeGroupPet: (dataUrl: string | null) => void;
   onSwapTwoPhotos: () => void;
   onToggleSwapGroupSides: (swap: boolean) => void;
+  /** Se ejecuta cuando el usuario ya tiene lista(s) su(s) foto(s) para avanzar a generar */
+  onReadyToContinue?: () => void;
 }
 
 async function compressToDataUrl(file: File, maxDim = 1280): Promise<string> {
@@ -77,10 +79,16 @@ export function DuoPetUploadCard({
   onChangeGroupPet,
   onSwapTwoPhotos,
   onToggleSwapGroupSides,
+  onReadyToContinue,
 }: DuoPetUploadCardProps) {
   const leftInputRef = useRef<HTMLInputElement>(null);
   const rightInputRef = useRef<HTMLInputElement>(null);
   const groupInputRef = useRef<HTMLInputElement>(null);
+  const leftSlotRef = useRef<HTMLDivElement>(null);
+  const rightSlotRef = useRef<HTMLDivElement>(null);
+  const [highlightedSlot, setHighlightedSlot] = useState<
+    "left" | "right" | null
+  >(null);
 
   const [rawLeftImage, setRawLeftImage] = useState<string | null>(null);
   const [rawRightImage, setRawRightImage] = useState<string | null>(null);
@@ -135,12 +143,37 @@ export function DuoPetUploadCard({
       if (slot === "left") {
         setRawLeftImage(dataUrl);
         onChangeLeftPet(dataUrl);
+        if (rightPetImage) {
+          setTimeout(() => onReadyToContinue?.(), 160);
+        } else {
+          setHighlightedSlot("right");
+          setTimeout(() => {
+            rightSlotRef.current?.scrollIntoView({
+              behavior: "smooth",
+              block: "center",
+            });
+          }, 140);
+          setTimeout(() => setHighlightedSlot(null), 1600);
+        }
       } else if (slot === "right") {
         setRawRightImage(dataUrl);
         onChangeRightPet(dataUrl);
+        if (leftPetImage) {
+          setTimeout(() => onReadyToContinue?.(), 160);
+        } else {
+          setHighlightedSlot("left");
+          setTimeout(() => {
+            leftSlotRef.current?.scrollIntoView({
+              behavior: "smooth",
+              block: "center",
+            });
+          }, 140);
+          setTimeout(() => setHighlightedSlot(null), 1600);
+        }
       } else {
         setRawGroupImage(dataUrl);
         onChangeGroupPet(dataUrl);
+        setTimeout(() => onReadyToContinue?.(), 180);
       }
     } catch (err: any) {
       setValidationError(
@@ -161,9 +194,71 @@ export function DuoPetUploadCard({
           : null;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      {/* Columna Izquierda: Referencia visual del estilo Dúo con división Izquierda / Derecha */}
-      <div className="lg:col-span-5">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
+      {/* Resumen compacto horizontal SOLO EN MOBILE para que el uploader quede visible de inmediato sin scroll largo */}
+      <div className="lg:hidden bg-white border border-[#E8DEC8] rounded-2xl p-3 shadow-2xs flex items-center gap-3">
+        <div className="relative w-16 h-20 rounded-xl overflow-hidden bg-[#F5EFE4] border border-[#E8DEC8] shrink-0">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={character.characterImageUrl}
+            alt={character.name}
+            className="w-full h-full object-cover object-top"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 border-l border-dashed border-white/80"
+          />
+        </div>
+        <div className="flex-1 min-w-0 space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-serif font-bold text-[#174B3D] text-sm truncate">
+              {character.name}
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-[#FAF5EB] border border-[#E6D7BE] text-[9.5px] font-bold text-[#94713F] shrink-0">
+              2 Mascotas
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5 text-[10.5px]">
+            <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#FAF8F4] border border-[#EDE3D2] min-w-0">
+              {uploadMode === "two-photos" && leftPetImage ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={leftPetImage}
+                  alt="Mascota 1"
+                  className="w-4 h-4 rounded-full object-cover shrink-0 border border-[#174B3D]"
+                />
+              ) : (
+                <span className="w-4 h-4 rounded-full bg-[#174B3D] text-[#f0d59c] text-[9px] font-extrabold flex items-center justify-center shrink-0">
+                  1
+                </span>
+              )}
+              <span className="font-semibold text-stone-700 truncate">
+                {leftLabel}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#FAF8F4] border border-[#EDE3D2] min-w-0">
+              {uploadMode === "two-photos" && rightPetImage ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={rightPetImage}
+                  alt="Mascota 2"
+                  className="w-4 h-4 rounded-full object-cover shrink-0 border border-[#174B3D]"
+                />
+              ) : (
+                <span className="w-4 h-4 rounded-full bg-[#174B3D] text-[#f0d59c] text-[9px] font-extrabold flex items-center justify-center shrink-0">
+                  2
+                </span>
+              )}
+              <span className="font-semibold text-stone-700 truncate">
+                {rightLabel}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Columna Izquierda Desktop: Referencia visual grande del estilo Dúo con división Izquierda / Derecha */}
+      <div className="hidden lg:block lg:col-span-5">
         <div className="bg-white border border-[#E8DEC8] rounded-3xl p-4 shadow-soft space-y-3">
           <div className="relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#F5EFE4] border border-[#E8DEC8]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -296,7 +391,14 @@ export function DuoPetUploadCard({
             <div className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {/* Slot 1: Izquierda */}
-                <div className="rounded-2xl border border-[#E8DEC8] bg-[#FAF8F4] p-3.5 space-y-3">
+                <div
+                  ref={leftSlotRef}
+                  className={`rounded-2xl border bg-[#FAF8F4] p-3.5 space-y-3 transition-all ${
+                    highlightedSlot === "left"
+                      ? "border-[#174B3D] ring-2 ring-[#174B3D]/25 shadow-sm"
+                      : "border-[#E8DEC8]"
+                  }`}
+                >
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#174B3D]">
                       <span className="w-5 h-5 rounded-full bg-[#174B3D] text-[#f0d59c] text-[10px] font-extrabold flex items-center justify-center">
@@ -371,7 +473,14 @@ export function DuoPetUploadCard({
                 </div>
 
                 {/* Slot 2: Derecha */}
-                <div className="rounded-2xl border border-[#E8DEC8] bg-[#FAF8F4] p-3.5 space-y-3">
+                <div
+                  ref={rightSlotRef}
+                  className={`rounded-2xl border bg-[#FAF8F4] p-3.5 space-y-3 transition-all ${
+                    highlightedSlot === "right"
+                      ? "border-[#174B3D] ring-2 ring-[#174B3D]/25 shadow-sm"
+                      : "border-[#E8DEC8]"
+                  }`}
+                >
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#174B3D]">
                       <span className="w-5 h-5 rounded-full bg-[#174B3D] text-[#f0d59c] text-[10px] font-extrabold flex items-center justify-center">

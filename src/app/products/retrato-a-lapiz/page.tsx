@@ -41,7 +41,9 @@ import { ChangePhotoButton } from "@/components/canvas/StudioActionButton";
 import {
   type SavedStudioCreation,
   loadSavedCreations,
+  upsertSavedCreation,
 } from "@/lib/studio-drafts";
+import { watchGenerationJob } from "@/lib/job-watcher";
 import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import { LeadEmailGateModal } from "@/components/LeadEmailGateModal";
 import {
@@ -126,7 +128,8 @@ function RetratoALapizStudioContent() {
   } = useCart();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stopWatcherRef = useRef<(() => void) | null>(null);
+  const generateCtaRef = useRef<HTMLButtonElement>(null);
 
   const [step, setStep] = useState<1 | 2>(1);
   const [editingCartItemId, setEditingCartItemId] = useState<string | null>(null);
@@ -467,8 +470,17 @@ function RetratoALapizStudioContent() {
 
   useEffect(() => {
     return () => {
-      if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+      if (stopWatcherRef.current) stopWatcherRef.current();
     };
+  }, []);
+
+  const focusGenerateCta = useCallback(() => {
+    const el = generateCtaRef.current;
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    try {
+      el.focus({ preventScroll: true });
+    } catch {}
   }, []);
 
   const handleSelectPetFile = async (file: File | undefined) => {
@@ -506,6 +518,7 @@ function RetratoALapizStudioContent() {
 
       setRawPetImage(dataUrl);
       setPetImage(dataUrl);
+      setTimeout(() => focusGenerateCta(), 180);
     } catch (err: any) {
       setPetValidationError(
         err?.message || "No se pudo procesar la foto seleccionada.",
@@ -515,43 +528,21 @@ function RetratoALapizStudioContent() {
     }
   };
 
-  const pollJobStatus = useCallback((jobId: string) => {
-    if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-    let attempts = 0;
+  const pollJobStatus = useCallback(
+    (jobId: string) => {
+      if (stopWatcherRef.current) stopWatcherRef.current();
 
-    pollTimerRef.current = setInterval(async () => {
-      attempts++;
-      if (attempts > 90) {
-        if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-        setIsGenerating(false);
-        setGenError(
-          "La generación tardó más de lo habitual. Por favor intenta nuevamente.",
-        );
-        return;
-      }
-
-      try {
-        const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
-          cache: "no-store",
-        });
-        if (!res.ok) return;
-        const data = await res.json();
-        const job = data?.job;
-        if (!job) return;
-
-        if (typeof job.progress === "number") {
-          setGenProgress((prev) => Math.max(prev, job.progress));
-        }
-        if (job.currentStep) {
-          setGenStatusText(job.currentStep);
-        }
-
-        if (job.status === "completed") {
-          if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+      stopWatcherRef.current = watchGenerationJob({
+        jobId,
+        onProgress: (progress, stepLabel) => {
+          setGenProgress((prev) => Math.max(prev, progress));
+          if (stepLabel) setGenStatusText(stepLabel);
+        },
+        onCompleted: (job) => {
           const list: PencilProposal[] = Array.isArray(job.variants)
             ? job.variants
-                .filter((v: any) => Boolean(v?.imageUrl))
-                .map((v: any, idx: number) => ({
+                .filter((v) => Boolean(v?.imageUrl))
+                .map((v, idx) => ({
                   id: String(v.id || `proposal-${idx + 1}`),
                   label: `Propuesta ${idx + 1}`,
                   imageUrl: v.imageUrl,
@@ -580,6 +571,25 @@ function RetratoALapizStudioContent() {
           if (job.petImageUrl) setPetImage(job.petImageUrl);
           setIsGenerating(false);
           setStep(2);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+
+          upsertSavedCreation({
+            jobId: job.id,
+            characterId: PENCIL_PORTRAIT_TEMPLATE_ID,
+            characterName: "Retrato a Lápiz",
+            petImageUrl: job.petImageUrl || "",
+            secondPetImageUrl: null,
+            petSpecies: "other",
+            fusedResultUrl: list[0].imageUrl,
+            variants: Array.isArray(job.variants) ? (job.variants as any) : [],
+            selectedVariantId: list[0].id,
+            selectedPrintPresetId: selectedSize.id,
+            selectedFrameId: selectedFrame.id,
+            includePetInscription: Boolean(petName.trim()),
+            petInscriptionName: petName.trim(),
+            productSlug: PENCIL_PORTRAIT_PRODUCT_SLUG,
+            updatedAt: new Date().toISOString(),
+          });
 
           try {
             const url = new URL(window.location.href);
@@ -587,17 +597,15 @@ function RetratoALapizStudioContent() {
             url.searchParams.set("step", "2");
             window.history.replaceState({}, "", url.toString());
           } catch {}
-        } else if (job.status === "failed") {
-          if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+        },
+        onFailed: (msg) => {
           setIsGenerating(false);
-          setGenError(
-            job.errorMessage ||
-              "No pudimos completar el retrato a lápiz. Intenta nuevamente.",
-          );
-        }
-      } catch {}
-    }, 1800);
-  }, []);
+          setGenError(msg);
+        },
+      });
+    },
+    [petName, selectedFrame.id, selectedSize.id],
+  );
 
   const handleGeneratePencilPortrait = async () => {
     if (!petImage || isGenerating) return;
@@ -605,6 +613,7 @@ function RetratoALapizStudioContent() {
     setIsGenerating(true);
     setGenProgress(12);
     setGenStatusText("Trazando líneas base en grafito fino...");
+    window.scrollTo({ top: 0, behavior: "smooth" });
 
     try {
       const res = await fetch("/api/generate", {
@@ -917,7 +926,7 @@ function RetratoALapizStudioContent() {
         {/* PASO 1: SUBIR FOTO Y GENERAR RETRATO A LÁPIZ                     */}
         {/* ================================================================ */}
         {step === 1 && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className={`grid grid-cols-1 lg:grid-cols-12 gap-6 items-start ${!isGenerating && petImage ? "pb-24 lg:pb-0" : ""}`}>
             {/* Columna izquierda: Referencia visual real de calidad */}
             <div className="lg:col-span-5 order-2 lg:order-1">
               <div className="bg-white border border-[#E8DEC8] rounded-3xl p-4 sm:p-5 shadow-2xs space-y-3">
@@ -1080,10 +1089,11 @@ function RetratoALapizStudioContent() {
                     )}
 
                     <button
+                      ref={generateCtaRef}
                       type="button"
                       disabled={!petImage || isValidatingPet || isGenerating}
                       onClick={() => void handleGeneratePencilPortrait()}
-                      className="w-full py-3.5 px-6 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] disabled:opacity-50 text-white text-sm font-bold shadow-md flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-[0.99]"
+                      className="w-full py-3.5 px-6 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] disabled:opacity-50 text-white text-sm font-bold shadow-md flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-[0.99] focus:outline-none focus:ring-4 focus:ring-[#174B3D]/25"
                     >
                       <Sparkles className="w-4 h-4 text-[#f0d59c]" />
                       <span>Ver mi Retrato a Lápiz GRATIS</span>
@@ -1094,6 +1104,22 @@ function RetratoALapizStudioContent() {
                       <ShieldCheck className="w-3.5 h-3.5 text-[#174B3D]" />
                       <span>Sin tarjeta · Sin registro · Apruebas el dibujo antes de pedir</span>
                     </div>
+
+                    {/* Barra sticky inferior en mobile cuando ya se subió la foto */}
+                    {petImage && !isValidatingPet && (
+                      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E8DEC8] px-4 py-3 shadow-[0_-10px_28px_rgba(23,75,61,0.12)]">
+                        <button
+                          type="button"
+                          disabled={isGenerating}
+                          onClick={() => void handleGeneratePencilPortrait()}
+                          className="w-full py-3.5 px-5 rounded-full bg-[#174B3D] active:scale-[0.98] text-white text-sm font-bold shadow-md flex items-center justify-center gap-2"
+                        >
+                          <Sparkles className="w-4 h-4 text-[#f0d59c]" />
+                          <span>Ver mi Retrato a Lápiz GRATIS</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    )}
                   </>
                 )}
               </div>

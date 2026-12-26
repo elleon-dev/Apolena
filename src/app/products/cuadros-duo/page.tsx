@@ -73,6 +73,7 @@ import {
   loadSavedCreations,
   upsertSavedCreation,
 } from "@/lib/studio-drafts";
+import { watchGenerationJob } from "@/lib/job-watcher";
 
 interface DuoProposal {
   id: string;
@@ -92,7 +93,8 @@ function CuadrosDuoStudioContent() {
     openDrawer: openCartDrawer,
   } = useCart();
 
-  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stopWatcherRef = useRef<(() => void) | null>(null);
+  const generateCtaRef = useRef<HTMLButtonElement>(null);
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [editingCartItemId, setEditingCartItemId] = useState<string | null>(null);
@@ -415,104 +417,93 @@ function CuadrosDuoStudioContent() {
 
   useEffect(() => {
     return () => {
-      if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+      if (stopWatcherRef.current) stopWatcherRef.current();
     };
+  }, []);
+
+  const focusGenerateCta = useCallback(() => {
+    const el = generateCtaRef.current;
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    try {
+      el.focus({ preventScroll: true });
+    } catch {}
   }, []);
 
   const pollJobStatus = useCallback(
     (jobId: string, charSnapshot: FamousCharacter) => {
-      if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-      let attempts = 0;
+      if (stopWatcherRef.current) stopWatcherRef.current();
 
-      pollTimerRef.current = setInterval(async () => {
-        attempts++;
-        if (attempts > 90) {
-          if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-          setIsGenerating(false);
-          setGenError(
-            "La generación tardó más de lo habitual. Por favor intenta nuevamente.",
-          );
-          return;
-        }
+      stopWatcherRef.current = watchGenerationJob({
+        jobId,
+        onProgress: (progress, stepLabel) => {
+          setGenProgress((prev) => Math.max(prev, progress));
+          if (stepLabel) setGenStatusText(stepLabel);
+        },
+        onCompleted: (job) => {
+          const list: DuoProposal[] = Array.isArray(job.variants)
+            ? job.variants
+                .filter((v) => Boolean(v?.imageUrl))
+                .map((v, idx) => ({
+                  id: String(v.id || `proposal-${idx + 1}`),
+                  label: `Propuesta ${idx + 1}`,
+                  imageUrl: v.imageUrl,
+                }))
+            : job.outputImageUrl
+              ? [
+                  {
+                    id: "proposal-1",
+                    label: "Propuesta 1",
+                    imageUrl: job.outputImageUrl,
+                  },
+                ]
+              : [];
 
-        try {
-          const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
-            cache: "no-store",
-          });
-          if (!res.ok) return;
-          const data = await res.json();
-          const job = data?.job;
-          if (!job) return;
-
-          if (typeof job.progress === "number") {
-            setGenProgress((prev) => Math.max(prev, job.progress));
-          }
-          if (job.currentStep) {
-            setGenStatusText(job.currentStep);
-          }
-
-          if (job.status === "completed") {
-            if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-            const list: DuoProposal[] = Array.isArray(job.variants)
-              ? job.variants
-                  .filter((v: any) => Boolean(v?.imageUrl))
-                  .map((v: any, idx: number) => ({
-                    id: String(v.id || `proposal-${idx + 1}`),
-                    label: `Propuesta ${idx + 1}`,
-                    imageUrl: v.imageUrl,
-                  }))
-              : job.outputImageUrl
-                ? [{ id: "proposal-1", label: "Propuesta 1", imageUrl: job.outputImageUrl }]
-                : [];
-
-            if (list.length === 0) {
-              setIsGenerating(false);
-              setGenError(
-                "No pudimos generar tu Cuadro Dúo esta vez. Intenta con fotos más claras.",
-              );
-              return;
-            }
-
-            setProposals(list);
-            setSelectedProposalIdx(0);
-            setActiveJobId(job.id);
-            setIsGenerating(false);
-            setStep(3);
-
-            upsertSavedCreation({
-              jobId: job.id,
-              characterId: charSnapshot.id,
-              characterName: charSnapshot.name,
-              petImageUrl: job.petImageUrl || "",
-              secondPetImageUrl: job.secondPetImageUrl || null,
-              petSpecies: "other",
-              fusedResultUrl: list[0].imageUrl,
-              variants: Array.isArray(job.variants) ? job.variants : [],
-              selectedVariantId: list[0].id,
-              selectedPrintPresetId: selectedSize.id,
-              selectedFrameId: selectedFrame.id,
-              includePetInscription,
-              petInscriptionName,
-              productSlug: DUO_WALL_ART_PRODUCT_SLUG,
-              updatedAt: new Date().toISOString(),
-            });
-
-            try {
-              const url = new URL(window.location.href);
-              url.searchParams.set("job", job.id);
-              url.searchParams.set("step", "3");
-              window.history.replaceState({}, "", url.toString());
-            } catch {}
-          } else if (job.status === "failed") {
-            if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+          if (list.length === 0) {
             setIsGenerating(false);
             setGenError(
-              job.errorMessage ||
-                "No pudimos completar tu Cuadro Dúo. Intenta nuevamente.",
+              "No pudimos generar tu Cuadro Dúo esta vez. Intenta con fotos más claras.",
             );
+            return;
           }
-        } catch {}
-      }, 1800);
+
+          setProposals(list);
+          setSelectedProposalIdx(0);
+          setActiveJobId(job.id);
+          setIsGenerating(false);
+          setStep(3);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+
+          upsertSavedCreation({
+            jobId: job.id,
+            characterId: charSnapshot.id,
+            characterName: charSnapshot.name,
+            petImageUrl: job.petImageUrl || "",
+            secondPetImageUrl: job.secondPetImageUrl || null,
+            petSpecies: "other",
+            fusedResultUrl: list[0].imageUrl,
+            variants: Array.isArray(job.variants) ? (job.variants as any) : [],
+            selectedVariantId: list[0].id,
+            selectedPrintPresetId: selectedSize.id,
+            selectedFrameId: selectedFrame.id,
+            includePetInscription,
+            petInscriptionName,
+            productSlug: DUO_WALL_ART_PRODUCT_SLUG,
+            updatedAt: new Date().toISOString(),
+          });
+
+          try {
+            const url = new URL(window.location.href);
+            url.searchParams.set("job", job.id);
+            url.searchParams.set("step", "3");
+            window.history.replaceState({}, "", url.toString());
+          } catch {}
+        },
+        onFailed: (msg) => {
+          setIsGenerating(false);
+          setGenError(msg);
+        },
+      });
     },
     [includePetInscription, petInscriptionName, selectedFrame.id, selectedSize.id],
   );
@@ -528,6 +519,7 @@ function CuadrosDuoStudioContent() {
     setIsGenerating(true);
     setGenProgress(12);
     setGenStatusText(`Preparando tu Cuadro Dúo · ${selectedCharacter.name}...`);
+    window.scrollTo({ top: 0, behavior: "smooth" });
 
     const spatialDirective = buildDuoSpatialDirective({
       mode: uploadMode,
@@ -969,7 +961,7 @@ function CuadrosDuoStudioContent() {
         {/* PASO 2: SUBIR FOTOS Y ASIGNAR IZQUIERDA / DERECHA                */}
         {/* ================================================================ */}
         {step === 2 && (
-          <div className="space-y-5">
+          <div className={`space-y-5 ${!isGenerating && canGenerate ? "pb-24 lg:pb-0" : ""}`}>
             {isGenerating ? (
               <div className="max-w-lg mx-auto bg-white border border-[#E8DEC8] rounded-3xl p-8 sm:p-12 text-center space-y-4 shadow-soft">
                 <div className="w-16 h-16 rounded-full bg-[#174B3D]/10 mx-auto flex items-center justify-center">
@@ -1009,6 +1001,7 @@ function CuadrosDuoStudioContent() {
                     setRightPetImage(leftPetImage);
                   }}
                   onToggleSwapGroupSides={setSwapGroupSides}
+                  onReadyToContinue={focusGenerateCta}
                 />
 
                 {genError && (
@@ -1020,10 +1013,11 @@ function CuadrosDuoStudioContent() {
 
                 <div className="max-w-xl mx-auto space-y-2.5 pt-1">
                   <button
+                    ref={generateCtaRef}
                     type="button"
                     disabled={!canGenerate || isGenerating}
                     onClick={() => void handleGenerateDuoPortrait()}
-                    className="w-full py-4 px-6 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] disabled:opacity-50 text-white text-sm font-bold shadow-md flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-[0.99]"
+                    className="w-full py-4 px-6 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] disabled:opacity-50 text-white text-sm font-bold shadow-md flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-[0.99] focus:outline-none focus:ring-4 focus:ring-[#174B3D]/25"
                   >
                     <Sparkles className="w-4 h-4 text-[#f0d59c]" />
                     <span>Ver mi Cuadro Dúo GRATIS</span>
@@ -1034,6 +1028,22 @@ function CuadrosDuoStudioContent() {
                     <span>Sin tarjeta · Sin registro · Apruebas el resultado antes de pedir</span>
                   </div>
                 </div>
+
+                {/* Barra sticky inferior en mobile cuando ya están listas las fotos */}
+                {canGenerate && (
+                  <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E8DEC8] px-4 py-3 shadow-[0_-10px_28px_rgba(23,75,61,0.12)]">
+                    <button
+                      type="button"
+                      disabled={isGenerating}
+                      onClick={() => void handleGenerateDuoPortrait()}
+                      className="w-full py-3.5 px-5 rounded-full bg-[#174B3D] active:scale-[0.98] text-white text-sm font-bold shadow-md flex items-center justify-center gap-2"
+                    >
+                      <Sparkles className="w-4 h-4 text-[#f0d59c]" />
+                      <span>Ver mi Cuadro Dúo GRATIS</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
               </>
             )}
           </div>

@@ -4,6 +4,8 @@ import { getSessionUser, isAdminRole } from "@/lib/auth";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
 import type { GenerationJobSettings } from "@/lib/types";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(
   req: NextRequest,
   { params }: { params: { id: string } },
@@ -52,10 +54,17 @@ export async function GET(
     settings: job.settings ? publicSettings : undefined,
   };
 
-  return NextResponse.json({
-    success: true,
-    job: safeClientJob,
-  });
+  return NextResponse.json(
+    {
+      success: true,
+      job: safeClientJob,
+    },
+    {
+      headers: {
+        "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+      },
+    },
+  );
 }
 
 export async function PATCH(

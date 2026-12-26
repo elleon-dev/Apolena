@@ -150,6 +150,17 @@ function mapDbRowToJob(row: {
  * so completed creations, watermarked variants, and user customizations survive page refreshes.
  */
 export async function saveJob(job: GenerationJob): Promise<void> {
+  // Never let a stale non-terminal progress callback regress a completed/failed job
+  const existingInMem = localJobs.get(job.id);
+  if (
+    existingInMem &&
+    (existingInMem.status === "completed" || existingInMem.status === "failed") &&
+    job.status !== "completed" &&
+    job.status !== "failed"
+  ) {
+    return;
+  }
+
   localJobs.set(job);
 
   if (!isDatabaseAvailable() || !isUuid(job.id)) {
@@ -262,14 +273,21 @@ export async function saveJob(job: GenerationJob): Promise<void> {
 }
 
 /**
- * Retrieves a job by ID (live memory first, then PostgreSQL for full refresh/cross-session persistence)
+ * Retrieves a job by ID.
+ * When a job is still in-progress in local memory, checks PostgreSQL too so
+ * cross-instance serverless completions on Vercel are observed immediately.
  */
 export async function getJobById(id: string): Promise<GenerationJob | null> {
   const localJob = localJobs.get(id);
-  if (localJob) return localJob;
+  if (
+    localJob &&
+    (localJob.status === "completed" || localJob.status === "failed")
+  ) {
+    return localJob;
+  }
 
   if (!isDatabaseAvailable() || !isUuid(id)) {
-    return null;
+    return localJob || null;
   }
 
   try {
@@ -277,13 +295,24 @@ export async function getJobById(id: string): Promise<GenerationJob | null> {
       where: { id },
     });
     if (row) {
-      return mapDbRowToJob(row);
+      const dbJob = mapDbRowToJob(row);
+      const dbIsTerminal =
+        dbJob.status === "completed" || dbJob.status === "failed";
+      if (
+        !localJob ||
+        dbIsTerminal ||
+        (dbJob.progress ?? 0) > (localJob.progress ?? 0)
+      ) {
+        localJobs.set(dbJob);
+        return dbJob;
+      }
+      return localJob;
     }
   } catch (err) {
     console.warn("Prisma getJobById warning:", err);
   }
 
-  return null;
+  return localJob || null;
 }
 
 /**

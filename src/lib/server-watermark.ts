@@ -298,28 +298,42 @@ export async function protectAndStoreJobVariants(
   watermarkedOutputUrl: string;
   watermarkedVariants: typeof variants;
   masterOutputUrl: string;
+  masterVariants: Record<string, string>;
 }> {
   loadVaultFromDisk();
 
   const masterMap: Record<string, string> = {};
   const watermarkedMap: Record<string, string> = {};
-  const watermarkedVariants: typeof variants = [];
 
-  for (const v of variants) {
-    // Keep the master at native resolution with near-lossless quality for 300 DPI printing
-    const cleanMasterUrl =
-      (await externalizeBase64Image(v.imageUrl, "artworks", {
-        maxDimension: 4096,
-        quality: 95,
-      })) || v.imageUrl;
-    masterMap[v.id] = cleanMasterUrl;
-    const wmUrl = await burnServerSideWatermark(v.imageUrl);
-    watermarkedMap[v.id] = wmUrl;
-    watermarkedVariants.push({
-      ...v,
-      imageUrl: wmUrl,
-    });
-  }
+  // Process all variants AND (master upload + preview watermark) in parallel to cut post-processing time ~3x
+  const processed = await Promise.all(
+    variants.map(async (v) => {
+      const [cleanMasterResolved, wmUrl] = await Promise.all([
+        externalizeBase64Image(v.imageUrl, "artworks", {
+          maxDimension: 4096,
+          quality: 95,
+        }),
+        burnServerSideWatermark(v.imageUrl),
+      ]);
+      const cleanMasterUrl = cleanMasterResolved || v.imageUrl;
+      return {
+        variant: v,
+        cleanMasterUrl,
+        wmUrl,
+      };
+    }),
+  );
+
+  const watermarkedVariants: typeof variants = processed.map(
+    ({ variant, cleanMasterUrl, wmUrl }) => {
+      masterMap[variant.id] = cleanMasterUrl;
+      watermarkedMap[variant.id] = wmUrl;
+      return {
+        ...variant,
+        imageUrl: wmUrl,
+      };
+    },
+  );
 
   memoryVault.set(jobId, {
     jobId,
@@ -338,6 +352,7 @@ export async function protectAndStoreJobVariants(
     watermarkedOutputUrl: firstWm,
     watermarkedVariants,
     masterOutputUrl: firstMaster,
+    masterVariants: masterMap,
   };
 }
 

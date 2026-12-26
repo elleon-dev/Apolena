@@ -1887,10 +1887,10 @@ export async function runMultiModelFusionPipeline(
     if (variants.length >= 1) {
       const count = variants.length;
       onProgress?.(
-        100,
+        92,
         count > 1
-          ? `¡${count} propuestas artísticas listas!`
-          : "¡Tu retrato artístico está listo!",
+          ? `¡${count} propuestas artísticas listas! Preparando vista previa...`
+          : "¡Retrato listo! Preparando vista previa...",
         "finishing",
       );
       const executionSeconds = parseFloat(

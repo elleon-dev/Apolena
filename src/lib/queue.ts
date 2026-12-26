@@ -13,6 +13,7 @@ import {
 import { runMultiModelFusionPipeline } from "./ai-providers";
 import { saveJob, localJobs } from "./supabase";
 import { protectAndStoreJobVariants } from "./server-watermark";
+import { runInBackground } from "./vercel-wait-until";
 
 export interface EnqueueJobParams {
   jobId: string;
@@ -69,6 +70,8 @@ export async function processGenerationJob(jobId: string): Promise<void> {
       : (await getWallArtCharacterById(job.templateId)) || FAMOUS_CHARACTERS[0];
   const apiKeys = jobApiKeysMap.get(jobId);
 
+  let isFinished = false;
+
   try {
     // 1. Processing
     await saveJob({
@@ -91,6 +94,14 @@ export async function processGenerationJob(jobId: string): Promise<void> {
       species: job.species,
       apiKeys,
       onProgress: async (progress, stepLabel, stage) => {
+        if (isFinished) return;
+        const currentJob = localJobs.get(jobId) || job;
+        if (
+          currentJob.status === "completed" ||
+          currentJob.status === "failed"
+        ) {
+          return;
+        }
         const statusMap: Record<string, GenerationJob["status"]> = {
           analyzing: "processing",
           lighting: "processing",
@@ -98,18 +109,26 @@ export async function processGenerationJob(jobId: string): Promise<void> {
           upscaling: "upscaling",
           finishing: "processing",
         };
+        const cappedProgress = Math.min(92, Math.max(currentJob.progress || 10, progress));
 
-        const currentJob = localJobs.get(jobId) || job;
         await saveJob({
           ...currentJob,
           status: statusMap[stage] || "processing",
-          progress,
+          progress: cappedProgress,
           currentStep: stepLabel,
         });
       },
     });
 
-    // 3. Burn server-side Apolena watermark onto client previews and lock clean HD masters in server vault
+    // 3. Burn server-side Apolena watermark onto client previews and lock clean HD masters in server vault (in parallel)
+    const preWatermarkJob = localJobs.get(jobId) || job;
+    await saveJob({
+      ...preWatermarkJob,
+      status: "processing",
+      progress: 94,
+      currentStep: "Aplicando acabado de galería a tus propuestas...",
+    });
+
     const protectedArt = await protectAndStoreJobVariants(
       jobId,
       result.variants,
@@ -124,7 +143,12 @@ export async function processGenerationJob(jobId: string): Promise<void> {
     );
 
     // 4. Completed (client receives only watermarked previews; hdOutputImageUrl is stored in DB/vault for workshop & post-payment unlock)
+    isFinished = true;
     const currentJob = localJobs.get(jobId) || job;
+    const mergedSettings = {
+      ...(currentJob.settings || {}),
+      master_variants: protectedArt.masterVariants,
+    };
     await saveJob({
       ...currentJob,
       status: "completed",
@@ -133,6 +157,7 @@ export async function processGenerationJob(jobId: string): Promise<void> {
       outputImageUrl: protectedArt.watermarkedOutputUrl,
       hdOutputImageUrl: protectedArt.masterOutputUrl,
       variants: protectedArt.watermarkedVariants,
+      settings: mergedSettings as GenerationJobSettings,
       modelUsed: result.modelUsed,
       executionSeconds: result.executionSeconds,
       isSimulation: result.isSimulation ?? false,
@@ -145,6 +170,7 @@ export async function processGenerationJob(jobId: string): Promise<void> {
       `[QueueWorker] Job ${jobId} (${result.modelUsed}) finished in ${result.executionSeconds}s`,
     );
   } catch (error: any) {
+    isFinished = true;
     jobApiKeysMap.delete(jobId);
     jobExtraPetImagesMap.delete(jobId);
     console.error(`[QueueWorker] Job ${jobId} failed:`, error);
@@ -192,11 +218,9 @@ export async function enqueueJob(
 
   await saveJob(newJob);
 
-  setTimeout(() => {
-    processGenerationJob(params.jobId).catch((err) => {
-      console.error(`Error processing job ${params.jobId}:`, err);
-    });
-  }, 100);
+  // Register background execution with Vercel waitUntil so Serverless never freezes
+  // the pipeline after HTTP 202 is sent.
+  runInBackground(processGenerationJob(params.jobId));
 
   return newJob;
 }
