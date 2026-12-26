@@ -1,6 +1,8 @@
 import dynamic from "next/dynamic";
 import Header from "@/components/Header";
 import BannerCarousel from "@/components/BannerCarousel";
+import HomeProductsStripSection from "@/components/HomeProductsStripSection";
+import HomeFormatsShowcaseSection from "@/components/HomeFormatsShowcaseSection";
 import StyleSelectionSection from "@/components/StyleSelectionSection";
 import HomeFinalCtaSection from "@/components/HomeFinalCtaSection";
 import HomePaymentMethodsSection from "@/components/HomePaymentMethodsSection";
@@ -32,9 +34,6 @@ const GoogleReviewsSection = dynamic(
 const StepsSection = dynamic(() => import("@/components/StepsSection"));
 const HomePromoBannerSection = dynamic(
   () => import("@/components/HomePromoBannerSection"),
-);
-const FotolienzoHomeSection = dynamic(
-  () => import("@/components/FotolienzoHomeSection"),
 );
 const HolidayCampaignBanner = dynamic(
   () => import("@/components/HolidayCampaignBanner"),
@@ -117,7 +116,11 @@ function extractHomeActivePromos(
   products: ProductRecord[],
 ): HomeActivePromoProduct[] {
   const specs: Array<{
-    slug: "cuadros-personalizados" | "fotolienzo";
+    slug:
+      | "cuadros-personalizados"
+      | "cuadros-duo"
+      | "retrato-a-lapiz"
+      | "fotolienzo";
     href: string;
     title: string;
     shortTitle: string;
@@ -129,7 +132,23 @@ function extractHomeActivePromos(
       title: "Estilos Personalizados",
       shortTitle: "Estilos Personalizados",
       subtitle:
-        "Convierte la foto de tu mascota en una obra artística única en más de 20 estilos.",
+        "Convierte la foto de tu mascota en una obra artística única en más de 30 estilos.",
+    },
+    {
+      slug: "cuadros-duo",
+      href: "/products/cuadros-duo",
+      title: "Cuadros Dúo (2 Mascotas)",
+      shortTitle: "Cuadros Dúo",
+      subtitle:
+        "Junta a tus 2 mascotas en un solo lienzo artístico eligiendo el lado de cada una.",
+    },
+    {
+      slug: "retrato-a-lapiz",
+      href: "/products/retrato-a-lapiz",
+      title: "Retrato a Lápiz",
+      shortTitle: "Retrato a Lápiz",
+      subtitle:
+        "Dibujo hiperrealista a grafito fiel a tu foto real con nombre y dedicatoria gratis.",
     },
     {
       slug: "fotolienzo",
@@ -269,6 +288,12 @@ export default async function Home() {
       p.slug === "cuadros-personalizados" ||
       p.slug === "personalized-wall-art",
   );
+  const duoProduct = products.find(
+    (p) => p.slug === "cuadros-duo" || p.product_type === "cuadros_duo",
+  );
+  const pencilProduct = products.find(
+    (p) => p.slug === "retrato-a-lapiz" || p.product_type === "retrato_lapiz",
+  );
   const fotolienzoProduct = products.find((p) => p.slug === "fotolienzo");
 
   const rawCharacters = Array.isArray(
@@ -291,11 +316,17 @@ export default async function Home() {
   const activePromos = extractHomeActivePromos(products);
   const wallArtPromo =
     activePromos.find((p) => p.slug === "cuadros-personalizados") || null;
+  const duoPromo =
+    activePromos.find((p) => p.slug === "cuadros-duo") || null;
+  const pencilPromo =
+    activePromos.find((p) => p.slug === "retrato-a-lapiz") || null;
   const fotolienzoPromo =
     activePromos.find((p) => p.slug === "fotolienzo") || null;
   const heroPromo = wallArtPromo || activePromos[0] || null;
 
   const wallArtBaseFromPrice = resolveBaseFromPrice(wallArtProduct);
+  const duoBaseFromPrice = resolveBaseFromPrice(duoProduct);
+  const pencilBaseFromPrice = resolveBaseFromPrice(pencilProduct);
   const fotolienzoBaseFromPrice = resolveBaseFromPrice(fotolienzoProduct);
 
   const wallArtEffectiveFromPrice =
@@ -303,6 +334,19 @@ export default async function Home() {
   const wallArtOriginalFromPrice =
     wallArtPromo && wallArtPromo.originalFromPricePen > wallArtPromo.fromPricePen
       ? wallArtPromo.originalFromPricePen
+      : null;
+
+  const duoEffectiveFromPrice = duoPromo?.fromPricePen ?? duoBaseFromPrice;
+  const duoOriginalFromPrice =
+    duoPromo && duoPromo.originalFromPricePen > duoPromo.fromPricePen
+      ? duoPromo.originalFromPricePen
+      : null;
+
+  const pencilEffectiveFromPrice =
+    pencilPromo?.fromPricePen ?? pencilBaseFromPrice;
+  const pencilOriginalFromPrice =
+    pencilPromo && pencilPromo.originalFromPricePen > pencilPromo.fromPricePen
+      ? pencilPromo.originalFromPricePen
       : null;
 
   const fotolienzoEffectiveFromPrice =
@@ -343,7 +387,66 @@ export default async function Home() {
         }
       />
 
-      {/* 2. Catálogo de Estilos IA (Deseo inmediato + 1 toque directo al Paso 2, 0 KB Swiper) */}
+      {/* 1B. Tira compacta de los 4 formatos oficiales (estilo Crown & Paw · 0 KB JS cliente) */}
+      <HomeProductsStripSection
+        items={[
+          {
+            slug: "cuadros-personalizados",
+            href: "/products/cuadros-personalizados",
+            title: "Estilos Personalizados",
+            subtitle: "1 mascota · 30+ personajes icónicos",
+            badge: "Más elegido",
+            badgeTone: "featured",
+            imageSrc: "/images/services/estilos-personalizados.jpg",
+            imageAlt: "Estilos Personalizados de mascotas en lienzo Apolena",
+            fromPricePen: wallArtEffectiveFromPrice,
+            originalFromPricePen: wallArtOriginalFromPrice,
+            promoBadgeLabel: wallArtPromo?.badgeLabel || null,
+          },
+          {
+            slug: "cuadros-duo",
+            href: "/products/cuadros-duo",
+            title: "Cuadros Dúo",
+            subtitle: "2 mascotas juntas · Elige su lado",
+            badge: "2 Mascotas",
+            badgeTone: "duo",
+            imageSrc: "/images/services/cuadros-duo.webp",
+            imageAlt: "Cuadro Dúo de dos mascotas juntas Apolena",
+            fromPricePen: duoEffectiveFromPrice,
+            originalFromPricePen: duoOriginalFromPrice,
+            promoBadgeLabel: duoPromo?.badgeLabel || null,
+          },
+          {
+            slug: "retrato-a-lapiz",
+            href: "/products/retrato-a-lapiz",
+            title: "Retrato a Lápiz",
+            subtitle: "Grafito fiel + dedicatoria gratis",
+            badge: "Nuevo",
+            badgeTone: "new",
+            imageSrc: "/images/services/retrato-a-lapiz.webp",
+            imageAlt: "Retrato a Lápiz grafito hiperrealista de mascota Apolena",
+            fromPricePen: pencilEffectiveFromPrice,
+            originalFromPricePen: pencilOriginalFromPrice,
+            promoBadgeLabel: pencilPromo?.badgeLabel || null,
+          },
+          {
+            slug: "fotolienzo",
+            href: "/products/fotolienzo",
+            title: "Fotolienzo",
+            subtitle: "Tu foto original en canvas 300 DPI",
+            badge: "Tu foto",
+            badgeTone: "classic",
+            imageSrc: "/images/services/fotolienzo.jpg",
+            imageAlt: "Fotolienzo personalizado con foto original Apolena",
+            imageObjectPosition: "object-top",
+            fromPricePen: fotolienzoEffectiveFromPrice,
+            originalFromPricePen: fotolienzoOriginalFromPrice,
+            promoBadgeLabel: fotolienzoPromo?.badgeLabel || null,
+          },
+        ]}
+      />
+
+      {/* 2. Catálogo de Estilos (Deseo inmediato + 1 toque directo al Paso 2, 0 KB Swiper) */}
       <StyleSelectionSection
         initialCharacters={leanHomeCharacters}
         initialCategories={catalogCategories}
@@ -379,12 +482,71 @@ export default async function Home() {
         <HolidayCampaignBanner />
       )}
 
-      {/* 7. Fotolienzo Personalizado (captura al segmento "foto real sin IA" con precio transparente) */}
-      <FotolienzoHomeSection
-        fromPricePen={fotolienzoEffectiveFromPrice}
-        originalFromPricePen={fotolienzoOriginalFromPrice}
-        promoBadgeLabel={fotolienzoPromo?.badgeLabel || null}
-        promoCampaignLabel={fotolienzoPromo?.campaignLabel || null}
+      {/* 7. Más formas de inmortalizar a tus mascotas: Cuadros Dúo, Retrato a Lápiz y Fotolienzo (0 KB JS cliente) */}
+      <HomeFormatsShowcaseSection
+        items={[
+          {
+            slug: "cuadros-duo",
+            href: "/products/cuadros-duo",
+            badge: "Nuevo · 2 Mascotas",
+            badgeTone: "duo",
+            title: "Cuadros Dúo",
+            tagline: "Dos compañeros en una sola obra",
+            description:
+              "Junta a tus 2 mascotas en un mismo lienzo artístico eligiendo entre 8 colecciones exclusivas para dúos.",
+            highlights: [
+              "Sube 2 fotos separadas o 1 foto con ambas",
+              "Elige qué mascota va a la izquierda y derecha",
+            ],
+            ctaLabel: "Crear Cuadro Dúo GRATIS",
+            imageSrc: "/images/services/cuadros-duo.webp",
+            imageAlt: "Cuadro Dúo personalizado de dos mascotas juntas Apolena",
+            fromPricePen: duoEffectiveFromPrice,
+            originalFromPricePen: duoOriginalFromPrice,
+            promoBadgeLabel: duoPromo?.badgeLabel || null,
+          },
+          {
+            slug: "retrato-a-lapiz",
+            href: "/products/retrato-a-lapiz",
+            badge: "Nuevo · Grafito",
+            badgeTone: "new",
+            title: "Retrato a Lápiz",
+            tagline: "Dibujo hiperrealista fiel a tu foto",
+            description:
+              "Conserva su pose y mirada real (1 o más mascotas juntas) en grafito fino sobre fondo blanco puro, sin disfraces.",
+            highlights: [
+              "Nombre caligráfico + dedicatoria gratis",
+              "Recorta y enfoca tu foto antes de dibujar",
+            ],
+            ctaLabel: "Probar Retrato a Lápiz GRATIS",
+            imageSrc: "/images/services/retrato-a-lapiz.webp",
+            imageAlt: "Retrato a Lápiz de mascota con nombre y dedicatoria Apolena",
+            fromPricePen: pencilEffectiveFromPrice,
+            originalFromPricePen: pencilOriginalFromPrice,
+            promoBadgeLabel: pencilPromo?.badgeLabel || null,
+          },
+          {
+            slug: "fotolienzo",
+            href: "/products/fotolienzo",
+            badge: "Tu foto original",
+            badgeTone: "classic",
+            title: "Fotolienzo Personalizado",
+            tagline: "Tu recuerdo favorito en canvas 300 DPI",
+            description:
+              "Imprimimos tu fotografía real tal cual sobre lienzo 100% algodón en bastidor 3D o marcos de galería.",
+            highlights: [
+              "Adaptación vertical, horizontal o cuadrada",
+              "Vista previa instantánea en sala a escala real",
+            ],
+            ctaLabel: "Subir mi fotografía",
+            imageSrc: "/images/services/fotolienzo.jpg",
+            imageAlt: "Fotolienzo personalizado con fotografía real en sala Apolena",
+            imageObjectPosition: "object-top",
+            fromPricePen: fotolienzoEffectiveFromPrice,
+            originalFromPricePen: fotolienzoOriginalFromPrice,
+            promoBadgeLabel: fotolienzoPromo?.badgeLabel || null,
+          },
+        ]}
       />
 
       {/* 8. Preguntas Frecuentes Orientadas a Objeciones (con precios reales por medida y WA dinámico) */}

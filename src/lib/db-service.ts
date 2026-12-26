@@ -22,6 +22,7 @@ import {
   DEFAULT_DUO_WALL_ART_PRODUCT_ID,
   DUO_WALL_ART_PRODUCT_SLUG,
   DUO_WALL_ART_PRODUCT_TYPE,
+  isDuoCharacterId,
 } from "./duo-wall-art";
 import {
   inferCharacterCategory,
@@ -1472,9 +1473,10 @@ export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
             row.lifestyle_preview_url || "",
           ]),
         );
-        if (charRows.length > 0) {
+        const singlePetRows = charRows.filter((c) => !isDuoCharacterId(c.slug));
+        if (singlePetRows.length > 0) {
           const sortedRows = sortCharactersByPriority(
-            charRows.map((c) => ({ ...c, id: c.slug, createdAt: c.created_at })),
+            singlePetRows.map((c) => ({ ...c, id: c.slug, createdAt: c.created_at })),
             engagementMap,
             pinnedSlugs,
           );
@@ -2056,9 +2058,33 @@ export async function updateProductCustomizationConfig(
 
   if (isDatabaseConfigured()) {
     try {
-      if (updates.customization_config?.characters) {
+      const isUuid =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          productId,
+        );
+      let existingRow = isUuid
+        ? await prisma.product.findUnique({ where: { id: productId } })
+        : await prisma.product.findUnique({ where: { slug: productId } });
+
+      if (!existingRow) {
+        existingRow = await prisma.product.findUnique({
+          where: { slug: DEFAULT_WALL_ART_PRODUCT.slug },
+        });
+      }
+
+      const isTargetWallArt = isWallArtProductSlug(existingRow?.slug);
+      const isTargetFotolienzoOrPencil =
+        isFotolienzoProductSlug(existingRow?.slug) ||
+        isPencilPortraitProductSlug(existingRow?.slug);
+
+      // IMPORTANTE: Solo sincronizar la tabla relacional `character_templates` cuando se actualiza
+      // el producto `cuadros-personalizados` (1 mascota). Jamás sobrescribirla al guardar Cuadros Dúo,
+      // Fotolienzo o Retrato a Lápiz.
+      if (isTargetWallArt && updates.customization_config?.characters) {
         try {
-          const chars = updates.customization_config.characters;
+          const chars = updates.customization_config.characters.filter(
+            (ch) => !isDuoCharacterId(ch.id),
+          );
           const currentSlugs = new Set<string>();
 
           for (let i = 0; i < chars.length; i++) {
@@ -2139,24 +2165,9 @@ export async function updateProductCustomizationConfig(
         }
       }
 
-      const isUuid =
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-          productId,
-        );
-      let existingRow = isUuid
-        ? await prisma.product.findUnique({ where: { id: productId } })
-        : await prisma.product.findUnique({ where: { slug: productId } });
-
-      if (!existingRow) {
-        existingRow = await prisma.product.findUnique({
-          where: { slug: DEFAULT_WALL_ART_PRODUCT.slug },
-        });
-      }
-
-      const isTargetFotolienzo = isFotolienzoProductSlug(existingRow?.slug);
       const nextCustomizationConfig =
         updates.customization_config !== undefined
-          ? isTargetFotolienzo
+          ? isTargetFotolienzoOrPencil
             ? { ...updates.customization_config, characters: [] }
             : updates.customization_config
           : undefined;

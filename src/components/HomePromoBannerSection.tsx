@@ -7,7 +7,11 @@ import { ArrowRight, Clock, Sparkles } from "lucide-react";
 import { parseDiscountEndTimestamp } from "@/lib/pricing-discounts";
 
 export interface HomeActivePromoProduct {
-  slug: "cuadros-personalizados" | "fotolienzo";
+  slug:
+    | "cuadros-personalizados"
+    | "cuadros-duo"
+    | "retrato-a-lapiz"
+    | "fotolienzo";
   href: string;
   title: string;
   shortTitle: string;
