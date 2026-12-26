@@ -359,17 +359,8 @@ function ProductsCatalogContent() {
               {filteredCoreProducts.map((item) => {
                 const Icon = item.icon;
                 const catalogProduct = productBySlug.get(item.slug);
-                const fallbackRef =
-                  item.slug === "retrato-a-lapiz"
-                    ? productBySlug.get("fotolienzo")
-                    : undefined;
                 const pricing = getStartingPrice(
-                  catalogProduct?.customization_config?.pricingDiscount?.enabled
-                    ? catalogProduct
-                    : fallbackRef?.customization_config?.pricingDiscount
-                          ?.enabled
-                      ? fallbackRef
-                      : catalogProduct,
+                  catalogProduct,
                   item.fallbackPricePen,
                 );
 

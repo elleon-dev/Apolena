@@ -405,4 +405,121 @@ describe("payments/authoritative-quote", () => {
     vi.advanceTimersByTime(16 * 60 * 1000);
     expect(verifyQuoteToken(q.quoteToken)).toBe(false);
   });
+
+  it("quotes mixed 4-product carts independently (only products with their own active promo receive catalog discount)", async () => {
+    const baseProducts = buildMockProducts();
+    const withFourProducts = [
+      {
+        ...baseProducts[0],
+        customization_config: {
+          ...baseProducts[0].customization_config,
+          pricingDiscount: {
+            enabled: true,
+            type: "percentage",
+            value: 30,
+            campaignLabel: "Promo De Lanzamiento",
+            allowCouponStacking: false,
+            scope: "all",
+            sizeIds: [],
+          },
+        },
+      },
+      {
+        ...baseProducts[1],
+        customization_config: {
+          ...baseProducts[1].customization_config,
+          pricingDiscount: {
+            enabled: true,
+            type: "percentage",
+            value: 30,
+            campaignLabel: "Promo De Lanzamiento",
+            allowCouponStacking: false,
+            scope: "all",
+            sizeIds: [],
+          },
+        },
+      },
+      {
+        id: "prod-pencil",
+        slug: "retrato-a-lapiz",
+        product_type: "retrato_lapiz",
+        title: "Retrato a Lápiz",
+        customization_config: {
+          sizes: [
+            { id: "size-40x60", name: "40x60", pricePen: 210, isAvailable: true },
+          ],
+          frames: [
+            { id: "frame-black", name: "Negro", priceModifierPen: 45 },
+          ],
+          finishes: [{ id: "full-bleed", priceModifierPen: 0 }],
+          pricingDiscount: null,
+        },
+      },
+      {
+        id: "prod-duo",
+        slug: "cuadros-duo",
+        product_type: "cuadros_duo",
+        title: "Cuadros Dúo (2 Mascotas)",
+        customization_config: {
+          sizes: [
+            { id: "size-40x60", name: "40x60", pricePen: 240, isAvailable: true },
+          ],
+          frames: [
+            { id: "frame-natural", name: "Natural", priceModifierPen: 45 },
+          ],
+          finishes: [{ id: "full-bleed", priceModifierPen: 0 }],
+          pricingDiscount: null,
+        },
+      },
+    ];
+    mocks.getProducts.mockResolvedValue(withFourProducts);
+
+    const quote = await computeAuthoritativeCheckoutQuote({
+      items: [
+        {
+          product_id: "prod-fotolienzo",
+          quantity: 1,
+          customizations: {
+            product_type: "fotolienzo",
+            size_id: "size-30x40",
+            frame_id: "canvas-bastidor",
+          },
+        },
+        {
+          product_id: "prod-pencil",
+          quantity: 1,
+          customizations: {
+            product_type: "retrato_lapiz",
+            size_id: "size-40x60",
+            frame_id: "frame-black",
+          },
+        },
+        {
+          product_id: "prod-duo",
+          quantity: 1,
+          customizations: {
+            product_type: "cuadros_duo",
+            size_id: "size-40x60",
+            frame_id: "frame-natural",
+          },
+        },
+      ],
+      department: "Callao",
+    });
+
+    // Fotolienzo: 180 * 0.70 = 126 (promo -54)
+    // Retrato a Lápiz (sin promo propia): 210 + 45 = 255
+    // Cuadros Dúo (sin promo propia): 240 + 45 = 285
+    // Shipping Callao (provincia): +20
+    expect(quote.itemsSummary).toHaveLength(3);
+    expect(quote.itemsSummary[0].unitPricePen).toBe(126);
+    expect(quote.itemsSummary[0].catalogDiscountPen).toBe(54);
+    expect(quote.itemsSummary[1].unitPricePen).toBe(255);
+    expect(quote.itemsSummary[1].catalogDiscountPen).toBe(0);
+    expect(quote.itemsSummary[2].unitPricePen).toBe(285);
+    expect(quote.itemsSummary[2].catalogDiscountPen).toBe(0);
+    expect(quote.subtotalPen).toBe(666);
+    expect(quote.shippingCostPen).toBe(20);
+    expect(quote.totalPen).toBe(686);
+  });
 });

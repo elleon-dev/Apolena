@@ -256,11 +256,7 @@ export async function fetchHeaderCatalogSnapshot(): Promise<HeaderCatalogSnapsho
       const estilosPrice = resolveProductStartingPrice(wallArt, 160);
       const duoPrice = resolveProductStartingPrice(duoProduct, 190);
       const fotolienzoPrice = resolveProductStartingPrice(fotolienzo, 160);
-      const lapizPrice = lapiz?.customization_config?.pricingDiscount?.enabled
-        ? resolveProductStartingPrice(lapiz, 160)
-        : fotolienzo?.customization_config?.pricingDiscount?.enabled
-          ? fotolienzoPrice
-          : resolveProductStartingPrice(lapiz, 160);
+      const lapizPrice = resolveProductStartingPrice(lapiz, 160);
 
       const dbChars: FamousCharacter[] = Array.isArray(
         wallArt?.customization_config?.characters,

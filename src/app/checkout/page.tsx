@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState, Suspense } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm, type FieldErrors } from "react-hook-form";
@@ -192,6 +192,7 @@ function CheckoutContent() {
     items: cartItems,
     coupon: cartCoupon,
     isHydrated: isCartHydrated,
+    updateItem: updateCartItem,
     updateQuantity: updateCartQuantity,
     removeItem: removeCartItem,
     addItem: addCartItem,
@@ -199,6 +200,7 @@ function CheckoutContent() {
     clearCart,
   } = useCart();
   const hasHydratedCartCouponRef = useRef(false);
+  const lastSyncedQuoteKeyRef = useRef<string | null>(null);
 
   const [draft, setDraft] = useState<CheckoutDraft>(DEFAULT_DRAFT);
   const [shippingRates, setShippingRates] = useState<{
@@ -715,6 +717,182 @@ function CheckoutContent() {
     setCartCoupon,
   ]);
 
+  // Revalidación autoritativa en vivo de precios, promociones y tarifas de envío
+  // contra POST /api/payments/quote para garantizar paridad 100% entre UI y cobro real
+  const applyAuthoritativeQuoteToCart = useCallback(
+    (quoteData: any, targetDepartment: string) => {
+      if (!quoteData || !Array.isArray(quoteData.itemsSummary)) return false;
+      let didUpdateAny = false;
+
+      if (cartItems.length > 0) {
+        quoteData.itemsSummary.forEach((srv: any) => {
+          const idx = typeof srv?.index === "number" ? srv.index : -1;
+          const localItem = idx >= 0 ? cartItems[idx] : undefined;
+          if (!localItem) return;
+
+          const srvUnit = Number(srv.unitPricePen);
+          const srvOrigSize = Number(srv.originalSizePricePen);
+          const srvCatDisc = Number(srv.catalogDiscountPen || 0);
+          const srvCatLabel = srv.catalogDiscountLabel || null;
+          const srvStack = srv.allowCouponStacking !== false;
+          const srvFramePrice = Number(srv.framePricePen || 0);
+
+          if (!Number.isFinite(srvUnit)) return;
+
+          const localUnit = Number(localItem.unit_price || 0);
+          const localCatDisc = Number(
+            localItem.customizations?.catalog_discount_pen || 0,
+          );
+          const localStack =
+            localItem.customizations?.allow_coupon_stacking !== false;
+          const localOrigSize = Number(
+            localItem.customizations?.original_size_price_pen || 0,
+          );
+
+          const needsUpdate =
+            Math.abs(localUnit - srvUnit) > 0.005 ||
+            Math.abs(localCatDisc - srvCatDisc) > 0.005 ||
+            localStack !== srvStack ||
+            (Number.isFinite(srvOrigSize) &&
+              srvOrigSize > 0 &&
+              Math.abs(localOrigSize - srvOrigSize) > 0.005);
+
+          if (needsUpdate) {
+            didUpdateAny = true;
+            updateCartItem(
+              localItem.id,
+              {
+                product_id: srv.productId || localItem.product_id,
+                generation_job_id: localItem.generation_job_id,
+                selected_variant_id: localItem.selected_variant_id,
+                pet_photo_url: localItem.pet_photo_url,
+                generated_art_url: localItem.generated_art_url,
+                unit_price: srvUnit,
+                quantity: localItem.quantity,
+                customizations: {
+                  ...localItem.customizations,
+                  frame_price_pen: srvFramePrice,
+                  catalog_discount_pen: srvCatDisc,
+                  catalog_discount_label: srvCatDisc > 0 ? srvCatLabel : null,
+                  allow_coupon_stacking: srvStack,
+                  original_size_price_pen:
+                    Number.isFinite(srvOrigSize) && srvOrigSize > 0
+                      ? srvOrigSize
+                      : localItem.customizations?.original_size_price_pen,
+                },
+              },
+              { openDrawer: false },
+            );
+          }
+        });
+      } else if (quoteData.itemsSummary[0]) {
+        const srv = quoteData.itemsSummary[0];
+        const srvUnit = Number(srv.unitPricePen);
+        const srvCatDisc = Number(srv.catalogDiscountPen || 0);
+        const srvStack = srv.allowCouponStacking !== false;
+        if (
+          Number.isFinite(srvUnit) &&
+          (Math.abs(Number(draft.unit_price || 0) - srvUnit) > 0.005 ||
+            Math.abs(
+              Number((draft.customizations as any)?.catalog_discount_pen || 0) -
+                srvCatDisc,
+            ) > 0.005)
+        ) {
+          didUpdateAny = true;
+          setDraft((prev) => ({
+            ...prev,
+            unit_price: srvUnit,
+            customizations: {
+              ...prev.customizations,
+              catalog_discount_pen: srvCatDisc,
+              catalog_discount_label:
+                srvCatDisc > 0 ? srv.catalogDiscountLabel || null : null,
+              allow_coupon_stacking: srvStack,
+              original_size_price_pen: Number(srv.originalSizePricePen || 0),
+            } as any,
+          }));
+        }
+      }
+
+      if (typeof quoteData.shippingCostPen === "number") {
+        const isLimaDept = targetDepartment.trim().toLowerCase() === "lima";
+        const srvShip = Number(quoteData.shippingCostPen);
+        setShippingRates((prev) => {
+          if (isLimaDept && Math.abs(prev.lima_metropolitana_pen - srvShip) > 0.005) {
+            didUpdateAny = true;
+            return { ...prev, lima_metropolitana_pen: srvShip };
+          }
+          if (!isLimaDept && Math.abs(prev.provincias_pen - srvShip) > 0.005) {
+            didUpdateAny = true;
+            return { ...prev, provincias_pen: srvShip };
+          }
+          return prev;
+        });
+      }
+
+      return didUpdateAny;
+    },
+    [cartItems, draft, updateCartItem],
+  );
+
+  const quoteSyncSignature = useMemo(() => {
+    const dept = (department || "Lima").trim().toLowerCase();
+    const itemsKey = effectiveItems
+      .map((it) =>
+        [
+          it.id,
+          Math.max(1, it.quantity || 1),
+          it.customizations?.product_type || "",
+          it.customizations?.size_id || "",
+          it.customizations?.frame_id || "",
+          it.customizations?.finish_mode || "",
+        ].join(":"),
+      )
+      .join("|");
+    return `${dept}__${itemsKey}`;
+  }, [department, effectiveItems]);
+
+  useEffect(() => {
+    if (!isDraftReady || !isCartHydrated || effectiveItems.length === 0) return;
+    if (lastSyncedQuoteKeyRef.current === quoteSyncSignature) return;
+
+    let cancelled = false;
+    const deptToQuote = (department || "Lima").trim() || "Lima";
+
+    fetch("/api/payments/quote", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        currency: "PEN",
+        coupon_code: null,
+        shipping: { department: deptToQuote },
+        items: effectiveItems.map((it) => ({
+          product_id: it.product_id,
+          quantity: Math.max(1, it.quantity || 1),
+          customizations: it.customizations,
+        })),
+      }),
+    })
+      .then((res) => (res.ok ? res.json().catch(() => null) : null))
+      .then((quoteData) => {
+        if (cancelled || !quoteData) return;
+        lastSyncedQuoteKeyRef.current = quoteSyncSignature;
+        applyAuthoritativeQuoteToCart(quoteData, deptToQuote);
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isDraftReady,
+    isCartHydrated,
+    quoteSyncSignature,
+    department,
+    effectiveItems,
+    applyAuthoritativeQuoteToCart,
+  ]);
+
   // Revalidación en vivo del cupón cargado en checkout contra el servidor
   // (detecta cupones eliminados, desactivados, vencidos o agotados antes de que el usuario pague)
   const appliedCouponCode = appliedCoupon?.code || null;
@@ -1147,11 +1325,13 @@ function CheckoutContent() {
         typeof quoteData.totalPen === "number" &&
         Math.abs(quoteData.totalPen - totalAmount) > 0.01
       ) {
+        // Auto-sincronizar carrito y resumen al importe oficial vigente en vivo (sin atrapar al cliente)
+        applyAuthoritativeQuoteToCart(quoteData, values.department.trim());
         setError(
-          `El importe oficial de tu pedido se actualizó en el servidor a ${formatMoney(
+          `Actualizamos tu resumen al importe vigente de ${formatMoney(
             Number(quoteData.totalInCurrency ?? quoteData.totalPen),
             quoteData.currency || activeCurrency,
-          )} por vigencia de promoción o tarifa de envío. Recarga la página para revisar el total actualizado antes de pagar.`,
+          )} por vigencia de promoción o tarifa de envío. Revisa el total actualizado y vuelve a pulsar Pagar.`,
         );
         scrollToError();
         return;

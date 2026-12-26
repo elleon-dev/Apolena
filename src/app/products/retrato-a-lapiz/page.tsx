@@ -229,12 +229,7 @@ function RetratoALapizStudioContent() {
             : Array.isArray(refCfg.sizes) && refCfg.sizes.length > 0
               ? refCfg.sizes
               : [];
-        const activePricingDiscount =
-          cfg.pricingDiscount?.enabled
-            ? cfg.pricingDiscount
-            : refCfg.pricingDiscount?.enabled
-              ? refCfg.pricingDiscount
-              : cfg.pricingDiscount;
+        const activePricingDiscount = cfg.pricingDiscount;
 
         if (rawSizes.length > 0) {
           const avail = rawSizes.filter((s: any) => s.isAvailable !== false);
