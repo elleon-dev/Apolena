@@ -8,6 +8,8 @@ import {
   isResendConfiguredAsync,
 } from "@/lib/email-service";
 import { ABANDONED_RECOVERY_TEMPLATE } from "@/lib/abandoned-portrait-recovery";
+import { DEFAULT_DUO_CHARACTERS, isDuoCharacterId } from "@/lib/duo-wall-art";
+import { isPencilPortraitTemplate } from "@/lib/pencil-portrait";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +25,12 @@ export interface LeadJourneyItem {
   email: string;
   name: string | null;
   stage: LeadJourneyStage;
-  productType: "cuadros_personalizados" | "fotolienzo" | "mixto";
+  productType:
+    | "cuadros_personalizados"
+    | "cuadros_duo"
+    | "retrato_lapiz"
+    | "fotolienzo"
+    | "mixto";
   styleName: string;
   petName: string | null;
   sizeLabel: string | null;
@@ -32,6 +39,7 @@ export interface LeadJourneyItem {
   portraitsGeneratedCount: number;
   estimatedTotalPen: number;
   previewImageUrl: string | null;
+  previewFallbackUrls?: string[];
   resumeUrl: string;
   lastActivityAt: string;
   recoveryEmailStatus: "none" | "queued" | "sent" | "failed";
@@ -92,16 +100,56 @@ function safePercent(num: number, den: number): number {
   return Math.round((num / den) * 1000) / 10;
 }
 
-function sanitizeImageUrl(url: unknown): string | null {
+function sanitizeImageUrl(url: unknown, isProductionOrigin = false): string | null {
   if (typeof url !== "string") return null;
   const trimmed = url.trim();
   if (!trimmed || trimmed.startsWith("data:")) return null;
-  if (trimmed.toLowerCase().includes("/masters/")) return null;
+  const lower = trimmed.toLowerCase();
+  if (lower.includes("/masters/")) return null;
+  // Evitar rutas locales efímeras (/uploads/... o localhost) cuando se visualiza en producción
+  if (
+    isProductionOrigin &&
+    (lower.startsWith("/uploads/") ||
+      lower.includes("localhost") ||
+      lower.includes("127.0.0.1"))
+  ) {
+    return null;
+  }
   return trimmed;
+}
+
+function extractJobImageCandidates(
+  job:
+    | {
+        output_image_url?: string | null;
+        pet_image_url?: string | null;
+        variants?: unknown;
+      }
+    | null
+    | undefined,
+  isProductionOrigin: boolean,
+): string[] {
+  if (!job) return [];
+  const urls: string[] = [];
+  const push = (u: unknown) => {
+    const clean = sanitizeImageUrl(u, isProductionOrigin);
+    if (clean && !urls.includes(clean)) urls.push(clean);
+  };
+  push(job.output_image_url);
+  if (Array.isArray(job.variants)) {
+    for (const v of job.variants) {
+      if (v && typeof v === "object") {
+        push((v as Record<string, unknown>).imageUrl);
+      }
+    }
+  }
+  push(job.pet_image_url);
+  return urls;
 }
 
 interface ParsedCartItem {
   product_type?: string;
+  theme_id?: string;
   theme_name?: string;
   pet_name?: string;
   size_label?: string;
@@ -109,10 +157,14 @@ interface ParsedCartItem {
   quantity: number;
   unit_price: number;
   preview_url: string | null;
+  pet_photo_url: string | null;
   generation_job_id?: string | null;
 }
 
-function parseCartItems(raw: unknown): ParsedCartItem[] {
+function parseCartItems(
+  raw: unknown,
+  isProductionOrigin = false,
+): ParsedCartItem[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .filter((it): it is Record<string, any> => Boolean(it && typeof it === "object"))
@@ -126,6 +178,12 @@ function parseCartItems(raw: unknown): ParsedCartItem[] {
           typeof cust.product_type === "string"
             ? cust.product_type
             : undefined,
+        theme_id:
+          typeof cust.theme_id === "string"
+            ? cust.theme_id
+            : typeof cust.character_id === "string"
+              ? cust.character_id
+              : undefined,
         theme_name:
           typeof cust.theme_name === "string"
             ? cust.theme_name
@@ -149,8 +207,9 @@ function parseCartItems(raw: unknown): ParsedCartItem[] {
         quantity: Math.max(1, Number(it.quantity || 1)),
         unit_price: Math.max(0, Number(it.unit_price || 0)),
         preview_url:
-          sanitizeImageUrl(it.generated_art_url) ||
-          sanitizeImageUrl(it.pet_photo_url),
+          sanitizeImageUrl(it.generated_art_url, isProductionOrigin) ||
+          sanitizeImageUrl(it.pet_photo_url, isProductionOrigin),
+        pet_photo_url: sanitizeImageUrl(it.pet_photo_url, isProductionOrigin),
         generation_job_id:
           typeof it.generation_job_id === "string"
             ? it.generation_job_id
@@ -223,7 +282,9 @@ export async function GET(request: Request) {
             guest_email: true,
             template_id: true,
             pet_name: true,
+            pet_image_url: true,
             output_image_url: true,
+            variants: true,
             created_at: true,
             user: {
               select: {
@@ -297,7 +358,12 @@ export async function GET(request: Request) {
           },
         }),
         prisma.characterTemplate.findMany({
-          select: { id: true, slug: true, name: true },
+          select: {
+            id: true,
+            slug: true,
+            name: true,
+            character_image_url: true,
+          },
         }),
         prisma.newsletterSubscriber.findMany({
           where: { is_active: false },
@@ -315,13 +381,35 @@ export async function GET(request: Request) {
         .filter(Boolean),
     );
 
+    const isProductionOrigin =
+      !appUrl.includes("localhost") && !appUrl.includes("127.0.0.1");
+
     const templateNameByKey = new Map<string, string>();
+    const templateImageByKey = new Map<string, string>();
     for (const t of templates) {
       templateNameByKey.set(t.id.toLowerCase(), t.name);
+      const tImg = sanitizeImageUrl(t.character_image_url, isProductionOrigin);
+      if (tImg) {
+        templateImageByKey.set(t.id.toLowerCase(), tImg);
+        templateImageByKey.set(t.name.trim().toLowerCase(), tImg);
+      }
       if (t.slug) {
         templateNameByKey.set(t.slug.toLowerCase(), t.name);
+        if (tImg) templateImageByKey.set(t.slug.toLowerCase(), tImg);
       }
     }
+    for (const duoChar of DEFAULT_DUO_CHARACTERS) {
+      templateNameByKey.set(duoChar.id.toLowerCase(), duoChar.name);
+      if (duoChar.characterImageUrl) {
+        templateImageByKey.set(duoChar.id.toLowerCase(), duoChar.characterImageUrl);
+        templateImageByKey.set(
+          duoChar.name.trim().toLowerCase(),
+          duoChar.characterImageUrl,
+        );
+      }
+    }
+    templateNameByKey.set("retrato-a-lapiz", "Retrato a Lápiz");
+    templateImageByKey.set("retrato-a-lapiz", "/images/services/retrato-a-lapiz.webp");
 
     const unsubscribedSet = new Set<string>(
       unsubscribedRows.map((r) => r.email.trim().toLowerCase()),
@@ -414,24 +502,32 @@ export async function GET(request: Request) {
       }
     }
 
-    // Agrupar generation_jobs por email
+    // Índice unificado de jobs por ID (incluye tanto los jobs cargados en el rango como los referenciados en carritos)
     let anonymousPortraits = 0;
-    const loadedJobIds = new Set<string>(jobs.map((j) => j.id));
+    const allJobsById = new Map<string, (typeof jobs)[number]>();
+    for (const j of jobs) {
+      allJobsById.set(j.id, j);
+    }
     const UUID_RE =
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-    // Si algún carrito activo referencia un last_job_id creado fuera del rango de fechas (ej. filtro 7d),
-    // cargarlo en 1 consulta batch para mostrar siempre su miniatura, estilo y enlace exacto.
+    const referencedJobIdsFromCarts: string[] = [];
+    for (const c of carts) {
+      if (c.last_job_id) referencedJobIdsFromCarts.push(c.last_job_id);
+      if (Array.isArray(c.items)) {
+        for (const it of c.items as any[]) {
+          if (it && typeof it.generation_job_id === "string") {
+            referencedJobIdsFromCarts.push(it.generation_job_id);
+          }
+        }
+      }
+    }
+
     const missingLastJobIds = Array.from(
       new Set(
-        carts
-          .map((c) => c.last_job_id)
-          .filter(
-            (id): id is string =>
-              typeof id === "string" &&
-              UUID_RE.test(id) &&
-              !loadedJobIds.has(id),
-          ),
+        referencedJobIdsFromCarts.filter(
+          (id) => UUID_RE.test(id) && !allJobsById.has(id),
+        ),
       ),
     );
 
@@ -445,7 +541,9 @@ export async function GET(request: Request) {
               guest_email: true,
               template_id: true,
               pet_name: true,
+              pet_image_url: true,
               output_image_url: true,
+              variants: true,
               created_at: true,
               user: {
                 select: {
@@ -461,9 +559,8 @@ export async function GET(request: Request) {
           })
         : [];
 
-    const extraJobById = new Map<string, (typeof jobs)[number]>();
     for (const ej of extraReferencedJobs) {
-      extraJobById.set(ej.id, ej);
+      allJobsById.set(ej.id, ej);
     }
 
     const jobsByEmail = new Map<
@@ -531,19 +628,29 @@ export async function GET(request: Request) {
 
     for (const email of Array.from(allEmails)) {
       const cart = cartByEmail.get(email);
-      const referencedJob =
-        cart?.last_job_id ? extraJobById.get(cart.last_job_id) || null : null;
+      const parsedCartItems = cart
+        ? parseCartItems(cart.items, isProductionOrigin)
+        : [];
+      const candidateJobIds = [
+        cart?.last_job_id,
+        ...parsedCartItems.map((it) => it.generation_job_id),
+      ].filter((id): id is string => typeof id === "string" && UUID_RE.test(id));
+
+      const referencedJobs = candidateJobIds
+        .map((id) => allJobsById.get(id))
+        .filter((j): j is (typeof jobs)[number] => Boolean(j));
+      const referencedJob = referencedJobs[0] || null;
+
       const jobGroup =
         jobsByEmail.get(email) ||
         (referencedJob
           ? {
-              count: 1,
+              count: Math.max(1, referencedJobs.length),
               latestJob: referencedJob,
-              hasOrderItem: referencedJob.orderItems.length > 0,
+              hasOrderItem: referencedJobs.some((j) => j.orderItems.length > 0),
             }
           : undefined);
       const order = latestOrderByEmail.get(email);
-      const parsedCartItems = cart ? parseCartItems(cart.items) : [];
       const hasActiveCartItems = parsedCartItems.length > 0 && !cart?.converted_at;
 
       const latestActivityDate = new Date(
@@ -579,19 +686,41 @@ export async function GET(request: Request) {
 
       // Detectar producto, estilo, medida, marco, precio y preview
       const firstCartItem = parsedCartItems[0];
-      const hasFotolienzo = parsedCartItems.some(
-        (i) => i.product_type === "fotolienzo",
-      );
-      const hasCuadros =
-        parsedCartItems.some((i) => i.product_type !== "fotolienzo") ||
-        Boolean(jobGroup);
+      const detectedTypes = new Set<string>();
+      for (const it of parsedCartItems) {
+        if (it.product_type) detectedTypes.add(it.product_type);
+        else detectedTypes.add("cuadros_personalizados");
+      }
+      if (detectedTypes.size === 0) {
+        if (cart?.last_product_type === "fotolienzo") {
+          detectedTypes.add("fotolienzo");
+        } else if (
+          cart?.last_product_type === "cuadros_duo" ||
+          (jobGroup?.latestJob.template_id &&
+            isDuoCharacterId(jobGroup.latestJob.template_id))
+        ) {
+          detectedTypes.add("cuadros_duo");
+        } else if (
+          cart?.last_product_type === "retrato_lapiz" ||
+          (jobGroup?.latestJob.template_id &&
+            isPencilPortraitTemplate(jobGroup.latestJob.template_id))
+        ) {
+          detectedTypes.add("retrato_lapiz");
+        } else {
+          detectedTypes.add("cuadros_personalizados");
+        }
+      }
 
       const productType: LeadJourneyItem["productType"] =
-        hasFotolienzo && hasCuadros
+        detectedTypes.size > 1
           ? "mixto"
-          : hasFotolienzo || cart?.last_product_type === "fotolienzo"
+          : detectedTypes.has("fotolienzo")
             ? "fotolienzo"
-            : "cuadros_personalizados";
+            : detectedTypes.has("cuadros_duo")
+              ? "cuadros_duo"
+              : detectedTypes.has("retrato_lapiz")
+                ? "retrato_lapiz"
+                : "cuadros_personalizados";
 
       const styleName =
         (stage === "converted" ? order?.styleName : null) ||
@@ -601,7 +730,11 @@ export async function GET(request: Request) {
             "Estilo Personalizado"
           : productType === "fotolienzo"
             ? "Fotolienzo Personalizado"
-            : "Cuadro Personalizado");
+            : productType === "retrato_lapiz"
+              ? "Retrato a Lápiz"
+              : productType === "cuadros_duo"
+                ? "Cuadro Dúo (2 Mascotas)"
+                : "Cuadro Personalizado");
 
       const rawPetName =
         (stage === "converted" ? order?.petName : null) ||
@@ -633,17 +766,55 @@ export async function GET(request: Request) {
         potentialRevenuePen += cartSubtotal;
       }
 
-      const previewImageUrl =
-        (stage === "converted" ? order?.previewUrl : null) ||
-        firstCartItem?.preview_url ||
-        sanitizeImageUrl(jobGroup?.latestJob.output_image_url) ||
-        null;
+      // Cadena priorizada y deduplicada de imágenes (evita imágenes rotas si una URL local o purgada falla)
+      const previewCandidates: string[] = [];
+      const addCandidate = (u: string | null | undefined) => {
+        if (!u) return;
+        const clean = sanitizeImageUrl(u, isProductionOrigin);
+        if (clean && !previewCandidates.includes(clean)) {
+          previewCandidates.push(clean);
+        }
+      };
+      if (stage === "converted") addCandidate(order?.previewUrl);
+      addCandidate(firstCartItem?.preview_url);
+      for (const u of extractJobImageCandidates(
+        jobGroup?.latestJob,
+        isProductionOrigin,
+      )) {
+        addCandidate(u);
+      }
+      addCandidate(firstCartItem?.pet_photo_url);
+      if (jobGroup?.latestJob.template_id) {
+        addCandidate(
+          templateImageByKey.get(jobGroup.latestJob.template_id.toLowerCase()),
+        );
+      }
+      if (firstCartItem?.theme_id) {
+        addCandidate(
+          templateImageByKey.get(firstCartItem.theme_id.toLowerCase()),
+        );
+      }
+      if (styleName) {
+        addCandidate(templateImageByKey.get(styleName.trim().toLowerCase()));
+      }
+      if (productType === "retrato_lapiz") {
+        addCandidate("/images/services/retrato-a-lapiz.webp");
+      } else if (productType === "cuadros_duo") {
+        addCandidate("/images/services/cuadros-duo.webp");
+      }
+
+      const previewImageUrl = previewCandidates[0] || null;
+      const previewFallbackUrls = previewCandidates.slice(1);
 
       const resumeUrl =
         cart && parsedCartItems.length > 0
           ? `${appUrl}/checkout?recover=${encodeURIComponent(cart.id)}&utm_medium=abandoned_portrait&utm_campaign=recovery`
           : jobGroup
-            ? `${appUrl}/products/cuadros-personalizados?step=3&job=${encodeURIComponent(jobGroup.latestJob.id)}&utm_medium=abandoned_portrait&utm_campaign=recovery`
+            ? productType === "retrato_lapiz"
+              ? `${appUrl}/products/retrato-a-lapiz?step=2&job=${encodeURIComponent(jobGroup.latestJob.id)}&utm_medium=abandoned_portrait&utm_campaign=recovery`
+              : productType === "cuadros_duo"
+                ? `${appUrl}/products/cuadros-duo?step=3&job=${encodeURIComponent(jobGroup.latestJob.id)}&utm_medium=abandoned_portrait&utm_campaign=recovery`
+                : `${appUrl}/products/cuadros-personalizados?step=3&job=${encodeURIComponent(jobGroup.latestJob.id)}&utm_medium=abandoned_portrait&utm_campaign=recovery`
             : `${appUrl}/products/cuadros-personalizados`;
 
       const recoveryInfo = latestRecoveryByEmail.get(email);
@@ -673,6 +844,7 @@ export async function GET(request: Request) {
         portraitsGeneratedCount: jobGroup?.count || 0,
         estimatedTotalPen: Math.round(estimatedTotalPen * 100) / 100,
         previewImageUrl,
+        previewFallbackUrls,
         resumeUrl,
         lastActivityAt: latestActivityDate.toISOString(),
         recoveryEmailStatus: recoveryInfo?.status || "none",

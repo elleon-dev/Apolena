@@ -85,6 +85,52 @@ function formatRelativeTime(iso: string): string {
   return `Hace ${days} días`;
 }
 
+function LeadPreviewThumb({
+  primaryUrl,
+  fallbackUrls,
+  alt,
+}: {
+  primaryUrl: string | null;
+  fallbackUrls?: string[];
+  alt: string;
+}) {
+  const candidates = useMemo(() => {
+    const list: string[] = [];
+    if (primaryUrl) list.push(primaryUrl);
+    if (Array.isArray(fallbackUrls)) {
+      for (const u of fallbackUrls) {
+        if (u && !list.includes(u)) list.push(u);
+      }
+    }
+    return list;
+  }, [primaryUrl, fallbackUrls]);
+
+  const [urlIndex, setUrlIndex] = useState(0);
+
+  useEffect(() => {
+    setUrlIndex(0);
+  }, [primaryUrl]);
+
+  const activeSrc = candidates[urlIndex] || null;
+
+  return (
+    <div className="w-14 h-16 rounded-xl overflow-hidden bg-[#FAF5EB] border border-[#E8DEC8] shrink-0 flex items-center justify-center">
+      {activeSrc ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={activeSrc}
+          alt={alt}
+          className="w-full h-full object-cover"
+          loading="lazy"
+          onError={() => setUrlIndex((prev) => prev + 1)}
+        />
+      ) : (
+        <ImageIcon className="w-5 h-5 text-stone-400" />
+      )}
+    </div>
+  );
+}
+
 export function AdminAbandonedCartsPanel({
   onRecoverableCountChange,
   onOpenOrder,
@@ -427,19 +473,11 @@ export function AdminAbandonedCartsPanel({
                 >
                   {/* Izquierda: miniatura + datos del usuario y dónde se quedó */}
                   <div className="flex items-start gap-3.5 min-w-0">
-                    <div className="w-14 h-16 rounded-xl overflow-hidden bg-[#FAF5EB] border border-[#E8DEC8] shrink-0 flex items-center justify-center">
-                      {lead.previewImageUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={lead.previewImageUrl}
-                          alt={lead.styleName}
-                          className="w-full h-full object-cover"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <ImageIcon className="w-5 h-5 text-stone-400" />
-                      )}
-                    </div>
+                    <LeadPreviewThumb
+                      primaryUrl={lead.previewImageUrl}
+                      fallbackUrls={lead.previewFallbackUrls}
+                      alt={lead.styleName}
+                    />
 
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -454,9 +492,13 @@ export function AdminAbandonedCartsPanel({
                         <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#FAF5EB] border border-[#E8DEC8] text-[10px] font-semibold text-stone-700">
                           {lead.productType === "fotolienzo"
                             ? "Fotolienzo"
-                            : lead.productType === "mixto"
-                              ? "Mixto"
-                              : "Cuadros"}
+                            : lead.productType === "cuadros_duo"
+                              ? "Cuadros Dúo"
+                              : lead.productType === "retrato_lapiz"
+                                ? "Retrato a Lápiz"
+                                : lead.productType === "mixto"
+                                  ? "Mixto"
+                                  : "Cuadros"}
                         </span>
                         {lead.isGuest && (
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-stone-100 border border-stone-200 text-[10px] font-semibold text-stone-600">
