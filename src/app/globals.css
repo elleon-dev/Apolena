@@ -321,11 +321,41 @@ body {
   animation: ap-ornament-sway 5.5s ease-in-out infinite;
 }
 
+@keyframes ap-hero-zoom-in {
+  0% {
+    transform: scale3d(1, 1, 1);
+  }
+  100% {
+    transform: scale3d(1.085, 1.085, 1);
+  }
+}
+
+@keyframes ap-hero-zoom-out {
+  0% {
+    transform: scale3d(1.085, 1.085, 1);
+  }
+  100% {
+    transform: scale3d(1, 1, 1);
+  }
+}
+
+.ap-hero-zoom-in {
+  animation: ap-hero-zoom-in 6.2s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.ap-hero-zoom-out {
+  animation: ap-hero-zoom-out 6.2s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ap-m,
   .ap-shimmer-sweep,
   .ap-share-pulse,
-  .ap-ornament-sway {
+  .ap-ornament-sway,
+  .ap-hero-zoom-in,
+  .ap-hero-zoom-out {
     animation: none !important;
   }
   .ap-particle,

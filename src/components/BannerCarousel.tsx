@@ -70,9 +70,11 @@ interface BannerCarouselProps {
 function ResponsiveHeroPicture({
   slide,
   isFirst,
+  zoomClassName,
 }: {
   slide: HeroSlide;
   isFirst: boolean;
+  zoomClassName: string;
 }) {
   const {
     props: { srcSet: desktopSrcSet },
@@ -108,7 +110,7 @@ function ResponsiveHeroPicture({
         loading={isFirst ? "eager" : "lazy"}
         decoding={isFirst ? "sync" : "async"}
         fetchPriority={isFirst ? "high" : "auto"}
-        className={`w-full h-full object-cover object-center ${slide.desktopPosition}`}
+        className={`w-full h-full object-cover object-center ${slide.desktopPosition} origin-center lg:origin-[68%_45%] ${zoomClassName}`}
       />
     </picture>
   );
@@ -123,7 +125,7 @@ export default function BannerCarousel({
 
   const [activeSlide, setActiveSlide] = useState(0);
   const [loadedSlides, setLoadedSlides] = useState<number[]>([0]);
-  const [isPaused, setIsPaused] = useState(false);
+  const [autoplayResetKey, setAutoplayResetKey] = useState(0);
   const touchStartXRef = useRef<number | null>(null);
 
   const ensureSlideLoaded = useCallback((idx: number) => {
@@ -134,11 +136,12 @@ export default function BannerCarousel({
     (idx: number) => {
       ensureSlideLoaded(idx);
       setActiveSlide(idx);
+      setAutoplayResetKey((k) => k + 1);
     },
     [ensureSlideLoaded],
   );
 
-  const goToNext = useCallback(() => {
+  const advanceNextAuto = useCallback(() => {
     setActiveSlide((prev) => {
       const next = (prev + 1) % HERO_SLIDES.length;
       ensureSlideLoaded(next);
@@ -146,24 +149,30 @@ export default function BannerCarousel({
     });
   }, [ensureSlideLoaded]);
 
+  const goToNext = useCallback(() => {
+    advanceNextAuto();
+    setAutoplayResetKey((k) => k + 1);
+  }, [advanceNextAuto]);
+
   const goToPrev = useCallback(() => {
     setActiveSlide((prev) => {
       const next = (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length;
       ensureSlideLoaded(next);
       return next;
     });
+    setAutoplayResetKey((k) => k + 1);
   }, [ensureSlideLoaded]);
 
   useEffect(() => {
-    if (typeof window === "undefined" || isPaused) return;
+    if (typeof window === "undefined") return;
     const prefersReducedMotion = window.matchMedia?.(
       "(prefers-reduced-motion: reduce)",
     ).matches;
     if (prefersReducedMotion) return;
 
-    const timer = window.setInterval(goToNext, HERO_AUTOPLAY_MS);
+    const timer = window.setInterval(advanceNextAuto, HERO_AUTOPLAY_MS);
     return () => window.clearInterval(timer);
-  }, [isPaused, goToNext]);
+  }, [advanceNextAuto, autoplayResetKey]);
 
   // Precargar la siguiente diapositiva después del primer pintado sin competir con el LCP
   useEffect(() => {
@@ -200,11 +209,7 @@ export default function BannerCarousel({
       {/* ========================================================= */}
       {/* 1. HERO UNIFICADO (1 solo <h1> + 1 solo <picture> LCP)    */}
       {/* ========================================================= */}
-      <div
-        className="relative w-full overflow-hidden lg:min-h-[590px] xl:min-h-[650px] 2xl:min-h-[680px] lg:flex lg:items-center"
-        onMouseEnter={() => setIsPaused(true)}
-        onMouseLeave={() => setIsPaused(false)}
-      >
+      <div className="relative w-full overflow-hidden lg:min-h-[590px] xl:min-h-[650px] 2xl:min-h-[680px] lg:flex lg:items-center">
         {/* Decoración festiva ligera solo en desktop */}
         {ENABLE_HOLIDAY_THEME && <HeroHolidayDecor />}
 
@@ -275,15 +280,21 @@ export default function BannerCarousel({
               {HERO_SLIDES.map((slide, idx) => {
                 const isActive = idx === activeSlide;
                 if (!loadedSlides.includes(idx)) return null;
+                const zoomClassName =
+                  idx % 2 === 0 ? "ap-hero-zoom-in" : "ap-hero-zoom-out";
                 return (
                   <div
                     key={slide.desktopSrc}
                     aria-hidden={!isActive}
-                    className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${
+                    className={`absolute inset-0 overflow-hidden transition-opacity duration-1000 ease-in-out ${
                       isActive ? "opacity-100" : "opacity-0 pointer-events-none"
                     }`}
                   >
-                    <ResponsiveHeroPicture slide={slide} isFirst={idx === 0} />
+                    <ResponsiveHeroPicture
+                      slide={slide}
+                      isFirst={idx === 0}
+                      zoomClassName={zoomClassName}
+                    />
                   </div>
                 );
               })}
@@ -312,8 +323,8 @@ export default function BannerCarousel({
                 <ChevronRight className="w-4 h-4" />
               </button>
 
-              {/* Indicadores de carrusel (móvil centrados abajo; desktop esquina inferior derecha) */}
-              <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 lg:left-auto lg:translate-x-0 lg:bottom-5 lg:right-6 xl:right-10 z-20 flex items-center gap-1.5 lg:gap-2 bg-[#FFFBF2]/95 backdrop-blur-xs border border-[#E8DEC8] rounded-full px-2.5 py-1 lg:py-1.5 shadow-xs">
+              {/* Indicadores de carrusel (móvil centrados abajo; desktop desplazados del botón flotante de WhatsApp) */}
+              <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 lg:left-auto lg:translate-x-0 lg:bottom-5 lg:right-24 xl:right-24 z-20 flex items-center gap-1.5 lg:gap-2 bg-[#FFFBF2]/95 backdrop-blur-xs border border-[#E8DEC8] rounded-full px-2.5 py-1 lg:py-1.5 shadow-xs">
                 <button
                   type="button"
                   onClick={goToPrev}
