@@ -64,10 +64,14 @@ body {
   height: 0;
 }
 
-/* Aceleración de pintado para secciones below-the-fold sin sacrificar accesibilidad */
+/* Aceleración de pintado para secciones y tarjetas below-the-fold sin sacrificar accesibilidad */
 .cv-auto {
   content-visibility: auto;
   contain-intrinsic-size: 1px 640px;
+}
+.cv-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 1px 290px;
 }
 
 /* Animaciones personalizadas del Banner Carousel */

@@ -915,39 +915,7 @@ export function Header({ promoBannerText }: HeaderProps = {}) {
                 )}
               </Link>
 
-              {/* Retrato a Lápiz */}
-              <Link
-                href="/products/retrato-a-lapiz"
-                onMouseEnter={() => setActiveMegaTab(null)}
-                className={`relative h-12 inline-flex items-center whitespace-nowrap shrink-0 text-[13px] font-semibold transition-colors ${
-                  pathname.startsWith("/products/retrato-a-lapiz")
-                    ? "text-[#174B3D] font-bold"
-                    : "text-stone-700 hover:text-[#174B3D]"
-                }`}
-              >
-                <span>Retrato a Lápiz</span>
-                {pathname.startsWith("/products/retrato-a-lapiz") && (
-                  <span className="absolute bottom-0 inset-x-0 h-[2.5px] bg-[#9B1C24] rounded-full" />
-                )}
-              </Link>
-
-              {/* Fotolienzo */}
-              <Link
-                href="/products/fotolienzo"
-                onMouseEnter={() => setActiveMegaTab(null)}
-                className={`relative h-12 inline-flex items-center whitespace-nowrap shrink-0 text-[13px] font-semibold transition-colors ${
-                  pathname.startsWith("/products/fotolienzo")
-                    ? "text-[#174B3D] font-bold"
-                    : "text-stone-700 hover:text-[#174B3D]"
-                }`}
-              >
-                <span>Fotolienzo</span>
-                {pathname.startsWith("/products/fotolienzo") && (
-                  <span className="absolute bottom-0 inset-x-0 h-[2.5px] bg-[#9B1C24] rounded-full" />
-                )}
-              </Link>
-
-              {/* Catálogo completo */}
+              {/* Ver todo (Catálogo completo con filtros) */}
               <Link
                 href="/products"
                 onMouseEnter={() => setActiveMegaTab(null)}
@@ -957,7 +925,7 @@ export function Header({ promoBannerText }: HeaderProps = {}) {
                     : "text-stone-700 hover:text-[#174B3D]"
                 }`}
               >
-                <span>Todos los productos</span>
+                <span>Ver todo</span>
                 {pathname === "/products" && (
                   <span className="absolute bottom-0 inset-x-0 h-[2.5px] bg-[#9B1C24] rounded-full" />
                 )}
@@ -967,18 +935,16 @@ export function Header({ promoBannerText }: HeaderProps = {}) {
               <Link
                 href="/track"
                 onMouseEnter={() => setActiveMegaTab(null)}
-                className="h-12 inline-flex items-center whitespace-nowrap shrink-0 text-[13px] font-semibold text-stone-600 hover:text-[#174B3D] transition-colors"
+                className={`relative h-12 inline-flex items-center whitespace-nowrap shrink-0 text-[13px] font-semibold transition-colors ${
+                  pathname.startsWith("/track")
+                    ? "text-[#174B3D] font-bold"
+                    : "text-stone-600 hover:text-[#174B3D]"
+                }`}
               >
-                Tracking
-              </Link>
-
-              {/* Quiénes Somos */}
-              <Link
-                href="/quienes-somos"
-                onMouseEnter={() => setActiveMegaTab(null)}
-                className="hidden xl:inline-flex h-12 items-center whitespace-nowrap shrink-0 text-[13px] font-semibold text-stone-600 hover:text-[#174B3D] transition-colors"
-              >
-                Quiénes Somos
+                <span>Tracking</span>
+                {pathname.startsWith("/track") && (
+                  <span className="absolute bottom-0 inset-x-0 h-[2.5px] bg-[#9B1C24] rounded-full" />
+                )}
               </Link>
             </nav>
 

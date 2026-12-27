@@ -39,6 +39,7 @@ export async function PUT(request: Request) {
       );
       try {
         revalidatePath("/");
+        revalidatePath("/products");
         revalidatePath("/products/cuadros-personalizados");
       } catch {}
       return NextResponse.json({ character: savedCharacter });
@@ -73,6 +74,7 @@ export async function PUT(request: Request) {
     const settings = await updatePlatformSettings(body.settings, user.id);
     try {
       revalidatePath("/");
+      revalidatePath("/products");
       revalidatePath("/products/cuadros-personalizados");
       revalidatePath("/products/fotolienzo");
     } catch {}

@@ -53,6 +53,7 @@ export async function POST(request: NextRequest) {
 
     try {
       revalidatePath("/");
+      revalidatePath("/products");
       revalidatePath("/products/cuadros-personalizados");
     } catch {}
 

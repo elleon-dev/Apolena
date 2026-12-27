@@ -55,6 +55,7 @@ export async function POST(request: Request) {
     invalidateProductsCache();
     try {
       revalidatePath("/");
+      revalidatePath("/products");
       revalidatePath("/products/cuadros-personalizados");
       revalidatePath("/products/cuadros-duo");
     } catch {}

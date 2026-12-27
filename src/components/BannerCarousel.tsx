@@ -209,7 +209,7 @@ export default function BannerCarousel({
         {ENABLE_HOLIDAY_THEME && <HeroHolidayDecor />}
 
         <div className="w-full max-w-lg lg:max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3.5 pb-5 sm:py-8 lg:py-14">
-          <div className="flex flex-col lg:max-w-[400px] xl:max-w-[430px]">
+          <div className="flex flex-col lg:max-w-[420px] xl:max-w-[455px]">
             {/* BLOQUE EDITORIAL SUPERIOR: Rating 5.0 + Promo + H1 único */}
             <div className="relative z-10 text-center lg:text-left space-y-2 lg:space-y-4">
               {/* Fila compacta de Prueba Social 5.0 Google + Promo */}
@@ -248,20 +248,21 @@ export default function BannerCarousel({
               </div>
 
               {/* Único H1 semántico del documento */}
-              <h1 className="font-serif text-[30px] sm:text-4xl xl:text-[46px] font-bold text-[#174B3D] leading-[1.06] tracking-tight">
+              <h1 className="font-serif text-[26px] sm:text-3xl lg:text-[36px] xl:text-[41px] font-bold text-[#174B3D] leading-[1.08] tracking-tight">
                 {ENABLE_HOLIDAY_THEME ? (
                   <>
-                    Tu mascota, en una{" "}
-                    <span className="text-[#9B1C24]">obra de arte.</span>
+                    El regalo para quien siempre te habla de{" "}
+                    <span className="text-[#9B1C24]">su mascota.</span>
                   </>
                 ) : (
-                  "Tu mascota, en una obra de arte."
+                  "El regalo para quien siempre te habla de su mascota."
                 )}
               </h1>
 
               {/* Subtítulo en desktop (en móvil va justo debajo del banner protagonista) */}
-              <p className="hidden lg:block text-stone-700 text-base xl:text-[17px] font-normal leading-relaxed">
-                Sube su foto y mira el resultado gratis en segundos.
+              <p className="hidden lg:block text-stone-700 text-[15px] xl:text-base font-normal leading-relaxed">
+                Elige el estilo que más le va, sube su foto y mira gratis cómo
+                quedaría su cuadro personalizado.
               </p>
             </div>
 
@@ -350,7 +351,8 @@ export default function BannerCarousel({
 
             {/* Subtítulo centrado debajo del banner en móvil (estilo editorial protagónico) */}
             <p className="lg:hidden text-center text-stone-700 text-[13.5px] sm:text-[15px] font-medium leading-snug mb-3">
-              Sube la foto de tu mascota y mira el resultado gratis en segundos.
+              Elige el estilo que más le va, sube su foto y mira gratis cómo
+              quedaría su cuadro personalizado.
             </p>
 
             {/* BLOQUE CTA PRINCIPAL + MICRO-CONFIANZA */}
