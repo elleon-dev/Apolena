@@ -4036,6 +4036,7 @@ export default function personalizedWallArt() {
                               : null,
                           couponCode: effectiveAppliedCoupon?.code || null,
                           pricePen: finalPriceWithCoupon,
+                          jobId: activeGenerationJobId || null,
                         }}
                       />
 
@@ -4426,11 +4427,12 @@ export default function personalizedWallArt() {
           previewImageUrl={fusedResultUrl}
           themeName={activeThemeName}
           variantCount={Math.max(1, generatedVariants.length)}
-          onSubmitEmail={async (email) => {
+          onSubmitEmail={async (email, phone) => {
             const clean = saveKnownLeadEmail(email) || email;
             setKnownLeadEmail(clean);
             await syncLeadActivity({
               email: clean,
+              phone: phone || undefined,
               source: "studio_gate",
               jobIds: collectKnownStudioJobIds([activeGenerationJobId]),
               lastProductType: "cuadros_personalizados",

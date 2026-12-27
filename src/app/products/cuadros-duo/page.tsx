@@ -690,11 +690,15 @@ function CuadrosDuoStudioContent() {
     });
   };
 
-  const handleLeadEmailGateSubmit = async (email: string) => {
+  const handleLeadEmailGateSubmit = async (
+    email: string,
+    phone?: string | null,
+  ) => {
     saveKnownLeadEmail(email);
     setKnownLeadEmail(email);
     await syncLeadActivity({
       email,
+      phone: phone || undefined,
       source: "cuadros_duo",
       lastProductType: "cuadros_duo",
       jobIds: activeJobId ? [activeJobId] : [],
@@ -1331,6 +1335,7 @@ function CuadrosDuoStudioContent() {
                           ? petInscriptionName.trim()
                           : undefined,
                         pricePen: finalUnitPrice,
+                        jobId: activeJobId || null,
                       }}
                     />
                   }

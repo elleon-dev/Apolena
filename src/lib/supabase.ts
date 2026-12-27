@@ -389,16 +389,39 @@ export async function updateJobSettings(
  */
 export async function getRecentCompletedJobsByUser(
   userId: string,
-  limit: number = 8,
+  limit: number = 12,
+  userEmail?: string | null,
 ): Promise<GenerationJob[]> {
   if (!isDatabaseAvailable() || !isUuid(userId)) {
     return [];
   }
 
+  const cleanEmail = (userEmail || "").trim().toLowerCase();
+
   try {
+    // Reclamar automáticamente creaciones hechas previamente como invitado con el mismo correo
+    if (cleanEmail) {
+      await prisma.generationJob
+        .updateMany({
+          where: {
+            user_id: null,
+            guest_email: { equals: cleanEmail, mode: "insensitive" },
+          },
+          data: { user_id: userId },
+        })
+        .catch(() => {});
+    }
+
     const rows = await prisma.generationJob.findMany({
       where: {
-        user_id: userId,
+        ...(cleanEmail
+          ? {
+              OR: [
+                { user_id: userId },
+                { guest_email: { equals: cleanEmail, mode: "insensitive" } },
+              ],
+            }
+          : { user_id: userId }),
         status: "completed",
         output_image_url: { not: null },
         orderItems: { none: {} },

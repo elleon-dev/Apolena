@@ -16,12 +16,34 @@ import {
 import type { OrderRecord } from "@/lib/db-service";
 import { DeliveryMapPicker } from "@/components/DeliveryMapPicker";
 import { FormInput, FormSelect } from "@/components/ui/FormFields";
+import { formatMoney } from "@/lib/payments/currencies";
+import { getPaymentMethodDisplayLabel } from "@/lib/payments/display";
 import {
   buildGoogleMapsUrl,
   DeliveryPinLocation,
   formatReferenceWithPin,
   parseDeliveryPinFromOrder,
 } from "@/lib/delivery-location";
+
+function TxProofThumb({ url }: { url?: string | null }) {
+  const [failed, setFailed] = useState(false);
+  if (!url || failed) {
+    return (
+      <div className="w-14 h-14 bg-cream-200 rounded-xl flex items-center justify-center shrink-0">
+        <FileText className="w-6 h-6 text-stone-400" />
+      </div>
+    );
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={url}
+      alt="Comprobante"
+      onError={() => setFailed(true)}
+      className="w-14 h-14 object-cover rounded-xl border border-cream-200 shrink-0"
+    />
+  );
+}
 
 const editOrderSchema = z.object({
   name: z
@@ -426,32 +448,56 @@ export function EditOrderModal({
 
             {/* Muestra Comprobantes Anteriores */}
             <div className="space-y-2">
-              <span className="font-semibold text-stone-800 block">
-                Comprobantes Registrados:
-              </span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-stone-800 block">
+                  Pagos y Comprobantes Registrados (
+                  {order.paymentTransactions?.length || 0}):
+                </span>
+                <span className="text-[11px] font-semibold text-stone-600">
+                  Pagado:{" "}
+                  <strong className="text-[#174B3D]">
+                    S/ {Number(order.advance_amount || 0).toFixed(2)}
+                  </strong>
+                  {Number(order.remaining_amount || 0) > 0.05 && (
+                    <>
+                      {" · "}Saldo:{" "}
+                      <strong className="text-amber-700">
+                        S/ {Number(order.remaining_amount || 0).toFixed(2)}
+                      </strong>
+                    </>
+                  )}
+                </span>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {order.paymentTransactions?.map((tx, idx) => (
                   <div
                     key={tx.id || idx}
                     className="p-3 rounded-2xl bg-cream-50 border border-cream-200 flex items-center gap-3"
                   >
-                    {tx.proof_image_url ? (
-                      <img
-                        src={tx.proof_image_url}
-                        alt="Comprobante"
-                        className="w-14 h-14 object-cover rounded-xl border border-cream-200 shrink-0"
-                      />
-                    ) : (
-                      <div className="w-14 h-14 bg-cream-200 rounded-xl flex items-center justify-center shrink-0">
-                        <FileText className="w-6 h-6 text-stone-400" />
+                    <TxProofThumb url={tx.proof_image_url} />
+                    <div className="min-w-0 flex-1 text-[11px] space-y-0.5">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <p className="font-bold text-stone-900 truncate">
+                          Pago #{idx + 1} · {formatMoney(tx.amount, tx.currency)}
+                        </p>
+                        <span
+                          className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0 ${
+                            tx.status === "verified"
+                              ? "bg-emerald-100 text-emerald-800"
+                              : tx.status === "refunded"
+                                ? "bg-rose-100 text-rose-800"
+                                : "bg-amber-100 text-amber-800"
+                          }`}
+                        >
+                          {tx.status === "verified"
+                            ? "Verificado"
+                            : tx.status === "refunded"
+                              ? "Reembolsado"
+                              : "Por verificar"}
+                        </span>
                       </div>
-                    )}
-                    <div className="min-w-0 text-[11px] space-y-0.5">
-                      <p className="font-bold text-stone-900">
-                        Comprobante #{idx + 1}
-                      </p>
-                      <p className="text-stone-600">
-                        Método: {tx.payment_method?.toUpperCase()}
+                      <p className="text-stone-600 truncate">
+                        Método: {getPaymentMethodDisplayLabel(tx.payment_method)}
                       </p>
                       <p className="text-stone-500 font-mono truncate">
                         Op: {tx.operation_number || "Sin código"}

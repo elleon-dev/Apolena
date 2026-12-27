@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { broadcastAdminOrderEvent } from "@/lib/realtime-broadcast";
 import { isAdminRole } from "@/lib/auth";
 import {
@@ -8,6 +9,7 @@ import {
   PaymentMethod,
 } from "@/lib/db-service";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
+import { isolateOrderAsset } from "@/lib/image-storage";
 import {
   resolveCleanMasterArtwork,
   isWatermarkedPreviewUrl,
@@ -183,6 +185,175 @@ export async function PATCH(
           });
         }
       }
+
+      await broadcastAdminOrderEvent({
+        action: "updated",
+        orderId: order.id,
+        orderCode: order.order_code,
+      });
+
+      const refreshed = await findOrderById(params.id);
+      return NextResponse.json({ order: refreshed || order });
+    }
+
+    // Caso 0B: Registrar pago manual adicional (Yape / Plin / Transferencia) en órdenes con saldo pendiente
+    if (body.action === "add_manual_payment") {
+      if (!isDatabaseConfigured()) {
+        return NextResponse.json(
+          { error: "Base de datos no configurada." },
+          { status: 503 },
+        );
+      }
+
+      const addPaymentSchema = z.object({
+        method: z.enum(["yape", "plin", "bank_transfer"]),
+        amount: z.number().positive("Ingresa un monto mayor a S/ 0.00."),
+        operation_number: z
+          .string()
+          .trim()
+          .min(2, "Ingresa el número de operación o código de verificación.")
+          .max(100),
+        proof_image_url: z.string().trim().nullable().optional(),
+        notes: z.string().trim().max(300).nullable().optional(),
+      });
+
+      const parsedPay = addPaymentSchema.safeParse({
+        method: body.method,
+        amount: Number(body.amount),
+        operation_number: body.operation_number,
+        proof_image_url: body.proof_image_url || null,
+        notes: body.notes || null,
+      });
+
+      if (!parsedPay.success) {
+        return NextResponse.json(
+          {
+            error:
+              parsedPay.error.issues[0]?.message ||
+              "Revisa los datos del pago adicional.",
+          },
+          { status: 400 },
+        );
+      }
+
+      const order = await findOrderById(params.id);
+      if (!order) {
+        return NextResponse.json(
+          { error: "Orden no encontrada." },
+          { status: 404 },
+        );
+      }
+      if (order.status === "cancelled" || order.payment_status === "refunded") {
+        return NextResponse.json(
+          { error: "No se pueden registrar pagos en una orden cancelada o reembolsada." },
+          { status: 400 },
+        );
+      }
+
+      const verifiedPaidSoFar = Number(
+        (order.paymentTransactions || [])
+          .filter((t) => t.status === "verified")
+          .reduce((sum, t) => sum + Number(t.amount || 0), 0)
+          .toFixed(2),
+      );
+      const currentRemaining = Number(
+        Math.max(0, order.total_amount - verifiedPaidSoFar).toFixed(2),
+      );
+
+      if (currentRemaining <= 0.05 && order.payment_status === "paid_full") {
+        return NextResponse.json(
+          { error: "Esta orden ya se encuentra pagada al 100%." },
+          { status: 400 },
+        );
+      }
+
+      const newPartAmount = Number(parsedPay.data.amount.toFixed(2));
+      if (newPartAmount > currentRemaining + 1) {
+        return NextResponse.json(
+          {
+            error: `El monto ingresado (S/ ${newPartAmount.toFixed(2)}) supera el saldo pendiente (S/ ${currentRemaining.toFixed(2)}).`,
+          },
+          { status: 400 },
+        );
+      }
+
+      const nextPartIndex = (order.paymentTransactions || []).length + 1;
+      const cleanProofUrl = parsedPay.data.proof_image_url
+        ? await isolateOrderAsset(
+            parsedPay.data.proof_image_url,
+            order.id,
+            "proof",
+            {
+              maxDimension: 1200,
+              quality: 82,
+              filePrefix: `payment-${nextPartIndex}-${Date.now()}`,
+            },
+          )
+        : null;
+
+      const methodLabel =
+        parsedPay.data.method === "yape"
+          ? "Yape"
+          : parsedPay.data.method === "plin"
+            ? "Plin"
+            : "Transferencia BCP";
+
+      const newTotalPaid = Number((verifiedPaidSoFar + newPartAmount).toFixed(2));
+      const coversFull = newTotalPaid >= Math.max(0, order.total_amount - 0.05);
+      const nextAdvance = coversFull ? order.total_amount : newTotalPaid;
+      const nextRemaining = coversFull
+        ? 0
+        : Number(Math.max(0, order.total_amount - newTotalPaid).toFixed(2));
+      const nextPaymentStatus = coversFull ? "paid_full" : "partial_paid";
+      const validAdminUuid =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          user.id,
+        )
+          ? user.id
+          : null;
+
+      const txNote = [
+        `Pago #${nextPartIndex} vía ${methodLabel}`,
+        parsedPay.data.notes?.trim() || null,
+        "Verificado por administración",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+
+      await prisma.$transaction(async (tx) => {
+        await tx.paymentTransaction.create({
+          data: {
+            order_id: order.id,
+            payment_stage: "final_50",
+            payment_method: parsedPay.data.method,
+            status: "verified",
+            amount: newPartAmount,
+            currency: "PEN",
+            operation_number: parsedPay.data.operation_number.trim(),
+            proof_image_url: cleanProofUrl || null,
+            payer_name: order.shipping?.name || null,
+            payer_phone: order.shipping?.phone || null,
+            notes: txNote,
+            raw_metadata: {
+              channel: "whatsapp_admin_assisted",
+              partIndex: nextPartIndex,
+              recordedByEmail: user.email,
+              notes: parsedPay.data.notes?.trim() || null,
+            } as any,
+            verified_by: validAdminUuid,
+            verified_at: new Date(),
+          },
+        });
+
+        await tx.order.update({
+          where: { id: order.id },
+          data: {
+            advance_amount: nextAdvance,
+            remaining_amount: nextRemaining,
+            payment_status: nextPaymentStatus,
+          },
+        });
+      });
 
       await broadcastAdminOrderEvent({
         action: "updated",

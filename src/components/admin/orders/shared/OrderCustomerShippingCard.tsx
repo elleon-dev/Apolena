@@ -84,7 +84,7 @@ export function OrderCustomerShippingCard({
         )}
 
         {parsedLoc.pin && (
-          <div className="p-2.5 rounded-xl bg-[#174B3D]/5 border border-[#174B3D]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="p-2.5 rounded-xl bg-[#174B3D]/5 border border-[#174B3D]/20 flex flex-col gap-2">
             <div className="min-w-0">
               <span className="text-[11px] font-bold text-[#174B3D] flex items-center gap-1">
                 <MapPin className="w-3.5 h-3.5 text-terracotta-500 shrink-0" />
@@ -94,7 +94,7 @@ export function OrderCustomerShippingCard({
                 {parsedLoc.pin.lat.toFixed(6)}, {parsedLoc.pin.lng.toFixed(6)}
               </span>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={(e) =>

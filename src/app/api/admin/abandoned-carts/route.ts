@@ -18,12 +18,38 @@ export type LeadJourneyStage =
   | "preview_generated"
   | "in_cart"
   | "in_checkout"
+  | "whatsapp_requested"
   | "converted";
+
+export interface LeadRawCartItemSnapshot {
+  id: string;
+  product_id: string;
+  generation_job_id?: string | null;
+  selected_variant_id?: string | null;
+  pet_photo_url?: string | null;
+  generated_art_url: string;
+  quantity: number;
+  unit_price: number;
+  customizations: Record<string, any>;
+}
+
+export interface LeadLatestJobSnapshot {
+  id: string;
+  templateId: string | null;
+  petName: string | null;
+  petImageUrl: string | null;
+  outputImageUrl: string | null;
+  selectedVariantId: string | null;
+}
 
 export interface LeadJourneyItem {
   id: string;
+  cartId: string | null;
+  source: string | null;
   email: string;
+  isPlaceholderEmail: boolean;
   name: string | null;
+  phone: string | null;
   stage: LeadJourneyStage;
   productType:
     | "cuadros_personalizados"
@@ -47,6 +73,10 @@ export interface LeadJourneyItem {
   unsubscribed: boolean;
   orderCode: string | null;
   isGuest: boolean;
+  couponCode: string | null;
+  shippingDraft: Record<string, any> | null;
+  cartItems: LeadRawCartItemSnapshot[];
+  latestJob: LeadLatestJobSnapshot | null;
 }
 
 export interface AbandonedCartsFunnelResponse {
@@ -58,6 +88,7 @@ export interface AbandonedCartsFunnelResponse {
     previewOnlyCount: number;
     inCartCount: number;
     inCheckoutCount: number;
+    whatsappRequestedCount: number;
     convertedCount: number;
     recoverableCount: number;
     potentialRevenuePen: number;
@@ -230,6 +261,7 @@ export async function GET(request: Request) {
 
     const url = new URL(request.url);
     const rawRange = (url.searchParams.get("range") || "30d").toLowerCase();
+    const includeAdmins = url.searchParams.get("includeAdmins") === "1";
     const range: FunnelRangeKey =
       rawRange === "7d" || rawRange === "90d" || rawRange === "all"
         ? rawRange
@@ -246,6 +278,7 @@ export async function GET(request: Request) {
           previewOnlyCount: 0,
           inCartCount: 0,
           inCheckoutCount: 0,
+          whatsappRequestedCount: 0,
           convertedCount: 0,
           recoverableCount: 0,
           potentialRevenuePen: 0,
@@ -290,6 +323,7 @@ export async function GET(request: Request) {
               select: {
                 email: true,
                 name: true,
+                phone: true,
               },
             },
             orderItems: {
@@ -321,12 +355,14 @@ export async function GET(request: Request) {
               select: {
                 email: true,
                 name: true,
+                phone: true,
               },
             },
             shipping: {
               select: {
                 email: true,
                 name: true,
+                phone: true,
               },
             },
             packages: {
@@ -376,9 +412,11 @@ export async function GET(request: Request) {
       ]);
 
     const adminEmailSet = new Set<string>(
-      adminProfiles
-        .map((p) => (p.email || "").trim().toLowerCase())
-        .filter(Boolean),
+      includeAdmins
+        ? []
+        : adminProfiles
+            .map((p) => (p.email || "").trim().toLowerCase())
+            .filter(Boolean),
     );
 
     const isProductionOrigin =
@@ -442,6 +480,7 @@ export async function GET(request: Request) {
         createdAt: Date;
         totalAmount: number;
         name: string | null;
+        phone: string | null;
         orderCode: string;
         previewUrl: string | null;
         styleName: string | null;
@@ -492,6 +531,7 @@ export async function GET(request: Request) {
           createdAt: ord.created_at,
           totalAmount: Number(ord.total_amount || 0),
           name: ord.shipping?.name || ord.buyer?.name || null,
+          phone: ord.shipping?.phone || ord.buyer?.phone || null,
           orderCode: ord.order_code,
           previewUrl: orderPreviewUrl,
           styleName: orderStyleName,
@@ -549,6 +589,7 @@ export async function GET(request: Request) {
                 select: {
                   email: true,
                   name: true,
+                  phone: true,
                 },
               },
               orderItems: {
@@ -623,6 +664,7 @@ export async function GET(request: Request) {
     let previewOnlyCount = 0;
     let inCartCount = 0;
     let inCheckoutCount = 0;
+    let whatsappRequestedCount = 0;
     let convertedCount = 0;
     let potentialRevenuePen = 0;
 
@@ -673,6 +715,9 @@ export async function GET(request: Request) {
       if (isConverted) {
         stage = "converted";
         convertedCount++;
+      } else if (hasActiveCartItems && cart?.source === "whatsapp_checkout") {
+        stage = "whatsapp_requested";
+        whatsappRequestedCount++;
       } else if (hasActiveCartItems && cart?.source === "checkout") {
         stage = "in_checkout";
         inCheckoutCount++;
@@ -762,7 +807,11 @@ export async function GET(request: Request) {
             ? cartSubtotal
             : 112; // Precio base referencial cuando solo generó vista previa
 
-      if (stage === "in_cart" || stage === "in_checkout") {
+      if (
+        stage === "in_cart" ||
+        stage === "in_checkout" ||
+        stage === "whatsapp_requested"
+      ) {
         potentialRevenuePen += cartSubtotal;
       }
 
@@ -820,14 +869,94 @@ export async function GET(request: Request) {
       const recoveryInfo = latestRecoveryByEmail.get(email);
       const isGuest = !jobGroup?.latestJob.user_id;
 
+      const shippingDraft =
+        cart?.shipping_draft && typeof cart.shipping_draft === "object"
+          ? (cart.shipping_draft as Record<string, any>)
+          : null;
+
+      const resolvedPhone =
+        (
+          cart?.phone ||
+          (typeof shippingDraft?.phone === "string" ? shippingDraft.phone : "") ||
+          jobGroup?.latestJob.user?.phone ||
+          order?.phone ||
+          ""
+        ).trim() || null;
+
+      const isPlaceholderEmail = email.endsWith("@pendiente.apolena.shop");
+
+      const rawCartItemsSnapshot: LeadRawCartItemSnapshot[] = Array.isArray(
+        cart?.items,
+      )
+        ? (cart.items as any[])
+            .filter(
+              (it) =>
+                Boolean(it && typeof it === "object") &&
+                Boolean(it.generated_art_url || it.generation_job_id),
+            )
+            .map((it, idx) => ({
+              id: String(it.id || `cart-item-${idx}`),
+              product_id: String(it.product_id || ""),
+              generation_job_id:
+                typeof it.generation_job_id === "string"
+                  ? it.generation_job_id
+                  : null,
+              selected_variant_id:
+                typeof it.selected_variant_id === "string"
+                  ? it.selected_variant_id
+                  : null,
+              pet_photo_url: sanitizeImageUrl(it.pet_photo_url, isProductionOrigin),
+              generated_art_url:
+                sanitizeImageUrl(it.generated_art_url, isProductionOrigin) ||
+                previewImageUrl ||
+                "",
+              quantity: Math.max(1, Math.min(10, Number(it.quantity || 1))),
+              unit_price: Math.max(0, Number(it.unit_price || 0)),
+              customizations:
+                it.customizations && typeof it.customizations === "object"
+                  ? it.customizations
+                  : {},
+            }))
+        : [];
+
+      const latestJobSnapshot: LeadLatestJobSnapshot | null = jobGroup?.latestJob
+        ? {
+            id: jobGroup.latestJob.id,
+            templateId: jobGroup.latestJob.template_id || null,
+            petName,
+            petImageUrl: sanitizeImageUrl(
+              jobGroup.latestJob.pet_image_url,
+              isProductionOrigin,
+            ),
+            outputImageUrl:
+              extractJobImageCandidates(
+                jobGroup.latestJob,
+                isProductionOrigin,
+              )[0] || null,
+            selectedVariantId: Array.isArray(jobGroup.latestJob.variants)
+              ? String(
+                  (jobGroup.latestJob.variants[0] as Record<string, any>)?.id ||
+                    "variant-1",
+                )
+              : null,
+          }
+        : null;
+
       leads.push({
         id: cart?.id || jobGroup?.latestJob.id || email,
+        cartId: cart?.id || null,
+        source: cart?.source || null,
         email,
+        isPlaceholderEmail,
         name:
           cart?.name ||
+          (typeof shippingDraft?.name === "string" && shippingDraft.name.trim()
+            ? shippingDraft.name.trim()
+            : null) ||
           jobGroup?.latestJob.user?.name ||
           order?.name ||
           null,
+        phone: resolvedPhone,
         stage,
         productType,
         styleName,
@@ -850,21 +979,34 @@ export async function GET(request: Request) {
         recoveryEmailStatus: recoveryInfo?.status || "none",
         recoveryEmailAt: recoveryInfo?.createdAt || null,
         unsubscribed: unsubscribedSet.has(email),
-        orderCode: stage === "converted" ? order?.orderCode || null : null,
+        orderCode:
+          stage === "converted"
+            ? order?.orderCode || cart?.converted_order_code || null
+            : null,
         isGuest,
+        couponCode: cart?.coupon_code || null,
+        shippingDraft,
+        cartItems: rawCartItemsSnapshot,
+        latestJob: latestJobSnapshot,
       });
     }
 
-    // Ordenar: más reciente primero
-    leads.sort(
-      (a, b) =>
+    // Ordenar: solicitudes WhatsApp pendientes primero, luego más reciente primero
+    leads.sort((a, b) => {
+      const aWa = a.stage === "whatsapp_requested" ? 1 : 0;
+      const bWa = b.stage === "whatsapp_requested" ? 1 : 0;
+      if (aWa !== bWa) return bWa - aWa;
+      return (
         new Date(b.lastActivityAt).getTime() -
-        new Date(a.lastActivityAt).getTime(),
-    );
+        new Date(a.lastActivityAt).getTime()
+      );
+    });
 
     const identifiedCreators = allEmails.size;
-    const reachedCartOrBeyond = inCartCount + inCheckoutCount + convertedCount;
-    const recoverableCount = previewOnlyCount + inCartCount + inCheckoutCount;
+    const reachedCartOrBeyond =
+      inCartCount + inCheckoutCount + whatsappRequestedCount + convertedCount;
+    const recoverableCount =
+      previewOnlyCount + inCartCount + inCheckoutCount + whatsappRequestedCount;
 
     return NextResponse.json<AbandonedCartsFunnelResponse>({
       range,
@@ -875,6 +1017,7 @@ export async function GET(request: Request) {
         previewOnlyCount,
         inCartCount,
         inCheckoutCount,
+        whatsappRequestedCount,
         convertedCount,
         recoverableCount,
         potentialRevenuePen: Math.round(potentialRevenuePen * 100) / 100,

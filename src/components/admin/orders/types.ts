@@ -101,6 +101,8 @@ export function getItemProductType(
     (item?.customizations as unknown as Record<string, unknown> | undefined)
       ?.product_type;
   if (raw === "fotolienzo") return "fotolienzo";
+  if (raw === "cuadros_duo") return "cuadros_duo";
+  if (raw === "retrato_lapiz") return "retrato_lapiz";
   return "cuadros_personalizados";
 }
 

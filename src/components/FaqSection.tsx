@@ -42,8 +42,6 @@ const FAQS: FaqItem[] = [
   {
     id: 2,
     question: "¿Qué tamaños y precios de cuadros ofrecen?",
-    answerIntro:
-      "Ofrecemos 5 medidas listas para colgar en lienzo canvas 300 DPI (Bastidor 3D incluido; marcos opcionales desde +S/ 45):",
     isSizesList: true,
   },
   {
@@ -66,7 +64,7 @@ const FAQS: FaqItem[] = [
     id: 6,
     question: "¿Qué métodos de pago aceptan?",
     textAnswer:
-      "Aceptamos Yape, Plin y transferencia bancaria (BCP / interbancaria). Siempre ves y apruebas tu diseño gratis antes de pagar.",
+      "Aceptamos tarjetas de crédito y débito (Visa, Mastercard, Amex y Diners, incluso en cuotas) y Yape al instante vía Culqi. Si prefieres pagar con Plin o transferencia bancaria (BCP / interbancaria), escríbenos por WhatsApp y coordinamos tu pedido con tu diseño listo.",
   },
   {
     id: 7,
@@ -248,7 +246,14 @@ export default function FaqSection({
 
                     {faq.isSizesList && (
                       <div className="space-y-2.5">
-                        <p className="leading-relaxed">{faq.answerIntro}</p>
+                        <p className="leading-relaxed">
+                          Ofrecemos {resolvedSizes.length}{" "}
+                          {resolvedSizes.length === 1
+                            ? "medida lista"
+                            : "medidas listas"}{" "}
+                          para colgar en lienzo canvas 300 DPI (Bastidor 3D
+                          incluido; marco opcional desde +S/ 45):
+                        </p>
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                           {resolvedSizes.map((size) => {
                             const hasDisc = Boolean(

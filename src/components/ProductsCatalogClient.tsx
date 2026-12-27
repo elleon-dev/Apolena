@@ -1550,7 +1550,7 @@ export default function ProductsCatalogClient({
                 {
                   icon: ShieldCheck,
                   title: "Pago 100% seguro",
-                  desc: "Paga con Yape, Plin, transferencia o tarjeta con seguimiento en vivo.",
+                  desc: "Paga online con tarjeta o Yape vía Culqi, o coordina Plin/transferencia por WhatsApp.",
                 },
               ].map((pillar) => {
                 const PIcon = pillar.icon;

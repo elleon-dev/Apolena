@@ -87,10 +87,10 @@ export default function HomeFinalCtaSection({
               </Link>
 
               <Link
-                href="/products/fotolienzo"
+                href="/products"
                 className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-white/10 hover:bg-white/18 text-white text-xs sm:text-sm font-bold border border-white/25 transition-all"
               >
-                <span>Imprimir foto real (Fotolienzo)</span>
+                <span>Explorar los 4 formatos</span>
               </Link>
             </div>
 
@@ -106,7 +106,7 @@ export default function HomeFinalCtaSection({
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5 text-[#c6a26c] shrink-0" />
-                <span>Yape · Plin · BCP</span>
+                <span>Tarjetas · Yape · Cuotas</span>
               </span>
             </div>
           </div>

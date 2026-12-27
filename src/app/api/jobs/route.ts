@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
       await claimGuestJobForUser(guestJobId, user.id);
     }
 
-    const jobs = await getRecentCompletedJobsByUser(user.id, 8);
+    const jobs = await getRecentCompletedJobsByUser(user.id, 12, user.email);
     // Filtrar creaciones ocultadas del estudio y nunca exponer hdOutputImageUrl limpio
     const safeJobs = jobs
       .filter((job) => !(job.settings as any)?.dismissed_from_studio)

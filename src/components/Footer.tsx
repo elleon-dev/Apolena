@@ -245,8 +245,7 @@ export function Footer() {
               "Amex",
               "Diners",
               "Yape",
-              "Plin",
-              "Transferencia BCP",
+              "Plin / BCP (WhatsApp)",
             ].map((method) => (
               <span
                 key={method}

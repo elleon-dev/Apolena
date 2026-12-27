@@ -3210,6 +3210,22 @@ export interface PreverifiedGatewayPaymentInput {
   raw_metadata?: Record<string, unknown>;
 }
 
+export interface ManualPaymentPartInput {
+  method: "yape" | "plin" | "bank_transfer";
+  amount: number;
+  operation_number: string;
+  proof_image_url?: string | null;
+  notes?: string | null;
+}
+
+export interface AdminManualVerifiedPaymentInput {
+  verified_by?: string | null;
+  verified_by_email?: string | null;
+  notes?: string | null;
+  channel?: string | null;
+  cart_id?: string | null;
+}
+
 export interface CreateOrderFullInput {
   buyer_id: string | null;
   product_id?: string;
@@ -3223,7 +3239,9 @@ export interface CreateOrderFullInput {
   payment_method: PaymentMethod;
   operation_number?: string | null;
   proof_image_url?: string | null;
+  manual_payments?: ManualPaymentPartInput[];
   preverified_payment?: PreverifiedGatewayPaymentInput | null;
+  admin_manual_verified_payment?: AdminManualVerifiedPaymentInput | null;
   notes?: string | null;
   app_url?: string | null;
   coupon_code?: string | null;
@@ -3275,6 +3293,7 @@ export interface PreparedOrderSnapshot {
   shipping_cost: number;
   operation_number: string | null;
   proof_image_url: string | null;
+  manual_payments?: ManualPaymentPartInput[];
   notes: string | null;
   app_url: string;
   coupon_code: string | null;
@@ -3398,8 +3417,17 @@ export async function prepareOrderAssetsBeforePayment(
     validatedCoupon = earlyCouponCheck.coupon;
   }
 
-  const [settings, validBuyerId, cleanProofImageUrl, resolvedItems] =
-    await Promise.all([
+  const rawManualPayments = Array.isArray(input.manual_payments)
+    ? input.manual_payments
+    : [];
+
+  const [
+    settings,
+    validBuyerId,
+    cleanProofImageUrl,
+    resolvedManualPayments,
+    resolvedItems,
+  ] = await Promise.all([
       getPlatformSettings(),
       input.buyer_id
         ? ensureValidBuyerIdInDatabase(input.buyer_id, input.shipping)
@@ -3408,6 +3436,24 @@ export async function prepareOrderAssetsBeforePayment(
         maxDimension: 1200,
         quality: 82,
       }),
+      Promise.all(
+        rawManualPayments.map(async (part, idx): Promise<ManualPaymentPartInput> => {
+          const cleanPartProof = part.proof_image_url
+            ? await isolateOrderAsset(part.proof_image_url, orderId, "proof", {
+                maxDimension: 1200,
+                quality: 82,
+                filePrefix: `payment-${idx + 1}`,
+              })
+            : null;
+          return {
+            method: part.method,
+            amount: Number(Math.max(0, Number(part.amount || 0)).toFixed(2)),
+            operation_number: part.operation_number.trim(),
+            proof_image_url: cleanPartProof || part.proof_image_url || null,
+            notes: part.notes?.trim() || null,
+          };
+        }),
+      ),
       Promise.all(
         rawItems.map(async (rawItem, idx): Promise<PreparedOrderItemSnapshot> => {
           const itemIsFotolienzo =
@@ -3517,6 +3563,8 @@ export async function prepareOrderAssetsBeforePayment(
     shipping_cost: Number(input.shipping_cost.toFixed(2)),
     operation_number: input.operation_number?.trim() || null,
     proof_image_url: cleanProofImageUrl || input.proof_image_url || null,
+    manual_payments:
+      resolvedManualPayments.length > 0 ? resolvedManualPayments : undefined,
     notes: input.notes || null,
     app_url: resolveAppUrl(input.app_url),
     coupon_code: input.coupon_code?.trim() || null,
@@ -3569,6 +3617,7 @@ export async function materializeOrderInTransaction(
   params: {
     snapshot: PreparedOrderSnapshot;
     preverified_payment?: PreverifiedGatewayPaymentInput | null;
+    admin_manual_verified_payment?: AdminManualVerifiedPaymentInput | null;
     prevalidated_coupon?: NonNullable<CouponValidationResult["coupon"]> | null;
   },
 ): Promise<MaterializedOrderResult> {
@@ -3708,8 +3757,15 @@ export async function materializeOrderInTransaction(
   const isCourtesyOrder = totalAmount <= 0 && appliedDiscountAmount > 0;
   const gatewayPay = params.preverified_payment || null;
   const isGatewayVerified = Boolean(gatewayPay && gatewayPay.charge_id);
+  const adminManualPay = params.admin_manual_verified_payment || null;
+  const isAdminManualVerified = Boolean(adminManualPay);
 
-  if (!isCourtesyOrder && !isGatewayVerified && !finalProofImageUrl) {
+  if (
+    !isCourtesyOrder &&
+    !isGatewayVerified &&
+    !isAdminManualVerified &&
+    !finalProofImageUrl
+  ) {
     throw new Error(
       "Completa el pago en la pasarela o adjunta el comprobante para confirmar el pedido.",
     );
@@ -3772,7 +3828,59 @@ export async function materializeOrderInTransaction(
       ? gatewayPay.charge_id
       : snapshot.operation_number || null;
 
-  const isImmediatelyVerified = isCourtesyOrder || isGatewayVerified;
+  const isImmediatelyVerified =
+    isCourtesyOrder || isGatewayVerified || isAdminManualVerified;
+  const resolvedProofImageUrl = isAdminManualVerified
+    ? finalProofImageUrl
+    : isImmediatelyVerified
+      ? null
+      : finalProofImageUrl;
+  const resolvedVerifiedBy =
+    isAdminManualVerified &&
+    adminManualPay?.verified_by &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      adminManualPay.verified_by,
+    )
+      ? adminManualPay.verified_by
+      : null;
+
+  const manualParts =
+    isAdminManualVerified &&
+    !isCourtesyOrder &&
+    Array.isArray(snapshot.manual_payments) &&
+    snapshot.manual_payments.length > 0
+      ? snapshot.manual_payments
+      : null;
+
+  let effectiveAdvanceAmount = advanceAmount;
+  let effectiveRemainingAmount = remainingAmount;
+  let effectiveOrderPaymentStatus: OrderRecord["payment_status"] =
+    isImmediatelyVerified ? "paid_full" : "partial_pending";
+
+  if (manualParts) {
+    const sumManualPaid = Number(
+      manualParts.reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2),
+    );
+    if (sumManualPaid > totalAmount + 1) {
+      throw new OrderValidationError(
+        `La suma de los pagos registrados (S/ ${sumManualPaid.toFixed(2)}) supera el total de la orden (S/ ${totalAmount.toFixed(2)}).`,
+        "PAYMENT_AMOUNT_EXCEEDS_TOTAL",
+        400,
+      );
+    }
+    const coversFull = sumManualPaid >= Math.max(0, totalAmount - 0.05);
+    effectiveAdvanceAmount = coversFull ? totalAmount : sumManualPaid;
+    effectiveRemainingAmount = coversFull
+      ? 0
+      : Number(Math.max(0, totalAmount - sumManualPaid).toFixed(2));
+    effectiveOrderPaymentStatus = coversFull ? "paid_full" : "partial_paid";
+  }
+
+  if (isAdminManualVerified && adminManualPay?.notes?.trim()) {
+    advancePaymentNotes = `${advancePaymentNotes} · Verificado por admin (${adminManualPay.notes.trim()})`;
+  } else if (isAdminManualVerified) {
+    advancePaymentNotes = `${advancePaymentNotes} · Registrado y verificado por administración`;
+  }
   const txCurrency =
     isGatewayVerified && gatewayPay?.currency
       ? gatewayPay.currency.toUpperCase()
@@ -3780,11 +3888,80 @@ export async function materializeOrderInTransaction(
   const txAmount =
     isGatewayVerified && typeof gatewayPay?.amount === "number"
       ? Number(gatewayPay.amount.toFixed(2))
-      : advanceAmount;
+      : effectiveAdvanceAmount;
   const txRawMetadata =
     isGatewayVerified && gatewayPay?.raw_metadata
       ? gatewayPay.raw_metadata
-      : undefined;
+      : isAdminManualVerified && adminManualPay
+        ? {
+            channel: adminManualPay.channel || "whatsapp_admin_assisted",
+            recordedByEmail: adminManualPay.verified_by_email || null,
+            cartId: adminManualPay.cart_id || null,
+            notes: adminManualPay.notes || null,
+          }
+        : undefined;
+
+  const builtPaymentTransactions: OrderRecord["paymentTransactions"] = manualParts
+    ? manualParts.map((part, idx) => {
+        const partMethodLabel =
+          part.method === "yape"
+            ? "Yape"
+            : part.method === "plin"
+              ? "Plin"
+              : "Transferencia BCP";
+        const partNote = [
+          `Pago ${idx + 1} de ${manualParts.length} vía ${partMethodLabel}`,
+          part.notes?.trim() || null,
+          "Verificado por administración",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        return {
+          id: crypto.randomUUID(),
+          order_id: orderId,
+          payment_stage: idx === 0 ? "advance_50" : "final_50",
+          payment_method: part.method,
+          status: "verified",
+          amount: Number(part.amount.toFixed(2)),
+          currency: "PEN",
+          operation_number: part.operation_number,
+          proof_image_url: part.proof_image_url || null,
+          payer_name: snapshot.shipping.name,
+          payer_phone: snapshot.shipping.phone,
+          notes: partNote,
+          raw_metadata: {
+            channel: adminManualPay?.channel || "whatsapp_admin_assisted",
+            partIndex: idx + 1,
+            totalParts: manualParts.length,
+            recordedByEmail: adminManualPay?.verified_by_email || null,
+            cartId: adminManualPay?.cart_id || null,
+            notes: part.notes || null,
+          },
+          verified_by: resolvedVerifiedBy,
+          verified_at: now,
+          created_at: now,
+        };
+      })
+    : [
+        {
+          id: crypto.randomUUID(),
+          order_id: orderId,
+          payment_stage: "advance_50",
+          payment_method: snapshot.payment_method,
+          status: isImmediatelyVerified ? "verified" : "pending_verification",
+          amount: txAmount,
+          currency: txCurrency,
+          operation_number: finalOperationNumber,
+          proof_image_url: resolvedProofImageUrl,
+          payer_name: snapshot.shipping.name,
+          payer_phone: snapshot.shipping.phone,
+          notes: advancePaymentNotes,
+          raw_metadata: txRawMetadata || null,
+          verified_by: resolvedVerifiedBy,
+          verified_at: isImmediatelyVerified ? now : null,
+          created_at: now,
+        },
+      ];
 
   const newOrder: OrderRecord = {
     id: orderId,
@@ -3792,14 +3969,14 @@ export async function materializeOrderInTransaction(
     tracking_id: trackingId,
     buyer_id: snapshot.buyer_id,
     status: "pending",
-    payment_status: isImmediatelyVerified ? "paid_full" : "partial_pending",
-    payment_method: snapshot.payment_method,
+    payment_status: effectiveOrderPaymentStatus,
+    payment_method: manualParts ? manualParts[0].method : snapshot.payment_method,
     subtotal,
     shipping_cost: shippingCost,
     tax_amount: 0,
     total_amount: totalAmount,
-    advance_amount: advanceAmount,
-    remaining_amount: remainingAmount,
+    advance_amount: effectiveAdvanceAmount,
+    remaining_amount: effectiveRemainingAmount,
     notes: snapshot.notes || null,
     manufacturing_started_at: null,
     shipped_at: null,
@@ -3881,26 +4058,7 @@ export async function materializeOrderInTransaction(
         })),
       },
     ],
-    paymentTransactions: [
-      {
-        id: crypto.randomUUID(),
-        order_id: orderId,
-        payment_stage: "advance_50",
-        payment_method: snapshot.payment_method,
-        status: isImmediatelyVerified ? "verified" : "pending_verification",
-        amount: txAmount,
-        currency: txCurrency,
-        operation_number: finalOperationNumber,
-        proof_image_url: isImmediatelyVerified ? null : finalProofImageUrl,
-        payer_name: snapshot.shipping.name,
-        payer_phone: snapshot.shipping.phone,
-        notes: advancePaymentNotes,
-        raw_metadata: txRawMetadata || null,
-        verified_by: null,
-        verified_at: isImmediatelyVerified ? now : null,
-        created_at: now,
-      },
-    ],
+    paymentTransactions: builtPaymentTransactions,
     reviews: [],
   };
 
@@ -3986,22 +4144,22 @@ export async function materializeOrderInTransaction(
           },
         },
         paymentTransactions: {
-          create: {
-            id: newOrder.paymentTransactions[0].id,
-            payment_stage: "advance_50",
-            payment_method: snapshot.payment_method,
-            status: isImmediatelyVerified ? "verified" : "pending_verification",
-            amount: txAmount,
-            currency: txCurrency,
-            operation_number: finalOperationNumber,
-            proof_image_url: isImmediatelyVerified ? null : finalProofImageUrl,
-            payer_name: snapshot.shipping.name,
-            payer_phone: snapshot.shipping.phone,
-            notes: advancePaymentNotes,
-            raw_metadata: (txRawMetadata as any) ?? undefined,
-            verified_by: null,
-            verified_at: isImmediatelyVerified ? new Date(now) : null,
-          },
+          create: newOrder.paymentTransactions.map((txRow) => ({
+            id: txRow.id,
+            payment_stage: txRow.payment_stage,
+            payment_method: txRow.payment_method,
+            status: txRow.status,
+            amount: txRow.amount,
+            currency: txRow.currency || "PEN",
+            operation_number: txRow.operation_number,
+            proof_image_url: txRow.proof_image_url,
+            payer_name: txRow.payer_name,
+            payer_phone: txRow.payer_phone,
+            notes: txRow.notes,
+            raw_metadata: (txRow.raw_metadata as any) ?? undefined,
+            verified_by: txRow.verified_by,
+            verified_at: txRow.verified_at ? new Date(txRow.verified_at) : null,
+          })),
         },
       },
     });
@@ -4049,9 +4207,9 @@ export async function materializeOrderInTransaction(
         tracking_id: trackingId,
         buyer_name: snapshot.shipping.name,
         total_amount: totalAmount,
-        advance_amount: advanceAmount,
-        remaining_amount: remainingAmount,
-        payment_method: snapshot.payment_method,
+        advance_amount: effectiveAdvanceAmount,
+        remaining_amount: effectiveRemainingAmount,
+        payment_method: newOrder.payment_method,
         shipping_address: `${snapshot.shipping.address}, ${snapshot.shipping.district}, ${snapshot.shipping.department}`,
         bank_name: pCfg.bank_name,
         account_number: pCfg.account_number,
@@ -4144,13 +4302,16 @@ export async function runPostOrderSideEffects(
       prisma.leadRecoveryCart
         .updateMany({
           where: { email: convertedBuyerEmail, converted_at: null },
-          data: { converted_at: new Date() },
+          data: {
+            converted_at: new Date(),
+            converted_order_code: result.order.order_code,
+          },
         })
         .catch(() =>
           prisma
             .$executeRaw`
               UPDATE lead_recovery_carts
-              SET converted_at = NOW(), updated_at = NOW()
+              SET converted_at = NOW(), converted_order_code = ${result.order.order_code}, updated_at = NOW()
               WHERE email = ${convertedBuyerEmail} AND converted_at IS NULL
             `
             .catch(() => {}),

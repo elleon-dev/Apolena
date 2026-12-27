@@ -163,11 +163,42 @@ async function handleCleanup(req: Request) {
       Date.now() - retentionDays * 24 * 60 * 60 * 1000,
     );
 
-    // Seleccionar EXCLUSIVAMENTE jobs antiguos SIN ninguna orden asociada
+    // Proteger todos los generation_jobs referenciados en carritos activos / WhatsApp pendientes
+    const UUID_RE =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const activeLeadCarts = await prisma.leadRecoveryCart
+      .findMany({
+        where: { converted_at: null },
+        select: { last_job_id: true, items: true },
+        take: 1000,
+      })
+      .catch(() => []);
+    const protectedJobIdSet = new Set<string>();
+    for (const c of activeLeadCarts) {
+      if (c.last_job_id && UUID_RE.test(c.last_job_id)) {
+        protectedJobIdSet.add(c.last_job_id);
+      }
+      if (Array.isArray(c.items)) {
+        for (const it of c.items as Array<{ generation_job_id?: unknown }>) {
+          if (
+            typeof it?.generation_job_id === "string" &&
+            UUID_RE.test(it.generation_job_id)
+          ) {
+            protectedJobIdSet.add(it.generation_job_id);
+          }
+        }
+      }
+    }
+    const protectedJobIds = Array.from(protectedJobIdSet);
+
+    // Seleccionar EXCLUSIVAMENTE jobs antiguos SIN ninguna orden ni carrito activo asociado
     const staleJobs = await prisma.generationJob.findMany({
       where: {
         created_at: { lt: cutoffDate },
         orderItems: { none: {} },
+        ...(protectedJobIds.length > 0
+          ? { id: { notIn: protectedJobIds } }
+          : {}),
       },
       select: {
         id: true,

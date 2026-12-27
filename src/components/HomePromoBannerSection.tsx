@@ -123,9 +123,13 @@ export default function HomePromoBannerSection({
   const primaryPromo =
     visiblePromos.find((p) => p.slug === "cuadros-personalizados") ||
     visiblePromos[0];
+  const cheapestPromo = visiblePromos.reduce((min, p) =>
+    p.fromPricePen < min.fromPricePen ? p : min,
+  );
   const secondaryPromo = visiblePromos.find(
     (p) => p.slug !== primaryPromo.slug,
   );
+  const hasMultiplePromos = visiblePromos.length >= 3;
 
   const campaignTitle = (
     visiblePromos.find((p) => p.campaignLabel)?.campaignLabel ||
@@ -246,20 +250,23 @@ export default function HomePromoBannerSection({
                   </div>
                 </div>
 
-                {primaryPromo.originalFromPricePen > primaryPromo.fromPricePen && (
+                {cheapestPromo.originalFromPricePen >
+                  cheapestPromo.fromPricePen && (
                   <div className="mt-3 inline-flex items-baseline gap-2 px-3 py-1 rounded-full bg-[#FAF5EB] border border-[#E8DEC8] text-xs sm:text-sm font-bold text-[#174B3D]">
                     <span className="text-stone-500 font-semibold">Desde</span>
                     <span className="line-through text-stone-400 tabular-nums">
-                      S/ {formatBigValue(primaryPromo.originalFromPricePen)}
+                      S/ {formatBigValue(cheapestPromo.originalFromPricePen)}
                     </span>
                     <span className="text-[#DC2626] font-extrabold text-sm sm:text-base tabular-nums">
-                      S/ {formatBigValue(primaryPromo.fromPricePen)}
+                      S/ {formatBigValue(cheapestPromo.fromPricePen)}
                     </span>
                   </div>
                 )}
 
                 <p className="text-xs sm:text-sm font-medium text-stone-600 mt-2.5 max-w-xs leading-snug">
-                  {primaryPromo.scopeLabel}. Vista previa gratis y delivery incluido en Lima.
+                  {hasMultiplePromos
+                    ? `Descuento automático en nuestros ${visiblePromos.length} formatos. Vista previa gratis y delivery incluido en Lima.`
+                    : `${primaryPromo.scopeLabel}. Vista previa gratis y delivery incluido en Lima.`}
                 </p>
               </div>
 
@@ -275,7 +282,18 @@ export default function HomePromoBannerSection({
                   <ArrowRight className="w-4 h-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
                 </Link>
 
-                {secondaryPromo && (
+                {hasMultiplePromos ? (
+                  <Link
+                    href="/products?promo=1"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#174B3D] hover:underline underline-offset-4 decoration-[#c6a26c]"
+                  >
+                    <span>
+                      Ver los {visiblePromos.length} formatos en promoción (
+                      {headlinePromo.badgeLabel})
+                    </span>
+                    <ArrowRight className="w-3.5 h-3.5 text-[#c6a26c]" />
+                  </Link>
+                ) : secondaryPromo ? (
                   <Link
                     href={secondaryPromo.href}
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-[#174B3D] hover:underline underline-offset-4 decoration-[#c6a26c]"
@@ -291,7 +309,7 @@ export default function HomePromoBannerSection({
                     </span>
                     <ArrowRight className="w-3.5 h-3.5 text-[#c6a26c]" />
                   </Link>
-                )}
+                ) : null}
               </div>
             </div>
           </div>

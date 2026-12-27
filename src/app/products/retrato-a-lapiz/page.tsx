@@ -744,11 +744,15 @@ function RetratoALapizStudioContent() {
     };
   };
 
-  const handleLeadEmailGateSubmit = async (email: string) => {
+  const handleLeadEmailGateSubmit = async (
+    email: string,
+    phone?: string | null,
+  ) => {
     saveKnownLeadEmail(email);
     setKnownLeadEmail(email);
     await syncLeadActivity({
       email,
+      phone: phone || undefined,
       source: "retrato_lapiz",
       lastProductType: "retrato_lapiz",
       jobIds: activeJobId ? [activeJobId] : [],
@@ -1332,6 +1336,7 @@ function RetratoALapizStudioContent() {
                             : null,
                         couponCode: effectiveAppliedCoupon?.code || null,
                         pricePen: finalUnitPrice,
+                        jobId: activeJobId || null,
                       }}
                     />
                   }

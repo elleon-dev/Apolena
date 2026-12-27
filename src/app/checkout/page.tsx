@@ -58,11 +58,18 @@ import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import { useCart } from "@/components/CartProvider";
 import {
   collectKnownStudioJobIds,
+  getKnownLeadCartId,
   getKnownLeadEmail,
+  getKnownLeadPhone,
   normalizeLeadEmail,
+  saveKnownLeadCartId,
   saveKnownLeadEmail,
+  saveKnownLeadPhone,
+  sendLeadActivityBeacon,
   syncLeadActivity,
+  type LeadShippingDraft,
 } from "@/lib/lead-capture";
+import { upsertSavedCreation } from "@/lib/studio-drafts";
 import {
   CART_MAX_ITEM_QUANTITY,
   getCartItemDisplayTitle,
@@ -245,6 +252,7 @@ function CheckoutContent() {
   const district = watch("district") || "";
   const address = watch("address") || "";
   const emailField = watch("email") || "";
+  const phoneField = watch("phone") || "";
   const docType = watch("docType");
 
   const [deliveryPin, setDeliveryPin] = useState<DeliveryPinLocation | null>(
@@ -262,6 +270,9 @@ function CheckoutContent() {
   const [isLoadingUser, setIsLoadingUser] = useState(true);
   const [isRestoredNotice, setIsRestoredNotice] = useState(false);
   const [isRetryNotice, setIsRetryNotice] = useState(false);
+  const [recoveryCartId, setRecoveryCartId] = useState<string | null>(() =>
+    getKnownLeadCartId(),
+  );
 
   // Multi-provider & Multi-currency Payment State (PEN default)
   const [activeCurrency] = useState<SupportedCurrency>(DEFAULT_CURRENCY);
@@ -346,15 +357,27 @@ function CheckoutContent() {
       }
 
       const recoverCartId = searchParams.get("recover");
-      if (!hasValidDraft && recoverCartId) {
+      if (recoverCartId) {
         fetch(`/api/lead-capture/recover?id=${encodeURIComponent(recoverCartId)}`, {
           cache: "no-store",
         })
           .then((r) => (r.ok ? r.json() : null))
           .then((rec) => {
             if (!rec) {
-              router.replace("/");
+              if (!hasValidDraft) router.replace("/");
               return;
+            }
+            // Si la orden ya fue confirmada (online o vía WhatsApp/Admin), redirigir directo al seguimiento
+            if (rec.convertedOrderCode) {
+              clearCart();
+              router.replace(
+                `/track/${encodeURIComponent(rec.convertedOrderCode)}`,
+              );
+              return;
+            }
+            if (rec.id) {
+              saveKnownLeadCartId(rec.id);
+              setRecoveryCartId(rec.id);
             }
             if (rec.email) {
               saveKnownLeadEmail(rec.email);
@@ -363,8 +386,59 @@ function CheckoutContent() {
             if (rec.name) {
               setValue("name", rec.name);
             }
+            if (rec.phone) {
+              saveKnownLeadPhone(rec.phone);
+              setValue("phone", rec.phone);
+            }
+            const sd =
+              rec.shippingDraft && typeof rec.shippingDraft === "object"
+                ? (rec.shippingDraft as LeadShippingDraft)
+                : null;
+            if (sd) {
+              if (sd.name) setValue("name", sd.name);
+              if (sd.phone) {
+                saveKnownLeadPhone(sd.phone);
+                setValue("phone", sd.phone);
+              }
+              if (sd.email) {
+                saveKnownLeadEmail(sd.email);
+                setValue("email", sd.email);
+              }
+              if (sd.docType === "DNI" || sd.docType === "CE" || sd.docType === "RUC") {
+                setValue("docType", sd.docType);
+              }
+              if (sd.docNumber) setValue("docNumber", sd.docNumber);
+              if (sd.department) setValue("department", sd.department);
+              if (sd.province) setValue("province", sd.province);
+              if (sd.district) setValue("district", sd.district);
+              if (sd.address) setValue("address", sd.address);
+              if (sd.reference) {
+                setValue("reference", sd.reference);
+                setShowReferenceField(true);
+              }
+              if (sd.notes) setValue("notes", sd.notes);
+              if (sd.invoiceType === "boleta" || sd.invoiceType === "factura") {
+                setValue("invoiceType", sd.invoiceType);
+              }
+              if (sd.rucNumber) setValue("rucNumber", sd.rucNumber);
+              if (sd.legalName) setValue("legalName", sd.legalName);
+              if (sd.taxAddress) setValue("taxAddress", sd.taxAddress);
+              if (
+                typeof sd.latitude === "number" &&
+                typeof sd.longitude === "number"
+              ) {
+                setDeliveryPin({
+                  lat: sd.latitude,
+                  lng: sd.longitude,
+                  google_maps_url:
+                    sd.map_url || buildGoogleMapsUrl(sd.latitude, sd.longitude),
+                  label: sd.address || null,
+                });
+              }
+            }
             const recoveredItems = Array.isArray(rec.items) ? rec.items : [];
             if (recoveredItems.length > 0) {
+              // Evitar duplicados si el navegador ya tenía ítems previos distintos
               for (const it of recoveredItems) {
                 if (it?.generated_art_url && it?.customizations) {
                   addCartItem(
@@ -380,6 +454,62 @@ function CheckoutContent() {
                     },
                     { openDrawer: false },
                   );
+                  // Preservar también las creaciones generadas en "Mis creaciones" para que nunca se pierdan
+                  const jobId =
+                    typeof it.generation_job_id === "string" &&
+                    it.generation_job_id.trim()
+                      ? it.generation_job_id.trim()
+                      : null;
+                  if (jobId) {
+                    const pType = it.customizations?.product_type;
+                    const pSlug =
+                      pType === "cuadros_duo"
+                        ? "cuadros-duo"
+                        : pType === "retrato_lapiz"
+                          ? "retrato-a-lapiz"
+                          : pType === "fotolienzo"
+                            ? "fotolienzo"
+                            : "cuadros-personalizados";
+                    upsertSavedCreation({
+                      jobId,
+                      characterId:
+                        String(
+                          it.customizations?.theme_id ||
+                            it.customizations?.character_id ||
+                            pSlug,
+                        ),
+                      characterName:
+                        String(
+                          it.customizations?.theme_name ||
+                            it.customizations?.character_name ||
+                            "Tu diseño",
+                        ),
+                      petImageUrl: it.pet_photo_url || "",
+                      petSpecies: "dog",
+                      fusedResultUrl: it.generated_art_url,
+                      variants: [
+                        {
+                          id: String(it.selected_variant_id || "variant-1"),
+                          provider: "openai",
+                          providerTitle: "Diseño recuperado",
+                          modelUsed: "Apolena Studio",
+                          imageUrl: it.generated_art_url,
+                          executionSeconds: 0,
+                        },
+                      ],
+                      selectedVariantId: it.selected_variant_id || "variant-1",
+                      selectedPrintPresetId: it.customizations?.size_id || null,
+                      selectedFrameId: it.customizations?.frame_id || null,
+                      includePetInscription: Boolean(
+                        it.customizations?.pet_inscription?.enabled,
+                      ),
+                      petInscriptionName:
+                        it.customizations?.pet_inscription?.pet_name || "",
+                      dedicationNote: it.customizations?.dedication_note || "",
+                      productSlug: pSlug,
+                      updatedAt: new Date().toISOString(),
+                    });
+                  }
                 }
               }
               const first = recoveredItems[0];
@@ -395,15 +525,21 @@ function CheckoutContent() {
               setIsDraftReady(true);
               setIsRestoredNotice(true);
             } else if (rec.lastJobId) {
-              router.replace(
-                `/products/cuadros-personalizados?job=${encodeURIComponent(rec.lastJobId)}&step=3`,
-              );
-            } else {
+              const targetStudio =
+                rec.lastProductType === "retrato_lapiz"
+                  ? `/products/retrato-a-lapiz?job=${encodeURIComponent(rec.lastJobId)}&step=2`
+                  : rec.lastProductType === "cuadros_duo"
+                    ? `/products/cuadros-duo?job=${encodeURIComponent(rec.lastJobId)}&step=3`
+                    : `/products/cuadros-personalizados?job=${encodeURIComponent(rec.lastJobId)}&step=3`;
+              router.replace(targetStudio);
+            } else if (!hasValidDraft) {
               router.replace("/");
             }
           })
-          .catch(() => router.replace("/"));
-        return;
+          .catch(() => {
+            if (!hasValidDraft) router.replace("/");
+          });
+        if (!hasValidDraft) return;
       }
 
       if (!hasValidDraft) {
@@ -440,6 +576,16 @@ function CheckoutContent() {
         if (p.legalName) setValue("legalName", p.legalName);
         if (p.taxAddress) setValue("taxAddress", p.taxAddress);
         if (p.selectedProviderId) setSelectedProviderId(p.selectedProviderId);
+      }
+
+      // Si el visitante dejó su correo o WhatsApp en la puerta de vista previa, prellenarlo sin obligarle a re-escribir
+      if (!getValues("email")) {
+        const knownEmail = getKnownLeadEmail();
+        if (knownEmail) setValue("email", knownEmail);
+      }
+      if (!getValues("phone")) {
+        const knownPhone = getKnownLeadPhone();
+        if (knownPhone) setValue("phone", knownPhone);
       }
     } catch {}
     hasHydratedPendingFormRef.current = true;
@@ -549,45 +695,113 @@ function CheckoutContent() {
     persistPendingCheckoutForm();
   }, [isDraftReady, deliveryPin, selectedProviderId, persistPendingCheckoutForm]);
 
-  // Captura silenciosa del correo ingresado (o ya conocido del Estudio) en Checkout para distinguir etapa "En checkout"
-  useEffect(() => {
-    if (!isDraftReady || isRedirectingToSuccessRef.current) return;
-    const cleanEmail = normalizeLeadEmail(emailField) || getKnownLeadEmail();
-    if (!cleanEmail) return;
-    const timer = window.setTimeout(() => {
-      const itemsToSync = cartItems.length > 0 ? cartItems : [
-        {
-          id: "checkout-draft",
-          signature: "checkout-draft",
-          added_at: "",
-          quantity: 1,
-          product_id: draft.product_id,
-          generation_job_id: draft.generation_job_id ?? null,
-          selected_variant_id: draft.selected_variant_id ?? null,
-          pet_photo_url: draft.pet_photo_url ?? null,
-          generated_art_url: draft.generated_art_url,
-          unit_price: draft.unit_price,
-          customizations: draft.customizations as any,
-        },
-      ];
+  const buildCheckoutLeadPayload = useCallback(
+    (sourceOverride: "checkout" | "whatsapp_checkout" = "checkout") => {
+      const vals = getValues();
+      const cleanEmail =
+        normalizeLeadEmail(vals.email) || getKnownLeadEmail() || null;
+      const itemsToSync: CartItem[] =
+        cartItems.length > 0
+          ? cartItems
+          : [
+              {
+                id: "checkout-draft",
+                signature: "checkout-draft",
+                added_at: "",
+                quantity: 1,
+                product_id: draft.product_id,
+                generation_job_id: draft.generation_job_id ?? null,
+                selected_variant_id: draft.selected_variant_id ?? null,
+                pet_photo_url: draft.pet_photo_url ?? null,
+                generated_art_url: draft.generated_art_url,
+                unit_price: draft.unit_price,
+                customizations: draft.customizations as any,
+              },
+            ];
       const jobIds = collectKnownStudioJobIds(
         itemsToSync.map((i) => i.generation_job_id),
       );
-      const hasFotolienzo = itemsToSync.some(
-        (i) => i.customizations?.product_type === "fotolienzo",
-      );
-      syncLeadActivity({
+      const firstProductType = itemsToSync[0]?.customizations?.product_type;
+      const resolvedLastProductType:
+        | "cuadros_personalizados"
+        | "cuadros_duo"
+        | "fotolienzo"
+        | "retrato_lapiz" =
+        firstProductType === "fotolienzo" ||
+        firstProductType === "cuadros_duo" ||
+        firstProductType === "retrato_lapiz"
+          ? firstProductType
+          : "cuadros_personalizados";
+
+      const shippingDraft: LeadShippingDraft = {
+        name: vals.name?.trim() || null,
+        phone: vals.phone?.trim() || null,
         email: cleanEmail,
-        name: getValues("name") || undefined,
-        source: "checkout",
+        docType: vals.docType || "DNI",
+        docNumber: vals.docNumber?.trim() || null,
+        department: vals.department?.trim() || "Lima",
+        province: vals.province?.trim() || "Lima",
+        district: vals.district?.trim() || null,
+        address: vals.address?.trim() || null,
+        reference: vals.reference?.trim() || null,
+        notes: vals.notes?.trim() || null,
+        invoiceType: vals.invoiceType || "boleta",
+        rucNumber: vals.rucNumber?.trim() || null,
+        legalName: vals.legalName?.trim() || null,
+        taxAddress: vals.taxAddress?.trim() || null,
+        latitude: deliveryPin?.lat ?? null,
+        longitude: deliveryPin?.lng ?? null,
+        map_url: deliveryPin?.google_maps_url ?? null,
+      };
+
+      return {
+        email: cleanEmail,
+        cartId: recoveryCartId,
+        name: vals.name?.trim() || undefined,
+        phone: vals.phone?.trim() || undefined,
+        source: sourceOverride,
         jobIds,
         cartItems: itemsToSync,
-        lastProductType: hasFotolienzo ? "fotolienzo" : "cuadros_personalizados",
+        shippingDraft,
+        couponCode: (cartCoupon?.code || appliedCoupon?.code || null),
+        lastProductType: resolvedLastProductType,
         lastJobId: jobIds[0] || null,
+      };
+    },
+    [
+      getValues,
+      cartItems,
+      draft,
+      deliveryPin,
+      recoveryCartId,
+      cartCoupon?.code,
+      appliedCoupon?.code,
+    ],
+  );
+
+  // Captura silenciosa continua del carrito + dirección + GPS + cupón en Checkout (nunca se pierde el carrito)
+  useEffect(() => {
+    if (!isDraftReady || isRedirectingToSuccessRef.current) return;
+    const timer = window.setTimeout(() => {
+      syncLeadActivity(buildCheckoutLeadPayload("checkout")).then((res) => {
+        if (res.cartId) {
+          setRecoveryCartId(res.cartId);
+        }
       });
-    }, 1400);
+    }, 1100);
     return () => window.clearTimeout(timer);
-  }, [isDraftReady, emailField, cartItems, draft, getValues]);
+  }, [
+    isDraftReady,
+    emailField,
+    phoneField,
+    department,
+    district,
+    address,
+    deliveryPin,
+    cartItems,
+    draft,
+    buildCheckoutLeadPayload,
+  ]);
 
   const handleOptionalSignIn = () => {
     const values = getValues();
@@ -2280,14 +2494,24 @@ function CheckoutContent() {
                 </div>
 
                 <WhatsappAssistButton
-                  variant="compact"
+                  variant="card"
                   whatsappPhone={supportWhatsapp}
+                  onAssistClick={() => {
+                    // Respaldar inmediatamente el carrito completo + dirección + GPS como "Pidió por WhatsApp" sin borrar el carrito local
+                    sendLeadActivityBeacon(
+                      buildCheckoutLeadPayload("whatsapp_checkout"),
+                    );
+                  }}
                   context={{
                     stage: "checkout",
                     productType:
                       effectiveItems[0]?.customizations?.product_type ===
-                      "fotolienzo"
-                        ? "fotolienzo"
+                        "fotolienzo" ||
+                      effectiveItems[0]?.customizations?.product_type ===
+                        "cuadros_duo" ||
+                      effectiveItems[0]?.customizations?.product_type ===
+                        "retrato_lapiz"
+                        ? effectiveItems[0].customizations.product_type
                         : "cuadros_personalizados",
                     themeName: isMultiItemCart
                       ? `Carrito (${totalItemCount} productos)`
@@ -2314,15 +2538,40 @@ function CheckoutContent() {
                       effectiveItems[0]?.customizations?.pet_inscription?.pet_name
                         ? effectiveItems[0].customizations.pet_inscription.pet_name
                         : null,
+                    itemsSummary: effectiveItems.map((it) => ({
+                      title: getCartItemDisplayTitle(it),
+                      sizeLabel:
+                        it.customizations?.cm_dimensions ||
+                        it.customizations?.size_label ||
+                        null,
+                      frameName:
+                        it.customizations?.frame_name || "Bastidor 3D",
+                      quantity: it.quantity,
+                      petName:
+                        it.customizations?.pet_inscription?.enabled &&
+                        it.customizations?.pet_inscription?.pet_name
+                          ? it.customizations.pet_inscription.pet_name
+                          : null,
+                    })),
                     promoBadge: catalogDiscountLabel || null,
                     couponCode: effectiveAppliedCoupon?.code || null,
                     paymentMethod: isCourtesyOrder
                       ? "courtesy"
                       : selectedProviderId,
-                    shippingLocation: [district.trim(), department.trim()]
+                    shippingLocation: [
+                      address.trim(),
+                      district.trim(),
+                      department.trim(),
+                    ]
                       .filter(Boolean)
                       .join(", "),
                     pricePen: totalAmount,
+                    cartRecoveryId: recoveryCartId,
+                    jobId: effectiveItems[0]?.generation_job_id || null,
+                    previewUrl:
+                      !effectiveItems[0]?.generation_job_id
+                        ? effectiveItems[0]?.generated_art_url || null
+                        : null,
                   }}
                 />
               </div>

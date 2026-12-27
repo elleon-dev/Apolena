@@ -1284,15 +1284,21 @@ export default function AdminDashboardPage() {
 
   const orderProductCounts = useMemo(() => {
     let cuadros_personalizados = 0;
+    let cuadros_duo = 0;
+    let retrato_lapiz = 0;
     let fotolienzo = 0;
     for (const order of orders) {
       const types = getOrderProductTypes(order);
       if (types.includes("fotolienzo")) fotolienzo += 1;
+      if (types.includes("cuadros_duo")) cuadros_duo += 1;
+      if (types.includes("retrato_lapiz")) retrato_lapiz += 1;
       if (types.includes("cuadros_personalizados")) cuadros_personalizados += 1;
     }
     return {
       all: orders.length,
       cuadros_personalizados,
+      cuadros_duo,
+      retrato_lapiz,
       fotolienzo,
     };
   }, [orders]);
@@ -3324,6 +3330,16 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                       count: orderProductCounts.cuadros_personalizados,
                     },
                     {
+                      id: "cuadros_duo" as const,
+                      label: ORDER_PRODUCT_META.cuadros_duo.label,
+                      count: orderProductCounts.cuadros_duo,
+                    },
+                    {
+                      id: "retrato_lapiz" as const,
+                      label: ORDER_PRODUCT_META.retrato_lapiz.label,
+                      count: orderProductCounts.retrato_lapiz,
+                    },
+                    {
                       id: "fotolienzo" as const,
                       label: ORDER_PRODUCT_META.fotolienzo.label,
                       count: orderProductCounts.fotolienzo,
@@ -3591,9 +3607,11 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                                 : order.payment_status === "refunded"
                                   ? "Reembolsado"
                                   : order.payment_status === "partial_paid"
-                                    ? "50% Verificado"
+                                    ? order.remaining_amount > 0
+                                      ? `Pago parcial (falta S/ ${order.remaining_amount.toFixed(2)})`
+                                      : "Pago parcial"
                                     : order.remaining_amount > 0
-                                      ? "50% Por Verificar"
+                                      ? "Pago Por Verificar"
                                       : "Pago Por Verificar"}
                             </span>
                           </div>
@@ -3836,6 +3854,9 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
           /* ================================================================= */
           <AdminAbandonedCartsPanel
             onRecoverableCountChange={setAbandonedCartsCount}
+            onOrderCreated={() => {
+              void loadOrdersOnly();
+            }}
             onOpenOrder={(orderCode) => {
               setOrderStatusFilter("priority_all");
               setOrderProductTypeFilter("all");
@@ -8514,6 +8535,38 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                         onVerifyAdvance={(id) =>
                           handleOrderLifecycleAction(id, "verify_advance_50")
                         }
+                        onAddManualPayment={async (orderId, payload) => {
+                          setUpdatingOrderId(orderId);
+                          try {
+                            const res = await fetch(
+                              `/api/admin/orders/${orderId}`,
+                              {
+                                method: "PATCH",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  action: "add_manual_payment",
+                                  ...payload,
+                                }),
+                              },
+                            );
+                            const json = await res.json().catch(() => ({}));
+                            if (!res.ok) {
+                              throw new Error(
+                                json?.error ||
+                                  "No se pudo registrar el pago adicional.",
+                              );
+                            }
+                            if (json.order) {
+                              setOrders((prev) =>
+                                prev.map((o) =>
+                                  o.id === json.order.id ? json.order : o,
+                                ),
+                              );
+                            }
+                          } finally {
+                            setUpdatingOrderId(null);
+                          }
+                        }}
                         onPreviewImage={setVoucherPreviewModal}
                       />
                       <OrderCourierCard

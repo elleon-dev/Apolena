@@ -2,7 +2,6 @@ import dynamic from "next/dynamic";
 import Header from "@/components/Header";
 import BannerCarousel from "@/components/BannerCarousel";
 import HomeProductsStripSection from "@/components/HomeProductsStripSection";
-import HomeFormatsShowcaseSection from "@/components/HomeFormatsShowcaseSection";
 import StyleSelectionSection from "@/components/StyleSelectionSection";
 import HomeFinalCtaSection from "@/components/HomeFinalCtaSection";
 import HomePaymentMethodsSection from "@/components/HomePaymentMethodsSection";
@@ -369,6 +368,28 @@ export default async function Home() {
       ? fotolienzoPromo.originalFromPricePen
       : null;
 
+  const lowestEntryCandidates = [
+    {
+      effective: wallArtEffectiveFromPrice,
+      original: wallArtOriginalFromPrice,
+    },
+    {
+      effective: duoEffectiveFromPrice,
+      original: duoOriginalFromPrice,
+    },
+    {
+      effective: pencilEffectiveFromPrice,
+      original: pencilOriginalFromPrice,
+    },
+    {
+      effective: fotolienzoEffectiveFromPrice,
+      original: fotolienzoOriginalFromPrice,
+    },
+  ];
+  const lowestEntryPrice = lowestEntryCandidates.reduce((min, item) =>
+    item.effective < min.effective ? item : min,
+  );
+
   const faqSizes = buildFaqSizesFromProduct(wallArtProduct);
   const supportWhatsapp =
     settings?.ADMIN_NOTIFICATION_EMAILS?.whatsapp_support || null;
@@ -383,9 +404,11 @@ export default async function Home() {
     <main className="min-h-screen bg-[#FFFBF2] text-[#141414] pb-16 lg:pb-0">
       <Header promoBannerText={headerPromoBannerText} />
 
-      {/* 1. Hero de Conversión Inmediata (1 H1, 1 <picture> móvil 62KB, 5.0★, ancla precio + Fotolienzo) */}
+      {/* 1. Hero de Conversión Inmediata (1 H1, 1 <picture> móvil 62KB, 5.0★, ancla precio) */}
       <BannerCarousel
-        baseFromPricePen={wallArtBaseFromPrice}
+        baseFromPricePen={lowestEntryPrice.effective}
+        lowestFromPricePen={lowestEntryPrice.effective}
+        lowestOriginalFromPricePen={lowestEntryPrice.original}
         heroPromo={
           heroPromo
             ? {
@@ -501,89 +524,22 @@ export default async function Home() {
         <HolidayCampaignBanner />
       )}
 
-      {/* 7. Más formas de inmortalizar a tus mascotas: Cuadros Dúo, Retrato a Lápiz y Fotolienzo (0 KB JS cliente) */}
-      <HomeFormatsShowcaseSection
-        items={[
-          {
-            slug: "cuadros-duo",
-            href: "/products/cuadros-duo",
-            badge: "Nuevo · 2 Mascotas",
-            badgeTone: "duo",
-            title: "Cuadros Dúo",
-            tagline: "Dos compañeros en una sola obra",
-            description:
-              "Junta a tus 2 mascotas en un mismo lienzo artístico eligiendo entre 8 colecciones exclusivas para dúos.",
-            highlights: [
-              "Sube 2 fotos separadas o 1 foto con ambas",
-              "Elige qué mascota va a la izquierda y derecha",
-            ],
-            ctaLabel: "Crear Cuadro Dúo GRATIS",
-            imageSrc: "/images/services/cuadros-duo.webp",
-            imageAlt: "Cuadro Dúo personalizado de dos mascotas juntas Apolena",
-            fromPricePen: duoEffectiveFromPrice,
-            originalFromPricePen: duoOriginalFromPrice,
-            promoBadgeLabel: duoPromo?.badgeLabel || null,
-          },
-          {
-            slug: "retrato-a-lapiz",
-            href: "/products/retrato-a-lapiz",
-            badge: "Nuevo · Grafito",
-            badgeTone: "new",
-            title: "Retrato a Lápiz",
-            tagline: "Dibujo hiperrealista fiel a tu foto",
-            description:
-              "Conserva su pose y mirada real (1 o más mascotas juntas) en grafito fino sobre fondo blanco puro, sin disfraces.",
-            highlights: [
-              "Nombre caligráfico + dedicatoria gratis",
-              "Recorta y enfoca tu foto antes de dibujar",
-            ],
-            ctaLabel: "Probar Retrato a Lápiz GRATIS",
-            imageSrc: "/images/services/retrato-a-lapiz.webp",
-            imageAlt: "Retrato a Lápiz de mascota con nombre y dedicatoria Apolena",
-            fromPricePen: pencilEffectiveFromPrice,
-            originalFromPricePen: pencilOriginalFromPrice,
-            promoBadgeLabel: pencilPromo?.badgeLabel || null,
-          },
-          {
-            slug: "fotolienzo",
-            href: "/products/fotolienzo",
-            badge: "Tu foto original",
-            badgeTone: "classic",
-            title: "Fotolienzo Personalizado",
-            tagline: "Tu recuerdo favorito en canvas 300 DPI",
-            description:
-              "Imprimimos tu fotografía real tal cual sobre lienzo 100% algodón en bastidor 3D o marcos de galería.",
-            highlights: [
-              "Adaptación vertical, horizontal o cuadrada",
-              "Vista previa instantánea en sala a escala real",
-            ],
-            ctaLabel: "Subir mi fotografía",
-            imageSrc: "/images/services/fotolienzo.jpg",
-            imageAlt: "Fotolienzo personalizado con fotografía real en sala Apolena",
-            imageObjectPosition: "object-top",
-            fromPricePen: fotolienzoEffectiveFromPrice,
-            originalFromPricePen: fotolienzoOriginalFromPrice,
-            promoBadgeLabel: fotolienzoPromo?.badgeLabel || null,
-          },
-        ]}
-      />
-
-      {/* 8. Preguntas Frecuentes Orientadas a Objeciones (con precios reales por medida y WA dinámico) */}
+      {/* 7. Preguntas Frecuentes Orientadas a Objeciones (con precios reales por medida y WA dinámico) */}
       <FaqSection
         sizes={faqSizes}
         supportWhatsapp={supportWhatsapp}
         provinceShippingPen={provinceShippingPen}
       />
 
-      {/* 8B. Medios de Pago Oficiales Aceptados vía Culqi (0 KB JS cliente) */}
+      {/* 8. Medios de Pago Oficiales Aceptados vía Culqi (0 KB JS cliente) */}
       <HomePaymentMethodsSection />
 
       {/* 9. Cierre Final de Conversión Pre-Footer (captura la compra justo tras resolver dudas) */}
       <HomeFinalCtaSection
-        fromPricePen={wallArtEffectiveFromPrice}
-        originalFromPricePen={wallArtOriginalFromPrice}
-        promoBadgeLabel={wallArtPromo?.badgeLabel || null}
-        promoCampaignLabel={wallArtPromo?.campaignLabel || null}
+        fromPricePen={lowestEntryPrice.effective}
+        originalFromPricePen={lowestEntryPrice.original}
+        promoBadgeLabel={heroPromo?.badgeLabel || null}
+        promoCampaignLabel={heroPromo?.campaignLabel || null}
       />
 
       {/* 10. Footer Institucional con Métodos de Pago Locales y Newsletter Diferido */}

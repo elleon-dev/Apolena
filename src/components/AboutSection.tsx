@@ -25,7 +25,7 @@ const PILLARS = [
   {
     icon: ShieldCheck,
     title: "Pago verificado",
-    description: "Yape, Plin o transferencia bancaria segura.",
+    description: "Tarjetas, Yape al instante o coordinación por WhatsApp.",
   },
   {
     icon: Truck,

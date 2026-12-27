@@ -755,11 +755,15 @@ function FotolienzoStudioContent() {
     return [draftItem];
   };
 
-  const handleLeadEmailGateSubmit = async (email: string) => {
+  const handleLeadEmailGateSubmit = async (
+    email: string,
+    phone?: string | null,
+  ) => {
     saveKnownLeadEmail(email);
     setKnownLeadEmail(email);
     await syncLeadActivity({
       email,
+      phone: phone || undefined,
       source: "fotolienzo",
       lastProductType: "fotolienzo",
       cartItems: buildFotolienzoLeadItems(),

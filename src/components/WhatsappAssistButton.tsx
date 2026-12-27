@@ -52,6 +52,7 @@ export interface WhatsappAssistButtonProps {
   whatsappPhone?: string | null;
   variant?: "card" | "compact";
   className?: string;
+  onAssistClick?: () => void;
 }
 
 export function WhatsappAssistButton({
@@ -59,6 +60,7 @@ export function WhatsappAssistButton({
   whatsappPhone,
   variant = "card",
   className = "",
+  onAssistClick,
 }: WhatsappAssistButtonProps) {
   const [resolvedPhone, setResolvedPhone] = useState<string>(
     whatsappPhone?.trim() || cachedWhatsappPhone || DEFAULT_SUPPORT_WHATSAPP,
@@ -92,6 +94,7 @@ export function WhatsappAssistButton({
         href={href}
         target="_blank"
         rel="noopener noreferrer"
+        onClick={onAssistClick}
         className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-emerald-50/80 hover:bg-emerald-100/70 border border-emerald-200/80 text-[#174B3D] transition-colors ${className}`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
@@ -101,11 +104,13 @@ export function WhatsappAssistButton({
           <div className="min-w-0">
             <p className="text-[11px] font-bold leading-tight truncate">
               {isCheckout
-                ? "¿Dudas antes de pagar? Escríbenos"
-                : "¿Dudas sobre medida o marco?"}
+                ? "¿Prefieres pedirlo por WhatsApp?"
+                : "¿Dudas sobre medida, marco o pago?"}
             </p>
-            <p className="text-[10px] text-emerald-800/80 truncate">
-              Consultar por WhatsApp con tu diseño cargado
+            <p className="text-[10px] text-emerald-800/85 truncate">
+              {isCheckout
+                ? "Coordinamos por Yape, Plin o BCP con tu diseño listo"
+                : "Consultar por WhatsApp con tu diseño cargado"}
             </p>
           </div>
         </div>
@@ -119,6 +124,7 @@ export function WhatsappAssistButton({
       href={href}
       target="_blank"
       rel="noopener noreferrer"
+      onClick={onAssistClick}
       className={`group flex items-center justify-between gap-3 w-full px-4 py-3 rounded-2xl bg-emerald-50/70 hover:bg-emerald-100/70 border border-emerald-200/90 text-left transition-all ${className}`}
     >
       <div className="flex items-center gap-3 min-w-0">
@@ -128,12 +134,13 @@ export function WhatsappAssistButton({
         <div className="min-w-0">
           <p className="text-xs font-bold text-[#174B3D] leading-snug">
             {isCheckout
-              ? "¿Tienes dudas antes de pagar? Consultar por WhatsApp"
+              ? "¿Prefieres pedirlo por WhatsApp? Te atendemos al instante"
               : "¿Dudas sobre medida o marco? Consultar por WhatsApp"}
           </p>
           <p className="text-[11px] text-emerald-900/75 leading-snug mt-0.5">
-            Enviamos tu configuración y precio automáticamente para ayudarte al
-            instante.
+            {isCheckout
+              ? "Enviamos tu diseño y total automáticamente para coordinar por Yape, Plin o transferencia."
+              : "Enviamos tu configuración y precio automáticamente para ayudarte al instante."}
           </p>
         </div>
       </div>

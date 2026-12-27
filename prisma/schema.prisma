@@ -490,16 +490,20 @@ model PaymentIntent {
 // ═══════════════════════════════════════════════════════════════════════
 
 model LeadRecoveryCart {
-  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  email             String    @unique
-  name              String?
-  items             Json      @default("[]")
-  last_product_type String    @default("cuadros_personalizados")
-  last_job_id       String?
-  source            String    @default("studio_gate")
-  converted_at      DateTime? @db.Timestamptz
-  created_at        DateTime  @default(now()) @db.Timestamptz
-  updated_at        DateTime  @default(now()) @updatedAt @db.Timestamptz
+  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email                String    @unique
+  name                 String?
+  phone                String?
+  items                Json      @default("[]")
+  shipping_draft       Json?
+  coupon_code          String?
+  last_product_type    String    @default("cuadros_personalizados")
+  last_job_id          String?
+  source               String    @default("studio_gate")
+  converted_at         DateTime? @db.Timestamptz
+  converted_order_code String?
+  created_at           DateTime  @default(now()) @db.Timestamptz
+  updated_at           DateTime  @default(now()) @updatedAt @db.Timestamptz
 
   @@index([updated_at])
   @@index([converted_at])

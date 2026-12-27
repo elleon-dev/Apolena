@@ -65,6 +65,13 @@ export interface HeroPromoPricing {
 interface BannerCarouselProps {
   heroPromo?: HeroPromoPricing | null;
   baseFromPricePen?: number;
+  lowestFromPricePen?: number;
+  lowestOriginalFromPricePen?: number | null;
+}
+
+function formatHeroPrice(val: number): string {
+  const rounded = Number(val.toFixed(2));
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
 }
 
 function ResponsiveHeroPicture({
@@ -118,10 +125,22 @@ function ResponsiveHeroPicture({
 
 export default function BannerCarousel({
   heroPromo = null,
+  baseFromPricePen,
+  lowestFromPricePen,
+  lowestOriginalFromPricePen = null,
 }: BannerCarouselProps) {
   const cleanBadgeText = heroPromo?.badgeLabel
     ? heroPromo.badgeLabel.replace(/^-/, "")
     : null;
+  const resolvedFromPrice =
+    lowestFromPricePen ?? heroPromo?.fromPricePen ?? baseFromPricePen ?? null;
+  const resolvedOriginalFromPrice =
+    lowestOriginalFromPricePen ??
+    (heroPromo &&
+    heroPromo.originalFromPricePen > heroPromo.fromPricePen &&
+    lowestFromPricePen === undefined
+      ? heroPromo.originalFromPricePen
+      : null);
 
   const [activeSlide, setActiveSlide] = useState(0);
   const [loadedSlides, setLoadedSlides] = useState<number[]>([0]);
@@ -387,9 +406,25 @@ export default function BannerCarousel({
                 <ArrowRight className="w-4 h-4 shrink-0 transition-transform group-hover:translate-x-1" />
               </Link>
 
-              <div className="flex items-center justify-center lg:justify-start gap-1.5 text-[11.5px] sm:text-xs font-semibold text-stone-600 lg:text-stone-700">
-                <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#174B3D] shrink-0" />
-                <span>Sin tarjeta · Sin registro · Apruebas el diseño gratis</span>
+              <div className="flex flex-wrap items-center justify-center lg:justify-start gap-x-2 gap-y-1 text-[11.5px] sm:text-xs font-semibold text-stone-600 lg:text-stone-700">
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#174B3D] shrink-0" />
+                  <span>Sin tarjeta · Apruebas el diseño gratis</span>
+                </span>
+                {resolvedFromPrice !== null && (
+                  <span className="inline-flex items-baseline gap-1 px-2 py-0.5 rounded-full bg-white/95 border border-[#E8DEC8] text-[#174B3D] font-bold">
+                    <span className="text-stone-500 font-semibold">Desde</span>
+                    {resolvedOriginalFromPrice &&
+                      resolvedOriginalFromPrice > resolvedFromPrice && (
+                        <span className="line-through text-stone-400 text-[10.5px] tabular-nums">
+                          S/ {formatHeroPrice(resolvedOriginalFromPrice)}
+                        </span>
+                      )}
+                    <span className="text-[#9B1C24] font-extrabold tabular-nums">
+                      S/ {formatHeroPrice(resolvedFromPrice)}
+                    </span>
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -449,7 +484,7 @@ export default function BannerCarousel({
 
           <div className="flex items-center justify-center gap-2 py-1 px-4 text-[#174B3D] font-bold text-[15px]">
             <ShieldCheck className="w-5 h-5 text-[#174B3D] shrink-0" />
-            <span className="leading-tight">Pago seguro Yape y Plin</span>
+            <span className="leading-tight">Tarjetas y Yape seguros</span>
           </div>
         </div>
       </div>

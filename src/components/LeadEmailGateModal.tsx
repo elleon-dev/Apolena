@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { ArrowRight, Loader2, Lock, ShieldCheck, Sparkles } from "lucide-react";
 import { FormInput } from "@/components/ui/FormFields";
+import { normalizeLeadPhone } from "@/lib/lead-capture";
 
 const leadEmailSchema = z.object({
   email: z
@@ -13,6 +14,15 @@ const leadEmailSchema = z.object({
     .trim()
     .min(1, "Ingresa tu correo electrónico para ver tus propuestas.")
     .email("Ingresa un correo electrónico válido (ej. tu@correo.com)."),
+  phone: z
+    .string()
+    .trim()
+    .optional()
+    .default("")
+    .refine((val) => {
+      if (!val) return true;
+      return Boolean(normalizeLeadPhone(val));
+    }, "Ingresa un celular WhatsApp válido de 9 dígitos (ej. 999 888 777) o déjalo vacío."),
 });
 
 type LeadEmailFormValues = z.infer<typeof leadEmailSchema>;
@@ -25,7 +35,7 @@ export interface LeadEmailGateModalProps {
   badgeText?: string;
   headingText?: string;
   ctaLabel?: string;
-  onSubmitEmail: (email: string) => Promise<void> | void;
+  onSubmitEmail: (email: string, phone?: string | null) => Promise<void> | void;
 }
 
 /**
@@ -50,9 +60,9 @@ export function LeadEmailGateModal({
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<LeadEmailFormValues>({
-    resolver: zodResolver(leadEmailSchema),
+    resolver: zodResolver(leadEmailSchema) as any,
     mode: "onTouched",
-    defaultValues: { email: "" },
+    defaultValues: { email: "", phone: "" },
   });
 
   if (!isOpen) return null;
@@ -60,7 +70,8 @@ export function LeadEmailGateModal({
   const onValid = async (values: LeadEmailFormValues) => {
     setServerError(null);
     try {
-      await onSubmitEmail(values.email.trim().toLowerCase());
+      const cleanPhone = normalizeLeadPhone(values.phone);
+      await onSubmitEmail(values.email.trim().toLowerCase(), cleanPhone);
     } catch (err: any) {
       setServerError(
         err?.message || "No pudimos guardar tu correo. Intenta nuevamente.",
@@ -127,15 +138,27 @@ export function LeadEmailGateModal({
             </p>
           </div>
 
-          <form onSubmit={handleSubmit(onValid)} noValidate className="space-y-3.5">
+          <form onSubmit={handleSubmit(onValid)} noValidate className="space-y-3">
             <FormInput
               label="Tu correo electrónico"
+              required
               type="email"
               autoComplete="email"
               autoFocus
               placeholder="Ej. valeria@gmail.com"
               error={errors.email?.message || serverError || undefined}
               {...register("email")}
+            />
+
+            <FormInput
+              label="WhatsApp (opcional)"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              placeholder="Ej. 999 888 777"
+              helperText="Opcional · Te enviamos tu enlace y ayuda rápida por Yape, Plin o tarjeta."
+              error={errors.phone?.message}
+              {...register("phone")}
             />
 
             <button

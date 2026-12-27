@@ -11,6 +11,8 @@ import {
   Image as ImageIcon,
   Loader2,
   MailCheck,
+  MessageCircle,
+  Phone,
   RefreshCw,
   Search,
   Send,
@@ -25,10 +27,12 @@ import type {
   LeadJourneyStage,
 } from "@/app/api/admin/abandoned-carts/route";
 import { AdminAbandonedRecoveryPanel } from "@/components/AdminAbandonedRecoveryPanel";
+import { AdminCompleteManualOrderModal } from "@/components/admin/AdminCompleteManualOrderModal";
 
 export interface AdminAbandonedCartsPanelProps {
   onRecoverableCountChange?: (count: number) => void;
   onOpenOrder?: (orderCode: string) => void;
+  onOrderCreated?: (orderCode: string) => void;
   onEmailDispatched?: () => void;
 }
 
@@ -47,6 +51,12 @@ const STAGE_META: Record<
     badgeClass: string;
   }
 > = {
+  whatsapp_requested: {
+    label: "Pidió por WhatsApp",
+    shortLabel: "WhatsApp",
+    badgeClass:
+      "bg-emerald-100 text-emerald-900 border-emerald-300",
+  },
   in_checkout: {
     label: "Abandonó en Checkout",
     shortLabel: "En checkout",
@@ -83,6 +93,41 @@ function formatRelativeTime(iso: string): string {
   const days = Math.floor(hours / 24);
   if (days === 1) return "Hace 1 día";
   return `Hace ${days} días`;
+}
+
+function buildLeadWhatsappRecoveryUrl(lead: LeadJourneyItem): string | null {
+  const digits = (lead.phone || "").replace(/\D/g, "");
+  if (digits.length < 9) return null;
+  const fullNumber =
+    digits.length === 9 && digits.startsWith("9") ? `51${digits}` : digits;
+
+  const firstName = lead.name?.trim().split(/\s+/)[0] || "";
+  const greeting = firstName ? `¡Hola ${firstName}!` : "¡Hola!";
+  const subject =
+    lead.productType === "fotolienzo"
+      ? "tu Fotolienzo personalizado"
+      : lead.productType === "retrato_lapiz"
+        ? `tu Retrato a Lápiz${lead.petName ? ` de ${lead.petName}` : ""}`
+        : lead.productType === "cuadros_duo"
+          ? `tu Cuadro Dúo "${lead.styleName}"${lead.petName ? ` de ${lead.petName}` : ""}`
+          : `tu retrato "${lead.styleName}"${lead.petName ? ` de ${lead.petName}` : ""}`;
+
+  const stagePrompt =
+    lead.stage === "in_checkout"
+      ? "Vimos que estuviste a un paso de confirmar tu pedido y quedó increíble."
+      : lead.stage === "in_cart"
+        ? "Vimos que guardaste tu diseño en tu carrito y quedó increíble."
+        : "Vimos que creaste tu vista previa y quedó increíble.";
+
+  const message = [
+    `${greeting} Somos de Apolena Studio 🐾`,
+    `${stagePrompt} Aquí puedes retomar ${subject} cuando quieras:`,
+    lead.resumeUrl,
+    "",
+    "¿Te ayudamos a pedirlo por tarjeta, Yape, Plin o transferencia?",
+  ].join("\n");
+
+  return `https://wa.me/${fullNumber}?text=${encodeURIComponent(message)}`;
 }
 
 function LeadPreviewThumb({
@@ -134,9 +179,11 @@ function LeadPreviewThumb({
 export function AdminAbandonedCartsPanel({
   onRecoverableCountChange,
   onOpenOrder,
+  onOrderCreated,
   onEmailDispatched,
 }: AdminAbandonedCartsPanelProps) {
   const [range, setRange] = useState<FunnelRangeKey>("30d");
+  const [includeAdmins, setIncludeAdmins] = useState(false);
   const [data, setData] = useState<AbandonedCartsFunnelResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -146,6 +193,9 @@ export function AdminAbandonedCartsPanel({
   const [searchQuery, setSearchQuery] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [sendingId, setSendingId] = useState<string | null>(null);
+  const [completingLead, setCompletingLead] = useState<LeadJourneyItem | null>(
+    null,
+  );
   const [cronRefreshKey, setCronRefreshKey] = useState(0);
   const [toast, setToast] = useState<{
     type: "success" | "error";
@@ -153,12 +203,12 @@ export function AdminAbandonedCartsPanel({
   } | null>(null);
 
   const loadData = useCallback(
-    async (selectedRange: FunnelRangeKey) => {
+    async (selectedRange: FunnelRangeKey, withAdmins: boolean) => {
       setIsLoading(true);
       setError(null);
       try {
         const res = await fetch(
-          `/api/admin/abandoned-carts?range=${selectedRange}`,
+          `/api/admin/abandoned-carts?range=${selectedRange}${withAdmins ? "&includeAdmins=1" : ""}`,
           { cache: "no-store" },
         );
         const json = await res.json();
@@ -181,8 +231,8 @@ export function AdminAbandonedCartsPanel({
   );
 
   useEffect(() => {
-    void loadData(range);
-  }, [range, loadData]);
+    void loadData(range, includeAdmins);
+  }, [range, includeAdmins, loadData]);
 
   const filteredLeads = useMemo(() => {
     const leads = data?.leads || [];
@@ -192,7 +242,9 @@ export function AdminAbandonedCartsPanel({
       if (!q) return true;
       return (
         lead.email.toLowerCase().includes(q) ||
+        (lead.cartId || "").toLowerCase().includes(q.replace(/^#/, "")) ||
         (lead.name || "").toLowerCase().includes(q) ||
+        (lead.phone || "").toLowerCase().includes(q) ||
         (lead.petName || "").toLowerCase().includes(q) ||
         lead.styleName.toLowerCase().includes(q)
       );
@@ -290,20 +342,32 @@ export function AdminAbandonedCartsPanel({
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            void loadData(range);
-            setCronRefreshKey((k) => k + 1);
-          }}
-          disabled={isLoading}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white border border-[#E8DEC8] text-xs font-semibold text-stone-700 hover:bg-stone-50 transition-colors cursor-pointer disabled:opacity-60"
-        >
-          <RefreshCw
-            className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`}
-          />
-          <span>Actualizar</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-[#E8DEC8] text-[11px] font-semibold text-stone-700 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={includeAdmins}
+              onChange={(e) => setIncludeAdmins(e.target.checked)}
+              className="rounded border-stone-300 text-[#174B3D] focus:ring-[#174B3D]"
+            />
+            <span>Incluir pruebas admin</span>
+          </label>
+
+          <button
+            type="button"
+            onClick={() => {
+              void loadData(range, includeAdmins);
+              setCronRefreshKey((k) => k + 1);
+            }}
+            disabled={isLoading}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white border border-[#E8DEC8] text-xs font-semibold text-stone-700 hover:bg-stone-50 transition-colors cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`}
+            />
+            <span>Actualizar</span>
+          </button>
+        </div>
       </div>
 
       {/* Feedback inline */}
@@ -404,7 +468,7 @@ export function AdminAbandonedCartsPanel({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar por correo, nombre, mascota o estilo..."
+              placeholder="Buscar por #ref, correo, WhatsApp, nombre, mascota o estilo..."
               className="w-full pl-10 pr-4 py-2 rounded-full bg-[#FAF5EB]/70 border border-[#E8DEC8] text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-[#174B3D]"
             />
           </div>
@@ -415,6 +479,10 @@ export function AdminAbandonedCartsPanel({
                 {
                   id: "all",
                   label: `Todos (${data?.leads.length ?? 0})`,
+                },
+                {
+                  id: "whatsapp_requested",
+                  label: `WhatsApp (${funnel?.whatsappRequestedCount ?? 0})`,
                 },
                 {
                   id: "in_checkout",
@@ -482,13 +550,21 @@ export function AdminAbandonedCartsPanel({
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-bold text-stone-900 truncate">
-                          {lead.name || lead.email}
+                          {lead.name ||
+                            (lead.isPlaceholderEmail
+                              ? lead.phone || "Cliente por WhatsApp"
+                              : lead.email)}
                         </span>
                         <span
                           className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[10px] font-bold ${stageMeta.badgeClass}`}
                         >
                           {stageMeta.label}
                         </span>
+                        {lead.cartId && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-stone-100 border border-stone-200 font-mono text-[10px] font-semibold text-stone-600">
+                            #{lead.cartId.slice(0, 8).toUpperCase()}
+                          </span>
+                        )}
                         <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#FAF5EB] border border-[#E8DEC8] text-[10px] font-semibold text-stone-700">
                           {lead.productType === "fotolienzo"
                             ? "Fotolienzo"
@@ -507,10 +583,30 @@ export function AdminAbandonedCartsPanel({
                         )}
                       </div>
 
-                      {lead.name && (
-                        <p className="text-xs text-stone-500 truncate">
-                          {lead.email}
-                        </p>
+                      {(lead.name || lead.phone || lead.isPlaceholderEmail) && (
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-stone-500">
+                          {lead.isPlaceholderEmail ? (
+                            <span className="italic text-amber-700">
+                              Sin correo aún (ingresar al completar orden)
+                            </span>
+                          ) : lead.name ? (
+                            <span className="truncate">{lead.email}</span>
+                          ) : null}
+                          {lead.phone && (
+                            <span className="inline-flex items-center gap-1 font-semibold text-emerald-800">
+                              <Phone className="w-3 h-3 text-emerald-600 shrink-0" />
+                              <span className="tabular-nums">{lead.phone}</span>
+                            </span>
+                          )}
+                          {lead.shippingDraft?.district && (
+                            <span className="text-[11px] text-stone-500">
+                              · {String(lead.shippingDraft.district)}
+                              {lead.shippingDraft?.department
+                                ? `, ${String(lead.shippingDraft.department)}`
+                                : ""}
+                            </span>
+                          )}
+                        </div>
                       )}
 
                       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-stone-600">
@@ -621,7 +717,36 @@ export function AdminAbandonedCartsPanel({
                           <ExternalLink className="w-3.5 h-3.5" />
                         </a>
 
-                        {isRecoverable && !lead.unsubscribed && (
+                        {isRecoverable && (() => {
+                          const whatsappHref = buildLeadWhatsappRecoveryUrl(lead);
+                          if (!whatsappHref) return null;
+                          return (
+                            <a
+                              href={whatsappHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={`Escribir por WhatsApp a ${lead.phone}`}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#25D366] hover:bg-[#1EBE5D] text-white text-[11px] font-bold shadow-xs transition-colors"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                              <span>WhatsApp</span>
+                            </a>
+                          );
+                        })()}
+
+                        {isRecoverable && (
+                          <button
+                            type="button"
+                            onClick={() => setCompletingLead(lead)}
+                            title="Registrar pago manual (Yape, Plin o Transferencia) y generar orden oficial"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold shadow-xs transition-colors cursor-pointer"
+                          >
+                            <CreditCard className="w-3.5 h-3.5 shrink-0" />
+                            <span>Registrar pago</span>
+                          </button>
+                        )}
+
+                        {isRecoverable && !lead.unsubscribed && !lead.isPlaceholderEmail && (
                           <button
                             type="button"
                             onClick={() => void handleSendRecoveryEmail(lead)}
@@ -654,7 +779,23 @@ export function AdminAbandonedCartsPanel({
       <AdminAbandonedRecoveryPanel
         refreshKey={cronRefreshKey}
         onDispatched={() => {
-          void loadData(range);
+          void loadData(range, includeAdmins);
+          onEmailDispatched?.();
+        }}
+      />
+
+      {/* Modal de Cierre Asistido / Pago Manual (Yape, Plin, Transferencia) */}
+      <AdminCompleteManualOrderModal
+        lead={completingLead}
+        onClose={() => setCompletingLead(null)}
+        onOpenOrder={onOpenOrder}
+        onOrderCreated={(orderCode) => {
+          setToast({
+            type: "success",
+            text: `Orden ${orderCode} creada con pago manual 100% verificado.`,
+          });
+          void loadData(range, includeAdmins);
+          onOrderCreated?.(orderCode);
           onEmailDispatched?.();
         }}
       />

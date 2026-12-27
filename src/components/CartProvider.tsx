@@ -23,7 +23,12 @@ import {
   type CartCouponSnapshot,
   type CartItem,
 } from "@/lib/cart";
-import { getKnownLeadEmail, syncLeadActivity } from "@/lib/lead-capture";
+import {
+  getKnownLeadEmail,
+  saveKnownLeadCartId,
+  syncLeadActivity,
+} from "@/lib/lead-capture";
+import { hasAuthSessionHint } from "@/lib/client-session";
 
 const CartDrawer = dynamic(
   () => import("@/components/CartDrawer").then((mod) => mod.CartDrawer),
@@ -88,6 +93,61 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     };
   }, [hydrateFromStorage]);
 
+  // Restauración silenciosa de carrito en la nube si el usuario inicia sesión en otro dispositivo con carrito vacío
+  useEffect(() => {
+    if (!isHydrated || items.length > 0 || !hasAuthSessionHint()) return;
+    if (typeof window === "undefined") return;
+    const guardKey = "apolena_cloud_cart_restored_v1";
+    try {
+      if (window.sessionStorage.getItem(guardKey) === "1") return;
+      window.sessionStorage.setItem(guardKey, "1");
+    } catch {}
+
+    let cancelled = false;
+    fetch("/api/lead-capture/recover?mine=1", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((rec) => {
+        if (cancelled || !rec?.found || !Array.isArray(rec.items) || rec.items.length === 0) {
+          return;
+        }
+        const currentStored = loadStoredCart();
+        if (currentStored.items.length > 0) return;
+
+        const restoredItems: CartItem[] = [];
+        for (const it of rec.items) {
+          if (it?.generated_art_url && it?.customizations) {
+            restoredItems.push(
+              createCartItem({
+                product_id: String(it.product_id || ""),
+                generation_job_id: it.generation_job_id ?? null,
+                selected_variant_id: it.selected_variant_id ?? null,
+                pet_photo_url: it.pet_photo_url ?? null,
+                generated_art_url: String(it.generated_art_url),
+                unit_price: Number(it.unit_price || 0),
+                quantity: Math.max(1, Number(it.quantity || 1)),
+                customizations: it.customizations,
+              }),
+            );
+          }
+        }
+        if (restoredItems.length === 0) return;
+        if (typeof rec.id === "string") {
+          saveKnownLeadCartId(rec.id);
+        }
+        setItems(restoredItems);
+        saveStoredCart({
+          items: restoredItems,
+          coupon: currentStored.coupon,
+          updated_at: new Date().toISOString(),
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isHydrated, items.length]);
+
   // Sincronización silenciosa del carrito con lead_recovery_carts si ya existe un correo conocido
   useEffect(() => {
     if (!isHydrated || items.length === 0) return;
@@ -98,23 +158,38 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       const jobIds = items
         .map((it) => it.generation_job_id)
         .filter((id): id is string => Boolean(id));
-      const hasFotolienzo = items.some(
-        (it) => it.customizations?.product_type === "fotolienzo",
-      );
+      const firstType = items[0]?.customizations?.product_type;
+      const resolvedLastProductType:
+        | "cuadros_personalizados"
+        | "cuadros_duo"
+        | "fotolienzo"
+        | "retrato_lapiz" =
+        firstType === "fotolienzo" ||
+        firstType === "cuadros_duo" ||
+        firstType === "retrato_lapiz"
+          ? firstType
+          : "cuadros_personalizados";
+      const resolvedSource =
+        resolvedLastProductType === "fotolienzo"
+          ? "fotolienzo"
+          : resolvedLastProductType === "cuadros_duo"
+            ? "cuadros_duo"
+            : resolvedLastProductType === "retrato_lapiz"
+              ? "retrato_lapiz"
+              : "studio_auto";
       syncLeadActivity({
         email,
-        source: hasFotolienzo ? "fotolienzo" : "studio_auto",
+        source: resolvedSource,
         jobIds,
         cartItems: items,
-        lastProductType: hasFotolienzo
-          ? "fotolienzo"
-          : "cuadros_personalizados",
+        couponCode: coupon?.code || null,
+        lastProductType: resolvedLastProductType,
         lastJobId: jobIds[0] || null,
       });
     }, 1200);
 
     return () => window.clearTimeout(timer);
-  }, [isHydrated, items]);
+  }, [isHydrated, items, coupon?.code]);
 
   // Revalidación automática contra servidor de cupones cacheados en localStorage
   // (evita mantener cupones eliminados, desactivados o vencidos en el carrito)
