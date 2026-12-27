@@ -1,0 +1,414 @@
+import type { FamousCharacter } from "@/data/characters";
+import { inferCharacterCategory } from "@/lib/character-categories";
+import { resolveHomeCarouselVariantGallery } from "@/lib/character-variants";
+
+export type HomeUnifiedItemKind =
+  | "cuadros_personalizados"
+  | "cuadros_duo"
+  | "retrato_lapiz"
+  | "fotolienzo";
+
+export type CatalogPetCountOption = "1" | "2" | "3+";
+
+export type CatalogCollectionPreset = "all" | "bestsellers" | "new";
+
+export type CatalogSortOption =
+  | "featured"
+  | "popular"
+  | "price_asc"
+  | "price_desc"
+  | "name_asc"
+  | "name_desc";
+
+export interface HomeProductPriceSpec {
+  fromPricePen: number;
+  originalFromPricePen?: number | null;
+}
+
+export interface HomeUnifiedCatalogItem {
+  id: string;
+  kind: HomeUnifiedItemKind;
+  title: string;
+  subtitle: string;
+  category: string;
+  href: string;
+  primaryImage: string;
+  extraVariantImages: string[];
+  fromPricePen: number;
+  originalFromPricePen: number | null;
+  badgeText: string | null;
+  badgeTone: "popular" | "duo" | "new" | "classic" | null;
+  imageObjectPosition: "object-top" | "object-center";
+  petCounts: CatalogPetCountOption[];
+  isNew: boolean;
+  isPopular: boolean;
+  popularityOrder: number;
+  searchText: string;
+}
+
+export interface BuildCombinedHomeCatalogInput {
+  wallArtCharacters: FamousCharacter[];
+  duoCharacters?: FamousCharacter[];
+  wallArtPrice: HomeProductPriceSpec;
+  duoPrice?: HomeProductPriceSpec;
+  pencilPrice?: HomeProductPriceSpec;
+  fotolienzoPrice?: HomeProductPriceSpec;
+  includeStandaloneProducts?: boolean;
+}
+
+export interface CatalogFilterCriteria {
+  query?: string;
+  collection?: CatalogCollectionPreset;
+  petCounts?: CatalogPetCountOption[];
+  productKinds?: HomeUnifiedItemKind[];
+  categories?: string[];
+  onlyDiscounted?: boolean;
+  sortBy?: CatalogSortOption;
+}
+
+export function normalizeCatalogSearchText(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
+}
+
+function normalizeOriginalPrice(spec?: HomeProductPriceSpec): number | null {
+  if (!spec) return null;
+  if (
+    typeof spec.originalFromPricePen === "number" &&
+    spec.originalFromPricePen > spec.fromPricePen
+  ) {
+    return spec.originalFromPricePen;
+  }
+  return null;
+}
+
+function toWallArtItem(
+  char: FamousCharacter,
+  idx: number,
+  price: HomeProductPriceSpec,
+): HomeUnifiedCatalogItem {
+  const { primaryImage, extraVariantImages } =
+    resolveHomeCarouselVariantGallery(char);
+  const category = inferCharacterCategory({
+    category: char.category,
+    slug: char.id,
+    name: char.name,
+    universe: char.universe,
+  });
+  return {
+    id: `wallart:${char.id}`,
+    kind: "cuadros_personalizados",
+    title: char.name,
+    subtitle: `1 mascota · ${category}`,
+    category,
+    href: `/products/cuadros-personalizados?character=${encodeURIComponent(char.id)}&step=2`,
+    primaryImage,
+    extraVariantImages,
+    fromPricePen: price.fromPricePen,
+    originalFromPricePen: normalizeOriginalPrice(price),
+    badgeText: idx < 3 ? "Más pedido" : null,
+    badgeTone: idx < 3 ? "popular" : null,
+    imageObjectPosition: "object-top",
+    petCounts: ["1"],
+    isNew: false,
+    isPopular: idx < 6,
+    popularityOrder: idx,
+    searchText: normalizeCatalogSearchText(
+      [
+        char.name,
+        category,
+        char.characterTitle,
+        char.universe,
+        char.description,
+        "estilos personalizados cuadro lienzo 1 mascota",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    ),
+  };
+}
+
+function toDuoItem(
+  char: FamousCharacter,
+  idx: number,
+  price: HomeProductPriceSpec,
+): HomeUnifiedCatalogItem {
+  const { primaryImage, extraVariantImages } =
+    resolveHomeCarouselVariantGallery(char);
+  const category = (char.category || "Colección Dúo").trim();
+  return {
+    id: `duo:${char.id}`,
+    kind: "cuadros_duo",
+    title: char.name,
+    subtitle: `2 mascotas juntas · ${category}`,
+    category,
+    href: `/products/cuadros-duo?character=${encodeURIComponent(char.id)}`,
+    primaryImage,
+    extraVariantImages,
+    fromPricePen: price.fromPricePen,
+    originalFromPricePen: normalizeOriginalPrice(price),
+    badgeText: "2 Mascotas",
+    badgeTone: "duo",
+    imageObjectPosition: "object-top",
+    petCounts: ["2"],
+    isNew: true,
+    isPopular: idx < 3,
+    popularityOrder: 100 + idx,
+    searchText: normalizeCatalogSearchText(
+      [
+        char.name,
+        category,
+        char.characterTitle,
+        char.universe,
+        char.description,
+        "cuadros duo 2 mascotas dos mascotas pareja hermanos",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    ),
+  };
+}
+
+function buildStandalonePencilItem(
+  price: HomeProductPriceSpec,
+): HomeUnifiedCatalogItem {
+  return {
+    id: "product:retrato-a-lapiz",
+    kind: "retrato_lapiz",
+    title: "Retrato a Lápiz",
+    subtitle: "1 o más mascotas · Grafito + dedicatoria",
+    category: "Retrato a Lápiz",
+    href: "/products/retrato-a-lapiz",
+    primaryImage: "/images/services/retrato-a-lapiz.webp",
+    extraVariantImages: [],
+    fromPricePen: price.fromPricePen,
+    originalFromPricePen: normalizeOriginalPrice(price),
+    badgeText: "Nuevo",
+    badgeTone: "new",
+    imageObjectPosition: "object-center",
+    petCounts: ["1", "2", "3+"],
+    isNew: true,
+    isPopular: true,
+    popularityOrder: -2,
+    searchText: normalizeCatalogSearchText(
+      "Retrato a Lapiz grafito carboncillo dibujo fiel foto real dedicatoria nombre 1 mascota 2 mascotas 3 mascotas",
+    ),
+  };
+}
+
+function buildStandaloneFotolienzoItem(
+  price: HomeProductPriceSpec,
+): HomeUnifiedCatalogItem {
+  return {
+    id: "product:fotolienzo",
+    kind: "fotolienzo",
+    title: "Fotolienzo Personalizado",
+    subtitle: "Tu foto original en lienzo 300 DPI",
+    category: "Fotolienzo",
+    href: "/products/fotolienzo",
+    primaryImage: "/images/services/fotolienzo.jpg",
+    extraVariantImages: ["/images/fotolienzo/fotolienzo-home.webp"],
+    fromPricePen: price.fromPricePen,
+    originalFromPricePen: normalizeOriginalPrice(price),
+    badgeText: "Tu foto",
+    badgeTone: "classic",
+    imageObjectPosition: "object-top",
+    petCounts: ["1", "2", "3+"],
+    isNew: false,
+    isPopular: true,
+    popularityOrder: -1,
+    searchText: normalizeCatalogSearchText(
+      "Fotolienzo personalizado foto original fotografia real canvas 300 dpi humanos familia 1 mascota 2 mascotas 3 mascotas",
+    ),
+  };
+}
+
+/**
+ * Combina de forma editorial (estilo Crown & Paw) los 4 productos de Apolena en una
+ * única grilla 4×2+ para la vista "Todos" de la Home page y del catálogo `/products`:
+ *
+ * Fila 1 (4 tarjetas):
+ *   1. Retrato a Lápiz
+ *   2. Estilo Personalizado #1
+ *   3. Estilo Personalizado #2
+ *   4. Cuadro Dúo (2 Mascotas) #1
+ *
+ * Fila 2 (4 tarjetas):
+ *   5. Estilo Personalizado #3
+ *   6. Estilo Personalizado #4
+ *   7. Fotolienzo Personalizado
+ *   8. Cuadro Dúo (2 Mascotas) #2
+ *
+ * Filas 3+:
+ *   Intercala los Estilos Personalizados y Cuadros Dúo restantes (3:1) hasta agotarlos.
+ */
+export function buildCombinedHomeCatalogItems(
+  input: BuildCombinedHomeCatalogInput,
+): {
+  combinedAll: HomeUnifiedCatalogItem[];
+  wallArtItems: HomeUnifiedCatalogItem[];
+  duoItems: HomeUnifiedCatalogItem[];
+  standaloneItems: HomeUnifiedCatalogItem[];
+} {
+  const wallArtItems = input.wallArtCharacters
+    .filter((c) => c.isAvailable !== false)
+    .map((c, idx) => toWallArtItem(c, idx, input.wallArtPrice));
+
+  const duoPrice = input.duoPrice ?? { fromPricePen: 190 };
+  const duoItems = (input.duoCharacters ?? [])
+    .filter((c) => c.isAvailable !== false)
+    .map((c, idx) => toDuoItem(c, idx, duoPrice));
+
+  const standaloneItems: HomeUnifiedCatalogItem[] =
+    input.includeStandaloneProducts !== false
+      ? [
+          buildStandalonePencilItem(input.pencilPrice ?? input.wallArtPrice),
+          buildStandaloneFotolienzoItem(
+            input.fotolienzoPrice ?? input.wallArtPrice,
+          ),
+        ]
+      : [];
+
+  const combinedAll: HomeUnifiedCatalogItem[] = [];
+  let wIdx = 0;
+  let dIdx = 0;
+
+  const pushNextWallArt = () => {
+    if (wIdx < wallArtItems.length) {
+      combinedAll.push(wallArtItems[wIdx++]);
+      return true;
+    }
+    return false;
+  };
+  const pushNextDuo = () => {
+    if (dIdx < duoItems.length) {
+      combinedAll.push(duoItems[dIdx++]);
+      return true;
+    }
+    return false;
+  };
+
+  // Fila 1: Retrato a Lápiz, Estilo #1, Estilo #2, Dúo #1
+  if (standaloneItems[0]) combinedAll.push(standaloneItems[0]);
+  pushNextWallArt();
+  pushNextWallArt();
+  if (!pushNextDuo()) pushNextWallArt();
+
+  // Fila 2: Estilo #3, Estilo #4, Fotolienzo, Dúo #2
+  pushNextWallArt();
+  pushNextWallArt();
+  if (standaloneItems[1]) combinedAll.push(standaloneItems[1]);
+  if (!pushNextDuo()) pushNextWallArt();
+
+  // Filas 3+: 3 Estilos Personalizados por cada 1 Cuadro Dúo restante
+  while (wIdx < wallArtItems.length || dIdx < duoItems.length) {
+    pushNextWallArt();
+    pushNextWallArt();
+    pushNextWallArt();
+    pushNextDuo();
+  }
+
+  return {
+    combinedAll,
+    wallArtItems,
+    duoItems,
+    standaloneItems,
+  };
+}
+
+/**
+ * Filtra y ordena los ítems del catálogo unificado para la página `/products`.
+ * Soporta búsqueda sin tildes, colecciones destacadas, número de mascotas,
+ * tipo de producto, múltiples temas/categorías, promociones y ordenamiento.
+ */
+export function filterAndSortCatalogItems(
+  items: HomeUnifiedCatalogItem[],
+  criteria: CatalogFilterCriteria,
+): HomeUnifiedCatalogItem[] {
+  const cleanQuery = normalizeCatalogSearchText(criteria.query || "");
+  const queryTokens = cleanQuery ? cleanQuery.split(/\s+/).filter(Boolean) : [];
+  const selectedKinds = criteria.productKinds ?? [];
+  const selectedPets = criteria.petCounts ?? [];
+  const selectedCategories = (criteria.categories ?? []).map((c) =>
+    normalizeCatalogSearchText(c),
+  );
+  const collection = criteria.collection ?? "all";
+
+  const filtered = items.filter((item) => {
+    if (collection === "bestsellers" && !item.isPopular) {
+      return false;
+    }
+    if (collection === "new" && !item.isNew) {
+      return false;
+    }
+    if (selectedKinds.length > 0 && !selectedKinds.includes(item.kind)) {
+      return false;
+    }
+    if (
+      selectedPets.length > 0 &&
+      !selectedPets.some((p) => item.petCounts.includes(p))
+    ) {
+      return false;
+    }
+    if (selectedCategories.length > 0) {
+      const itemCat = normalizeCatalogSearchText(item.category);
+      if (!selectedCategories.includes(itemCat)) {
+        return false;
+      }
+    }
+    if (criteria.onlyDiscounted) {
+      const hasDiscount = Boolean(
+        item.originalFromPricePen &&
+          item.originalFromPricePen > item.fromPricePen,
+      );
+      if (!hasDiscount) return false;
+    }
+    if (queryTokens.length > 0) {
+      const matchesAllTokens = queryTokens.every((token) =>
+        item.searchText.includes(token),
+      );
+      if (!matchesAllTokens) return false;
+    }
+    return true;
+  });
+
+  const sortBy = criteria.sortBy ?? "featured";
+  if (sortBy === "featured") {
+    return filtered;
+  }
+
+  const copy = [...filtered];
+  switch (sortBy) {
+    case "popular":
+      copy.sort((a, b) => {
+        if (a.isPopular !== b.isPopular) return a.isPopular ? -1 : 1;
+        return a.popularityOrder - b.popularityOrder;
+      });
+      break;
+    case "price_asc":
+      copy.sort(
+        (a, b) =>
+          a.fromPricePen - b.fromPricePen ||
+          a.popularityOrder - b.popularityOrder,
+      );
+      break;
+    case "price_desc":
+      copy.sort(
+        (a, b) =>
+          b.fromPricePen - a.fromPricePen ||
+          a.popularityOrder - b.popularityOrder,
+      );
+      break;
+    case "name_asc":
+      copy.sort((a, b) => a.title.localeCompare(b.title, "es"));
+      break;
+    case "name_desc":
+      copy.sort((a, b) => b.title.localeCompare(a.title, "es"));
+      break;
+  }
+
+  return copy;
+}

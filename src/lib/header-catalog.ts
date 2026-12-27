@@ -3,6 +3,7 @@
 import { FAMOUS_CHARACTERS, type FamousCharacter } from "@/data/characters";
 import { DEFAULT_DUO_CHARACTERS } from "@/lib/duo-wall-art";
 import { applyPricingDiscountToSizes } from "@/lib/pricing-discounts";
+import { getCharacterPrimaryVariantUrl } from "@/lib/character-variants";
 
 export interface CatalogStyleCategory {
   id: string;
@@ -124,7 +125,7 @@ function buildSnapshotFromProducts(
     const catName = (ch.category || "Clásicos").trim();
     const key = normalizeText(catName);
     const existing = categoryMap.get(key);
-    const thumb = ch.characterImageUrl || ch.fusionSampleUrl;
+    const thumb = getCharacterPrimaryVariantUrl(ch);
     if (!existing) {
       categoryMap.set(key, {
         id: key,
@@ -165,7 +166,7 @@ function buildSnapshotFromProducts(
     id: ch.id,
     title: ch.name,
     subtitle: "Lienzo 300 DPI",
-    imageSrc: ch.characterImageUrl || ch.fusionSampleUrl,
+    imageSrc: getCharacterPrimaryVariantUrl(ch),
     href: `/products/cuadros-personalizados?character=${encodeURIComponent(ch.id)}`,
     pricePen: startingPrices.estilos.pricePen,
     compareAtPen: startingPrices.estilos.compareAtPen,
@@ -384,7 +385,7 @@ export function buildPredictiveSearch(
       id: `char-${c.id}`,
       title: c.name,
       subtitle: `${c.category || "Estilo"} · Lienzo 300 DPI personalizado`,
-      imageSrc: c.characterImageUrl || c.fusionSampleUrl,
+      imageSrc: getCharacterPrimaryVariantUrl(c),
       href: `/products/cuadros-personalizados?character=${encodeURIComponent(c.id)}`,
       pricePen: snapshot.startingPrices.estilos.pricePen,
       compareAtPen: snapshot.startingPrices.estilos.compareAtPen,
@@ -401,7 +402,7 @@ export function buildPredictiveSearch(
       id: `duo-${c.id}`,
       title: c.name,
       subtitle: `Dúo 2 Mascotas · ${c.category || "Colección Dúo"}`,
-      imageSrc: c.characterImageUrl || c.fusionSampleUrl,
+      imageSrc: getCharacterPrimaryVariantUrl(c),
       href: `/products/cuadros-duo?character=${encodeURIComponent(c.id)}`,
       badge: "2 Mascotas",
       pricePen: snapshot.startingPrices.duo.pricePen,

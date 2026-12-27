@@ -59,6 +59,13 @@ export interface OrderMultiItemPanelProps {
     itemId: string,
     itemStatus: "pending" | "manufacturing" | "ready_at_hub",
   ) => void;
+  onShowcaseChanged?: (payload: {
+    characterSlug: string;
+    themeName?: string | null;
+    isFeatured: boolean;
+    syncedVariantUrls?: string[] | null;
+    variantsLimitReached?: boolean;
+  }) => void;
 }
 
 export function OrderMultiItemPanel({
@@ -71,6 +78,7 @@ export function OrderMultiItemPanel({
   onPreviewImage,
   onOpenSupplierModalForItem,
   onUpdateItemStatus,
+  onShowcaseChanged,
 }: OrderMultiItemPanelProps) {
   const [showcaseMap, setShowcaseMap] = useState<CharacterShowcaseMap>({});
   const [togglingShowcaseKey, setTogglingShowcaseKey] = useState<string | null>(
@@ -117,6 +125,15 @@ export function OrderMultiItemPanel({
       const data = await res.json().catch(() => null);
       if (res.ok && data?.map) {
         setShowcaseMap(data.map as CharacterShowcaseMap);
+        onShowcaseChanged?.({
+          characterSlug: params.characterSlug,
+          themeName: params.themeName || null,
+          isFeatured: Boolean(data.isFeatured),
+          syncedVariantUrls: Array.isArray(data.syncedVariantUrls)
+            ? data.syncedVariantUrls
+            : null,
+          variantsLimitReached: Boolean(data.variantsLimitReached),
+        });
       }
     } finally {
       setTogglingShowcaseKey(null);
@@ -427,6 +444,7 @@ export function OrderMultiItemPanel({
                 </button>
 
                 {!isFotolienzo &&
+                  itemType !== "retrato_lapiz" &&
                   order.status !== "cancelled" &&
                   (() => {
                     const characterSlug = (cust.theme_id || "")
@@ -466,8 +484,8 @@ export function OrderMultiItemPanel({
                         }
                         title={
                           isFeatured
-                            ? "Quitar de la galería hover de este estilo"
-                            : "Mostrar este retrato real en el hover de este estilo"
+                            ? "Quitar este retrato real de las variantes y galería de este estilo"
+                            : "Adjuntar este retrato real como última variante de este estilo"
                         }
                         className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[10px] font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
                           isFeatured

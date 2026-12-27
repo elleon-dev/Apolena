@@ -5,11 +5,8 @@ import { createPortal } from "react-dom";
 import { useModalBackNavigation } from "@/lib/useModalBackNavigation";
 import NextImage from "next/image";
 import { useRouter } from "next/navigation";
-import { Swiper, SwiperSlide } from "swiper/react";
-import { FreeMode } from "swiper/modules";
-import "swiper/css";
-import "swiper/css/free-mode";
 import { Header } from "@/components/Header";
+import { HorizontalScrollStrip } from "@/components/ui/HorizontalScrollStrip";
 import { useCart } from "@/components/CartProvider";
 import { loadStoredCart } from "@/lib/cart";
 import { ProtectedArtworkCanvas } from "@/components/ProtectedArtworkCanvas";
@@ -34,9 +31,12 @@ import {
 } from "@/components/canvas/StudioActionButton";
 import { LeadEmailGateModal } from "@/components/LeadEmailGateModal";
 import { CharacterHoverGalleryOverlay } from "@/components/CharacterHoverGalleryOverlay";
-import { parseCharacterVariantUrls } from "@/lib/character-variants";
+import {
+  getCharacterPrimaryVariantUrl,
+  resolveHomeCarouselVariantGallery,
+} from "@/lib/character-variants";
 import { isPencilPortraitTemplate } from "@/lib/pencil-portrait";
-import { DEFAULT_DUO_CHARACTERS, isDuoCharacterId } from "@/lib/duo-wall-art";
+import { isDuoCharacterId } from "@/lib/duo-wall-art";
 import {
   collectKnownStudioJobIds,
   getKnownLeadEmail,
@@ -115,26 +115,20 @@ import {
   RefreshCw,
   Check,
   Download,
-  ZoomIn,
-  Columns,
   Maximize2,
   AlertCircle,
   Plus,
   X,
-  PawPrint,
   Camera,
   Sparkles,
   CheckCircle2,
   Move,
   MoveHorizontal,
-  Layers,
   Loader2,
-  Printer,
   Frame,
   RotateCcw,
   Ruler,
   ShoppingBag,
-  PenTool,
   Home,
   Share2,
   ChevronDown,
@@ -402,9 +396,6 @@ export default function personalizedWallArt() {
   const [isExportingPrint, setIsExportingPrint] = useState(false);
 
   const fileInput1Ref = useRef<HTMLInputElement>(null);
-  const fileInput2Ref = useRef<HTMLInputElement>(null);
-  const themeFileInputRef = useRef<HTMLInputElement>(null);
-  const charactersScrollRef = useRef<HTMLDivElement>(null);
   const continueToUploadBtnRef = useRef<HTMLButtonElement>(null);
   const createPortraitBtnRef = useRef<HTMLButtonElement>(null);
   const customizationsSectionRef = useRef<HTMLDivElement>(null);
@@ -1172,16 +1163,6 @@ export default function personalizedWallArt() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [showPhotoGuideModal]);
 
-  const scrollCharacters = (direction: "left" | "right") => {
-    if (charactersScrollRef.current) {
-      const scrollAmount = direction === "left" ? -340 : 340;
-      charactersScrollRef.current.scrollBy({
-        left: scrollAmount,
-        behavior: "smooth",
-      });
-    }
-  };
-
   // Load saved provider preference & check server .env status
   useEffect(() => {
     try {
@@ -1801,7 +1782,7 @@ export default function personalizedWallArt() {
   const activeThemeImageUrl =
     useCustomTheme && customThemeImage
       ? customThemeImage
-      : selectedCharacter.characterImageUrl;
+      : getCharacterPrimaryVariantUrl(selectedCharacter);
   const activeThemeName =
     useCustomTheme && customThemeImage
       ? "Referencia Personalizada"
@@ -2229,10 +2210,11 @@ export default function personalizedWallArt() {
                 }
 
                 return (
-                  <div
+                  <HorizontalScrollStrip
                     role="tablist"
-                    aria-label="Categorías de estilos personalizados"
-                    className="flex items-center justify-start sm:justify-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden -mx-1 px-1"
+                    ariaLabel="Categorías de estilos personalizados"
+                    wrapOnDesktop
+                    fadeFromClass="from-[#FFFBF2]"
                   >
                     {visibleTabs.map((tab) => {
                       const isActive = selectedCategory === tab;
@@ -2279,28 +2261,23 @@ export default function personalizedWallArt() {
                         </button>
                       );
                     })}
-                  </div>
+                  </HorizontalScrollStrip>
                 );
               })()}
 
-              {/* Colección de Cuadros Canvas con sombra realista (idéntico al carrusel del Home) */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-5 lg:gap-6 pt-2">
+              {/* Colección de Estilos en formato cuadrado 1:1 (4 cols desktop · 3 tablet · 2 mobile) */}
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-6 sm:gap-x-5 sm:gap-y-7 pt-2">
                 {catalogCharacters.length === 0
-                  ? Array.from({ length: 10 }).map((_, idx) => (
+                  ? Array.from({ length: 8 }).map((_, idx) => (
                       <div
                         key={`studio-char-skeleton-${idx}`}
                         aria-hidden="true"
-                        className="pr-2.5 pb-2.5 sm:pr-3 sm:pb-3"
+                        className="space-y-2.5"
                       >
-                        <div
-                          className="relative aspect-[2/3] w-full bg-[#EFE6D5] rounded-[1px] animate-pulse"
-                          style={{
-                            boxShadow:
-                              "4px 6px 10px -1px rgba(24, 18, 12, 0.22), 10px 14px 22px -4px rgba(24, 18, 12, 0.18)",
-                          }}
-                        />
-                        <div className="mt-3 flex justify-center">
-                          <div className="h-7 w-24 rounded-full bg-white/80 border border-[#E8DEC8]/60" />
+                        <div className="relative aspect-square w-full bg-[#EFE6D5] rounded-2xl animate-pulse" />
+                        <div className="space-y-1.5 px-0.5">
+                          <div className="h-4 w-3/4 rounded-full bg-[#EFE6D5]" />
+                          <div className="h-3 w-1/2 rounded-full bg-[#EFE6D5]/70" />
                         </div>
                       </div>
                     ))
@@ -2343,20 +2320,11 @@ export default function personalizedWallArt() {
                         selectedCharacter.id === char.id;
                       const isTopPopular =
                         idx < 3 && selectedCategory === "Todos";
-                      const variantPreviewUrls = parseCharacterVariantUrls(
-                        char.lifestylePreviewUrl,
-                        char.variantPreviewUrls,
-                      );
-                      const extraGallerySet = new Set<string>();
-                      for (const url of variantPreviewUrls) {
-                        extraGallerySet.add(url);
-                      }
-                      if (Array.isArray(char.showcaseImages)) {
-                        for (const url of char.showcaseImages) {
-                          if (url?.trim()) extraGallerySet.add(url.trim());
-                        }
-                      }
-                      const extraGalleryCount = extraGallerySet.size;
+                      const {
+                        primaryImage: cardPrimaryImage,
+                        extraVariantImages,
+                      } = resolveHomeCarouselVariantGallery(char);
+                      const extraGalleryCount = extraVariantImages.length;
                       const manualSlideIdx =
                         char.id in step1SlideIndexByChar
                           ? step1SlideIndexByChar[char.id]
@@ -2405,104 +2373,97 @@ export default function personalizedWallArt() {
                           }}
                           className="group relative block w-full cursor-pointer focus:outline-none"
                         >
-                          {/* Cuadro Canvas recto con sombra realista proyectada sobre pared */}
-                          <div className="pr-2.5 pb-2.5 sm:pr-3.5 sm:pb-3.5 transition-transform duration-300 ease-out group-hover:-translate-y-1">
-                            <div
-                              className={`relative aspect-[2/3] w-full overflow-hidden rounded-[1px] bg-[#EFE6D5] transition-shadow duration-300 ${
-                                isSelected
-                                  ? "ring-2 ring-[#174B3D]"
-                                  : "group-focus-visible:ring-2 group-focus-visible:ring-[#174B3D]"
-                              }`}
-                              style={{
-                                boxShadow:
-                                  "3px 5px 8px -1px rgba(24, 18, 12, 0.36), 9px 13px 20px -4px rgba(24, 18, 12, 0.28), 0 3px 10px rgba(24, 18, 12, 0.14)",
-                              }}
-                            >
-                              <NextImage
-                                src={char.characterImageUrl}
-                                alt={`Cuadro canvas personalizado estilo ${char.name}`}
-                                fill
-                                quality={76}
-                                priority={idx < 5}
-                                loading={idx < 5 ? "eager" : "lazy"}
-                                unoptimized={char.characterImageUrl.startsWith(
-                                  "data:",
-                                )}
-                                sizes="(min-width: 1024px) 220px, (min-width: 640px) 190px, 46vw"
-                                className={`object-cover object-top transition-all duration-500 ease-out ${
-                                  extraGalleryCount > 0 &&
-                                  manualSlideIdx === null
-                                    ? "group-hover:opacity-0 group-hover:scale-[1.03]"
-                                    : "group-hover:scale-[1.03]"
-                                }`}
+                          {/* Miniatura Protagonista Cuadrada 1:1 */}
+                          <div
+                            className={`relative aspect-square w-full overflow-hidden rounded-2xl bg-[#EFE6D5] shadow-[0_6px_20px_-8px_rgba(24,18,12,0.2)] group-hover:shadow-[0_14px_30px_-8px_rgba(23,75,61,0.28)] transition-all duration-300 ${
+                              isSelected
+                                ? "ring-2 ring-[#174B3D] ring-offset-2 ring-offset-[#FFFBF2]"
+                                : "group-focus-visible:ring-2 group-focus-visible:ring-[#174B3D]"
+                            }`}
+                          >
+                            <NextImage
+                              src={cardPrimaryImage}
+                              alt={`Cuadro canvas personalizado estilo ${char.name}`}
+                              fill
+                              quality={84}
+                              priority={idx < 8}
+                              loading={idx < 8 ? "eager" : "lazy"}
+                              unoptimized={cardPrimaryImage.startsWith(
+                                "data:",
+                              )}
+                              sizes="(min-width: 1024px) 320px, (min-width: 768px) 32vw, 48vw"
+                              className="object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                            />
+
+                            {extraGalleryCount > 0 && (
+                              <CharacterHoverGalleryOverlay
+                                lifestylePreviewUrl={null}
+                                variantPreviewUrls={extraVariantImages}
+                                showcaseImages={null}
+                                altPrefix={char.name}
+                                isHovered={hoveredStep1CharId === char.id}
+                                forcedSlideIndex={manualSlideIdx}
+                                isSelected={isSelected}
+                                includeBaseInHoverCycle={true}
                               />
+                            )}
 
-                              {extraGalleryCount > 0 && (
-                                <CharacterHoverGalleryOverlay
-                                  lifestylePreviewUrl={char.lifestylePreviewUrl}
-                                  variantPreviewUrls={variantPreviewUrls}
-                                  showcaseImages={char.showcaseImages}
-                                  altPrefix={char.name}
-                                  isHovered={hoveredStep1CharId === char.id}
-                                  forcedSlideIndex={manualSlideIdx}
-                                  isSelected={isSelected}
-                                />
-                              )}
+                            {/* Badge de popularidad en los 3 estilos más pedidos */}
+                            {isTopPopular && (
+                              <span className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#174B3D]/90 text-[#f4dcab] border border-[#e6c88e]/60 text-[10.5px] font-bold tracking-wide backdrop-blur-xs shadow-xs">
+                                <Flame className="w-3 h-3 text-[#f0d59c] shrink-0" />
+                                <span>Más pedido</span>
+                              </span>
+                            )}
 
-                              {/* Brillo direccional sutil en borde superior-izquierdo */}
-                              <div
-                                aria-hidden="true"
-                                className="absolute inset-0 pointer-events-none shadow-[inset_1px_1px_0_rgba(255,255,255,0.28),inset_-1px_-1px_0_rgba(0,0,0,0.18)]"
-                              />
-
-                              {/* Badge de popularidad en los 3 estilos más pedidos */}
-                              {isTopPopular && (
-                                <span className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#174B3D]/90 text-[#f4dcab] border border-[#e6c88e]/60 text-[10px] font-bold tracking-wide backdrop-blur-xs shadow-xs">
-                                  <Flame className="w-2.5 h-2.5 text-[#f0d59c] shrink-0" />
-                                  <span>Más pedido</span>
-                                </span>
-                              )}
-
-                              {isSelected && (
-                                <div className="absolute top-2 right-2 z-10 w-6 h-6 rounded-full bg-[#174B3D] text-white flex items-center justify-center shadow-md border border-[#e6c88e]/70">
-                                  <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                                </div>
-                              )}
-
-                              {/* Indicador hover sutil en desktop */}
-                              <div className="hidden sm:flex absolute inset-x-2.5 bottom-2.5 z-10 opacity-0 group-hover:opacity-100 transition-opacity duration-200 justify-center pointer-events-none">
-                                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#174B3D]/95 text-white text-[11px] font-bold shadow-md border border-[#e6c88e]/50">
-                                  <Sparkles className="w-3 h-3 text-[#f0d59c]" />
-                                  <span>
-                                    {extraGalleryCount > 0
-                                      ? "Clic para ver fotos"
-                                      : isSelected
-                                        ? "Seleccionado"
-                                        : "Seleccionar"}
-                                  </span>
-                                </span>
+                            {isSelected && (
+                              <div className="absolute top-2.5 right-2.5 z-10 w-6 h-6 rounded-full bg-[#174B3D] text-white flex items-center justify-center shadow-md border border-[#e6c88e]/70">
+                                <Check className="w-3.5 h-3.5 stroke-[2.5]" />
                               </div>
-                            </div>
+                            )}
+
+                            {extraGalleryCount > 0 && (
+                              <span className="pointer-events-none absolute bottom-2.5 right-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/75 text-white text-[11px] font-bold backdrop-blur-xs tabular-nums">
+                                <span>
+                                  {manualSlideIdx !== null
+                                    ? `${manualSlideIdx + 1} / ${extraGalleryCount + 1}`
+                                    : `${extraGalleryCount + 1} fotos`}
+                                </span>
+                              </span>
+                            )}
                           </div>
 
-                          {/* Placa limpia debajo del cuadro (idéntica al carrusel del Home) */}
-                          <div className="mt-1.5 sm:mt-2 pr-2.5 sm:pr-3.5 flex justify-center">
-                            <div
-                              className={`max-w-full inline-flex items-center justify-center gap-1.5 font-serif font-bold text-xs sm:text-sm px-3.5 py-1.5 rounded-full shadow-xs border transition-all duration-200 ${
+                          {/* Pie limpio: Título + Categoría + Estado (cómodo en 2 cols móvil) */}
+                          <div className="mt-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-0.5">
+                            <div className="min-w-0 flex-1 text-left">
+                              <p className="font-serif font-bold text-sm sm:text-base text-[#174B3D] group-hover:text-[#9B1C24] transition-colors truncate leading-snug">
+                                {char.name}
+                              </p>
+                              <p className="text-[11px] sm:text-xs text-stone-500 truncate mt-0.5">
+                                {inferCharacterCategory({
+                                  category: char.category,
+                                  slug: char.id,
+                                  name: char.name,
+                                  universe: char.universe,
+                                })}
+                              </p>
+                            </div>
+                            <span
+                              className={`w-full sm:w-auto inline-flex items-center justify-center gap-1 px-3 py-2 sm:py-1.5 rounded-full text-xs font-bold shrink-0 border transition-all ${
                                 isSelected
                                   ? "bg-[#174B3D] text-white border-[#174B3D]"
-                                  : "bg-white group-hover:bg-[#174B3D] text-[#174B3D] group-hover:text-white border-[#E8DEC8] group-hover:border-[#174B3D]"
+                                  : "bg-white group-hover:bg-[#174B3D] text-[#174B3D] group-hover:text-white border-[#D9C7AE] group-hover:border-[#174B3D]"
                               }`}
                             >
-                              <span className="truncate">{char.name}</span>
+                              <span>{isSelected ? "Elegido" : "Elegir"}</span>
                               <ArrowRight
-                                className={`w-3.5 h-3.5 shrink-0 transition-transform group-hover:translate-x-0.5 ${
+                                className={`w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 ${
                                   isSelected
                                     ? "text-[#f0d59c]"
                                     : "text-[#c6a26c] group-hover:text-[#f0d59c]"
                                 }`}
                               />
-                            </div>
+                            </span>
                           </div>
                         </div>
                       );
@@ -2519,7 +2480,7 @@ export default function personalizedWallArt() {
                       <img
                         src={activeThemeImageUrl}
                         alt={activeThemeName}
-                        className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl object-cover object-top border border-[#174B3D]/30 shadow-xs shrink-0"
+                        className="w-11 h-11 rounded-xl object-cover object-top border border-[#174B3D]/30 shadow-xs shrink-0"
                       />
                       <div className="min-w-0">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500 block leading-tight">
@@ -2834,13 +2795,9 @@ export default function personalizedWallArt() {
                 {/* Tarjeta compacta del estilo seleccionado */}
                 <div className="flex items-center justify-between gap-3 p-2.5 rounded-2xl bg-[#FAF6EE] border border-cream-200">
                   <div className="flex items-center gap-3 min-w-0">
-                    {(selectedCharacter.fusionSampleUrl ||
-                      selectedCharacter.characterImageUrl) && (
+                    {getCharacterPrimaryVariantUrl(selectedCharacter) && (
                       <img
-                        src={
-                          selectedCharacter.fusionSampleUrl ||
-                          selectedCharacter.characterImageUrl
-                        }
+                        src={getCharacterPrimaryVariantUrl(selectedCharacter)}
                         alt={activeThemeName}
                         className="w-12 h-14 rounded-xl object-cover object-top border border-cream-200 shrink-0"
                       />
@@ -3068,7 +3025,7 @@ export default function personalizedWallArt() {
               {/* Imagen completa en alta fidelidad sin recortes + Barra TikTok (Likes y Compartir) */}
               <div className="relative flex-1 min-h-0 bg-stone-950/80 flex items-center justify-center p-3 sm:p-5 overflow-auto">
                 <img
-                  src={previewCharacterModal.characterImageUrl}
+                  src={getCharacterPrimaryVariantUrl(previewCharacterModal)}
                   alt={previewCharacterModal.name}
                   className="max-h-[62vh] sm:max-h-[68vh] w-auto max-w-full object-contain rounded-xl shadow-lg border border-stone-800"
                 />

@@ -31,6 +31,7 @@ import {
 import { getCharacterShowcaseMap } from "@/lib/character-showcase";
 import {
   MAX_CHARACTER_VARIANTS,
+  ensureAtLeastOneVariant,
   parseCharacterVariantUrls,
   serializeCharacterVariantUrls,
 } from "@/lib/character-variants";
@@ -1859,8 +1860,8 @@ export async function upsertSingleCharacterTemplate(
     character.variantPreviewUrls,
   ).slice(0, MAX_CHARACTER_VARIANTS);
 
-  // Externalizar solo las imágenes nuevas en paralelo (O(1) independientemente de cuántos personajes existan)
-  const [extCharImg, extFusionImg, extVariantImgs] = await Promise.all([
+  // Externalizar primero la imagen de referencia/muestra y reutilizar su URL si también figura en variantes
+  const [extCharImg, extFusionImg] = await Promise.all([
     externalizeBase64Image(character.characterImageUrl, "characters", {
       maxDimension: 900,
       quality: 82,
@@ -1872,15 +1873,6 @@ export async function upsertSingleCharacterTemplate(
           quality: 82,
         })
       : Promise.resolve(null),
-    Promise.all(
-      rawVariants.map(async (variantUrl) => {
-        const ext = await externalizeBase64Image(variantUrl, "characters", {
-          maxDimension: 1000,
-          quality: 84,
-        });
-        return ext || variantUrl;
-      }),
-    ),
   ]);
 
   const finalCharImage = extCharImg || character.characterImageUrl;
@@ -1888,10 +1880,31 @@ export async function upsertSingleCharacterTemplate(
     character.fusionSampleUrl === character.characterImageUrl
       ? finalCharImage
       : extFusionImg || character.fusionSampleUrl || finalCharImage;
-  const finalVariantUrls = extVariantImgs
-    .map((u) => (u || "").trim())
-    .filter(Boolean)
-    .slice(0, MAX_CHARACTER_VARIANTS);
+
+  const extVariantImgs = await Promise.all(
+    rawVariants.map(async (variantUrl) => {
+      if (variantUrl === character.characterImageUrl) return finalCharImage;
+      if (
+        character.fusionSampleUrl &&
+        variantUrl === character.fusionSampleUrl
+      ) {
+        return finalFusionImage;
+      }
+      const ext = await externalizeBase64Image(variantUrl, "characters", {
+        maxDimension: 1280,
+        quality: 86,
+      });
+      return ext || variantUrl;
+    }),
+  );
+
+  const finalVariantUrls = ensureAtLeastOneVariant(
+    parseCharacterVariantUrls(null, extVariantImgs).slice(
+      0,
+      MAX_CHARACTER_VARIANTS,
+    ),
+    finalCharImage,
+  );
   const finalLifestyleImage = finalVariantUrls[0] || "";
 
   const resolvedCategory = inferCharacterCategory({
@@ -1988,29 +2001,41 @@ export async function updateProductCustomizationConfig(
             ch.lifestylePreviewUrl,
             ch.variantPreviewUrls,
           ).slice(0, MAX_CHARACTER_VARIANTS);
-          const externalizedVariants = (
-            await Promise.all(
-              rawVariants.map(async (vUrl) => {
-                const ext = await externalizeBase64Image(vUrl, "characters", {
-                  maxDimension: 1000,
-                  quality: 84,
-                });
-                return ext || vUrl;
-              }),
-            )
-          ).filter(Boolean);
+          const finalCharImg =
+            (await externalizeBase64Image(ch.characterImageUrl, "characters", {
+              maxDimension: 900,
+              quality: 82,
+            })) || ch.characterImageUrl;
+          const finalFusionImg =
+            ch.fusionSampleUrl === ch.characterImageUrl
+              ? finalCharImg
+              : (await externalizeBase64Image(ch.fusionSampleUrl, "characters", {
+                  maxDimension: 900,
+                  quality: 82,
+                })) || ch.fusionSampleUrl;
+          const externalizedVariants = ensureAtLeastOneVariant(
+            parseCharacterVariantUrls(
+              null,
+              await Promise.all(
+                rawVariants.map(async (vUrl) => {
+                  if (vUrl === ch.characterImageUrl) return finalCharImg;
+                  if (ch.fusionSampleUrl && vUrl === ch.fusionSampleUrl) {
+                    return finalFusionImg;
+                  }
+                  const ext = await externalizeBase64Image(vUrl, "characters", {
+                    maxDimension: 1280,
+                    quality: 86,
+                  });
+                  return ext || vUrl;
+                }),
+              ),
+            ).slice(0, MAX_CHARACTER_VARIANTS),
+            finalCharImg,
+          );
           return {
             ...ch,
-            characterImageUrl:
-              (await externalizeBase64Image(ch.characterImageUrl, "characters", {
-                maxDimension: 900,
-                quality: 82,
-              })) || ch.characterImageUrl,
-            fusionSampleUrl:
-              (await externalizeBase64Image(ch.fusionSampleUrl, "characters", {
-                maxDimension: 900,
-                quality: 82,
-              })) || ch.fusionSampleUrl,
+            characterImageUrl: finalCharImg,
+            fusionSampleUrl: finalFusionImg,
             lifestylePreviewUrl: externalizedVariants[0] || "",
             variantPreviewUrls: externalizedVariants,
           };

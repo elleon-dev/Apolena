@@ -16,14 +16,23 @@ import {
 } from "lucide-react";
 import { useModalBackNavigation } from "@/lib/useModalBackNavigation";
 
+export type CropAspectId = "portrait" | "square" | "landscape";
+
 interface PetPhotoCropModalProps {
   isOpen: boolean;
   imageUrl: string | null;
   onClose: () => void;
   onApplyCrop: (croppedDataUrl: string) => void;
+  /** Si se define, bloquea el recortador a una proporción fija (ej. "square" = 1120×1120). */
+  fixedAspect?: CropAspectId;
+  title?: string;
+  subtitle?: string;
+  applyLabel?: string;
+  /** Etiqueta de progreso cuando se recortan varias imágenes en cola (ej. "Imagen 1 de 3"). */
+  queueLabel?: string | null;
+  /** Acción opcional para omitir la imagen actual en una cola múltiple. */
+  onSkip?: () => void;
 }
-
-type CropAspectId = "portrait" | "square" | "landscape";
 
 const CROP_ASPECTS: Record<
   CropAspectId,
@@ -60,13 +69,22 @@ export function PetPhotoCropModal({
   imageUrl,
   onClose,
   onApplyCrop,
+  fixedAspect,
+  title = "Recortar y enfocar",
+  subtitle = "Arrastra o pellizca para acercar · lo claro es lo que se dibujará",
+  applyLabel = "Aplicar recorte",
+  queueLabel = null,
+  onSkip,
 }: PetPhotoCropModalProps) {
   useModalBackNavigation(isOpen, onClose);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
 
-  const [aspectId, setAspectId] = useState<CropAspectId>("portrait");
+  const [aspectId, setAspectId] = useState<CropAspectId>(
+    fixedAspect || "portrait",
+  );
+  const [cropError, setCropError] = useState<string | null>(null);
   const [naturalSize, setNaturalSize] = useState<{
     width: number;
     height: number;
@@ -97,7 +115,7 @@ export function PetPhotoCropModal({
   } | null>(null);
   const lastTapRef = useRef<number>(0);
 
-  const activeAspect = CROP_ASPECTS[aspectId];
+  const activeAspect = CROP_ASPECTS[fixedAspect || aspectId];
 
   // Tamaño de la ventana de recorte centrada dentro del visor oscuro (dejando margen para ver lo que queda fuera)
   const cropBox = React.useMemo(() => {
@@ -146,13 +164,33 @@ export function PetPhotoCropModal({
   // Reiniciar al abrir con nueva imagen
   useEffect(() => {
     if (!isOpen) return;
+    if (fixedAspect) {
+      setAspectId(fixedAspect);
+    }
+    setNaturalSize(null);
+    setCropError(null);
     setZoom(1);
     setOffset({ x: 0, y: 0 });
     setHasInteracted(false);
     activePointersRef.current.clear();
     dragStartRef.current = null;
     pinchStartRef.current = null;
-  }, [isOpen, imageUrl]);
+    const raf = requestAnimationFrame(() => {
+      const imgEl = imgRef.current;
+      if (
+        imgEl &&
+        imgEl.complete &&
+        imgEl.naturalWidth > 0 &&
+        imgEl.naturalHeight > 0
+      ) {
+        setNaturalSize({
+          width: imgEl.naturalWidth,
+          height: imgEl.naturalHeight,
+        });
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [isOpen, imageUrl, fixedAspect]);
 
   // Re-encuadrar dentro de límites al cambiar relación de aspecto o tamaño de pantalla
   useEffect(() => {
@@ -239,9 +277,17 @@ export function PetPhotoCropModal({
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, canvas.width, canvas.height);
 
-    const croppedDataUrl = canvas.toDataURL("image/jpeg", 0.92);
-    onApplyCrop(croppedDataUrl);
-    onClose();
+    try {
+      const croppedDataUrl = canvas.toDataURL("image/jpeg", 0.92);
+      onApplyCrop(croppedDataUrl);
+      if (!queueLabel) {
+        onClose();
+      }
+    } catch {
+      setCropError(
+        "No se pudo exportar el recorte por restricción de origen. Vuelve a subir la imagen desde tu equipo para recortarla.",
+      );
+    }
   }, [
     activeAspect.outH,
     activeAspect.outW,
@@ -254,6 +300,7 @@ export function PetPhotoCropModal({
     offset.y,
     onApplyCrop,
     onClose,
+    queueLabel,
     zoom,
   ]);
 
@@ -402,11 +449,18 @@ export function PetPhotoCropModal({
               <Crop className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm font-bold text-stone-900 leading-tight truncate">
-                Recortar y enfocar
-              </h3>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-bold text-stone-900 leading-tight truncate">
+                  {title}
+                </h3>
+                {queueLabel && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] text-[10px] font-bold shrink-0">
+                    {queueLabel}
+                  </span>
+                )}
+              </div>
               <p className="text-[11px] text-stone-500 truncate">
-                Arrastra o pellizca para acercar · lo claro es lo que se dibujará
+                {subtitle}
               </p>
             </div>
           </div>
@@ -420,34 +474,48 @@ export function PetPhotoCropModal({
           </button>
         </div>
 
-        {/* Selector de proporción de enfoque (ideal para 1 mascota vertical o varias juntas) */}
+        {/* Selector de proporción de enfoque (o etiqueta fija cuando `fixedAspect` está activo) */}
         <div className="px-4 sm:px-5 py-2 bg-[#FAF5EB] border-b border-[#E8DEC8]/80 flex items-center justify-between gap-2 shrink-0">
-          <div className="inline-flex items-center gap-1 bg-white p-1 rounded-full border border-[#E8DEC8]">
-            {(
-              [
-                { id: "portrait", Icon: RectangleVertical, label: "Vertical" },
-                { id: "square", Icon: Square, label: "Cuadrado" },
-                { id: "landscape", Icon: RectangleHorizontal, label: "Horizontal" },
-              ] as const
-            ).map(({ id, Icon, label }) => {
-              const active = aspectId === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setAspectId(id)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
-                    active
-                      ? "bg-[#174B3D] text-white shadow-2xs"
-                      : "text-stone-600 hover:text-stone-900"
-                  }`}
-                >
-                  <Icon className="w-3 h-3" />
-                  <span>{label}</span>
-                </button>
-              );
-            })}
-          </div>
+          {fixedAspect ? (
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#174B3D] text-white text-[11px] font-bold shadow-2xs">
+              {fixedAspect === "square" ? (
+                <Square className="w-3.5 h-3.5 text-[#f0d59c]" />
+              ) : (
+                <RectangleHorizontal className="w-3.5 h-3.5 text-[#f0d59c]" />
+              )}
+              <span>
+                Formato {activeAspect.label} ({activeAspect.outW} ×{" "}
+                {activeAspect.outH} px)
+              </span>
+            </div>
+          ) : (
+            <div className="inline-flex items-center gap-1 bg-white p-1 rounded-full border border-[#E8DEC8]">
+              {(
+                [
+                  { id: "portrait", Icon: RectangleVertical, label: "Vertical" },
+                  { id: "square", Icon: Square, label: "Cuadrado" },
+                  { id: "landscape", Icon: RectangleHorizontal, label: "Horizontal" },
+                ] as const
+              ).map(({ id, Icon, label }) => {
+                const active = aspectId === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setAspectId(id)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
+                      active
+                        ? "bg-[#174B3D] text-white shadow-2xs"
+                        : "text-stone-600 hover:text-stone-900"
+                    }`}
+                  >
+                    <Icon className="w-3 h-3" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           <button
             type="button"
@@ -474,9 +542,11 @@ export function PetPhotoCropModal({
           {/* Imagen completa arrastrable y escalable */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
+            key={imageUrl}
             ref={imgRef}
             src={imageUrl}
-            alt="Recortar foto de mascota"
+            crossOrigin={imageUrl.startsWith("http") ? "anonymous" : undefined}
+            alt="Recortar imagen"
             draggable={false}
             onLoad={(e) => {
               const target = e.currentTarget;
@@ -572,6 +642,12 @@ export function PetPhotoCropModal({
             </button>
           </div>
 
+          {cropError && (
+            <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-[11px] font-medium text-rose-700">
+              {cropError}
+            </div>
+          )}
+
           {/* Botones de acción */}
           <div className="flex items-center gap-2.5">
             <button
@@ -581,13 +657,22 @@ export function PetPhotoCropModal({
             >
               Cancelar
             </button>
+            {onSkip && (
+              <button
+                type="button"
+                onClick={onSkip}
+                className="py-3 px-4 rounded-full bg-cream-100 hover:bg-cream-200 text-stone-700 text-xs sm:text-sm font-bold cursor-pointer transition-colors"
+              >
+                Omitir
+              </button>
+            )}
             <button
               type="button"
               onClick={handleApply}
               className="flex-[1.35] py-3 px-5 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 shadow-md active:scale-[0.99] transition-all cursor-pointer"
             >
               <Check className="w-4 h-4 text-[#f0d59c]" />
-              <span>Aplicar recorte</span>
+              <span>{applyLabel}</span>
             </button>
           </div>
         </div>

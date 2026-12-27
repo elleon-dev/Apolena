@@ -38,6 +38,9 @@ import {
 import SocialShareModal from "@/components/SocialShareModal";
 import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import { LeadEmailGateModal } from "@/components/LeadEmailGateModal";
+import { CharacterHoverGalleryOverlay } from "@/components/CharacterHoverGalleryOverlay";
+import { HorizontalScrollStrip } from "@/components/ui/HorizontalScrollStrip";
+import { resolveHomeCarouselVariantGallery } from "@/lib/character-variants";
 import type { FamousCharacter } from "@/data/characters";
 import {
   DEFAULT_DUO_CHARACTERS,
@@ -105,6 +108,10 @@ function CuadrosDuoStudioContent() {
     DEFAULT_DUO_CHARACTERS,
   );
   const [selectedCategory, setSelectedCategory] = useState<string>("Todos");
+  const [hoveredDuoCharId, setHoveredDuoCharId] = useState<string | null>(null);
+  const [duoSlideIndexByChar, setDuoSlideIndexByChar] = useState<
+    Record<string, number>
+  >({});
   const [selectedCharacter, setSelectedCharacter] = useState<FamousCharacter>(
     DEFAULT_DUO_CHARACTERS[0],
   );
@@ -891,7 +898,11 @@ function CuadrosDuoStudioContent() {
         {/* ================================================================ */}
         {step === 1 && (
           <div className="space-y-5">
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+            <HorizontalScrollStrip
+              ariaLabel="Categorías de Cuadros Dúo"
+              wrapOnDesktop
+              fadeFromClass="from-[#FFFBF2]"
+            >
               {categories.map((cat) => {
                 const active = selectedCategory === cat;
                 return (
@@ -899,7 +910,7 @@ function CuadrosDuoStudioContent() {
                     key={cat}
                     type="button"
                     onClick={() => setSelectedCategory(cat)}
-                    className={`shrink-0 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                    className={`shrink-0 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer active:scale-95 ${
                       active
                         ? "bg-[#174B3D] text-white shadow-xs"
                         : "bg-white hover:bg-[#FAF0E4] text-stone-700 border border-[#E5D7C0]"
@@ -909,50 +920,132 @@ function CuadrosDuoStudioContent() {
                   </button>
                 );
               })}
-            </div>
+            </HorizontalScrollStrip>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
-              {visibleCharacters.map((char) => (
-                <button
-                  key={char.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedCharacter(char);
-                    setStep(2);
-                    window.scrollTo({ top: 0, behavior: "smooth" });
-                  }}
-                  className="group text-left bg-white rounded-2xl border border-[#E8DEC8] hover:border-[#c6a26c] overflow-hidden shadow-2xs hover:shadow-md transition-all flex flex-col cursor-pointer"
-                >
-                  <div className="relative aspect-[3/4] w-full bg-[#FAF4E8] overflow-hidden">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={char.characterImageUrl}
-                      alt={char.name}
-                      className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
-                    />
-                    <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#174B3D]/90 text-[#f4dcab] text-[10px] font-extrabold uppercase backdrop-blur-xs">
-                      <Users className="w-3 h-3" />
-                      <span>2 Mascotas</span>
-                    </span>
-                  </div>
-                  <div className="p-3.5 space-y-1 flex-1 flex flex-col justify-between">
-                    <div>
-                      {char.category && (
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#94713F]">
-                          {char.category}
-                        </p>
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-6 sm:gap-x-5 sm:gap-y-7">
+              {visibleCharacters.map((char) => {
+                const { primaryImage, extraVariantImages } =
+                  resolveHomeCarouselVariantGallery(char);
+                const extraGalleryCount = extraVariantImages.length;
+                const totalSlides = extraGalleryCount + 1;
+                const hasHoverGallery = extraGalleryCount > 0;
+                const manualSlideIdx =
+                  char.id in duoSlideIndexByChar
+                    ? duoSlideIndexByChar[char.id]
+                    : null;
+
+                const handleChooseCharacter = () => {
+                  setSelectedCharacter(char);
+                  setStep(2);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                };
+
+                const handleImageClick = () => {
+                  if (!hasHoverGallery) {
+                    handleChooseCharacter();
+                    return;
+                  }
+                  setDuoSlideIndexByChar((prev) => {
+                    const current = prev[char.id] ?? 0;
+                    return {
+                      ...prev,
+                      [char.id]: (current + 1) % totalSlides,
+                    };
+                  });
+                };
+
+                return (
+                  <article
+                    key={char.id}
+                    onMouseEnter={() =>
+                      hasHoverGallery && setHoveredDuoCharId(char.id)
+                    }
+                    onMouseLeave={() =>
+                      setHoveredDuoCharId((prev) =>
+                        prev === char.id ? null : prev,
+                      )
+                    }
+                    className="group flex flex-col"
+                  >
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={handleImageClick}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          handleImageClick();
+                        }
+                      }}
+                      aria-label={
+                        hasHoverGallery
+                          ? `Ver variantes del estilo ${char.name}`
+                          : `Elegir estilo ${char.name}`
+                      }
+                      className="relative aspect-square w-full rounded-2xl bg-[#EFE6D5] overflow-hidden shadow-[0_6px_20px_-8px_rgba(24,18,12,0.2)] group-hover:shadow-[0_14px_30px_-8px_rgba(23,75,61,0.28)] transition-all duration-300 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#174B3D]"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={primaryImage}
+                        alt={char.name}
+                        className="w-full h-full object-cover object-top group-hover:scale-[1.03] transition-transform duration-500"
+                      />
+
+                      {hasHoverGallery && (
+                        <CharacterHoverGalleryOverlay
+                          lifestylePreviewUrl={null}
+                          variantPreviewUrls={extraVariantImages}
+                          showcaseImages={null}
+                          altPrefix={char.name}
+                          isHovered={hoveredDuoCharId === char.id}
+                          forcedSlideIndex={manualSlideIdx}
+                          isSelected={manualSlideIdx !== null}
+                          includeBaseInHoverCycle={true}
+                        />
                       )}
-                      <h2 className="font-serif text-base font-bold text-[#174B3D] group-hover:text-[#9B1C24] transition-colors">
-                        {char.name}
-                      </h2>
+
+                      <span className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#174B3D]/90 text-[#f4dcab] text-[10.5px] font-extrabold uppercase backdrop-blur-xs">
+                        <Users className="w-3 h-3" />
+                        <span>2 Mascotas</span>
+                      </span>
+
+                      {hasHoverGallery && (
+                        <span className="pointer-events-none absolute bottom-2.5 right-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/75 text-white text-[11px] font-bold backdrop-blur-xs tabular-nums">
+                          <span>
+                            {manualSlideIdx !== null
+                              ? `${manualSlideIdx + 1} / ${totalSlides}`
+                              : `${totalSlides} fotos`}
+                          </span>
+                        </span>
+                      )}
                     </div>
-                    <span className="pt-1.5 inline-flex items-center gap-1 text-xs font-bold text-[#174B3D]">
-                      <span>Elegir este estilo</span>
-                      <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
-                    </span>
-                  </div>
-                </button>
-              ))}
+
+                    <div className="mt-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-0.5">
+                      <button
+                        type="button"
+                        onClick={handleChooseCharacter}
+                        className="min-w-0 flex-1 text-left cursor-pointer focus:outline-none"
+                      >
+                        <h2 className="font-serif text-sm sm:text-base font-bold text-[#174B3D] group-hover:text-[#9B1C24] transition-colors truncate leading-snug">
+                          {char.name}
+                        </h2>
+                        <p className="text-[11px] sm:text-xs text-stone-500 truncate mt-0.5">
+                          {char.category || "Colección Dúo"} · 2 Mascotas
+                        </p>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleChooseCharacter}
+                        className="w-full sm:w-auto inline-flex items-center justify-center gap-1 px-3 py-2 sm:py-1.5 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] active:scale-[0.98] text-white text-xs font-bold shadow-xs border border-[#e6c88e]/40 shrink-0 transition-all cursor-pointer"
+                      >
+                        <span>Elegir</span>
+                        <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#f0d59c] transition-transform group-hover:translate-x-0.5" />
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           </div>
         )}

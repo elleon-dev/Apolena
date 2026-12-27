@@ -2,6 +2,13 @@ import crypto from "crypto";
 import sharp from "sharp";
 import { isDatabaseConfigured, prisma } from "@/lib/prisma";
 import { uploadBufferToStorage } from "@/lib/image-storage";
+import {
+  appendVariantImageToEnd,
+  ensureAtLeastOneVariant,
+  parseCharacterVariantUrls,
+  removeVariantImageUrl,
+  serializeCharacterVariantUrls,
+} from "@/lib/character-variants";
 
 const SETTING_KEY = "CHARACTER_SHOWCASE_GALLERY";
 const MAX_SHOWCASE_PER_CHARACTER = 5;
@@ -180,6 +187,8 @@ export async function toggleCharacterShowcaseItem(params: {
   isFeatured: boolean;
   entries: CharacterShowcaseEntry[];
   map: CharacterShowcaseMap;
+  syncedVariantUrls: string[] | null;
+  variantsLimitReached: boolean;
 }> {
   const cleanSlug = params.characterSlug.trim().toLowerCase();
   const cleanKey = params.itemKey.trim();
@@ -197,8 +206,10 @@ export async function toggleCharacterShowcaseItem(params: {
 
   let nextList: CharacterShowcaseEntry[];
   let isFeatured: boolean;
+  let toggledImageUrl: string | null = null;
 
   if (existsIdx >= 0) {
+    toggledImageUrl = currentList[existsIdx]?.imageUrl || cleanUrl;
     nextList = currentList.filter((_, idx) => idx !== existsIdx);
     isFeatured = false;
   } else {
@@ -210,6 +221,7 @@ export async function toggleCharacterShowcaseItem(params: {
       cleanSlug,
       cleanKey,
     );
+    toggledImageUrl = cleanWebUrl;
     const newEntry: CharacterShowcaseEntry = {
       id: cleanKey,
       orderCode: params.orderCode.trim(),
@@ -244,10 +256,166 @@ export async function toggleCharacterShowcaseItem(params: {
         updated_by: params.updatedBy || null,
       },
     });
+
+    // Sincronizar también en las variantes del personaje (character_templates y products.customization_config)
+    // adjuntando siempre la foto como ÚLTIMA variante en orden ascendente (sin alterar #1 Principal).
+    let syncedVariantUrls: string[] | null = null;
+    let variantsLimitReached = false;
+
+    if (toggledImageUrl) {
+      try {
+        const tpl = await prisma.characterTemplate.findFirst({
+          where: { slug: { equals: cleanSlug, mode: "insensitive" } },
+          select: {
+            id: true,
+            slug: true,
+            character_image_url: true,
+            lifestyle_preview_url: true,
+          },
+        });
+        if (tpl) {
+          const currentVariants = parseCharacterVariantUrls(
+            tpl.lifestyle_preview_url,
+          );
+          let nextVariants = currentVariants;
+          if (isFeatured) {
+            const appended = appendVariantImageToEnd(
+              currentVariants,
+              toggledImageUrl,
+              tpl.character_image_url,
+            );
+            nextVariants = appended.urls;
+            variantsLimitReached = appended.limitReached;
+          } else {
+            nextVariants = ensureAtLeastOneVariant(
+              removeVariantImageUrl(currentVariants, toggledImageUrl),
+              tpl.character_image_url,
+            );
+          }
+          syncedVariantUrls = nextVariants;
+
+          if (
+            nextVariants.length !== currentVariants.length ||
+            nextVariants.some((u, i) => u !== currentVariants[i])
+          ) {
+            await prisma.characterTemplate.update({
+              where: { id: tpl.id },
+              data: {
+                lifestyle_preview_url:
+                  serializeCharacterVariantUrls(nextVariants),
+              },
+            });
+          }
+        }
+
+        // Sincronizar también en products.customization_config.characters (cuadros-personalizados y cuadros-duo)
+        const targetProducts = await prisma.product.findMany({
+          where: {
+            slug: {
+              in: [
+                "cuadros-personalizados",
+                "personalized-wall-art",
+                "cuadros-duo",
+              ],
+            },
+          },
+          select: { id: true, slug: true, customization_config: true },
+        });
+
+        for (const prod of targetProducts) {
+          const cfg =
+            prod.customization_config &&
+            typeof prod.customization_config === "object"
+              ? (prod.customization_config as Record<string, any>)
+              : null;
+          if (!cfg || !Array.isArray(cfg.characters)) continue;
+
+          let productChanged = false;
+          const nextChars = cfg.characters.map((ch: any) => {
+            const chId = String(ch?.id || "")
+              .trim()
+              .toLowerCase();
+            if (chId !== cleanSlug) return ch;
+
+            const currentVars = parseCharacterVariantUrls(
+              ch.lifestylePreviewUrl,
+              ch.variantPreviewUrls,
+            );
+            let nextVars = currentVars;
+            if (syncedVariantUrls && prod.slug !== "cuadros-duo") {
+              nextVars = syncedVariantUrls;
+            } else if (isFeatured) {
+              const appended = appendVariantImageToEnd(
+                currentVars,
+                toggledImageUrl,
+                ch.characterImageUrl,
+              );
+              nextVars = appended.urls;
+              if (appended.limitReached) {
+                variantsLimitReached = true;
+              }
+            } else {
+              nextVars = ensureAtLeastOneVariant(
+                removeVariantImageUrl(currentVars, toggledImageUrl),
+                ch.characterImageUrl,
+              );
+            }
+
+            if (!syncedVariantUrls) {
+              syncedVariantUrls = nextVars;
+            }
+
+            const sameList =
+              nextVars.length === currentVars.length &&
+              nextVars.every((u, i) => u === currentVars[i]);
+            if (!sameList) {
+              productChanged = true;
+              return {
+                ...ch,
+                lifestylePreviewUrl: nextVars[0] || "",
+                variantPreviewUrls: nextVars,
+              };
+            }
+            return ch;
+          });
+
+          if (productChanged) {
+            await prisma.product.update({
+              where: { id: prod.id },
+              data: {
+                customization_config: {
+                  ...cfg,
+                  characters: nextChars,
+                } as any,
+              },
+            });
+          }
+        }
+      } catch (syncErr) {
+        console.warn("Showcase->variants sync warning:", syncErr);
+      }
+    }
+
+    invalidateCharacterShowcaseCache();
+    memShowcaseCache = { data: nextMap, expiresAt: Date.now() + 30_000 };
+
+    return {
+      isFeatured,
+      entries: nextList,
+      map: nextMap,
+      syncedVariantUrls,
+      variantsLimitReached,
+    };
   }
 
   invalidateCharacterShowcaseCache();
   memShowcaseCache = { data: nextMap, expiresAt: Date.now() + 30_000 };
 
-  return { isFeatured, entries: nextList, map: nextMap };
+  return {
+    isFeatured,
+    entries: nextList,
+    map: nextMap,
+    syncedVariantUrls: null,
+    variantsLimitReached: false,
+  };
 }

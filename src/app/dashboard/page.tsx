@@ -28,7 +28,12 @@ import {
 } from "@/lib/pet-inscription";
 import {
   MAX_CHARACTER_VARIANTS,
+  appendVariantImageToEnd,
+  ensureAtLeastOneVariant,
   parseCharacterVariantUrls,
+  promoteVariantToPrimary,
+  reorderCharacterVariants,
+  syncDefaultCharacterImageIntoVariants,
 } from "@/lib/character-variants";
 import {
   AdminDashboardSidebar,
@@ -47,12 +52,12 @@ import {
 import { OrderProductBadge } from "@/components/admin/orders/shared/OrderProductBadge";
 import { OrderCustomerShippingCard } from "@/components/admin/orders/shared/OrderCustomerShippingCard";
 import { OrderFinanceBillingCard } from "@/components/admin/orders/shared/OrderFinanceBillingCard";
-import { OrderSupplierDispatchCard } from "@/components/admin/orders/shared/OrderSupplierDispatchCard";
 import { OrderCourierCard } from "@/components/admin/orders/shared/OrderCourierCard";
 import { OrderMultiItemPanel } from "@/components/admin/orders/shared/OrderMultiItemPanel";
 import type { DiscountCoupon } from "@/lib/coupons";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { OrderTrackingStepper } from "@/components/OrderTrackingStepper";
+import { PetPhotoCropModal } from "@/components/canvas/PetPhotoCropModal";
 import { parseDeliveryPinFromOrder } from "@/lib/delivery-location";
 import { useCharacterEngagement } from "@/hooks/useCharacterEngagement";
 import { useRealtimeAdminOrders } from "@/hooks/useRealtimeAdminOrders";
@@ -72,17 +77,12 @@ import {
   PackageCheck,
   CheckCircle2,
   Mail,
-  Settings,
-  Users,
   UserPlus,
   Search,
   X,
   Loader2,
-  CreditCard,
   MapPin,
-  Phone,
   Frame,
-  Download,
   ExternalLink,
   Lock,
   Sparkles,
@@ -90,11 +90,7 @@ import {
   AlertCircle,
   Eye,
   Clock,
-  Flame,
   BellRing,
-  ArrowRight,
-  FileText,
-  UserCheck,
   Copy,
   Plus,
   Pencil,
@@ -108,18 +104,18 @@ import {
   BarChart3,
   Upload,
   RefreshCw,
-  SlidersHorizontal,
-  PenTool,
   Gift,
   Maximize2,
   GripVertical,
-  Ticket,
   Heart,
   Pin,
   LayoutGrid,
   List,
   ArrowUp,
   ArrowDown,
+  ChevronLeft,
+  ChevronRight,
+  Crop,
   Tag,
   XCircle,
 } from "lucide-react";
@@ -331,6 +327,8 @@ export default function AdminDashboardPage() {
     url: string;
     title: string;
     subtitle?: string;
+    gallery?: Array<{ url: string; label?: string }>;
+    activeIndex?: number;
   } | null>(null);
   const [editingCharacterId, setEditingCharacterId] = useState<string | null>(
     null,
@@ -341,6 +339,18 @@ export default function AdminDashboardPage() {
   );
   const [analysisErrorMsg, setAnalysisErrorMsg] = useState<string | null>(null);
   const [showAdvancedSample, setShowAdvancedSample] = useState(false);
+  const [draggedVariantIdx, setDraggedVariantIdx] = useState<number | null>(
+    null,
+  );
+  const [dragOverVariantIdx, setDragOverVariantIdx] = useState<number | null>(
+    null,
+  );
+  const [variantCropSession, setVariantCropSession] = useState<{
+    mode: "append" | "replace";
+    targetIndex?: number;
+    queue: string[];
+    currentIndex: number;
+  } | null>(null);
   const [charForm, setCharForm] = useState<FamousCharacter>({
     id: "",
     name: "",
@@ -1688,26 +1698,38 @@ export default function AdminDashboardPage() {
       }
 
       const { data, source } = json;
-      setCharForm((prev) => ({
-        ...prev,
-        name: data.name || prev.name,
-        characterTitle: data.characterTitle || prev.characterTitle,
-        category: inferCharacterCategory({
-          category: data.category,
+      setCharForm((prev) => {
+        const currentVariants = parseCharacterVariantUrls(
+          prev.lifestylePreviewUrl,
+          prev.variantPreviewUrls,
+        );
+        const guaranteedVariants = ensureAtLeastOneVariant(
+          currentVariants,
+          dataUrl,
+        );
+        return {
+          ...prev,
           name: data.name || prev.name,
+          characterTitle: data.characterTitle || prev.characterTitle,
+          category: inferCharacterCategory({
+            category: data.category,
+            name: data.name || prev.name,
+            universe: data.universe || prev.universe,
+          }),
           universe: data.universe || prev.universe,
-        }),
-        universe: data.universe || prev.universe,
-        description: data.description || prev.description,
-        prompt: data.prompt || prev.prompt,
-        negativePrompt: data.negativePrompt || prev.negativePrompt,
-        characterImageUrl: dataUrl,
-        fusionSampleUrl:
-          !prev.fusionSampleUrl ||
-          prev.fusionSampleUrl === "/samples/cat-suit.jpg"
-            ? dataUrl
-            : prev.fusionSampleUrl,
-      }));
+          description: data.description || prev.description,
+          prompt: data.prompt || prev.prompt,
+          negativePrompt: data.negativePrompt || prev.negativePrompt,
+          characterImageUrl: dataUrl,
+          fusionSampleUrl:
+            !prev.fusionSampleUrl ||
+            prev.fusionSampleUrl === "/samples/cat-suit.jpg"
+              ? dataUrl
+              : prev.fusionSampleUrl,
+          lifestylePreviewUrl: guaranteedVariants[0] || "",
+          variantPreviewUrls: guaranteedVariants,
+        };
+      });
 
       setAnalysisSuccessMsg(
         source === "gemini-flash-free" || source === "openai-mini-vision"
@@ -1726,11 +1748,38 @@ export default function AdminDashboardPage() {
   };
 
   // --- CRUD Personajes / Escenas IA ---
+  const applyUploadedReferenceImage = (dataUrl: string) => {
+    setCharForm((prev) => {
+      const prevVariants = parseCharacterVariantUrls(
+        prev.lifestylePreviewUrl,
+        prev.variantPreviewUrls,
+      );
+      const nextVariants = ensureAtLeastOneVariant(
+        syncDefaultCharacterImageIntoVariants(
+          prevVariants,
+          dataUrl,
+          prev.characterImageUrl,
+        ),
+        dataUrl,
+      );
+      return {
+        ...prev,
+        characterImageUrl: dataUrl,
+        fusionSampleUrl: dataUrl,
+        lifestylePreviewUrl: nextVariants[0] || "",
+        variantPreviewUrls: nextVariants,
+      };
+    });
+  };
+
   const openCreateCharacterModal = () => {
     setEditingCharacterId(null);
     setAnalysisSuccessMsg(null);
     setAnalysisErrorMsg(null);
     setShowAdvancedSample(false);
+    setDraggedVariantIdx(null);
+    setDragOverVariantIdx(null);
+    setVariantCropSession(null);
     setCharForm({
       id: `char-${Date.now().toString().slice(-5)}`,
       name: "",
@@ -1758,10 +1807,17 @@ export default function AdminDashboardPage() {
     setAnalysisSuccessMsg(null);
     setAnalysisErrorMsg(null);
     setShowAdvancedSample(false);
-    const existingVariants = parseCharacterVariantUrls(
+    setDraggedVariantIdx(null);
+    setDragOverVariantIdx(null);
+    setVariantCropSession(null);
+    const parsedVariants = parseCharacterVariantUrls(
       char.lifestylePreviewUrl,
       char.variantPreviewUrls,
     );
+    const existingVariants =
+      parsedVariants.length === 0 && char.characterImageUrl
+        ? [char.characterImageUrl]
+        : parsedVariants;
     setCharForm({
       ...char,
       lifestylePreviewUrl: existingVariants[0] || "",
@@ -1771,12 +1827,69 @@ export default function AdminDashboardPage() {
     setShowCharacterModal(true);
   };
 
+  useEffect(() => {
+    if (!previewCharacterImage) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setPreviewCharacterImage(null);
+        return;
+      }
+      const gallery = previewCharacterImage.gallery;
+      if (!gallery || gallery.length <= 1) return;
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        setPreviewCharacterImage((prev) => {
+          if (!prev?.gallery || prev.gallery.length <= 1) return prev;
+          const nextIdx =
+            ((prev.activeIndex ?? 0) - 1 + prev.gallery.length) %
+            prev.gallery.length;
+          return {
+            ...prev,
+            activeIndex: nextIdx,
+            url: prev.gallery[nextIdx].url,
+          };
+        });
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        setPreviewCharacterImage((prev) => {
+          if (!prev?.gallery || prev.gallery.length <= 1) return prev;
+          const nextIdx = ((prev.activeIndex ?? 0) + 1) % prev.gallery.length;
+          return {
+            ...prev,
+            activeIndex: nextIdx,
+            url: prev.gallery[nextIdx].url,
+          };
+        });
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [previewCharacterImage]);
+
   const handleSaveCharacterForm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!charForm.characterImageUrl) {
       showToast(
         "error",
         "Por favor, sube o selecciona una imagen para el personaje.",
+      );
+      return;
+    }
+
+    if (!charForm.name.trim()) {
+      showToast("error", "Ingresa el nombre del personaje o escena.");
+      return;
+    }
+
+    const cleanVariantUrls = parseCharacterVariantUrls(
+      charForm.lifestylePreviewUrl,
+      charForm.variantPreviewUrls,
+    ).slice(0, MAX_CHARACTER_VARIANTS);
+
+    if (cleanVariantUrls.length === 0) {
+      showToast(
+        "error",
+        "Debe haber al menos 1 imagen en Variantes para mostrar este estilo en la tienda.",
       );
       return;
     }
@@ -1804,11 +1917,6 @@ export default function AdminDashboardPage() {
       }
       cleanId = candidateId;
     }
-
-    const cleanVariantUrls = parseCharacterVariantUrls(
-      charForm.lifestylePreviewUrl,
-      charForm.variantPreviewUrls,
-    ).slice(0, MAX_CHARACTER_VARIANTS);
 
     const existingEditingChar = editingCharacterId
       ? currentChars.find((c) => c.id === editingCharacterId)
@@ -5655,6 +5763,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                   </div>
 
                   <form
+                    noValidate
                     onSubmit={handleSaveCharacterForm}
                     className="space-y-5 text-xs"
                   >
@@ -5677,11 +5786,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                             if (e.dataTransfer.files?.[0]) {
                               const file = e.dataTransfer.files[0];
                               handleImageFileToDataUrl(file, (dataUrl) => {
-                                setCharForm((prev) => ({
-                                  ...prev,
-                                  characterImageUrl: dataUrl,
-                                  fusionSampleUrl: dataUrl,
-                                }));
+                                applyUploadedReferenceImage(dataUrl);
                                 handleAnalyzeCharacterImage(dataUrl, file.name);
                               });
                             }
@@ -5719,17 +5824,14 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                                 if (e.target.files?.[0]) {
                                   const file = e.target.files[0];
                                   handleImageFileToDataUrl(file, (dataUrl) => {
-                                    setCharForm((prev) => ({
-                                      ...prev,
-                                      characterImageUrl: dataUrl,
-                                      fusionSampleUrl: dataUrl,
-                                    }));
+                                    applyUploadedReferenceImage(dataUrl);
                                     handleAnalyzeCharacterImage(
                                       dataUrl,
                                       file.name,
                                     );
                                   });
                                 }
+                                e.target.value = "";
                               }}
                               className="hidden"
                             />
@@ -5769,10 +5871,10 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div>
                                 <span className="font-semibold text-stone-900 block text-xs">
-                                  Vestuario cargado exitosamente
+                                  Vestuario guía cargado (uso exclusivo para IA)
                                 </span>
                                 <span className="text-[11px] text-stone-500">
-                                  Listo para procesar o personalizar. Haz clic en la imagen para verla completa.
+                                  La IA usa esta imagen como referencia al generar retratos. Las imágenes visibles en tienda se gestionan en Variantes abajo.
                                 </span>
                               </div>
 
@@ -5827,11 +5929,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                                         handleImageFileToDataUrl(
                                           file,
                                           (dataUrl) => {
-                                            setCharForm((prev) => ({
-                                              ...prev,
-                                              characterImageUrl: dataUrl,
-                                              fusionSampleUrl: dataUrl,
-                                            }));
+                                            applyUploadedReferenceImage(dataUrl);
                                             handleAnalyzeCharacterImage(
                                               dataUrl,
                                               file.name,
@@ -5839,10 +5937,75 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                                           },
                                         );
                                       }
+                                      e.target.value = "";
                                     }}
                                     className="hidden"
                                   />
                                 </label>
+
+                                {(() => {
+                                  const refVariants = parseCharacterVariantUrls(
+                                    charForm.lifestylePreviewUrl,
+                                    charForm.variantPreviewUrls,
+                                  );
+                                  const isRefInVariants = refVariants.includes(
+                                    charForm.characterImageUrl,
+                                  );
+                                  const isFull =
+                                    refVariants.length >= MAX_CHARACTER_VARIANTS;
+
+                                  if (isRefInVariants) {
+                                    return (
+                                      <span
+                                        title="La imagen de referencia ya está incluida en variantes"
+                                        className="px-3 py-1.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] font-semibold text-[11px] inline-flex items-center gap-1.5 border border-[#174B3D]/20 select-none"
+                                      >
+                                        <CheckCircle2 className="w-3.5 h-3.5" />
+                                        <span>En variantes</span>
+                                      </span>
+                                    );
+                                  }
+
+                                  return (
+                                    <button
+                                      type="button"
+                                      disabled={isFull}
+                                      onClick={() => {
+                                        if (!charForm.characterImageUrl) return;
+                                        setCharForm((prev) => {
+                                          const prevList =
+                                            parseCharacterVariantUrls(
+                                              prev.lifestylePreviewUrl,
+                                              prev.variantPreviewUrls,
+                                            );
+                                          const { urls } =
+                                            appendVariantImageToEnd(
+                                              prevList,
+                                              prev.characterImageUrl,
+                                            );
+                                          return {
+                                            ...prev,
+                                            lifestylePreviewUrl: urls[0] || "",
+                                            variantPreviewUrls: urls,
+                                          };
+                                        });
+                                        showToast(
+                                          "success",
+                                          "Imagen de referencia agregada a variantes.",
+                                        );
+                                      }}
+                                      title={
+                                        isFull
+                                          ? `Límite de ${MAX_CHARACTER_VARIANTS} variantes alcanzado`
+                                          : "Agregar la imagen guía del personaje a las variantes visibles"
+                                      }
+                                      className="px-3 py-1.5 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] disabled:opacity-45 text-white font-semibold text-[11px] inline-flex items-center gap-1.5 border border-[#174B3D] shadow-2xs transition-colors cursor-pointer disabled:cursor-not-allowed"
+                                    >
+                                      <Plus className="w-3.5 h-3.5 text-[#f0d59c]" />
+                                      <span>Agregar a variantes</span>
+                                    </button>
+                                  );
+                                })()}
                               </div>
                             </div>
 
@@ -5886,7 +6049,9 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                         MAX_CHARACTER_VARIANTS - currentVariants.length,
                       );
 
-                      const handleAddVariantFiles = (files: FileList | null) => {
+                      const handleAddVariantFiles = async (
+                        files: FileList | null,
+                      ) => {
                         if (!files || files.length === 0) return;
                         if (remainingSlots <= 0) {
                           showToast(
@@ -5902,41 +6067,95 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                         if (files.length > remainingSlots) {
                           showToast(
                             "error",
-                            `Límite de ${MAX_CHARACTER_VARIANTS} imágenes alcanzado. Se agregaron las primeras ${remainingSlots}.`,
+                            `Límite de ${MAX_CHARACTER_VARIANTS} imágenes alcanzado. Se prepararon las primeras ${remainingSlots} para recortar.`,
                           );
                         }
-                        selectedFiles.forEach((file) => {
-                          handleImageFileToDataUrl(file, (dataUrl) => {
-                            setCharForm((prev) => {
-                              const prevList = parseCharacterVariantUrls(
-                                prev.lifestylePreviewUrl,
-                                prev.variantPreviewUrls,
-                              );
-                              if (prevList.length >= MAX_CHARACTER_VARIANTS) {
-                                return prev;
-                              }
-                              const nextList = [...prevList, dataUrl].slice(
-                                0,
-                                MAX_CHARACTER_VARIANTS,
-                              );
-                              return {
-                                ...prev,
-                                lifestylePreviewUrl: nextList[0] || "",
-                                variantPreviewUrls: nextList,
-                              };
-                            });
+                        const dataUrls = await Promise.all(
+                          selectedFiles.map(
+                            (file) =>
+                              new Promise<string | null>((resolve) => {
+                                const reader = new FileReader();
+                                reader.onload = (ev) =>
+                                  resolve(
+                                    typeof ev.target?.result === "string"
+                                      ? ev.target.result
+                                      : null,
+                                  );
+                                reader.onerror = () => resolve(null);
+                                reader.readAsDataURL(file);
+                              }),
+                          ),
+                        );
+                        const validQueue = dataUrls.filter(
+                          (u): u is string => Boolean(u),
+                        );
+                        if (validQueue.length > 0) {
+                          setVariantCropSession({
+                            mode: "append",
+                            queue: validQueue,
+                            currentIndex: 0,
                           });
-                        });
+                        }
                       };
 
                       const handleRemoveVariantAt = (idxToRemove: number) => {
+                        if (currentVariants.length <= 1) {
+                          showToast(
+                            "error",
+                            "Siempre debe haber al menos 1 imagen en Variantes para mostrar en la tienda. Agrega otra antes de quitar esta.",
+                          );
+                          return;
+                        }
                         setCharForm((prev) => {
                           const prevList = parseCharacterVariantUrls(
                             prev.lifestylePreviewUrl,
                             prev.variantPreviewUrls,
                           );
+                          if (prevList.length <= 1) return prev;
                           const nextList = prevList.filter(
                             (_, idx) => idx !== idxToRemove,
+                          );
+                          return {
+                            ...prev,
+                            lifestylePreviewUrl: nextList[0] || "",
+                            variantPreviewUrls: nextList,
+                          };
+                        });
+                      };
+
+                      const handleReorderVariant = (
+                        fromIdx: number,
+                        toIdx: number,
+                      ) => {
+                        if (fromIdx === toIdx) return;
+                        setCharForm((prev) => {
+                          const prevList = parseCharacterVariantUrls(
+                            prev.lifestylePreviewUrl,
+                            prev.variantPreviewUrls,
+                          );
+                          const nextList = reorderCharacterVariants(
+                            prevList,
+                            fromIdx,
+                            toIdx,
+                          );
+                          return {
+                            ...prev,
+                            lifestylePreviewUrl: nextList[0] || "",
+                            variantPreviewUrls: nextList,
+                          };
+                        });
+                      };
+
+                      const handlePromoteVariant = (idx: number) => {
+                        if (idx <= 0) return;
+                        setCharForm((prev) => {
+                          const prevList = parseCharacterVariantUrls(
+                            prev.lifestylePreviewUrl,
+                            prev.variantPreviewUrls,
+                          );
+                          const nextList = promoteVariantToPrimary(
+                            prevList,
+                            idx,
                           );
                           return {
                             ...prev,
@@ -5951,12 +6170,21 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <label className="text-xs font-bold text-stone-800 flex flex-wrap items-center gap-1.5">
                               <span>2. Mejores Variantes del Personaje</span>
-                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-cream-100 text-stone-600 border border-cream-200">
-                                Opcional · Hasta {MAX_CHARACTER_VARIANTS} imágenes
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] border border-[#174B3D]/20">
+                                1:1 Cuadrado (1120×1120) · #1 Principal · Drag & Drop
                               </span>
                             </label>
-                            <span className="text-[11px] font-semibold text-stone-500 tabular-nums">
-                              {currentVariants.length} / {MAX_CHARACTER_VARIANTS}
+                            <span
+                              className={`text-[11px] font-semibold tabular-nums ${
+                                currentVariants.length === 0
+                                  ? "text-red-600"
+                                  : "text-stone-500"
+                              }`}
+                            >
+                              {currentVariants.length} / {MAX_CHARACTER_VARIANTS}{" "}
+                              <span className="font-normal text-[10px]">
+                                (mín. 1 obligatoria)
+                              </span>
                             </span>
                           </div>
 
@@ -5970,9 +6198,9 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                                   Subir mejores variantes de este personaje
                                 </span>
                                 <span className="text-[11px] text-stone-500 block mt-0.5">
-                                  Puedes seleccionar varias fotos a la vez (máx.{" "}
-                                  {MAX_CHARACTER_VARIANTS}). Se mostrarán al pasar el
-                                  cursor o tocar el estilo en la tienda.
+                                  Hasta {MAX_CHARACTER_VARIANTS} fotos. Al subir la imagen del
+                                  personaje arriba también se guarda aquí automáticamente. La #1
+                                  será la Principal en el carrusel de la Home page.
                                 </span>
                               </div>
                               <span className="px-3 py-1.5 rounded-full bg-white border border-cream-200 text-[11px] font-semibold text-stone-700 shrink-0">
@@ -5990,77 +6218,270 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                               />
                             </label>
                           ) : (
-                            <div className="p-3.5 rounded-2xl border border-cream-200 bg-cream-50/50 space-y-3">
+                            <div className="p-3 rounded-2xl border border-cream-200 bg-cream-50/50 space-y-2.5">
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <p className="text-[11px] text-stone-500">
-                                  Visibles en la galería al pasar el cursor o tocar el
-                                  estilo en la landing y el estudio.
+                                  Arrastra para ordenar, recorta en formato cuadrado (<strong className="text-stone-700">1:1 · 1120×1120</strong>) o haz clic en una foto para ver su preview. La <strong className="text-[#174B3D]">#1 Principal</strong> aparece primero en la Home page.
                                 </p>
-                                {remainingSlots > 0 && (
-                                  <label className="px-3 py-1 rounded-full bg-white hover:bg-cream-100 text-[#174B3D] font-semibold text-[11px] inline-flex items-center gap-1.5 border border-[#174B3D]/25 cursor-pointer shrink-0">
-                                    <ImagePlus className="w-3.5 h-3.5" />
-                                    <span>Agregar ({remainingSlots} disp.)</span>
-                                    <input
-                                      type="file"
-                                      accept="image/*"
-                                      multiple
-                                      onChange={(e) => {
-                                        handleAddVariantFiles(e.target.files);
-                                        e.target.value = "";
-                                      }}
-                                      className="hidden"
-                                    />
-                                  </label>
-                                )}
+                                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                  {remainingSlots > 0 && (
+                                    <label className="px-2.5 py-1 rounded-full bg-white hover:bg-cream-100 text-[#174B3D] font-semibold text-[11px] inline-flex items-center gap-1.5 border border-[#174B3D]/25 cursor-pointer shrink-0">
+                                      <ImagePlus className="w-3.5 h-3.5" />
+                                      <span>Agregar ({remainingSlots} disp.)</span>
+                                      <input
+                                        type="file"
+                                        accept="image/*"
+                                        multiple
+                                        onChange={(e) => {
+                                          handleAddVariantFiles(e.target.files);
+                                          e.target.value = "";
+                                        }}
+                                        className="hidden"
+                                      />
+                                    </label>
+                                  )}
+                                </div>
                               </div>
 
-                              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
-                                {currentVariants.map((variantUrl, idx) => (
-                                  <div
-                                    key={`${variantUrl.slice(0, 48)}-${idx}`}
-                                    className="group/var relative aspect-[4/5] rounded-xl overflow-hidden border border-cream-200 bg-white shadow-2xs"
-                                  >
-                                    <img
-                                      src={variantUrl}
-                                      alt={`Variante ${idx + 1} de ${charForm.name || "personaje"}`}
-                                      className="w-full h-full object-cover"
-                                    />
-                                    <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-black/60 text-white text-[9px] font-bold leading-none">
-                                      #{idx + 1}
-                                    </span>
-                                    <div className="absolute inset-x-1 bottom-1 flex items-center justify-between gap-1">
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setPreviewCharacterImage({
-                                            url: variantUrl,
-                                            title: `${charForm.name || "Estilo"} · Variante #${idx + 1}`,
-                                            subtitle:
-                                              "Mejores variantes del personaje (visible en hover y galería)",
-                                          })
+                              <div className="flex flex-wrap gap-2">
+                                {currentVariants.map((variantUrl, idx) => {
+                                  const isPrimary = idx === 0;
+                                  const isDraggingVar = draggedVariantIdx === idx;
+                                  const isDragTargetVar =
+                                    dragOverVariantIdx === idx &&
+                                    draggedVariantIdx !== null &&
+                                    draggedVariantIdx !== idx;
+                                  const openVariantPreview = () =>
+                                    setPreviewCharacterImage({
+                                      url: variantUrl,
+                                      title: charForm.name || "Estilo",
+                                      subtitle:
+                                        "Preview de variantes (orden ascendente en Home page)",
+                                      gallery: currentVariants.map((u, i) => ({
+                                        url: u,
+                                        label:
+                                          i === 0
+                                            ? "Principal · #1"
+                                            : `Variante #${i + 1}`,
+                                      })),
+                                      activeIndex: idx,
+                                    });
+                                  return (
+                                    <div
+                                      key={`${variantUrl.slice(0, 48)}-${idx}`}
+                                      draggable={currentVariants.length > 1}
+                                      onDragStart={(e) => {
+                                        setDraggedVariantIdx(idx);
+                                        e.dataTransfer.effectAllowed = "move";
+                                        e.dataTransfer.setData(
+                                          "text/plain",
+                                          String(idx),
+                                        );
+                                      }}
+                                      onDragOver={(e) => {
+                                        if (draggedVariantIdx === null) return;
+                                        e.preventDefault();
+                                        e.dataTransfer.dropEffect = "move";
+                                        if (dragOverVariantIdx !== idx) {
+                                          setDragOverVariantIdx(idx);
                                         }
-                                        title="Ver completa"
-                                        className="w-6 h-6 rounded-full bg-white/95 hover:bg-white text-stone-800 flex items-center justify-center shadow-xs cursor-pointer"
-                                      >
-                                        <Maximize2 className="w-3 h-3" />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleRemoveVariantAt(idx)}
-                                        title="Quitar variante"
-                                        className="w-6 h-6 rounded-full bg-white/95 hover:bg-red-50 text-red-600 flex items-center justify-center shadow-xs cursor-pointer"
-                                      >
-                                        <Trash2 className="w-3 h-3" />
-                                      </button>
+                                      }}
+                                      onDragLeave={() => {
+                                        if (dragOverVariantIdx === idx) {
+                                          setDragOverVariantIdx(null);
+                                        }
+                                      }}
+                                      onDrop={(e) => {
+                                        e.preventDefault();
+                                        if (
+                                          draggedVariantIdx !== null &&
+                                          draggedVariantIdx !== idx
+                                        ) {
+                                          handleReorderVariant(
+                                            draggedVariantIdx,
+                                            idx,
+                                          );
+                                        }
+                                        setDraggedVariantIdx(null);
+                                        setDragOverVariantIdx(null);
+                                      }}
+                                      onDragEnd={() => {
+                                        setDraggedVariantIdx(null);
+                                        setDragOverVariantIdx(null);
+                                      }}
+                                      className={`group/var w-[116px] sm:w-[126px] shrink-0 flex flex-col rounded-xl overflow-hidden border bg-white shadow-2xs transition-all ${
+                                        currentVariants.length > 1
+                                          ? "cursor-grab active:cursor-grabbing"
+                                          : ""
+                                      } ${
+                                        isDragTargetVar
+                                          ? "border-terracotta-500 ring-2 ring-terracotta-500/40 scale-[1.03]"
+                                          : isDraggingVar
+                                            ? "opacity-45 scale-95 border-dashed border-stone-400"
+                                            : isPrimary
+                                              ? "border-[#174B3D] ring-2 ring-[#174B3D]/20"
+                                              : "border-cream-200 hover:border-cream-300"
+                                      }`}
+                                    >
+                                      <div className="relative aspect-square w-full overflow-hidden bg-cream-100">
+                                        <button
+                                          type="button"
+                                          onClick={openVariantPreview}
+                                          title="Ver preview completa"
+                                          className="block w-full h-full cursor-zoom-in focus:outline-none"
+                                        >
+                                          <img
+                                            src={variantUrl}
+                                            alt={`Variante ${idx + 1} de ${charForm.name || "personaje"}`}
+                                            draggable={false}
+                                            className="w-full h-full object-cover object-top select-none group-hover/var:scale-105 transition-transform duration-300"
+                                          />
+                                          <span className="absolute inset-0 bg-black/0 group-hover/var:bg-black/35 transition-colors flex flex-col items-center justify-center gap-0.5 pointer-events-none">
+                                            <Eye className="w-4 h-4 text-white opacity-0 group-hover/var:opacity-100 transition-opacity drop-shadow" />
+                                            <span className="text-[9px] font-bold text-white opacity-0 group-hover/var:opacity-100 transition-opacity drop-shadow">
+                                              Preview
+                                            </span>
+                                          </span>
+                                        </button>
+
+                                        <span
+                                          className={`pointer-events-none absolute top-1 left-1 px-1.5 py-0.5 rounded-full text-[8.5px] font-bold leading-none inline-flex items-center gap-0.5 shadow-xs ${
+                                            isPrimary
+                                              ? "bg-[#174B3D] text-[#f4dcab] border border-[#e6c88e]/60"
+                                              : "bg-black/65 text-white"
+                                          }`}
+                                        >
+                                          {isPrimary && (
+                                            <Crown className="w-2.5 h-2.5 shrink-0" />
+                                          )}
+                                          <span>
+                                            {isPrimary
+                                              ? "Principal"
+                                              : `#${idx + 1}`}
+                                          </span>
+                                        </span>
+
+                                        {currentVariants.length > 1 && (
+                                          <span
+                                            title="Arrastra para reordenar"
+                                            className="absolute top-1 right-1 w-4 h-4 rounded-full bg-black/55 text-white flex items-center justify-center pointer-events-none"
+                                          >
+                                            <GripVertical className="w-2.5 h-2.5" />
+                                          </span>
+                                        )}
+
+                                        <div className="absolute inset-x-1 bottom-1 flex items-center justify-between gap-1">
+                                          <div className="flex items-center gap-1">
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                openVariantPreview();
+                                              }}
+                                              title="Ver preview completa"
+                                              className="w-5 h-5 rounded-full bg-white/95 hover:bg-white text-stone-800 flex items-center justify-center shadow-xs cursor-pointer"
+                                            >
+                                              <Maximize2 className="w-2.5 h-2.5" />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                setVariantCropSession({
+                                                  mode: "replace",
+                                                  targetIndex: idx,
+                                                  queue: [variantUrl],
+                                                  currentIndex: 0,
+                                                });
+                                              }}
+                                              title="Recortar en 1:1 (1120×1120)"
+                                              className="w-5 h-5 rounded-full bg-white/95 hover:bg-amber-50 text-[#174B3D] flex items-center justify-center shadow-xs cursor-pointer"
+                                            >
+                                              <Crop className="w-2.5 h-2.5" />
+                                            </button>
+                                          </div>
+                                          <button
+                                            type="button"
+                                            disabled={
+                                              currentVariants.length <= 1
+                                            }
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              handleRemoveVariantAt(idx);
+                                            }}
+                                            title={
+                                              currentVariants.length <= 1
+                                                ? "Siempre debe quedar al menos 1 variante visible en la tienda"
+                                                : "Quitar variante"
+                                            }
+                                            className={`w-5 h-5 rounded-full flex items-center justify-center shadow-xs transition-colors ${
+                                              currentVariants.length <= 1
+                                                ? "bg-white/60 text-stone-400 cursor-not-allowed"
+                                                : "bg-white/95 hover:bg-red-50 text-red-600 cursor-pointer"
+                                            }`}
+                                          >
+                                            <Trash2 className="w-2.5 h-2.5" />
+                                          </button>
+                                        </div>
+                                      </div>
+
+                                      {/* Barra compacta de orden + acceso rápido Principal */}
+                                      <div className="px-1 py-1 bg-white border-t border-cream-200 flex items-center justify-between gap-0.5">
+                                        <div className="flex items-center gap-0.5">
+                                          <button
+                                            type="button"
+                                            disabled={idx === 0}
+                                            onClick={() =>
+                                              handleReorderVariant(idx, idx - 1)
+                                            }
+                                            title="Mover antes"
+                                            aria-label="Mover variante antes"
+                                            className="w-4 h-4 rounded border border-cream-200 bg-cream-50 hover:bg-cream-100 text-stone-700 disabled:opacity-30 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                                          >
+                                            <ChevronLeft className="w-2.5 h-2.5" />
+                                          </button>
+                                          <button
+                                            type="button"
+                                            disabled={
+                                              idx === currentVariants.length - 1
+                                            }
+                                            onClick={() =>
+                                              handleReorderVariant(idx, idx + 1)
+                                            }
+                                            title="Mover después"
+                                            aria-label="Mover variante después"
+                                            className="w-4 h-4 rounded border border-cream-200 bg-cream-50 hover:bg-cream-100 text-stone-700 disabled:opacity-30 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                                          >
+                                            <ChevronRight className="w-2.5 h-2.5" />
+                                          </button>
+                                        </div>
+
+                                        {isPrimary ? (
+                                          <span className="text-[8.5px] font-bold text-[#174B3D] truncate">
+                                            #1 Home
+                                          </span>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              handlePromoteVariant(idx)
+                                            }
+                                            title="Hacer imagen principal (#1)"
+                                            className="px-1.5 py-0.5 rounded-full bg-cream-100 hover:bg-[#174B3D] text-stone-700 hover:text-white text-[8.5px] font-bold transition-colors cursor-pointer truncate"
+                                          >
+                                            Principal
+                                          </button>
+                                        )}
+                                      </div>
                                     </div>
-                                  </div>
-                                ))}
+                                  );
+                                })}
 
                                 {remainingSlots > 0 && (
-                                  <label className="aspect-[4/5] rounded-xl border border-dashed border-cream-300 bg-white/70 hover:bg-white hover:border-[#174B3D]/50 flex flex-col items-center justify-center gap-1 text-[#174B3D] cursor-pointer transition-all">
+                                  <label className="w-[116px] sm:w-[126px] min-h-[146px] shrink-0 rounded-xl border border-dashed border-cream-300 bg-white/70 hover:bg-white hover:border-[#174B3D]/50 flex flex-col items-center justify-center gap-1 text-[#174B3D] cursor-pointer transition-all">
                                     <ImagePlus className="w-4 h-4" />
                                     <span className="text-[10px] font-semibold">
-                                      Añadir
+                                      Añadir 1:1
                                     </span>
                                     <input
                                       type="file"
@@ -6167,8 +6588,15 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                       </button>
                       <button
                         type="submit"
-                        disabled={isSavingCuadros}
-                        className="px-5 py-2.5 rounded-full bg-stone-900 hover:bg-stone-800 disabled:opacity-75 text-white font-semibold shadow-soft flex items-center gap-1.5 cursor-pointer disabled:cursor-wait"
+                        disabled={
+                          isSavingCuadros ||
+                          !charForm.characterImageUrl ||
+                          parseCharacterVariantUrls(
+                            charForm.lifestylePreviewUrl,
+                            charForm.variantPreviewUrls,
+                          ).length === 0
+                        }
+                        className="px-5 py-2.5 rounded-full bg-stone-900 hover:bg-stone-800 disabled:opacity-50 text-white font-semibold shadow-soft flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
                       >
                         {isSavingCuadros && (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -6183,63 +6611,261 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
               </div>
             )}
 
-            {/* VISUALIZADOR DE IMAGEN COMPLETA DEL PERSONAJE / VESTUARIO */}
-            {previewCharacterImage && (
-              <div
-                role="dialog"
-                aria-modal="true"
-                aria-label={`Vista completa de ${previewCharacterImage.title}`}
-                onClick={() => setPreviewCharacterImage(null)}
-                className="fixed inset-0 z-[70] bg-stone-950/85 backdrop-blur-md flex items-center justify-center p-4 sm:p-6"
-              >
+            {/* VISUALIZADOR DE IMAGEN COMPLETA DEL PERSONAJE / VESTUARIO Y VARIANTES */}
+            {previewCharacterImage && (() => {
+              const gallery = previewCharacterImage.gallery;
+              const hasGallery = Boolean(gallery && gallery.length > 1);
+              const activeIdx = Math.min(
+                Math.max(0, previewCharacterImage.activeIndex ?? 0),
+                gallery ? Math.max(0, gallery.length - 1) : 0,
+              );
+              const activeItem = gallery?.[activeIdx];
+              const activeUrl = activeItem?.url || previewCharacterImage.url;
+              const goToGalleryIndex = (nextIdx: number) => {
+                if (!gallery || gallery.length === 0) return;
+                const wrapped = (nextIdx + gallery.length) % gallery.length;
+                setPreviewCharacterImage((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        activeIndex: wrapped,
+                        url: gallery[wrapped].url,
+                      }
+                    : prev,
+                );
+              };
+
+              return (
                 <div
-                  onClick={(e) => e.stopPropagation()}
-                  className="relative bg-white border border-cream-200 rounded-3xl max-w-3xl w-full overflow-hidden shadow-2xl flex flex-col max-h-[92vh]"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={`Vista completa de ${previewCharacterImage.title}`}
+                  onClick={() => setPreviewCharacterImage(null)}
+                  className="fixed inset-0 z-[70] bg-stone-950/85 backdrop-blur-md flex items-center justify-center p-4 sm:p-6"
                 >
-                  <div className="flex items-center justify-between px-5 py-3.5 border-b border-cream-200 bg-cream-50">
-                    <div className="min-w-0 pr-3">
-                      {previewCharacterImage.subtitle && (
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-terracotta-600 block truncate">
-                          {previewCharacterImage.subtitle}
-                        </span>
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="relative bg-white border border-cream-200 rounded-3xl max-w-3xl w-full overflow-hidden shadow-2xl flex flex-col max-h-[92vh]"
+                  >
+                    <div className="flex items-center justify-between px-5 py-3.5 border-b border-cream-200 bg-cream-50">
+                      <div className="min-w-0 pr-3">
+                        {previewCharacterImage.subtitle && (
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-terracotta-600 block truncate">
+                            {previewCharacterImage.subtitle}
+                          </span>
+                        )}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h4 className="font-serif text-base sm:text-lg font-bold text-stone-900 truncate">
+                            {previewCharacterImage.title}
+                          </h4>
+                          {activeItem?.label && (
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                activeIdx === 0
+                                  ? "bg-[#174B3D] text-[#f4dcab]"
+                                  : "bg-stone-200 text-stone-700"
+                              }`}
+                            >
+                              {activeItem.label}
+                              {gallery && gallery.length > 1
+                                ? ` (${activeIdx + 1}/${gallery.length})`
+                                : ""}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <a
+                          href={activeUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3 py-1.5 rounded-full bg-white hover:bg-cream-100 border border-cream-200 text-stone-700 font-semibold text-xs inline-flex items-center gap-1.5 transition-colors"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 text-terracotta-600" />
+                          <span className="hidden sm:inline">Abrir original</span>
+                        </a>
+
+                        <button
+                          type="button"
+                          onClick={() => setPreviewCharacterImage(null)}
+                          aria-label="Cerrar visualizador"
+                          className="w-8 h-8 rounded-full bg-cream-100 hover:bg-cream-200 flex items-center justify-center text-stone-700 transition-colors cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="relative p-4 sm:p-6 bg-stone-950/95 flex items-center justify-center overflow-auto min-h-[260px]">
+                      {hasGallery && (
+                        <button
+                          type="button"
+                          onClick={() => goToGalleryIndex(activeIdx - 1)}
+                          aria-label="Imagen anterior"
+                          className="absolute left-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-stone-900 shadow-lg flex items-center justify-center cursor-pointer transition-transform active:scale-95"
+                        >
+                          <ChevronLeft className="w-5 h-5" />
+                        </button>
                       )}
-                      <h4 className="font-serif text-base sm:text-lg font-bold text-stone-900 truncate">
-                        {previewCharacterImage.title}
-                      </h4>
+
+                      <img
+                        src={activeUrl}
+                        alt={
+                          activeItem?.label
+                            ? `${previewCharacterImage.title} - ${activeItem.label}`
+                            : previewCharacterImage.title
+                        }
+                        className="max-h-[65vh] w-auto max-w-full object-contain rounded-2xl shadow-2xl"
+                      />
+
+                      {hasGallery && (
+                        <button
+                          type="button"
+                          onClick={() => goToGalleryIndex(activeIdx + 1)}
+                          aria-label="Imagen siguiente"
+                          className="absolute right-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-stone-900 shadow-lg flex items-center justify-center cursor-pointer transition-transform active:scale-95"
+                        >
+                          <ChevronRight className="w-5 h-5" />
+                        </button>
+                      )}
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      <a
-                        href={previewCharacterImage.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-3 py-1.5 rounded-full bg-white hover:bg-cream-100 border border-cream-200 text-stone-700 font-semibold text-xs inline-flex items-center gap-1.5 transition-colors"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5 text-terracotta-600" />
-                        <span className="hidden sm:inline">Abrir original</span>
-                      </a>
-
-                      <button
-                        type="button"
-                        onClick={() => setPreviewCharacterImage(null)}
-                        aria-label="Cerrar visualizador"
-                        className="w-8 h-8 rounded-full bg-cream-100 hover:bg-cream-200 flex items-center justify-center text-stone-700 transition-colors"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="p-4 sm:p-6 bg-stone-950/95 flex items-center justify-center overflow-auto">
-                    <img
-                      src={previewCharacterImage.url}
-                      alt={previewCharacterImage.title}
-                      className="max-h-[75vh] w-auto max-w-full object-contain rounded-2xl shadow-2xl"
-                    />
+                    {hasGallery && gallery && (
+                      <div className="px-4 py-3 bg-cream-50 border-t border-cream-200 flex items-center gap-2 overflow-x-auto no-scrollbar overscroll-x-contain">
+                        {gallery.map((item, thumbIdx) => {
+                          const isCurrent = thumbIdx === activeIdx;
+                          return (
+                            <button
+                              key={`${item.url.slice(0, 40)}-${thumbIdx}`}
+                              type="button"
+                              onClick={() => goToGalleryIndex(thumbIdx)}
+                              className={`relative w-12 h-12 rounded-lg overflow-hidden shrink-0 border-2 transition-all cursor-pointer ${
+                                isCurrent
+                                  ? "border-[#174B3D] ring-2 ring-[#174B3D]/25 scale-105"
+                                  : "border-cream-200 opacity-70 hover:opacity-100"
+                              }`}
+                              title={item.label || `Imagen #${thumbIdx + 1}`}
+                            >
+                              <img
+                                src={item.url}
+                                alt={item.label || `Miniatura #${thumbIdx + 1}`}
+                                className="w-full h-full object-cover object-top"
+                              />
+                              <span
+                                className={`absolute bottom-0.5 inset-x-0.5 text-center rounded text-[8px] font-bold leading-tight ${
+                                  thumbIdx === 0
+                                    ? "bg-[#174B3D]/90 text-[#f4dcab]"
+                                    : "bg-black/65 text-white"
+                                }`}
+                              >
+                                {thumbIdx === 0 ? "#1" : `#${thumbIdx + 1}`}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
+
+            {/* RECORTADOR CUADRADO 1:1 (1120x1120) PARA VARIANTES */}
+            <PetPhotoCropModal
+              isOpen={Boolean(variantCropSession)}
+              imageUrl={
+                variantCropSession
+                  ? variantCropSession.queue[variantCropSession.currentIndex] ||
+                    null
+                  : null
+              }
+              fixedAspect="square"
+              title={
+                variantCropSession?.mode === "replace"
+                  ? "Recortar variante (1:1)"
+                  : "Recortar imagen de variante"
+              }
+              subtitle="Encuadra la foto en formato cuadrado (1120 × 1120 px)"
+              queueLabel={
+                variantCropSession && variantCropSession.queue.length > 1
+                  ? `Imagen ${variantCropSession.currentIndex + 1} de ${variantCropSession.queue.length}`
+                  : null
+              }
+              applyLabel={
+                variantCropSession &&
+                variantCropSession.currentIndex <
+                  variantCropSession.queue.length - 1
+                  ? "Aplicar y siguiente"
+                  : "Aplicar recorte"
+              }
+              onSkip={
+                variantCropSession && variantCropSession.queue.length > 1
+                  ? () => {
+                      setVariantCropSession((prev) => {
+                        if (!prev) return null;
+                        const nextIdx = prev.currentIndex + 1;
+                        return nextIdx < prev.queue.length
+                          ? { ...prev, currentIndex: nextIdx }
+                          : null;
+                      });
+                    }
+                  : undefined
+              }
+              onClose={() => setVariantCropSession(null)}
+              onApplyCrop={(croppedDataUrl) => {
+                if (!variantCropSession) return;
+                if (
+                  variantCropSession.mode === "replace" &&
+                  typeof variantCropSession.targetIndex === "number"
+                ) {
+                  const targetIdx = variantCropSession.targetIndex;
+                  setCharForm((prev) => {
+                    const prevList = parseCharacterVariantUrls(
+                      prev.lifestylePreviewUrl,
+                      prev.variantPreviewUrls,
+                    );
+                    if (targetIdx < 0 || targetIdx >= prevList.length) {
+                      return prev;
+                    }
+                    const nextList = [...prevList];
+                    nextList[targetIdx] = croppedDataUrl;
+                    return {
+                      ...prev,
+                      lifestylePreviewUrl: nextList[0] || "",
+                      variantPreviewUrls: nextList,
+                    };
+                  });
+                  setVariantCropSession(null);
+                  return;
+                }
+
+                setCharForm((prev) => {
+                  const prevList = parseCharacterVariantUrls(
+                    prev.lifestylePreviewUrl,
+                    prev.variantPreviewUrls,
+                  );
+                  if (prevList.length >= MAX_CHARACTER_VARIANTS) return prev;
+                  const nextList = [...prevList, croppedDataUrl].slice(
+                    0,
+                    MAX_CHARACTER_VARIANTS,
+                  );
+                  return {
+                    ...prev,
+                    lifestylePreviewUrl: nextList[0] || "",
+                    variantPreviewUrls: nextList,
+                  };
+                });
+
+                setVariantCropSession((prev) => {
+                  if (!prev) return null;
+                  const nextIdx = prev.currentIndex + 1;
+                  return nextIdx < prev.queue.length
+                    ? { ...prev, currentIndex: nextIdx }
+                    : null;
+                });
+              }}
+            />
 
             {/* MODAL: CREAR / EDITAR MARCO DE CUADRO */}
             {showFrameModal && (
@@ -7910,6 +8536,64 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                         setSupplierModalItem(targetIt);
                       }}
                       onUpdateItemStatus={handleUpdateItemStatus}
+                      onShowcaseChanged={({
+                        characterSlug,
+                        themeName,
+                        isFeatured,
+                        syncedVariantUrls,
+                        variantsLimitReached,
+                      }) => {
+                        const slugLower = characterSlug.trim().toLowerCase();
+                        if (Array.isArray(syncedVariantUrls)) {
+                          setProducts((prev) =>
+                            prev.map((prod) => {
+                              const chars = prod.customization_config?.characters;
+                              if (!Array.isArray(chars)) return prod;
+                              let changed = false;
+                              const nextChars = chars.map((ch) => {
+                                if (ch.id.trim().toLowerCase() !== slugLower) {
+                                  return ch;
+                                }
+                                changed = true;
+                                return {
+                                  ...ch,
+                                  lifestylePreviewUrl:
+                                    syncedVariantUrls[0] || "",
+                                  variantPreviewUrls: syncedVariantUrls,
+                                };
+                              });
+                              if (!changed) return prod;
+                              return {
+                                ...prod,
+                                customization_config: {
+                                  ...prod.customization_config,
+                                  characters: nextChars,
+                                },
+                              };
+                            }),
+                          );
+                        }
+                        const label = themeName || characterSlug;
+                        if (variantsLimitReached) {
+                          showToast(
+                            "error",
+                            `Límite de ${MAX_CHARACTER_VARIANTS} variantes alcanzado en "${label}". Quita una variante primero para adjuntar esta foto.`,
+                          );
+                        } else if (isFeatured) {
+                          const total = syncedVariantUrls?.length;
+                          showToast(
+                            "success",
+                            total
+                              ? `Retrato adjuntado como última variante (#${total}) de "${label}".`
+                              : `Retrato adjuntado a las variantes de "${label}".`,
+                          );
+                        } else {
+                          showToast(
+                            "success",
+                            `Retrato retirado de las variantes de "${label}".`,
+                          );
+                        }
+                      }}
                     />
                   </div>
                 );

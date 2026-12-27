@@ -19,7 +19,7 @@ Este documento define el contrato completo de negocio, UX, generación IA, admin
 | **ID determinístico fallback** | `00000000-0000-4000-8000-000000000104` |
 | **Archivo de configuración base** | `src/lib/duo-wall-art.ts` |
 | **Auto-siembra en BD** | `getProducts()` crea el registro `products` de forma idempotente si no existe (`DEFAULT_DUO_WALL_ART_PRODUCT`). |
-| **Administración en Dashboard** | Pestaña independiente **Cuadros Dúo (2 Mascotas)** en `/dashboard` (`catalogTab === "cuadros_duo"`): los admins pueden editar precios por medida, promociones, marcos, activar/desactivar estilos y subir nuevos personajes dúo. |
+| **Administración en Dashboard** | Pestaña independiente **Cuadros Dúo (2 Mascotas)** en `/dashboard` (`catalogTab === "cuadros_duo"`): los admins pueden editar precios por medida, promociones, marcos, activar/desactivar estilos, subir nuevos personajes dúo y gestionar **Mejores Variantes del Personaje** (hasta 10 fotos con `#1 Principal`, Drag & Drop, preview completo, auto-guardado de la imagen de referencia y adjunto al final desde el botón **Mostrar en galería** de órdenes). |
 
 ---
 
@@ -43,7 +43,7 @@ Portada de servicio: `public/images/services/cuadros-duo.webp`.
 ## 3. Flujo de 3 Pasos (`/products/cuadros-duo`)
 
 1. **Paso 1 — Elegir estilo Dúo:**
-   - Grid de personajes dúo filtrable por categoría (cargado dinámicamente desde `/api/products` para reflejar cambios del Dashboard).
+   - Grid de personajes dúo filtrable por categoría (cargado dinámicamente desde `/api/products` para reflejar cambios del Dashboard). Cada tarjeta muestra exclusivamente las **variantes del estilo en orden ascendente** (`resolveHomeCarouselVariantGallery`: `#1 Principal` como portada y `#2..#N` en hover/tap vía `CharacterHoverGalleryOverlay`), mientras el botón `Elegir este estilo` avanza en 1 clic al Paso 2.
    - Barra superior reutilizable `SavedCreationsBar` (`currentProduct="cuadros_duo"`) para retomar creaciones de cualquier producto sin volver a generarlas.
 2. **Paso 2 — Subir fotos y asignar posición (Izquierda / Derecha) con `DuoPetUploadCard`:**
    - **Previsualización dividida del estilo elegido:** muestra el cuadro elegido dividido visualmente en `Posición 1 · Izquierda` (`slotLabels.left`) y `Posición 2 · Derecha` (`slotLabels.right`).

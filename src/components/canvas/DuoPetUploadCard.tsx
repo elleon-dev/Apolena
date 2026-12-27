@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import type { FamousCharacter } from "@/data/characters";
 import { PetPhotoCropModal } from "@/components/canvas/PetPhotoCropModal";
+import { getCharacterPrimaryVariantUrl } from "@/lib/character-variants";
 
 export type DuoUploadMode = "two-photos" | "single-group-photo";
 
@@ -104,6 +105,7 @@ export function DuoPetUploadCard({
 
   const leftLabel = character.slotLabels?.left || "Izquierda";
   const rightLabel = character.slotLabels?.right || "Derecha";
+  const displayCharacterImageUrl = getCharacterPrimaryVariantUrl(character);
 
   const handleFilePicked = async (
     file: File | undefined,
@@ -200,7 +202,7 @@ export function DuoPetUploadCard({
         <div className="relative w-16 h-20 rounded-xl overflow-hidden bg-[#F5EFE4] border border-[#E8DEC8] shrink-0">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={character.characterImageUrl}
+            src={displayCharacterImageUrl}
             alt={character.name}
             className="w-full h-full object-cover object-top"
           />
@@ -263,7 +265,7 @@ export function DuoPetUploadCard({
           <div className="relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#F5EFE4] border border-[#E8DEC8]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={character.characterImageUrl}
+              src={displayCharacterImageUrl}
               alt={character.name}
               className="w-full h-full object-cover object-top"
             />

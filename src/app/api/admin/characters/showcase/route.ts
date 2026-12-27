@@ -56,6 +56,7 @@ export async function POST(request: Request) {
     try {
       revalidatePath("/");
       revalidatePath("/products/cuadros-personalizados");
+      revalidatePath("/products/cuadros-duo");
     } catch {}
 
     return NextResponse.json({
@@ -63,6 +64,8 @@ export async function POST(request: Request) {
       isFeatured: result.isFeatured,
       entries: result.entries,
       map: result.map,
+      syncedVariantUrls: result.syncedVariantUrls,
+      variantsLimitReached: result.variantsLimitReached,
     });
   } catch (error: any) {
     return NextResponse.json(

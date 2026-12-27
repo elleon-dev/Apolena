@@ -18,6 +18,11 @@ interface CharacterHoverGalleryOverlayProps {
    */
   forcedSlideIndex?: number | null;
   isSelected?: boolean;
+  /**
+   * Cuando es `true` (ej. carrusel de la Home page), las barritas y el ciclo en hover
+   * representan la galería completa ordenada ascendentemente: `#1 (base) -> #2 -> #3 -> ... -> #1`.
+   */
+  includeBaseInHoverCycle?: boolean;
 }
 
 interface HoverSlide {
@@ -28,7 +33,7 @@ interface HoverSlide {
 /**
  * Superposición de galería en hover y clic/tap estilo Stories para tarjetas de estilos.
  * - 0 KB de red en carga inicial: las imágenes solo se montan al hacer hover o tocar la tarjeta.
- * - Muestra primero la foto en pared (`lifestylePreviewUrl`) y luego los retratos reales curados.
+ * - Respeta el orden ascendente exacto de `variantPreviewUrls` (y `showcaseImages` cuando aplica).
  */
 export function CharacterHoverGalleryOverlay({
   lifestylePreviewUrl = null,
@@ -38,6 +43,7 @@ export function CharacterHoverGalleryOverlay({
   isHovered,
   forcedSlideIndex = null,
   isSelected = false,
+  includeBaseInHoverCycle = false,
 }: CharacterHoverGalleryOverlayProps) {
   const slides = useMemo<HoverSlide[]>(() => {
     const out: HoverSlide[] = [];
@@ -63,11 +69,19 @@ export function CharacterHoverGalleryOverlay({
   }, [lifestylePreviewUrl, variantPreviewUrls, showcaseImages]);
 
   const [hasActivated, setHasActivated] = useState(false);
-  const [hoverSlideIdx, setHoverSlideIdx] = useState(0);
+  // En modo normal: índice 0..slides.length-1 sobre `slides`.
+  // En `includeBaseInHoverCycle`: índice 0 = base (#1 Principal), 1..slides.length = `slides[i - 1]`.
+  const [hoverSlideIdx, setHoverSlideIdx] = useState(
+    includeBaseInHoverCycle ? 1 : 0,
+  );
 
   const isManualMode = forcedSlideIndex !== null && forcedSlideIndex !== undefined;
   const shouldShowManualExtra = isManualMode && forcedSlideIndex > 0;
-  const shouldShowOverlayImage = shouldShowManualExtra || (!isManualMode && isHovered);
+  const shouldShowHoverExtra =
+    !isManualMode &&
+    isHovered &&
+    (!includeBaseInHoverCycle || hoverSlideIdx > 0);
+  const shouldShowOverlayImage = shouldShowManualExtra || shouldShowHoverExtra;
 
   useEffect(() => {
     if ((isHovered || shouldShowManualExtra) && !hasActivated) {
@@ -78,9 +92,24 @@ export function CharacterHoverGalleryOverlay({
   useEffect(() => {
     if (isManualMode) return;
     if (!isHovered) {
-      setHoverSlideIdx(0);
+      setHoverSlideIdx(includeBaseInHoverCycle ? 1 : 0);
       return;
     }
+
+    if (includeBaseInHoverCycle) {
+      // Con 2 imágenes totales (#1 base + #2 extra), el hover se queda en #2 y al salir vuelve a #1
+      if (slides.length <= 1) {
+        setHoverSlideIdx(1);
+        return;
+      }
+      const totalCycle = slides.length + 1;
+      setHoverSlideIdx(1);
+      const timer = window.setInterval(() => {
+        setHoverSlideIdx((prev) => (prev + 1) % totalCycle);
+      }, 1600);
+      return () => window.clearInterval(timer);
+    }
+
     if (slides.length <= 1) return;
 
     const timer = window.setInterval(() => {
@@ -88,7 +117,7 @@ export function CharacterHoverGalleryOverlay({
     }, 1600);
 
     return () => window.clearInterval(timer);
-  }, [isHovered, isManualMode, slides.length]);
+  }, [isHovered, isManualMode, slides.length, includeBaseInHoverCycle]);
 
   if (slides.length === 0) {
     return null;
@@ -96,27 +125,38 @@ export function CharacterHoverGalleryOverlay({
 
   const activeExtraIdx = shouldShowManualExtra
     ? Math.min(slides.length - 1, forcedSlideIndex - 1)
-    : hoverSlideIdx;
+    : includeBaseInHoverCycle
+      ? Math.min(slides.length - 1, Math.max(0, hoverSlideIdx - 1))
+      : Math.min(slides.length - 1, Math.max(0, hoverSlideIdx));
   const currentSlide = slides[activeExtraIdx] || slides[0];
 
-  // Total de barritas (en modo manual/seleccionado incluye la foto base como barra 0)
-  const totalBars = isManualMode || isSelected ? slides.length + 1 : slides.length;
+  // Total de barritas (en modo manual/seleccionado o Home ascendente incluye la foto base #1 como barra 0)
+  const totalBars =
+    isManualMode || isSelected || includeBaseInHoverCycle
+      ? slides.length + 1
+      : slides.length;
   const activeBarIdx = isManualMode
     ? Math.min(totalBars - 1, Math.max(0, forcedSlideIndex))
-    : isSelected && !isHovered
-      ? 0
-      : isSelected
-        ? activeExtraIdx + 1
-        : activeExtraIdx;
+    : includeBaseInHoverCycle
+      ? isHovered
+        ? Math.min(totalBars - 1, Math.max(0, hoverSlideIdx))
+        : 0
+      : isSelected && !isHovered
+        ? 0
+        : isSelected
+          ? activeExtraIdx + 1
+          : activeExtraIdx;
   const showBars =
-    (shouldShowOverlayImage && totalBars > 1) || (isSelected && slides.length > 0);
+    ((shouldShowOverlayImage || (includeBaseInHoverCycle && isHovered)) &&
+      totalBars > 1) ||
+    (isSelected && slides.length > 0);
 
   return (
     <>
       {hasActivated && (
         <div
           aria-hidden={!shouldShowOverlayImage}
-          className={`pointer-events-none absolute inset-0 z-[5] transition-opacity duration-400 ease-out ${
+          className={`pointer-events-none absolute inset-0 z-[5] bg-[#EFE6D5] transition-opacity duration-400 ease-out ${
             shouldShowOverlayImage ? "opacity-100" : "opacity-0"
           }`}
         >
@@ -132,11 +172,11 @@ export function CharacterHoverGalleryOverlay({
                     : `Retrato real de cliente estilo ${altPrefix}`
                 }
                 fill
-                quality={76}
+                quality={84}
                 loading="eager"
                 unoptimized={slide.url.startsWith("data:")}
-                sizes="(min-width: 1024px) 264px, (min-width: 640px) 232px, 48vw"
-                className={`object-cover object-center transition-all duration-400 ease-out ${
+                sizes="(min-width: 1024px) 340px, (min-width: 640px) 48vw, 50vw"
+                className={`object-cover object-top transition-all duration-400 ease-out ${
                   isCurrent ? "opacity-100 scale-100" : "opacity-0 scale-[1.03]"
                 }`}
               />

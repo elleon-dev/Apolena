@@ -22,6 +22,7 @@ import { applyPricingDiscountToSizes } from "@/lib/pricing-discounts";
 import { resolveCatalogCategories } from "@/lib/character-categories";
 import { getFlattenedShowcaseGallery } from "@/lib/character-showcase";
 import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
+import { DEFAULT_DUO_CHARACTERS } from "@/lib/duo-wall-art";
 import type { FamousCharacter } from "@/data/characters";
 
 // Secciones below-the-fold cargadas en chunks independientes para un bundle inicial ultra ligero
@@ -308,6 +309,17 @@ export default async function Home() {
       ? rawCharacters.map(toLeanHomeCharacter)
       : undefined;
 
+  const rawDuoCharacters = Array.isArray(
+    duoProduct?.customization_config?.characters,
+  )
+    ? duoProduct.customization_config.characters.filter(
+        (c) => c.isAvailable !== false,
+      )
+    : [];
+  const leanDuoCharacters = (
+    rawDuoCharacters.length > 0 ? rawDuoCharacters : DEFAULT_DUO_CHARACTERS
+  ).map(toLeanHomeCharacter);
+
   const catalogCategories = resolveCatalogCategories(
     wallArtProduct?.customization_config?.categories,
     rawCharacters,
@@ -446,13 +458,20 @@ export default async function Home() {
         ]}
       />
 
-      {/* 2. Catálogo de Estilos (Deseo inmediato + 1 toque directo al Paso 2, 0 KB Swiper) */}
+      {/* 2. Catálogo Combinado de los 4 Productos (1:1 cuadrado estilo editorial, 0 KB Swiper) */}
       <StyleSelectionSection
         initialCharacters={leanHomeCharacters}
+        initialDuoCharacters={leanDuoCharacters}
         initialCategories={catalogCategories}
         fromPricePen={wallArtEffectiveFromPrice}
         originalFromPricePen={wallArtOriginalFromPrice}
-        subtitleText="Toca tu estilo favorito para subir la foto de tu mascota y ver su retrato gratis en segundos."
+        duoFromPricePen={duoEffectiveFromPrice}
+        duoOriginalFromPricePen={duoOriginalFromPrice}
+        pencilFromPricePen={pencilEffectiveFromPrice}
+        pencilOriginalFromPricePen={pencilOriginalFromPrice}
+        fotolienzoFromPricePen={fotolienzoEffectiveFromPrice}
+        fotolienzoOriginalFromPricePen={fotolienzoOriginalFromPrice}
+        subtitleText="Estilos personalizados, Cuadros Dúo, Retrato a Lápiz y Fotolienzo. Toca tu favorito y mira la vista previa gratis en segundos."
       />
 
       {/* 3. Prueba Social Física Inmediata: Videos Reales de Entregas (sube de #4 a #3) */}
