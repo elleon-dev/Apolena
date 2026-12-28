@@ -405,19 +405,27 @@ export function buildResolvedProductSeoData(
   const shippingDetails = buildShippingDetails();
   const returnPolicy = buildMerchantReturnPolicy();
 
-  const offers = resolvedSizes.map((size) => ({
-    "@type": "Offer",
-    name: `${spec.shortTitle} · ${size.cmDimensions} (${size.label})`,
-    sku: `${spec.sku}-${size.id.toUpperCase()}`,
-    price: size.pricePen.toFixed(2),
-    priceCurrency: "PEN",
-    priceValidUntil,
-    availability: "https://schema.org/InStock",
-    itemCondition: "https://schema.org/NewCondition",
-    url: canonicalUrl,
-    shippingDetails,
-    hasMerchantReturnPolicy: returnPolicy,
-  }));
+  const offers = resolvedSizes.map((size) => {
+    const normDim = size.cmDimensions.replace(/\s+/g, "").toLowerCase();
+    const normLabel = (size.label || "").replace(/\s+/g, "").toLowerCase();
+    const sizeDisplay =
+      normLabel && normLabel !== normDim
+        ? `${size.cmDimensions} (${size.label})`
+        : size.cmDimensions;
+    return {
+      "@type": "Offer",
+      name: `${spec.shortTitle} · ${sizeDisplay}`,
+      sku: `${spec.sku}-${size.id.toUpperCase()}`,
+      price: size.pricePen.toFixed(2),
+      priceCurrency: "PEN",
+      priceValidUntil,
+      availability: "https://schema.org/InStock",
+      itemCondition: "https://schema.org/NewCondition",
+      url: canonicalUrl,
+      shippingDetails,
+      hasMerchantReturnPolicy: returnPolicy,
+    };
+  });
 
   const productJsonLd: Record<string, unknown> = {
     "@context": "https://schema.org",
