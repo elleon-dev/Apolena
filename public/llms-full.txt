@@ -28,19 +28,17 @@
 ### D. Fotolienzo Personalizado (`https://www.apolena.shop/products/fotolienzo`)
 - **Qué es**: Impresión fotográfica directa en alta definición (hasta 4096 px) de tu foto real favorita (de tu mascota o con humanos) en lienzo canvas 300 DPI.
 - **Características**: Detección automática de orientación (**vertical, horizontal o cuadrada**), encuadre táctil, vista previa en sala a escala real y nombre opcional.
-- **Precio base**: Desde **S/ 160.00**.
+- **Precio base**: Desde **S/ 130.00** (promociones vigentes en web desde **S/ 91.00**).
 
 ---
 
 ## 2. Tabla Oficial de Medidas y Precios Base (PEN)
 
-| Talla | Medida Vertical | Medida Horizontal (Fotolienzo) | Estilos / Lápiz / Fotolienzo | Cuadros Dúo (2 Mascotas) |
-| :--- | :--- | :--- | :--- | :--- |
-| Pequeño (S) | 20 × 30 cm (8 × 12") | 30 × 20 cm (12 × 8") | S/ 160.00 | S/ 190.00 |
-| Mediano (M) | 30 × 40 cm (12 × 16") | 40 × 30 cm (16 × 12") | S/ 190.00 | S/ 220.00 |
-| Grande (L) | 40 × 60 cm (16 × 24") | 60 × 40 cm (24 × 16") | S/ 210.00 | S/ 240.00 |
-| Extra Grande (XL) | 50 × 70 cm (20 × 28") | 70 × 50 cm (28 × 20") | S/ 240.00 | S/ 270.00 |
-| Doble Extra Grande (2XL) | 60 × 90 cm (24 × 36") | 90 × 60 cm (36 × 24") | S/ 275.00 | S/ 305.00 |
+| Talla | Medida Vertical | Medida Horizontal (Fotolienzo) | Fotolienzo | Estilos / Retrato a Lápiz | Cuadros Dúo (2 Mascotas) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Pequeño (S) | 20 × 30 cm (8 × 12") | 30 × 20 cm (12 × 8") | S/ 130.00 | S/ 160.00 | S/ 190.00 |
+| Grande (L) | 40 × 60 cm (16 × 24") | 60 × 40 cm (24 × 16") | S/ 180.00 | S/ 210.00 | S/ 240.00 |
+| Doble Extra Grande (2XL) | 60 × 90 cm (24 × 36") | 90 × 60 cm (36 × 24") | S/ 245.00 | S/ 275.00 | S/ 305.00 |
 
 **Marcos disponibles:**
 - **Foto Lienzo — Estilo 3D (Bastidor de madera maciza)**: Incluido (S/ 0).
@@ -55,7 +53,7 @@
 
 - **Vista previa gratis antes de pagar**: El usuario puede subir su foto y ver el resultado real sin pagar por adelantado.
 - **Impresión de galería**: Lienzo 100% algodón Fine Art a 300 DPI con tintas de archivo y margen perimetral de +5 cm para tensado artesanal en bastidor.
-- **Medios de pago**: Tarjetas de crédito y débito (Culqi), Yape, Plin y Transferencia Bancaria. Se emite Boleta de Venta (DNI) o Factura (RUC).
+- **Medios de pago**: Tarjetas de crédito y débito (cuotas sin intereses) y Yape online vía Culqi; Plin y Transferencia Bancaria coordinados por WhatsApp. Se emite Boleta de Venta (DNI) o Factura (RUC).
 - **Entregas**:
   - **Lima Metropolitana**: Delivery incluido, entrega en **3 a 5 días hábiles**.
   - **Provincias del Perú**: Envíos seguros en **5 a 7 días hábiles** (Shalom, Olva Courier y aliados).

@@ -1,4 +1,8 @@
 import type { Metadata } from "next";
+import { Footer } from "@/components/Footer";
+import { ProductSeoEnhancer } from "@/components/seo/ProductSeoEnhancer";
+
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "Fotolienzo Personalizado de Mascotas en Perú (300 DPI)",
@@ -55,5 +59,11 @@ export default function FotolienzoLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return children;
+  return (
+    <>
+      {children}
+      <ProductSeoEnhancer slug="fotolienzo" />
+      <Footer />
+    </>
+  );
 }

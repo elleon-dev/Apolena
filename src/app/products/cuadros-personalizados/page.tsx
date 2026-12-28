@@ -2140,7 +2140,7 @@ export default function personalizedWallArt() {
               <div className="text-center space-y-1 max-w-2xl mx-auto">
                 <div className="inline-flex flex-wrap items-center justify-center gap-2">
                   <h1 className="font-serif text-2xl sm:text-3xl font-bold text-stone-900 leading-tight">
-                    Elige el vestuario y escenario
+                    Cuadros personalizados de mascotas
                   </h1>
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cream-100 border border-cream-200 text-stone-600 text-[11px] font-semibold">
                     <Sparkles className="w-3 h-3 text-terracotta-500" />

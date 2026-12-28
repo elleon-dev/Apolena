@@ -1,4 +1,8 @@
 import type { Metadata } from "next";
+import { Footer } from "@/components/Footer";
+import { ProductSeoEnhancer } from "@/components/seo/ProductSeoEnhancer";
+
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "Retrato a Lápiz de Mascota Hiperrealista con Dedicatoria en Perú",
@@ -48,5 +52,11 @@ export default function RetratoLapizLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return children;
+  return (
+    <>
+      {children}
+      <ProductSeoEnhancer slug="retrato-a-lapiz" />
+      <Footer />
+    </>
+  );
 }

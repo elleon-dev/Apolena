@@ -11,7 +11,14 @@ import {
   PackageCheck,
 } from "lucide-react";
 
-export default function ContactSection() {
+interface ContactSectionProps {
+  headingAs?: "h1" | "h2";
+}
+
+export default function ContactSection({
+  headingAs = "h2",
+}: ContactSectionProps) {
+  const HeadingTag = headingAs;
   return (
     <section
       id="contacto"
@@ -25,9 +32,9 @@ export default function ContactSection() {
             <span>ATENCIÓN AL CLIENTE & CONTACTO</span>
           </div>
 
-          <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#174B3D] leading-tight">
+          <HeadingTag className="font-serif text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#174B3D] leading-tight">
             ¿Tienes dudas sobre tu cuadro o pedido especial?
-          </h2>
+          </HeadingTag>
 
           <p className="text-[#141414]/75 text-sm sm:text-base leading-relaxed">
             Escríbenos directamente por nuestros canales oficiales. Nuestro

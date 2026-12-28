@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
+import { resolveAppUrl } from "@/lib/app-url";
 import ProductsCatalogClient, {
   type CatalogThemeFacet,
 } from "@/components/ProductsCatalogClient";
@@ -18,9 +19,12 @@ import {
 export const revalidate = 60;
 
 export const metadata: Metadata = {
-  title: "Catálogo de Retratos y Cuadros de Mascotas | Apolena",
+  title: "Catálogo de Cuadros y Productos Personalizados para Mascotas",
   description:
-    "Explora todos los Estilos Personalizados, Cuadros Dúo (2 mascotas), Retrato a Lápiz y Fotolienzo en lienzo 300 DPI. Vista previa gratis antes de pagar.",
+    "Explora todos los cuadros personalizados para mascotas en Perú: Estilos Personalizados, Cuadros Dúo (2 mascotas), Retrato a Lápiz y Fotolienzo 300 DPI. Vista previa gratis antes de pagar y delivery incluido en Lima.",
+  alternates: {
+    canonical: "/products",
+  },
 };
 
 function resolveProductStartingPrice(
@@ -149,8 +153,49 @@ export default async function ProductsCatalogPage() {
     (i) => i.originalFromPricePen && i.originalFromPricePen > i.fromPricePen,
   );
 
+  const baseUrl = resolveAppUrl();
+  const collectionJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    "@id": `${baseUrl}/products#collection`,
+    url: `${baseUrl}/products`,
+    name: "Catálogo de Cuadros y Productos Personalizados para Mascotas — Apolena",
+    description:
+      "Colección oficial de cuadros personalizados de mascotas en Perú: Estilos Personalizados, Cuadros Dúo (2 mascotas), Retrato a Lápiz y Fotolienzo 300 DPI.",
+    inLanguage: "es-PE",
+    mainEntity: {
+      "@id": `${baseUrl}/#products`,
+    },
+  };
+  const breadcrumbJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      {
+        "@type": "ListItem",
+        position: 1,
+        name: "Inicio",
+        item: baseUrl,
+      },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: "Productos",
+        item: `${baseUrl}/products`,
+      },
+    ],
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-[#FFFBF2] text-[#141414]">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+      />
       <Header />
       <ProductsCatalogClient
         initialItems={combinedAll}

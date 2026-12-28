@@ -715,9 +715,11 @@ export default function ProductsCatalogClient({
       const label = PET_COUNT_OPTIONS.find(
         (p) => p.id === selectedPetCounts[0],
       )?.label;
-      return label ? `Retratos para ${label}` : "Ver todo";
+      return label
+        ? `Retratos para ${label}`
+        : "Cuadros Personalizados para Mascotas";
     }
-    return "Ver todo";
+    return "Cuadros Personalizados para Mascotas";
   }, [
     searchText,
     selectedCollection,

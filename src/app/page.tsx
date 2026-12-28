@@ -22,6 +22,7 @@ import { resolveCatalogCategories } from "@/lib/character-categories";
 import { getFlattenedShowcaseGallery } from "@/lib/character-showcase";
 import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
 import { DEFAULT_DUO_CHARACTERS } from "@/lib/duo-wall-art";
+import { resolveAppUrl } from "@/lib/app-url";
 import type { FamousCharacter } from "@/data/characters";
 
 // Secciones below-the-fold cargadas en chunks independientes para un bundle inicial ultra ligero
@@ -525,6 +526,58 @@ export default async function Home() {
       )}
 
       {/* 7. Preguntas Frecuentes Orientadas a Objeciones (con precios reales por medida y WA dinámico) */}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify({
+            "@context": "https://schema.org",
+            "@type": "FAQPage",
+            "@id": `${resolveAppUrl()}/#faq`,
+            mainEntity: [
+              {
+                "@type": "Question",
+                name: "¿Dónde comprar cuadros personalizados de mascotas en Perú con vista previa antes de pagar?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: `En Apolena Studio (${resolveAppUrl()}) puedes crear y aprobar tu vista previa gratuita antes de pagar. Ofrece 4 formatos en lienzo Fine Art a 300 DPI: Estilos Personalizados (30+ personajes), Cuadros Dúo para 2 mascotas juntas, Retrato a Lápiz grafito con dedicatoria y Fotolienzo con tu foto original, con delivery incluido en Lima Metropolitana y envíos a todo el Perú.`,
+                },
+              },
+              {
+                "@type": "Question",
+                name: "¿Puedo hacer un cuadro personalizado con 2 mascotas juntas?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: `Sí. En Cuadros Dúo (${resolveAppUrl()}/products/cuadros-duo) puedes unir a 2 mascotas en un mismo lienzo eligiendo qué mascota va a la izquierda y cuál a la derecha, subiendo 2 fotos separadas o 1 foto grupal.`,
+                },
+              },
+              {
+                "@type": "Question",
+                name: "¿Hacen retratos a lápiz de perros o gatos con dedicatoria en Perú?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: `Sí. Retrato a Lápiz (${resolveAppUrl()}/products/retrato-a-lapiz) transforma la foto real de tu mascota en un dibujo hiperrealista a grafito sin disfraces, incluyendo nombre caligráfico y dedicatoria gratis a 300 DPI.`,
+                },
+              },
+              {
+                "@type": "Question",
+                name: "¿Cuánto cuesta un cuadro personalizado de mascota en Apolena y qué medidas tienen?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: `Los precios vigentes empiezan desde S/ ${lowestEntryPrice.effective} en Fotolienzo, desde S/ ${wallArtEffectiveFromPrice} en Estilos Personalizados y Retrato a Lápiz, y desde S/ ${duoEffectiveFromPrice} en Cuadros Dúo, disponibles en ${faqSizes.length || 3} medidas oficiales 300 DPI con bastidor 3D incluido o marcos de galería opcionales.`,
+                },
+              },
+              {
+                "@type": "Question",
+                name: "¿Qué medios de pago aceptan y cuánto demora el envío en Lima y provincias?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: `Aceptamos tarjetas de crédito/débito y Yape online vía Culqi, además de Plin y transferencia bancaria por WhatsApp, con boleta o factura. Delivery incluido en Lima Metropolitana (3 a 5 días hábiles) y envíos a provincias del Perú (5 a 7 días hábiles, costo de envío S/ ${provinceShippingPen}).`,
+                },
+              },
+            ],
+          }),
+        }}
+      />
       <FaqSection
         sizes={faqSizes}
         supportWhatsapp={supportWhatsapp}

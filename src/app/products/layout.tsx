@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Catálogo de Cuadros y Retratos Personalizados de Mascotas",
+  title: {
+    default: "Catálogo de Cuadros y Productos Personalizados para Mascotas | Apolena",
+    template: "%s | Apolena",
+  },
   description:
     "Explora los 4 formatos oficiales de Apolena Studio en Perú: Estilos Personalizados (30+ personajes), Cuadros Dúo para 2 mascotas juntas, Retrato a Lápiz con dedicatoria y Fotolienzo 300 DPI. Vista previa gratis antes de pagar.",
   keywords: [

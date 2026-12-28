@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
+import { Footer } from "@/components/Footer";
+import { ProductSeoEnhancer } from "@/components/seo/ProductSeoEnhancer";
+
+export const revalidate = 60;
 
 export const metadata: Metadata = {
-  title: "Estilos Personalizados — Cuadros Artísticos de Mascotas",
+  title: "Cuadros Personalizados de Mascotas — Estilos Artísticos en Lienzo",
   description:
     "Crea y personaliza el retrato artístico de tu perro o gato en estilos de Realeza, Culturas, Personajes, Profesiones y Navidad. Impresión 300 DPI en bastidor 3D o marco de galería. Envío a todo el Perú.",
   keywords: [
@@ -48,5 +52,11 @@ export default function CuadrosPersonalizadosLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <>{children}</>;
+  return (
+    <>
+      {children}
+      <ProductSeoEnhancer slug="cuadros-personalizados" />
+      <Footer />
+    </>
+  );
 }

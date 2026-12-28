@@ -19,7 +19,6 @@ import {
   Upload,
 } from "lucide-react";
 import { Header } from "@/components/Header";
-import { Footer } from "@/components/Footer";
 import { useCart } from "@/components/CartProvider";
 import { loadStoredCart } from "@/lib/cart";
 import type { AppliedCouponClient } from "@/components/CouponInputBox";
@@ -1435,8 +1434,6 @@ function RetratoALapizStudioContent() {
           onSubmitEmail={handleLeadEmailGateSubmit}
         />
       </main>
-
-      <Footer />
     </div>
   );
 }
@@ -1445,9 +1442,17 @@ export default function RetratoALapizPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center bg-[#FFFBF2] text-xs text-stone-500">
-          <Loader2 className="w-5 h-5 animate-spin mr-2 text-[#174B3D]" />
-          <span>Cargando estudio de Retrato a Lápiz...</span>
+        <div className="min-h-screen flex flex-col items-center justify-center bg-[#FFFBF2] px-4 text-center space-y-3">
+          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#174B3D] leading-tight">
+            Retrato a Lápiz de Mascota Hiperrealista con Dedicatoria
+          </h1>
+          <p className="text-xs sm:text-sm text-stone-600 max-w-md">
+            Convierte la foto real de tu perro o gato en un dibujo a grafito 300 DPI con nombre caligráfico y dedicatoria gratis.
+          </p>
+          <div className="inline-flex items-center text-xs text-stone-500 pt-1">
+            <Loader2 className="w-4 h-4 animate-spin mr-2 text-[#174B3D]" />
+            <span>Cargando estudio de Retrato a Lápiz...</span>
+          </div>
         </div>
       }
     >

@@ -17,7 +17,7 @@ export default function ContactoPage() {
     <main className="min-h-screen bg-[#FFFBF2] text-[#141414]">
       <Header />
       <div className="pt-4 sm:pt-6">
-        <ContactSection />
+        <ContactSection headingAs="h1" />
       </div>
       <Footer />
     </main>

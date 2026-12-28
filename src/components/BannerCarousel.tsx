@@ -272,21 +272,21 @@ export default function BannerCarousel({
               </div>
 
               {/* Único H1 semántico del documento */}
-              <h1 className="font-serif text-[26px] sm:text-3xl lg:text-[36px] xl:text-[41px] font-bold text-[#174B3D] leading-[1.08] tracking-tight">
+              <h1 className="font-serif text-[25px] sm:text-3xl lg:text-[35px] xl:text-[40px] font-bold text-[#174B3D] leading-[1.08] tracking-tight">
                 {ENABLE_HOLIDAY_THEME ? (
                   <>
-                    El regalo para quien siempre te habla de{" "}
+                    Cuadros personalizados para quien siempre te habla de{" "}
                     <span className="text-[#9B1C24]">su mascota.</span>
                   </>
                 ) : (
-                  "El regalo para quien siempre te habla de su mascota."
+                  "Cuadros personalizados para quien siempre te habla de su mascota."
                 )}
               </h1>
 
               {/* Subtítulo en desktop (en móvil va justo debajo del banner protagonista) */}
               <p className="hidden lg:block text-stone-700 text-[15px] xl:text-base font-normal leading-relaxed">
-                Elige el estilo que más le va, sube su foto y mira gratis cómo
-                quedaría su cuadro personalizado.
+                Elige el estilo que más le va, sube su foto y mira la vista
+                previa gratis antes de pagar.
               </p>
             </div>
 
