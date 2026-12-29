@@ -522,4 +522,138 @@ describe("payments/authoritative-quote", () => {
     expect(quote.shippingCostPen).toBe(20);
     expect(quote.totalPen).toBe(686);
   });
+
+  it("quotes future non-canvas categories (tazas/polos with isolated option_groups) and skips shipping for digital-only orders", async () => {
+    const multiFamilyProducts: any[] = [
+      ...buildMockProducts(),
+      {
+        id: "prod-taza-1",
+        slug: "taza-personalizada",
+        product_type: "taza_personalizada",
+        category: "drinkware",
+        variant_schema: "option_groups",
+        creation_mode: "artwork_reuse",
+        fulfillment_type: "physical_merch",
+        base_price: 49,
+        title: "Taza Cerámica Personalizada",
+        customization_config: {
+          sizes: [],
+          frames: [],
+          finishes: [],
+          pricingDiscount: {
+            enabled: true,
+            type: "percentage",
+            value: 10,
+            label: "Promo Tazas -10%",
+            allowCouponStacking: false,
+            scope: "all",
+            sizeIds: [],
+          },
+        },
+        option_groups: [
+          {
+            id: "mug-capacity",
+            name: "Capacidad",
+            product_category: "drinkware",
+            selection_type: "single",
+            ui_style: "pills",
+            is_required: true,
+            position: 0,
+            is_active: true,
+            values: [
+              {
+                id: "mug-11oz",
+                group_id: "mug-capacity",
+                label: "11 oz",
+                price_modifier_pen: 0,
+                is_available: true,
+              },
+              {
+                id: "mug-15oz",
+                group_id: "mug-capacity",
+                label: "15 oz Grande",
+                price_modifier_pen: 12,
+                is_available: true,
+              },
+            ],
+          },
+          {
+            id: "mug-box",
+            name: "Presentación",
+            product_category: "drinkware",
+            selection_type: "single",
+            ui_style: "cards",
+            is_required: false,
+            position: 1,
+            is_active: true,
+            values: [
+              {
+                id: "gift-box",
+                group_id: "mug-box",
+                label: "Caja de Regalo",
+                price_modifier_pen: 8,
+                is_available: true,
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: "prod-digital-1",
+        slug: "retrato-digital-hd",
+        product_type: "retrato_digital",
+        category: "digital",
+        variant_schema: "fixed",
+        creation_mode: "artwork_reuse",
+        fulfillment_type: "digital_only",
+        base_price: 59,
+        title: "Descarga Digital HD",
+        customization_config: {
+          sizes: [],
+          frames: [],
+          finishes: [],
+          pricingDiscount: null,
+        },
+        option_groups: [],
+      },
+    ];
+    mocks.getProducts.mockResolvedValue(multiFamilyProducts);
+
+    // 1. Taza 15oz + Caja de Regalo: base 49 - 10% (4.90) = 44.10 + 12 + 8 = 64.10 * 2 = 128.20 + Provincias (Arequipa) 20 = 148.20
+    const mugQuote = await computeAuthoritativeCheckoutQuote({
+      items: [
+        {
+          product_id: "prod-taza-1",
+          product_type: "taza_personalizada",
+          quantity: 2,
+          selected_options: {
+            "mug-capacity": "mug-15oz",
+            "mug-box": "gift-box",
+          },
+        },
+      ],
+      department: "Arequipa",
+    });
+
+    expect(mugQuote.itemsSummary[0].unitPricePen).toBe(64.1);
+    expect(mugQuote.itemsSummary[0].catalogDiscountPen).toBe(4.9);
+    expect(mugQuote.shippingCostPen).toBe(20);
+    expect(mugQuote.totalPen).toBe(148.2);
+
+    // 2. Orden 100% digital en Cusco -> envío automático S/ 0.00
+    const digitalQuote = await computeAuthoritativeCheckoutQuote({
+      items: [
+        {
+          product_id: "prod-digital-1",
+          product_type: "retrato_digital",
+          quantity: 1,
+        },
+      ],
+      department: "Cusco",
+    });
+
+    expect(digitalQuote.itemsSummary[0].unitPricePen).toBe(59);
+    expect(digitalQuote.shippingCostPen).toBe(0);
+    expect(digitalQuote.totalPen).toBe(59);
+  });
 });

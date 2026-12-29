@@ -66,7 +66,7 @@ async function main() {
     },
   });
 
-  // 2. Producto extensible inicial: Cuadro Artístico Personalizado para Mascota
+  // 2. Producto extensible inicial: Cuadro Artístico Personalizado para Mascota (configuración liviana; opciones maestras en catalog_sizes/frames/finishes)
   await prisma.product.upsert({
     where: { id: DEFAULT_WALL_ART_PRODUCT.id },
     update: {
@@ -74,8 +74,6 @@ async function main() {
       slug: DEFAULT_WALL_ART_PRODUCT.slug,
       description: DEFAULT_WALL_ART_PRODUCT.description,
       base_price: DEFAULT_WALL_ART_PRODUCT.base_price,
-      customization_config:
-        DEFAULT_WALL_ART_PRODUCT.customization_config as any,
       specifications: DEFAULT_WALL_ART_PRODUCT.specifications as any,
     },
     create: {
@@ -88,8 +86,7 @@ async function main() {
       status: "active",
       stock: 999,
       specifications: DEFAULT_WALL_ART_PRODUCT.specifications as any,
-      customization_config:
-        DEFAULT_WALL_ART_PRODUCT.customization_config as any,
+      customization_config: { priceDeltaPen: 0 } as any,
       images: {
         create: DEFAULT_WALL_ART_PRODUCT.images.map((img) => ({
           url: img.url,

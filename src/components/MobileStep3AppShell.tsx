@@ -75,6 +75,7 @@ interface MobileStep3AppShellProps {
   generatedVariants: GeneratedVariant[];
   selectedVariantId: string | null;
   onSelectVariant: (variant: GeneratedVariant) => void;
+  proposalsSlot?: React.ReactNode;
   viewMode: "fusion" | "compare" | "room";
   onChangeViewMode: (mode: "fusion" | "compare" | "room") => void;
   sliderPos: number;
@@ -162,6 +163,7 @@ export function MobileStep3AppShell({
   generatedVariants,
   selectedVariantId,
   onSelectVariant,
+  proposalsSlot,
   viewMode,
   onChangeViewMode,
   sliderPos,
@@ -921,50 +923,56 @@ export function MobileStep3AppShell({
           )}
         </div>
 
-        {/* Tira de Propuestas IA (Estilo miniaturas Nike justo debajo de la obra) */}
-        {generatedVariants.length > 1 && (
-          <div className="px-3 py-2.5 bg-white border-t border-cream-200/80 flex items-center justify-between gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500 shrink-0">
-              Propuestas
-            </span>
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-              {generatedVariants.map((variant, idx) => {
-                const isSelected = selectedVariantId === variant.id;
-                return (
-                  <button
-                    key={variant.id}
-                    type="button"
-                    onClick={() => onSelectVariant(variant)}
-                    className={`flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-xl border transition-all shrink-0 ${
-                      isSelected
-                        ? "border-[#174B3D] bg-[#174B3D]/5 ring-1 ring-[#174B3D]/20"
-                        : "border-cream-200 bg-cream-50/70"
-                    }`}
-                  >
-                    <div className="relative w-9 h-9 rounded-lg overflow-hidden bg-stone-200 shrink-0">
-                      <img
-                        src={variant.imageUrl}
-                        alt={`Propuesta ${idx + 1}`}
-                        className="w-full h-full object-cover object-top"
-                      />
-                      {isSelected && (
-                        <span className="absolute inset-0 bg-[#174B3D]/35 flex items-center justify-center">
-                          <Check className="w-3.5 h-3.5 text-white stroke-[3]" />
-                        </span>
-                      )}
-                    </div>
-                    <span
-                      className={`text-[11px] font-bold ${
-                        isSelected ? "text-[#174B3D]" : "text-stone-700"
+        {/* Tira de Propuestas IA + botón "Probar otra variación" */}
+        {proposalsSlot ? (
+          <div className="px-3 py-2 bg-white border-t border-cream-200/80">
+            {proposalsSlot}
+          </div>
+        ) : (
+          generatedVariants.length > 1 && (
+            <div className="px-3 py-2.5 bg-white border-t border-cream-200/80 flex items-center justify-between gap-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500 shrink-0">
+                Propuestas
+              </span>
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+                {generatedVariants.map((variant, idx) => {
+                  const isSelected = selectedVariantId === variant.id;
+                  return (
+                    <button
+                      key={variant.id}
+                      type="button"
+                      onClick={() => onSelectVariant(variant)}
+                      className={`flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-xl border transition-all shrink-0 ${
+                        isSelected
+                          ? "border-[#174B3D] bg-[#174B3D]/5 ring-1 ring-[#174B3D]/20"
+                          : "border-cream-200 bg-cream-50/70"
                       }`}
                     >
-                      Opción {idx + 1}
-                    </span>
-                  </button>
-                );
-              })}
+                      <div className="relative w-9 h-9 rounded-lg overflow-hidden bg-stone-200 shrink-0">
+                        <img
+                          src={variant.imageUrl}
+                          alt={`Propuesta ${idx + 1}`}
+                          className="w-full h-full object-cover object-top"
+                        />
+                        {isSelected && (
+                          <span className="absolute inset-0 bg-[#174B3D]/35 flex items-center justify-center">
+                            <Check className="w-3.5 h-3.5 text-white stroke-[3]" />
+                          </span>
+                        )}
+                      </div>
+                      <span
+                        className={`text-[11px] font-bold ${
+                          isSelected ? "text-[#174B3D]" : "text-stone-700"
+                        }`}
+                      >
+                        Opción {idx + 1}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )
         )}
 
         {/* Micro-tranquilidad anti-dudas: impresión limpia sin marcas de agua */}

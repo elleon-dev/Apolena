@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { getImageProps } from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   CheckCircle2,
@@ -10,13 +11,19 @@ import {
   ChevronRight,
   Truck,
   Frame,
+  Loader2,
   ShieldCheck,
   Gift,
   Sparkles,
   Star,
+  Upload,
 } from "lucide-react";
 import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
 import { HeroHolidayDecor } from "@/components/HeroHolidayDecor";
+import {
+  compressUploadedPhotoForStudio,
+  saveSessionStudioPhoto,
+} from "@/lib/studio-photo-cache";
 
 interface HeroSlide {
   desktopSrc: string;
@@ -142,10 +149,32 @@ export default function BannerCarousel({
       ? heroPromo.originalFromPricePen
       : null);
 
+  const router = useRouter();
+  const heroUploadInputRef = useRef<HTMLInputElement | null>(null);
+  const [isPreparingUpload, setIsPreparingUpload] = useState(false);
+
   const [activeSlide, setActiveSlide] = useState(0);
   const [loadedSlides, setLoadedSlides] = useState<number[]>([0]);
   const [autoplayResetKey, setAutoplayResetKey] = useState(0);
   const touchStartXRef = useRef<number | null>(null);
+
+  const handleHeroDirectUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setIsPreparingUpload(true);
+    try {
+      const dataUrl = await compressUploadedPhotoForStudio(file, 1080, 0.88);
+      saveSessionStudioPhoto({ dataUrl, fileName: file.name });
+      router.push("/products/cuadros-personalizados?step=1&fromUpload=1");
+    } catch {
+      router.push("/products/cuadros-personalizados?step=1");
+    } finally {
+      setIsPreparingUpload(false);
+    }
+  };
 
   const ensureSlideLoaded = useCallback((idx: number) => {
     setLoadedSlides((prev) => (prev.includes(idx) ? prev : [...prev, idx]));
@@ -385,31 +414,61 @@ export default function BannerCarousel({
               quedaría su cuadro personalizado.
             </p>
 
-            {/* BLOQUE CTA PRINCIPAL + MICRO-CONFIANZA */}
+            {/* BLOQUE CTA PRINCIPAL UPLOAD-FIRST (ESTILO FRAME & TAIL) + MICRO-CONFIANZA */}
             <div className="relative z-10 lg:pt-5 flex flex-col items-stretch lg:items-start gap-2">
-              <Link
-                href="/products/cuadros-personalizados?step=1"
-                className={`relative overflow-hidden w-full lg:w-auto min-h-[50px] inline-flex items-center justify-center gap-2.5 bg-[#174B3D] hover:bg-[#0E2F26] text-white px-6 lg:px-7 py-3.5 rounded-full font-bold text-[15px] lg:text-base transition-all active:scale-[0.98] group ${
-                  ENABLE_HOLIDAY_THEME
-                    ? "border border-[#d9b574]/80 shadow-[0_6px_20px_rgba(23,75,61,0.32),0_0_0_2px_rgba(198,162,108,0.18)]"
-                    : "shadow-md hover:shadow-lg"
-                }`}
-              >
-                {ENABLE_HOLIDAY_THEME && (
-                  <span
-                    aria-hidden="true"
-                    className="ap-shimmer-sweep pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/25 to-transparent"
-                  />
-                )}
-                <Sparkles className="w-4 h-4 text-[#f0d59c] shrink-0" />
-                <span>Probar GRATIS con su foto</span>
-                <ArrowRight className="w-4 h-4 shrink-0 transition-transform group-hover:translate-x-1" />
-              </Link>
+              <input
+                ref={heroUploadInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleHeroDirectUpload}
+                className="hidden"
+                aria-label="Sube la foto de tu mascota para ver tu vista previa gratis"
+              />
+
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full lg:w-auto">
+                <button
+                  type="button"
+                  disabled={isPreparingUpload}
+                  onClick={() => heroUploadInputRef.current?.click()}
+                  className={`relative overflow-hidden w-full sm:w-auto min-h-[50px] inline-flex items-center justify-center gap-2.5 bg-[#174B3D] hover:bg-[#0E2F26] disabled:opacity-70 text-white px-6 lg:px-7 py-3.5 rounded-full font-bold text-[15px] lg:text-base transition-all active:scale-[0.98] group cursor-pointer ${
+                    ENABLE_HOLIDAY_THEME
+                      ? "border border-[#d9b574]/80 shadow-[0_6px_20px_rgba(23,75,61,0.32),0_0_0_2px_rgba(198,162,108,0.18)]"
+                      : "shadow-md hover:shadow-lg"
+                  }`}
+                >
+                  {ENABLE_HOLIDAY_THEME && (
+                    <span
+                      aria-hidden="true"
+                      className="ap-shimmer-sweep pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/25 to-transparent"
+                    />
+                  )}
+                  {isPreparingUpload ? (
+                    <Loader2 className="w-4 h-4 text-[#f0d59c] animate-spin shrink-0" />
+                  ) : (
+                    <Upload className="w-4 h-4 text-[#f0d59c] shrink-0" />
+                  )}
+                  <span>
+                    {isPreparingUpload
+                      ? "Preparando tu foto..."
+                      : "Sube tu foto ahora"}
+                  </span>
+                  {!isPreparingUpload && (
+                    <ArrowRight className="w-4 h-4 shrink-0 transition-transform group-hover:translate-x-1" />
+                  )}
+                </button>
+
+                <Link
+                  href="/products"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[46px] px-5 py-2.5 rounded-full bg-white/95 hover:bg-white border border-[#E8DEC8] hover:border-[#174B3D]/40 text-[#174B3D] font-bold text-xs sm:text-sm shadow-2xs transition-colors"
+                >
+                  <span>Explorar estilos</span>
+                </Link>
+              </div>
 
               <div className="flex flex-wrap items-center justify-center lg:justify-start gap-x-2 gap-y-1 text-[11.5px] sm:text-xs font-semibold text-stone-600 lg:text-stone-700">
                 <span className="inline-flex items-center gap-1.5">
                   <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#174B3D] shrink-0" />
-                  <span>Sin tarjeta · Apruebas el diseño gratis</span>
+                  <span>Vista previa gratis · Sin registro · ~15 seg</span>
                 </span>
                 {resolvedFromPrice !== null && (
                   <span className="inline-flex items-baseline gap-1 px-2 py-0.5 rounded-full bg-white/95 border border-[#E8DEC8] text-[#174B3D] font-bold">

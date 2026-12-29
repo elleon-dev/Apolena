@@ -6,8 +6,6 @@ import {
   Hammer,
   ShoppingCart,
   Frame,
-  Image as ImageIcon,
-  PenTool,
   Users,
   Settings,
   Ticket,
@@ -22,7 +20,9 @@ import {
   X,
   Crown,
   ShieldCheck,
+  Package,
 } from "lucide-react";
+import { getProductFamilyMeta } from "@/lib/product-registry";
 
 export type AdminDashboardTab =
   | "orders"
@@ -36,7 +36,15 @@ export type AdminDashboardTab =
   | "integrations"
   | "coupons"
   | "subscribers"
-  | "emails";
+  | "emails"
+  | `family:${string}`;
+
+export interface SidebarCatalogFamilyItem {
+  category: string;
+  label: string;
+  shortLabel: string;
+  count: number;
+}
 
 export interface AdminSidebarBadges {
   orders: number;
@@ -56,6 +64,8 @@ interface AdminDashboardSidebarProps {
   activeTab: AdminDashboardTab;
   onSelectTab: (tab: AdminDashboardTab) => void;
   badges: AdminSidebarBadges;
+  /** Familias de productos distintas a cuadros (ej. tazas, almohadas, polos) enlistadas automáticamente debajo de Cuadros */
+  extraCatalogFamilies?: SidebarCatalogFamilyItem[];
   collapsed: boolean;
   onToggleCollapse: () => void;
   mobileOpen: boolean;
@@ -80,7 +90,7 @@ interface NavGroup {
 }
 
 export const ADMIN_TAB_META: Record<
-  AdminDashboardTab,
+  Exclude<AdminDashboardTab, `family:${string}`>,
   { title: string; subtitle: string }
 > = {
   orders: {
@@ -94,9 +104,9 @@ export const ADMIN_TAB_META: Record<
       "Visualiza quién generó cuadros, en qué etapa se quedó y recupera ventas abandonadas.",
   },
   cuadros: {
-    title: "Cuadros Personalizados",
+    title: "Cuadros",
     subtitle:
-      "Administra personajes IA, categorías, marcos, medidas 300 DPI y acabados.",
+      "Administra los formatos de cuadros (Estilos, Dúo, Retrato a Lápiz y Fotolienzo), diseños, medidas 300 DPI, marcos y acabados.",
   },
   cuadros_duo: {
     title: "Cuadros Dúo (2 Mascotas)",
@@ -129,9 +139,9 @@ export const ADMIN_TAB_META: Record<
       "Gestiona claves cifradas de OpenAI, Gemini, Resend, Meta CAPI y futuras conexiones.",
   },
   coupons: {
-    title: "Cupones de Descuento",
+    title: "Cupones y Descuentos Promocionales",
     subtitle:
-      "Crea y administra campañas promocionales con límites de uso y vigencia.",
+      "Administra códigos de cupón, afiliados y campañas promocionales para cuadros y futuros productos.",
   },
   subscribers: {
     title: "Suscriptores y Lista de Espera",
@@ -145,10 +155,29 @@ export const ADMIN_TAB_META: Record<
   },
 };
 
+export function getAdminTabMeta(tab: AdminDashboardTab): {
+  title: string;
+  subtitle: string;
+} {
+  if (tab.startsWith("family:")) {
+    const familyId = tab.slice("family:".length);
+    const meta = getProductFamilyMeta(familyId);
+    return {
+      title: meta.label,
+      subtitle: meta.description,
+    };
+  }
+  return (
+    ADMIN_TAB_META[tab as Exclude<AdminDashboardTab, `family:${string}`>] ||
+    ADMIN_TAB_META.cuadros
+  );
+}
+
 export function AdminDashboardSidebar({
   activeTab,
   onSelectTab,
   badges,
+  extraCatalogFamilies = [],
   collapsed,
   onToggleCollapse,
   mobileOpen,
@@ -191,32 +220,18 @@ export function AdminDashboardSidebar({
       items: [
         {
           id: "cuadros",
-          label: "Cuadros Personalizados",
+          label: "Cuadros",
           shortLabel: "Cuadros",
           icon: Frame,
           badge: badges.cuadros,
         },
-        {
-          id: "cuadros_duo",
-          label: "Cuadros Dúo (2 Mascotas)",
-          shortLabel: "Dúo",
-          icon: Users,
-          badge: badges.cuadrosDuo,
-        },
-        {
-          id: "fotolienzo",
-          label: "Fotolienzo",
-          shortLabel: "Fotolienzo",
-          icon: ImageIcon,
-          badge: badges.fotolienzo,
-        },
-        {
-          id: "retrato_lapiz",
-          label: "Retrato a Lápiz",
-          shortLabel: "Lápiz",
-          icon: PenTool,
-          badge: badges.retratoLapiz,
-        },
+        ...extraCatalogFamilies.map((fam) => ({
+          id: `family:${fam.category}` as AdminDashboardTab,
+          label: fam.label,
+          shortLabel: fam.shortLabel,
+          icon: Package,
+          badge: fam.count,
+        })),
       ],
     },
     {
@@ -224,8 +239,8 @@ export function AdminDashboardSidebar({
       items: [
         {
           id: "coupons",
-          label: "Cupones",
-          shortLabel: "Cupones",
+          label: "Cupones y Promos",
+          shortLabel: "Promos",
           icon: Ticket,
           badge: badges.activeCoupons,
         },
@@ -287,7 +302,13 @@ export function AdminDashboardSidebar({
 
           {group.items.map((item) => {
             const Icon = item.icon;
-            const isActive = activeTab === item.id;
+            const isCatalogItemActive =
+              item.id === "cuadros" &&
+              (activeTab === "cuadros" ||
+                activeTab === "cuadros_duo" ||
+                activeTab === "fotolienzo" ||
+                activeTab === "retrato_lapiz");
+            const isActive = activeTab === item.id || isCatalogItemActive;
             return (
               <button
                 key={item.id}
@@ -447,7 +468,7 @@ export function AdminDashboardSidebar({
           <span>Menú Admin</span>
         </button>
         <span className="text-xs font-bold text-stone-900 truncate">
-          {ADMIN_TAB_META[activeTab].title}
+          {getAdminTabMeta(activeTab).title}
         </span>
         {badges.pendingOrders > 0 ? (
           <button

@@ -46,23 +46,28 @@ model Product {
   title                String
   slug                 String    @unique
   description          String?
-  category             String    @default("wall_art") // "wall_art" | "accessories" | "apparel"
-  product_type         String    @default("cuadros_personalizados") // "cuadros_personalizados" | "fotolienzo" | futuros
+  category             String    @default("wall_art") // Familia: "wall_art" | "drinkware" | "home_decor" | "apparel" | "accessories" | "digital"
+  product_type         String    @default("cuadros_personalizados") // Tipo específico: "cuadros_personalizados" | "cuadros_duo" | "retrato_lapiz" | "fotolienzo" | futuros
+  variant_schema       String    @default("wall_art_canvas") // "wall_art_canvas" (tablas 300 DPI) | "option_groups" (variantes propias) | "fixed"
+  creation_mode        String    @default("ai_templates") // "ai_templates" | "ai_direct" | "photo_direct" | "artwork_reuse"
+  fulfillment_type     String    @default("physical_wall_art") // "physical_wall_art" | "physical_merch" | "digital_only"
   base_price           Decimal   @db.Decimal(10, 2)
   status               String    @default("active") // "active" | "inactive" | "archived"
   stock                Int       @default(999)
   specifications       Json      @default("{}")
-  customization_config Json      @default("{}") // Grupos extensibles: sizes, finishes, frames (marcos), etc.
+  customization_config Json      @default("{}") // Config liviana específica del producto: priceDeltaPen, sizePriceOverrides, pricingDiscount
   created_at           DateTime  @default(now()) @db.Timestamptz
   updated_at           DateTime  @default(now()) @updatedAt @db.Timestamptz
 
-  images     ProductImage[]
-  orderItems OrderItem[]
-  reviews    Review[]
+  images            ProductImage[]
+  optionAssignments ProductOptionAssignment[]
+  orderItems        OrderItem[]
+  reviews           Review[]
 
   @@index([status])
   @@index([category])
   @@index([product_type])
+  @@index([variant_schema])
   @@map("products")
 }
 
@@ -85,33 +90,217 @@ model ProductImage {
 }
 
 // ═══════════════════════════════════════════════════════════════════════
-// CHARACTER TEMPLATE — Catálogo relacional de Personajes y Escenas IA
+// CATALOG SHARED OPTIONS — Tablas maestras compartidas (cero redundancia)
 // ═══════════════════════════════════════════════════════════════════════
 
-model CharacterTemplate {
-  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  slug                String   @unique
-  name                String
-  character_title     String?
-  category            String   @default("Personajes") // "Navidad" | "Culturas" | "Personajes" | "Realeza" | "Profesiones" | "Tendencias"
-  universe            String   @default("General")
-  description         String?
-  character_image_url   String
-  mask_url              String?
-  fusion_sample_url     String?
-  lifestyle_preview_url String?
-  accent_color        String?  @default("bg-terracotta-500")
-  tag_color           String?  @default("bg-white/90 text-stone-800 border-stone-200/80")
-  prompt              String?  @default("")
-  negative_prompt     String?  @default("human face, deformed mouth, cartoon, plastic, blurry, bad anatomy")
+model CatalogSize {
+  id                  String   @id // Slug estable: "size-20x30", "size-40x60", "size-60x90", etc.
+  tier                String
+  label               String
+  cm_dimensions       String
+  inch_dimensions     String
+  width_px            Int
+  height_px           Int
+  dpi                  Int      @default(300)
+  recommended_use      String   @default("") @db.Text
+  price_pen            Decimal  @db.Decimal(10, 2)
+  compare_at_price_pen Decimal? @db.Decimal(10, 2)
   is_available        Boolean  @default(true)
   position            Int      @default(0)
   created_at          DateTime @default(now()) @db.Timestamptz
   updated_at          DateTime @default(now()) @updatedAt @db.Timestamptz
 
   @@index([is_available])
+  @@index([position])
+  @@map("catalog_sizes")
+}
+
+model CatalogFrame {
+  id                 String   @id // Slug estable: "canvas-bastidor", "frame-minimalist-black", etc.
+  name               String
+  description        String?
+  price_modifier_pen Decimal  @default(0) @db.Decimal(10, 2)
+  color_hex          String   @default("#1C1917")
+  image_url          String?
+  images             Json     @default("[]")
+  is_available       Boolean  @default(true)
+  position           Int      @default(0)
+  created_at         DateTime @default(now()) @db.Timestamptz
+  updated_at         DateTime @default(now()) @updatedAt @db.Timestamptz
+
+  @@index([is_available])
+  @@index([position])
+  @@map("catalog_frames")
+}
+
+model CatalogFinish {
+  id                 String   @id // Slug estable: "full-bleed", "museum-matte"
+  name               String
+  description        String?
+  price_modifier_pen Decimal  @default(0) @db.Decimal(10, 2)
+  is_available       Boolean  @default(true)
+  position           Int      @default(0)
+  created_at         DateTime @default(now()) @db.Timestamptz
+  updated_at         DateTime @default(now()) @updatedAt @db.Timestamptz
+
+  @@index([is_available])
+  @@index([position])
+  @@map("catalog_finishes")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// CATALOG CATEGORIES — Categorías relacionales de diseños/colecciones
+// ═══════════════════════════════════════════════════════════════════════
+
+model CatalogCategory {
+  id          String   @id // Slug normalizado: "navidad", "culturas", "personajes", etc.
+  name        String   @unique
+  description String?
+  position    Int      @default(0)
+  is_active   Boolean  @default(true)
+  created_at  DateTime @default(now()) @db.Timestamptz
+  updated_at  DateTime @default(now()) @updatedAt @db.Timestamptz
+
+  @@index([is_active])
+  @@index([position])
+  @@map("catalog_categories")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// PRODUCT OPTION GROUPS — Variantes aisladas por categoría (tazas, almohadas, polos, etc.)
+// Independientes de las tablas 300 DPI de `wall_art` para evitar mezclar dominios.
+// ═══════════════════════════════════════════════════════════════════════
+
+model ProductOptionGroup {
+  id               String   @id // Slug estable: "mug-capacity", "pillow-size", "apparel-size", "apparel-color"
+  name             String // Etiqueta visible: "Capacidad", "Talla", "Color de prenda"
+  product_category String // Familia dueña: "drinkware" | "home_decor" | "apparel" | "accessories" | "digital"
+  selection_type   String   @default("single") // "single" | "multiple"
+  ui_style         String   @default("pills") // "pills" | "swatches" | "cards" | "select"
+  is_required      Boolean  @default(true)
+  position         Int      @default(0)
+  is_active        Boolean  @default(true)
+  created_at       DateTime @default(now()) @db.Timestamptz
+  updated_at       DateTime @default(now()) @updatedAt @db.Timestamptz
+
+  values      ProductOptionValue[]
+  assignments ProductOptionAssignment[]
+
+  @@index([product_category])
+  @@index([is_active])
+  @@index([position])
+  @@map("product_option_groups")
+}
+
+model ProductOptionValue {
+  id                      String   @id // Slug estable: "mug-11oz", "apparel-m", "pillow-40x40"
+  group_id                String
+  label                   String
+  description             String?
+  sku_code                String?
+  price_modifier_pen      Decimal  @default(0) @db.Decimal(10, 2)
+  compare_at_modifier_pen Decimal? @db.Decimal(10, 2)
+  color_hex               String?
+  image_url               String?
+  metadata                Json     @default("{}") // Ej: { printAreaCm: "20x9", material: "ceramica" }
+  is_available            Boolean  @default(true)
+  position                Int      @default(0)
+  created_at              DateTime @default(now()) @db.Timestamptz
+  updated_at              DateTime @default(now()) @updatedAt @db.Timestamptz
+
+  group ProductOptionGroup @relation(fields: [group_id], references: [id], onDelete: Cascade)
+
+  @@index([group_id])
+  @@index([is_available])
+  @@index([position])
+  @@map("product_option_values")
+}
+
+model ProductOptionAssignment {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  product_id      String   @db.Uuid
+  group_id        String
+  position        Int      @default(0)
+  price_overrides Json? // Overrides opcionales por producto: { [valueId]: { priceModifierPen?, isAvailable? } }
+  created_at      DateTime @default(now()) @db.Timestamptz
+  updated_at      DateTime @default(now()) @updatedAt @db.Timestamptz
+
+  product Product            @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  group   ProductOptionGroup @relation(fields: [group_id], references: [id], onDelete: Cascade)
+
+  @@unique([product_id, group_id])
+  @@index([product_id])
+  @@index([group_id])
+  @@map("product_option_assignments")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// PROMOTIONAL CAMPAIGNS — Campañas promocionales unificadas (1 campaña -> N productos/familias)
+// ═══════════════════════════════════════════════════════════════════════
+
+model PromotionalCampaign {
+  id                    String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                  String // Etiqueta visible: "Promo De Lanzamiento", "Año Nuevo", etc.
+  type                  String   @default("percentage") // "percentage" | "fixed"
+  value                 Decimal  @db.Decimal(10, 2)
+  target_scope          String   @default("family") // "all_store" | "family" | "products"
+  target_families       String[] @default(["wall_art"]) // Ej: ["wall_art"], ["drinkware", "apparel"]
+  target_product_ids    String[] @default([]) // UUIDs o slugs cuando target_scope = "products"
+  size_scope            String   @default("all") // "all" | "selected" (solo para cuadros)
+  size_ids              String[] @default([])
+  ends_at               String? // YYYY-MM-DD (vigencia hora Perú UTC-5)
+  allow_coupon_stacking Boolean  @default(false)
+  is_active             Boolean  @default(true)
+  priority              Int      @default(0)
+  created_at            DateTime @default(now()) @db.Timestamptz
+  updated_at            DateTime @default(now()) @updatedAt @db.Timestamptz
+
+  @@index([is_active])
+  @@index([target_scope])
+  @@map("promotional_campaigns")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// CHARACTER TEMPLATE — Catálogo relacional unificado de TODOS los diseños
+// ═══════════════════════════════════════════════════════════════════════
+
+model CharacterTemplate {
+  id                    String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug                  String   @unique
+  name                  String
+  character_title       String?
+  category              String   @default("Personajes") // Categoría / Colección dinámica
+  universe              String   @default("General")
+  description           String?
+  character_image_url   String
+  mask_url              String?
+  fusion_sample_url     String?
+  lifestyle_preview_url String?
+  accent_color          String?  @default("bg-terracotta-500")
+  tag_color             String?  @default("bg-white/90 text-stone-800 border-stone-200/80")
+  prompt                String?  @default("")
+  negative_prompt       String?  @default("human face, deformed mouth, cartoon, plastic, blurry, bad anatomy")
+  subject_mode          String   @default("single_pet") // "single_pet" | "duo_pets" | "multi_pets" | "owner_pet" | "couple_pet"
+  art_mode              String   @default("scene_fusion") // "scene_fusion" | "editorial_portrait" | "pencil_graphite" | "watercolor" | "oil_classic" | "pop_art" | "name_drop"
+  audience_tags         String[] @default(["dogs", "cats"])
+  compatible_categories String[] @default(["wall_art"]) // Familias compatibles: ["wall_art", "drinkware", "home_decor", "apparel"]
+  price_tier            String   @default("standard") // "standard" | "duo" | "owner_pet"
+  supports_pet_name     Boolean  @default(true)
+  supports_dedication   Boolean  @default(false)
+  slot_labels           Json?
+  style_blueprint       String?
+  is_featured           Boolean  @default(false)
+  is_new                Boolean  @default(false)
+  is_available          Boolean  @default(true)
+  position              Int      @default(0)
+  created_at            DateTime @default(now()) @db.Timestamptz
+  updated_at            DateTime @default(now()) @updatedAt @db.Timestamptz
+
+  @@index([is_available])
   @@index([category])
   @@index([universe])
+  @@index([subject_mode])
+  @@index([art_mode])
   @@index([position])
   @@map("character_templates")
 }

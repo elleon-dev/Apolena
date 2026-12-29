@@ -1,3 +1,11 @@
+import type {
+  ArtTechniqueMode,
+  AudienceCategoryId,
+  PriceTier,
+  SubjectMode,
+  TemplatePublishStatus,
+} from "@/lib/studio-templates";
+
 export interface FamousCharacter {
   id: string;
   name: string;
@@ -21,6 +29,19 @@ export interface FamousCharacter {
     left: string;
     right: string;
   };
+  // Modelo Universal de Diseños (Apolena Studio Unificado)
+  subjectMode?: SubjectMode;
+  artMode?: ArtTechniqueMode;
+  audienceTags?: AudienceCategoryId[];
+  /** Familias de producto compatibles con este diseño (ej. ["wall_art", "drinkware", "apparel"]) */
+  compatibleCategories?: string[];
+  supportsPetName?: boolean;
+  supportsDedication?: boolean;
+  priceTier?: PriceTier;
+  styleBlueprint?: string;
+  isFeatured?: boolean;
+  isNew?: boolean;
+  status?: TemplatePublishStatus;
 }
 
 export const FAMOUS_CHARACTERS: FamousCharacter[] = [

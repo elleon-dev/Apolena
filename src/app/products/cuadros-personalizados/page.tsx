@@ -25,6 +25,13 @@ import { OrderSummaryCard } from "@/components/canvas/OrderSummaryCard";
 import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import { PetInscriptionCard } from "@/components/canvas/PetInscriptionCard";
 import { SavedCreationsBar } from "@/components/canvas/SavedCreationsBar";
+import { ProposalVariationBar } from "@/components/canvas/ProposalVariationBar";
+import { StudioFormatBar } from "@/components/studio/StudioFormatBar";
+import { resolveTemplateMeta } from "@/lib/studio-templates";
+import {
+  loadSessionStudioPhoto,
+  saveSessionStudioPhoto,
+} from "@/lib/studio-photo-cache";
 import {
   ChangePhotoButton,
   StudioActionButton,
@@ -980,6 +987,15 @@ export default function personalizedWallArt() {
       } catch {}
     }
 
+    // Hidratar foto de sesión si el usuario llegó desde el Hero ("Sube tu foto ahora") o desde otro formato
+    const cachedSessionPhoto = loadSessionStudioPhoto("primary");
+    if (cachedSessionPhoto?.dataUrl) {
+      setPetImage((prev) => prev || cachedSessionPhoto.dataUrl);
+      if (cachedSessionPhoto.species) {
+        setPetSpecies(cachedSessionPhoto.species);
+      }
+    }
+
     // Caso 4: Recarga normal o regreso sin parámetros -> restaurar última creación activa de Estilos Personalizados (nunca redirigir automáticamente a otro producto)
     if (!charParam && stepParam !== "1" && stepParam !== "2") {
       const styleCreations = localCreations.filter(
@@ -1392,13 +1408,17 @@ export default function personalizedWallArt() {
             }
             const detectDataUrl = detectCanvas.toDataURL("image/jpeg", 0.75);
 
-            // 3. Validación estricta de mascota y facciones visibles con IA visual (servidor)
+            // 3. Validación visual adaptada al tipo de sujeto (admite humano+mascota en diseños owner_pet/couple_pet)
+            const currentSubjectMode = resolveTemplateMeta(selectedCharacter).subjectMode;
             let detectedSpecies: string = petSpecies;
             try {
               const res = await fetch("/api/validate-pet", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ image: detectDataUrl }),
+                body: JSON.stringify({
+                  image: detectDataUrl,
+                  subjectMode: currentSubjectMode,
+                }),
               });
 
               const result = await res.json().catch(() => null);
@@ -1407,7 +1427,7 @@ export default function personalizedWallArt() {
                 triggerErrorNotification(
                   "Fotografía no válida",
                   result?.reason ||
-                    "La fotografía debe mostrar claramente el rostro y las facciones de una mascota real. No se aceptan personas, ilustraciones, paisajes u objetos.",
+                    "La fotografía debe mostrar claramente el rostro y las facciones de tu mascota. Prueba con una foto nítida y bien iluminada.",
                 );
                 return;
               }
@@ -1434,6 +1454,14 @@ export default function personalizedWallArt() {
             setFusionError(null);
             setErrorNotification(null);
             onDone(dataUrl);
+            saveSessionStudioPhoto({
+              dataUrl,
+              species:
+                detectedSpecies === "cat" || detectedSpecies === "other"
+                  ? detectedSpecies
+                  : "dog",
+              validated: true,
+            });
             trackPetPhotoUploaded(detectedSpecies);
             scrollToCreatePortrait();
           } catch (processErr) {
@@ -2006,6 +2034,7 @@ export default function personalizedWallArt() {
           selectedProvider={selectedProvider}
           hasActiveKey={isProviderConfigured(selectedProvider)}
         />
+        {!isGenerating && <StudioFormatBar active="cuadros-personalizados" />}
       </div>
 
       {/* Barra mínima móvil en Paso 3: solo botón Volver */}
@@ -2151,6 +2180,34 @@ export default function personalizedWallArt() {
                   Toca una obra para seleccionarla y ver ejemplos reales. Luego presiona Continuar.
                 </p>
               </div>
+
+              {petImage && (
+                <div className="max-w-xl mx-auto flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-[#174B3D]/6 border border-[#174B3D]/25 shadow-2xs">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={petImage}
+                      alt="Tu foto cargada"
+                      className="w-10 h-10 rounded-xl object-cover border border-[#174B3D]/30 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#174B3D] leading-tight">
+                        ¡Tu foto ya está cargada!
+                      </p>
+                      <p className="text-[11px] text-stone-600 truncate">
+                        Elige el estilo que prefieras y revela tu vista previa en ~15 seg.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setStep(2)}
+                    className="shrink-0 px-3 py-1.5 rounded-full bg-[#174B3D] hover:bg-[#11392E] text-white text-[11px] font-bold cursor-pointer"
+                  >
+                    Ir a generar
+                  </button>
+                </div>
+              )}
 
               {/* Barra de Filtros por Categoría (Todos | Tendencias | Navidad | Culturas | Personajes | Realeza | Profesiones) */}
               {catalogCharacters.length > 0 && (() => {
@@ -2553,14 +2610,33 @@ export default function personalizedWallArt() {
               </div>
             </div>
 
-            {/* Título directo */}
-            <div className="text-center space-y-1 max-w-xl mx-auto">
+            {/* Título directo + pills de cero fricción (estilo Frame & Tail) */}
+            <div className="text-center space-y-2 max-w-xl mx-auto">
               <h2 className="font-serif text-2xl sm:text-4xl font-bold text-[#174B3D] tracking-tight">
-                Sube la foto de tu mascota
+                {(() => {
+                  const sMode = resolveTemplateMeta(selectedCharacter).subjectMode;
+                  if (sMode === "owner_pet") return "Sube una foto contigo y tu mascota";
+                  if (sMode === "couple_pet") return "Sube la foto de pareja con tu mascota";
+                  return "Sube la foto de tu mascota";
+                })()}
               </h2>
               <p className="text-stone-600 text-xs sm:text-sm">
-                Usa una foto nítida donde se vea bien su carita.
+                Usa una foto nítida donde se vean bien las facciones.
               </p>
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5 text-[11px] font-semibold text-[#174B3D]">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80">
+                  <Check className="w-3 h-3 text-emerald-700" />
+                  Vista previa gratis
+                </span>
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cream-100 border border-cream-200">
+                  <Check className="w-3 h-3 text-[#94713F]" />
+                  Sin registro
+                </span>
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cream-100 border border-cream-200">
+                  <Sparkles className="w-3 h-3 text-[#94713F]" />
+                  Listo en ~15 seg
+                </span>
+              </div>
             </div>
 
             {/* Grid 2 Columnas: Izquierda (Foto) · Derecha (Estilo elegido + CTA directo) */}
@@ -3119,6 +3195,65 @@ export default function personalizedWallArt() {
                   setModelUsedLabel(variant.providerTitle);
                 }
               }}
+              proposalsSlot={
+                <ProposalVariationBar
+                  compact
+                  jobId={activeGenerationJobId}
+                  proposals={generatedVariants.map((v, idx) => ({
+                    id: v.id || `variant-${idx + 1}`,
+                    label: v.providerTitle || `Propuesta ${idx + 1}`,
+                    imageUrl: v.imageUrl,
+                  }))}
+                  activeIndex={Math.max(
+                    0,
+                    generatedVariants.findIndex(
+                      (v) => v.id === selectedVariantId,
+                    ),
+                  )}
+                  onSelectProposal={(idx) => {
+                    const chosen = generatedVariants[idx];
+                    if (!chosen) return;
+                    setSelectedVariantId(chosen.id);
+                    setFusedResultUrl(chosen.imageUrl);
+                    if (chosen.providerTitle) {
+                      setModelUsedLabel(chosen.providerTitle);
+                    }
+                  }}
+                  onVariationAdded={(newVar, allVars) => {
+                    setGeneratedVariants(allVars);
+                    setSelectedVariantId(newVar.id);
+                    setFusedResultUrl(newVar.imageUrl);
+                    if (newVar.providerTitle) {
+                      setModelUsedLabel(newVar.providerTitle);
+                    }
+                    if (activeGenerationJobId) {
+                      const updated = upsertSavedCreation({
+                        jobId: activeGenerationJobId,
+                        characterId: selectedCharacter.id,
+                        characterName: selectedCharacter.name,
+                        petImageUrl: petImage || "",
+                        secondPetImageUrl: secondPetImage || null,
+                        petSpecies: petSpecies === "cat" || petSpecies === "other" ? petSpecies : "dog",
+                        fusedResultUrl: newVar.imageUrl,
+                        variants: allVars,
+                        selectedVariantId: newVar.id,
+                        selectedPrintPresetId: selectedPrintPreset.id,
+                        selectedFrameId: selectedFrame.id,
+                        includePetInscription,
+                        petInscriptionName,
+                        dedicationNote,
+                        productSlug: "cuadros-personalizados",
+                        updatedAt: new Date().toISOString(),
+                      });
+                      setSavedCreations(updated);
+                    }
+                  }}
+                  onSwitchStyle={() => {
+                    setStep(1);
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                />
+              }
               viewMode={viewMode}
               onChangeViewMode={setViewMode}
               artworkDimensions={artworkDimensions}
@@ -3806,74 +3941,89 @@ export default function personalizedWallArt() {
                   </div>
                 )}
 
-                {/* Selector de Propuestas debajo del cuadro (paridad 1:1 con Retrato a Lápiz) */}
-                {generatedVariants.length > 1 && (
-                  <div className="bg-white border border-cream-200 rounded-2xl px-4 py-3 shadow-2xs space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2.5">
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
-                          Propuestas
-                        </span>
-                        {activeGenerationJobId &&
-                          !isSimulationJob &&
-                          feedbackSentJobId !== activeGenerationJobId &&
-                          !showFeedbackOptions && (
-                            <button
-                              type="button"
-                              onClick={() => setShowFeedbackOptions(true)}
-                              className="text-[11px] text-stone-400 hover:text-[#174B3D] underline underline-offset-2 cursor-pointer"
-                            >
-                              ¿Algo a mejorar?
-                            </button>
-                          )}
-                      </div>
+                {/* Selector de Propuestas + Botón "Probar otra variación" bajo demanda */}
+                {generatedVariants.length >= 1 && (
+                  <div className="space-y-2">
+                    <ProposalVariationBar
+                      jobId={activeGenerationJobId}
+                      proposals={generatedVariants.map((v, idx) => ({
+                        id: v.id || `variant-${idx + 1}`,
+                        label: v.providerTitle || `Propuesta ${idx + 1}`,
+                        imageUrl: v.imageUrl,
+                      }))}
+                      activeIndex={Math.max(
+                        0,
+                        generatedVariants.findIndex(
+                          (v) => v.id === selectedVariantId,
+                        ),
+                      )}
+                      onSelectProposal={(idx) => {
+                        const chosen = generatedVariants[idx];
+                        if (!chosen) return;
+                        setSelectedVariantId(chosen.id);
+                        setFusedResultUrl(chosen.imageUrl);
+                        setModelUsedLabel(
+                          chosen.providerTitle || `Propuesta ${idx + 1}`,
+                        );
+                      }}
+                      onVariationAdded={(newVar, allVars) => {
+                        setGeneratedVariants(allVars);
+                        setSelectedVariantId(newVar.id);
+                        setFusedResultUrl(newVar.imageUrl);
+                        setModelUsedLabel(
+                          newVar.providerTitle || `Propuesta ${allVars.length}`,
+                        );
+                        if (activeGenerationJobId) {
+                          const updated = upsertSavedCreation({
+                            jobId: activeGenerationJobId,
+                            characterId: selectedCharacter.id,
+                            characterName: selectedCharacter.name,
+                            petImageUrl: petImage || "",
+                            secondPetImageUrl: secondPetImage || null,
+                            petSpecies:
+                              petSpecies === "cat" || petSpecies === "other"
+                                ? petSpecies
+                                : "dog",
+                            fusedResultUrl: newVar.imageUrl,
+                            variants: allVars,
+                            selectedVariantId: newVar.id,
+                            selectedPrintPresetId: selectedPrintPreset.id,
+                            selectedFrameId: selectedFrame.id,
+                            includePetInscription,
+                            petInscriptionName,
+                            dedicationNote,
+                            productSlug: "cuadros-personalizados",
+                            updatedAt: new Date().toISOString(),
+                          });
+                          setSavedCreations(updated);
+                        }
+                      }}
+                      onSwitchStyle={() => {
+                        setStep(1);
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                    />
 
-                      <div className="flex items-center gap-2">
-                        {generatedVariants.map((variant, idx) => {
-                          const isActiveVariant =
-                            selectedVariantId === variant.id ||
-                            (!selectedVariantId && idx === 0);
-                          const proposalTitle =
-                            variant.providerTitle ||
-                            (idx === 0
-                              ? "Propuesta 1 · Óleo"
-                              : "Propuesta 2 · Estudio");
-                          return (
-                            <button
-                              key={variant.id || `prop-${idx}`}
-                              type="button"
-                              onClick={() => {
-                                setSelectedVariantId(variant.id);
-                                setFusedResultUrl(variant.imageUrl);
-                                setModelUsedLabel(proposalTitle);
-                              }}
-                              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
-                                isActiveVariant
-                                  ? "bg-[#174B3D]/10 border-[#174B3D] text-[#174B3D]"
-                                  : "bg-white border-[#E8DEC8] text-stone-600 hover:border-stone-400"
-                              }`}
-                            >
-                              <img
-                                src={variant.imageUrl}
-                                alt={proposalTitle}
-                                draggable={false}
-                                className="w-6 h-7 rounded-md object-cover object-top border border-[#E8DEC8]"
-                              />
-                              <span>Propuesta {idx + 1}</span>
-                              {isActiveVariant && (
-                                <Check className="w-3.5 h-3.5" />
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
+                    {activeGenerationJobId &&
+                      !isSimulationJob &&
+                      feedbackSentJobId !== activeGenerationJobId &&
+                      !showFeedbackOptions && (
+                        <div className="flex justify-end px-1">
+                          <button
+                            type="button"
+                            onClick={() => setShowFeedbackOptions(true)}
+                            className="text-[11px] text-stone-400 hover:text-[#174B3D] underline underline-offset-2 cursor-pointer"
+                          >
+                            ¿Algo a mejorar en el resultado?
+                          </button>
+                        </div>
+                      )}
 
                     {activeGenerationJobId &&
                       !isSimulationJob &&
                       (feedbackSentJobId === activeGenerationJobId ||
                         showFeedbackOptions) && (
-                        <div className="pt-2 border-t border-cream-200/80 flex flex-col gap-1.5">
+                        <div className="bg-white border border-cream-200 rounded-2xl px-4 py-3 flex flex-col gap-1.5">
                           {feedbackSentJobId === activeGenerationJobId ? (
                             <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1.5">
                               <Check className="w-3.5 h-3.5 shrink-0" />

@@ -1,5 +1,6 @@
 import type React from "react";
 import type { OrderRecord, ProductType } from "@/lib/db-service";
+import { humanizeSlugOrType } from "@/lib/product-registry";
 
 export type OrderPackageItem = NonNullable<
   NonNullable<OrderRecord["packages"]>[number]["items"]
@@ -100,9 +101,11 @@ export function getItemProductType(
     item?.product_type ||
     (item?.customizations as unknown as Record<string, unknown> | undefined)
       ?.product_type;
-  if (raw === "fotolienzo") return "fotolienzo";
-  if (raw === "cuadros_duo") return "cuadros_duo";
-  if (raw === "retrato_lapiz") return "retrato_lapiz";
+  if (typeof raw === "string" && raw.trim().length > 0) {
+    const clean = raw.trim().toLowerCase().replace(/-/g, "_");
+    if (clean === "retrato_a_lapiz") return "retrato_lapiz";
+    return clean;
+  }
   return "cuadros_personalizados";
 }
 
@@ -247,8 +250,16 @@ export function getOrderProductMeta(orderOrType: OrderRecord | ProductType): Ord
     typeof orderOrType === "string"
       ? orderOrType
       : getOrderProductType(orderOrType);
-  return (
-    ORDER_PRODUCT_META[productType] ||
-    ORDER_PRODUCT_META.cuadros_personalizados
-  );
+  if (ORDER_PRODUCT_META[productType]) {
+    return ORDER_PRODUCT_META[productType];
+  }
+  const label = humanizeSlugOrType(productType);
+  return {
+    type: productType,
+    label,
+    shortLabel: label,
+    supplierProductLabel: label,
+    badgeClassName: "bg-sky-50 text-sky-900 border-sky-200",
+    dotClassName: "bg-sky-600",
+  };
 }

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { resolveIntegrationCredential } from "@/lib/integrations-service";
+import type { SubjectMode } from "@/lib/studio-templates";
+import { subjectModeAllowsHumans } from "@/lib/studio-templates";
 
 interface PetValidationResult {
   isPet: boolean;
@@ -8,7 +10,7 @@ interface PetValidationResult {
   reason: string;
 }
 
-const VALIDATION_PROMPT =
+const PET_ONLY_VALIDATION_PROMPT =
   "Eres el validador estricto de fotografías de mascotas para Apolena (retratos personalizados de mascotas). " +
   "Analiza cuidadosamente la imagen adjunta y verifica DOS requisitos obligatorios: " +
   "1) Debe ser una fotografía REAL de un animal/mascota (perro, gato, conejo, ave, hámster, caballo, etc.). " +
@@ -20,6 +22,15 @@ const VALIDATION_PROMPT =
   "- Una foto de mascota donde NO se distingan sus facciones faciales (de espaldas, demasiado borrosa, muy oscura o cortada). " +
   "Responde EXCLUSIVAMENTE en JSON válido con esta estructura exacta: " +
   '{"isPet": boolean, "hasClearFace": boolean, "species": "dog" | "cat" | "other", "reason": "explicación breve y cordial en español (máx. 18 palabras) indicando qué se ve y pidiendo una foto clara del rostro de la mascota"}';
+
+const HUMAN_OR_PET_VALIDATION_PROMPT =
+  "Eres el validador de fotografías para retratos personalizados Dueño + Mascota / Pareja + Mascota de Apolena. " +
+  "Verifica DOS requisitos obligatorios: " +
+  "1) Debe ser una fotografía REAL de una o más personas y/o una o más mascotas (puede ser una foto de la persona sola, la mascota sola, o ambos juntos). " +
+  "2) Los rostros visibles deben distinguirse con claridad (nitidez e iluminación suficientes para retratarlos fielmente). " +
+  "RECHAZA (isPet: false o hasClearFace: false) si es un objeto inanimado sin personas ni mascotas, texto, captura de pantalla, dibujo/caricatura o una foto demasiado borrosa/oscura/de espaldas. " +
+  "Responde EXCLUSIVAMENTE en JSON válido con esta estructura exacta: " +
+  '{"isPet": boolean, "hasClearFace": boolean, "species": "dog" | "cat" | "other", "reason": "explicación breve y cordial en español (máx. 18 palabras)"}';
 
 function normalizeValidationResult(raw: unknown): PetValidationResult | null {
   if (!raw || typeof raw !== "object") return null;
@@ -70,6 +81,7 @@ function extractJsonObject(text: string): unknown {
 async function validateWithOpenAI(
   dataUrl: string,
   apiKey: string,
+  validationPrompt: string,
 ): Promise<PetValidationResult | null> {
   const res = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
@@ -83,12 +95,12 @@ async function validateWithOpenAI(
         {
           role: "user",
           content: [
-            { type: "text", text: VALIDATION_PROMPT },
+            { type: "text", text: validationPrompt },
             {
               type: "image_url",
               image_url: {
                 url: dataUrl,
-                detail: "auto",
+                detail: "low",
               },
             },
           ],
@@ -114,12 +126,13 @@ async function validateWithOpenAI(
 const GEMINI_VISION_MODELS = [
   "gemini-flash-lite-latest",
   "gemini-flash-latest",
-  "gemini-3.8-flash",
+  "gemini-2.5-flash",
 ];
 
 async function validateWithGemini(
   dataUrl: string,
   apiKey: string,
+  validationPrompt: string,
 ): Promise<PetValidationResult | null> {
   const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
   const mimeType = match ? match[1] : "image/jpeg";
@@ -135,7 +148,7 @@ async function validateWithGemini(
           contents: [
             {
               parts: [
-                { text: VALIDATION_PROMPT },
+                { text: validationPrompt },
                 {
                   inline_data: {
                     mime_type: mimeType,
@@ -173,7 +186,7 @@ async function validateWithGemini(
 
 export async function POST(req: Request) {
   try {
-    const { image } = await req.json();
+    const { image, subjectMode, allowHuman } = await req.json();
 
     if (!image || typeof image !== "string") {
       return NextResponse.json(
@@ -181,6 +194,14 @@ export async function POST(req: Request) {
         { status: 400 },
       );
     }
+
+    const permitsHuman =
+      Boolean(allowHuman) ||
+      (typeof subjectMode === "string" &&
+        subjectModeAllowsHumans(subjectMode as SubjectMode));
+    const validationPrompt = permitsHuman
+      ? HUMAN_OR_PET_VALIDATION_PROMPT
+      : PET_ONLY_VALIDATION_PROMPT;
 
     const dataUrl = image.startsWith("data:")
       ? image
@@ -197,27 +218,35 @@ export async function POST(req: Request) {
       geminiCred ? geminiCred.apiKey : process.env.GEMINI_API_KEY?.trim() || ""
     ).trim();
 
-    // 1. Intento principal con OpenAI Vision
-    if (openaiKey && !openaiKey.includes("your_")) {
-      try {
-        const result = await validateWithOpenAI(dataUrl, openaiKey);
-        if (result) {
-          return NextResponse.json(result);
-        }
-      } catch (err) {
-        console.warn("[validate-pet] OpenAI exception:", err);
-      }
-    }
-
-    // 2. Respaldo automático con Gemini Vision
+    // 1. Intento ultrarrápido con Gemini Flash Lite (~0.5 s con thinkingBudget=0)
     if (geminiKey && !geminiKey.includes("your_")) {
       try {
-        const result = await validateWithGemini(dataUrl, geminiKey);
+        const result = await validateWithGemini(
+          dataUrl,
+          geminiKey,
+          validationPrompt,
+        );
         if (result) {
           return NextResponse.json(result);
         }
       } catch (err) {
         console.warn("[validate-pet] Gemini exception:", err);
+      }
+    }
+
+    // 2. Respaldo automático con OpenAI Vision
+    if (openaiKey && !openaiKey.includes("your_")) {
+      try {
+        const result = await validateWithOpenAI(
+          dataUrl,
+          openaiKey,
+          validationPrompt,
+        );
+        if (result) {
+          return NextResponse.json(result);
+        }
+      } catch (err) {
+        console.warn("[validate-pet] OpenAI exception:", err);
       }
     }
 

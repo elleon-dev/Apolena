@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import { CharacterHoverGalleryOverlay } from "@/components/CharacterHoverGalleryOverlay";
+import { HomeAudienceCategoryStrip } from "@/components/HomeAudienceCategoryStrip";
 import { HorizontalScrollStrip } from "@/components/ui/HorizontalScrollStrip";
 import { useModalBackNavigation } from "@/lib/useModalBackNavigation";
 import {
@@ -1092,20 +1093,91 @@ export default function ProductsCatalogClient({
       </Suspense>
 
       {/* ================================================================ */}
-      {/* 1. HERO EDITORIAL COMPACTO (MÁXIMA VISIBILIDAD EN MÓVIL)         */}
+      {/* 1. HERO EDITORIAL COMPACTO + SELECTOR CIRCULAR FRAME & TAIL      */}
       {/* ================================================================ */}
       <section className="bg-[#174B3D] text-white">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-9 text-center space-y-1.5 sm:space-y-2.5">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8 text-center space-y-1.5 sm:space-y-2">
           <h1 className="font-serif text-[22px] sm:text-4xl lg:text-[42px] font-bold tracking-tight text-white leading-tight">
             {pageTitle}
           </h1>
           <p className="text-[11.5px] sm:text-sm text-white/85 leading-snug sm:leading-relaxed max-w-2xl mx-auto line-clamp-2 sm:line-clamp-none">
-            Elige el estilo que más le va a tu mascota: Estilos Personalizados,
-            Cuadros Dúo, Retrato a Lápiz y Fotolienzo. Apruebas gratis antes de
-            pagar.
+            Elige el estilo que más le va: 1 mascota, 2 mascotas (Dúo), Retrato
+            a Lápiz o Fotolienzo. Vista previa gratis en ~15 seg.
           </p>
         </div>
       </section>
+
+      <HomeAudienceCategoryStrip
+        compact
+        title="¿Quién sale en el cuadro?"
+        activeId={
+          selectedCollection === "bestsellers" &&
+          selectedProductKinds.length === 0
+            ? "bestsellers"
+            : selectedProductKinds.length === 1
+              ? selectedProductKinds[0]
+              : activeFilterCount === 0
+                ? "all"
+                : null
+        }
+        onSelect={(id) => {
+          if (id === "all") {
+            selectFeaturedCollection({ type: "all" });
+          } else if (id === "bestsellers") {
+            selectFeaturedCollection({
+              type: "collection",
+              value: "bestsellers",
+            });
+          } else if (
+            id === "cuadros_personalizados" ||
+            id === "cuadros_duo" ||
+            id === "retrato_lapiz" ||
+            id === "fotolienzo"
+          ) {
+            selectFeaturedCollection({ type: "kind", value: id });
+          }
+        }}
+        items={[
+          {
+            id: "all",
+            label: "Todos",
+            imageSrc: "/images/characters/duo/duo-dinastia-inca.webp",
+            imageAlt: "Ver todos los diseños de Apolena",
+          },
+          {
+            id: "bestsellers",
+            label: "Más vendidos",
+            imageSrc: "/images/services/estilos-personalizados.jpg",
+            imageAlt: "Los más vendidos de Apolena",
+            badge: "Top",
+          },
+          {
+            id: "cuadros_personalizados",
+            label: "1 Mascota",
+            imageSrc: "/images/quienes-somos/perro-policia.jpg",
+            imageAlt: "Estilos personalizados para 1 mascota",
+          },
+          {
+            id: "cuadros_duo",
+            label: "2 Mascotas",
+            imageSrc: "/images/services/cuadros-duo.webp",
+            imageAlt: "Cuadros Dúo para 2 mascotas juntas",
+            badge: "Dúo",
+          },
+          {
+            id: "retrato_lapiz",
+            label: "Lápiz / Fine Art",
+            imageSrc: "/images/services/retrato-a-lapiz.webp",
+            imageAlt: "Retrato a Lápiz grafito Fine Art",
+          },
+          {
+            id: "fotolienzo",
+            label: "Fotolienzo",
+            imageSrc: "/images/services/fotolienzo.jpg",
+            imageAlt: "Fotolienzo con tu foto original",
+          },
+        ]}
+      />
 
       {/* ================================================================ */}
       {/* 2. CATÁLOGO CON SIDEBAR DE FILTROS + GRILLA 4 COLS CUADRADA 1:1  */}

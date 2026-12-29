@@ -24,13 +24,79 @@ function sanitizeSpanishDescriptionToSpeciesNeutral(desc: string): string {
     .replace(/\b(?:felino|gato|perro|canino)\b/gi, "mascota");
 }
 
+import {
+  resolveTemplateMeta,
+  subjectModeAllowsHumans,
+  type ArtTechniqueMode,
+  type AudienceCategoryId,
+  type PriceTier,
+  type SubjectMode,
+} from "@/lib/studio-templates";
+
 interface CharacterAnalysisResult {
   name: string;
   characterTitle: string;
   universe: string;
+  category?: string;
   description: string;
   prompt: string;
   negativePrompt: string;
+  subjectMode?: SubjectMode;
+  artMode?: ArtTechniqueMode;
+  audienceTags?: AudienceCategoryId[];
+  supportsDedication?: boolean;
+  supportsPetName?: boolean;
+  priceTier?: PriceTier;
+  styleBlueprint?: string;
+  slotLabels?: { left: string; right: string };
+}
+
+function normalizeAnalyzedResult(
+  raw: Partial<CharacterAnalysisResult>,
+): CharacterAnalysisResult {
+  const meta = resolveTemplateMeta({
+    id: raw.name || "design",
+    subjectMode: raw.subjectMode,
+    artMode: raw.artMode,
+    audienceTags: raw.audienceTags,
+    supportsDedication: raw.supportsDedication,
+    supportsPetName: raw.supportsPetName,
+    priceTier: raw.priceTier,
+    styleBlueprint: raw.styleBlueprint,
+    slotLabels: raw.slotLabels,
+  });
+  const allowsHumans = subjectModeAllowsHumans(meta.subjectMode);
+  const rawDesc = raw.description || "";
+  const rawPrompt = raw.prompt || "";
+  return {
+    name: raw.name?.trim() || "Diseño de Colección",
+    characterTitle: raw.characterTitle?.trim() || "Retrato de Galería",
+    universe: raw.universe?.trim() || "Colección Apolena",
+    category: raw.category?.trim() || undefined,
+    description: allowsHumans
+      ? rawDesc
+      : sanitizeSpanishDescriptionToSpeciesNeutral(rawDesc),
+    prompt: allowsHumans
+      ? rawPrompt
+      : sanitizeCharacterPromptToSpeciesNeutral(rawPrompt, meta.subjectMode === "duo_pets"),
+    negativePrompt:
+      raw.negativePrompt ||
+      (allowsHumans
+        ? "cartoon, 3d render, deformed faces, extra limbs, frame, watermark, text, blurry"
+        : "human face, human hands, cartoon, illustration, low quality, blurry, deformed eyes, frame, watermark"),
+    subjectMode: meta.subjectMode,
+    artMode: meta.artMode,
+    audienceTags: meta.audienceTags,
+    supportsDedication: meta.supportsDedication,
+    supportsPetName: meta.supportsPetName,
+    priceTier: meta.priceTier,
+    styleBlueprint:
+      (raw.styleBlueprint || "").trim() ||
+      (allowsHumans
+        ? rawPrompt
+        : sanitizeCharacterPromptToSpeciesNeutral(rawPrompt, meta.subjectMode === "duo_pets")),
+    slotLabels: meta.slotLabels,
+  };
 }
 
 // Heurísticas locales de respaldo inteligente (100% gratuitas, sin llamadas de red)
@@ -238,33 +304,51 @@ export async function POST(request: Request) {
       }
     }
 
-    const systemInstruction = `Eres un experto director de arte para Apolena, un atelier de lujo especializado en transformar mascotas en obras de arte de la realeza, la historia, el cine, la mitología y la cultura mundial.
-Examina la imagen de referencia con atención minuciosa al personaje específico, su vestimenta, tocado, accesorios, fondo, iluminación y temática:
-- IDENTIFICA EL PERSONAJE O TEMÁTICA EXACTA:
-  * Si es un pirata icónico (como el Capitán Jack Sparrow de Piratas del Caribe), identifícalo con su nombre exacto ('Capitán Jack Sparrow' o 'Capitán Pirata del Caribe'), con su sombrero tricornio, bandana roja, melena con rastas y abalorios, casaca desgastada y correajes de cuero.
-  * Si es temática incaica/andina (como el Sapa Inca Imperial), identifícalo con exactitud ('Sapa Inca Imperial', 'Realeza Andina'), describiendo su unku de alpaca con tocapus, mascapaicha o corona solar dorada y pectorales ceremoniales.
-  * Si es Arthur Fleck / Joker, identifícalo como 'Arthur Fleck (Gala)' con traje bermellón y chaleco mostaza.
-  * Si es faraón egipcio, samurái, vikingo, noble renacentista, astronauta, etc., identifícalo con total precisión visual e histórica.
-- NUNCA inventes elementos que no estén en la imagen (por ejemplo, NO digas "gorguera de encaje holandés" si la imagen no tiene encaje holandés; describe exactamente lo que se ve en la fotografía).
-- REGLA CRÍTICA DE NEUTRALIDAD DE ESPECIE: Aunque la imagen de referencia muestre un animal específico o una persona vistiendo el traje, NUNCA escribas especies específicas ("cat", "tabby cat", "dog", "feline", "canine", "gato", "felino", "perro", "canino", etc.) en los campos "description" ni "prompt". El prompt en inglés DEBE referirse siempre de forma neutra a "the uploaded pet from the reference photo", porque cualquier cliente podrá subir cualquier tipo de mascota para usar este vestuario.
+    const systemInstruction = `Eres un experto director de arte para Apolena, un estudio de retratos personalizados de lujo para mascotas y sus dueños (perros, gatos, 2 mascotas dúo, dueño + mascota, pareja + mascota, fine art a lápiz, acuarela, óleo, editorial, moda, cine, cultura, humor).
+Examina la imagen de referencia con precisión visual total:
+1. DETECTA QUIÉN SALE EN EL DISEÑO ("subjectMode"):
+   - "single_pet": 1 sola mascota (perro, gato, etc.)
+   - "duo_pets": exactamente 2 mascotas lado a lado
+   - "multi_pets": 3+ mascotas o composición libre de varias mascotas
+   - "owner_pet": 1 persona (hombre o mujer) junto a 1 mascota
+   - "couple_pet": 2 personas / pareja junto a 1 o más mascotas
+2. DETECTA LA TÉCNICA ARTÍSTICA ("artMode"):
+   - "pencil_graphite": dibujo monocromático a lápiz grafito/carboncillo sobre papel blanco
+   - "watercolor": acuarela sobre papel blanco
+   - "oil_classic": óleo clásico minimalista sobre fondo neutro (sin disfraz)
+   - "pop_art": pop art gráfico vibrante
+   - "name_drop": retrato limpio minimalista diseñado para mostrar nombre caligráfico debajo
+   - "editorial_portrait": retrato editorial / moda / dueño+mascota / cinematográfico
+   - "scene_fusion": mascota(s) con vestuario, disfraz o escenario icónico (realeza, cine, profesiones, culturas, navidad, deportes)
+3. NEUTRALIDAD DE ESPECIE: En diseños solo de mascotas ("single_pet", "duo_pets", "multi_pets"), NUNCA escribas especies específicas ("cat", "dog", "gato", "perro", "felino", "canino") en "description", "prompt" ni "styleBlueprint" porque cualquier mascota podrá usar este estilo.
+4. "styleBlueprint": En inglés (50-85 palabras), describe EXCLUSIVAMENTE el vestuario, accesorios, técnica de pincelada/iluminación, paleta cromática y fondo exactos (sin bordes ni marcos) para que el motor de imagen reproduzca este estilo al instante sin re-analizarlo.
 
 Devuelve EXCLUSIVAMENTE un objeto JSON válido con estas claves:
 {
-  "name": "Nombre conciso y reconocible en español (ej. 'Capitán Jack Sparrow', 'Sapa Inca Imperial', 'Arthur Fleck (Gala)')",
-  "characterTitle": "Subtítulo o rango en español (ej. 'Legendario Capitán de la Perla Negra', 'Soberano del Tahuantinsuyo')",
-  "universe": "Universo o colección en español (ej. 'Colección Piratas & Aventuras', 'Imperio Inca · Machu Picchu')",
-  "description": "1 o 2 oraciones atractivas y precisas en español describiendo el vestuario, prendas, accesorios y atmósfera exacta de la imagen para el cliente (sin mencionar una especie específica).",
-  "prompt": "Master synthesis prompt in English for image generation AI, always starting with 'A majestic portrait of the uploaded pet from the reference photo dressed as...' and describing the exact attire, fabrics, headwear, accessories, pose, background, and studio lighting with 8k photorealistic fine art quality (never mention a specific species).",
-  "negativePrompt": "human face, human hands, deformed anatomy, blurry, cartoon, 3d render, watermark, extra limbs, low quality"
+  "name": "Nombre comercial conciso en español (ej. 'Sapa Inca Imperial', 'Noir Companions', 'Acuarela Botánica')",
+  "characterTitle": "Subtítulo breve en español",
+  "universe": "Colección o universo editorial en español",
+  "category": "Una categoría limpia entre: Fine Art | Tradición | Culturas | Personajes | Cine y Series | Realeza | Profesiones | Deportes | Divertidos | Moda y Editorial | Fantasía | Navidad | Tendencias",
+  "description": "1 o 2 oraciones atractivas en español describiendo vestuario/estilo/atmósfera.",
+  "subjectMode": "single_pet | duo_pets | multi_pets | owner_pet | couple_pet",
+  "artMode": "scene_fusion | editorial_portrait | pencil_graphite | watercolor | oil_classic | pop_art | name_drop",
+  "audienceTags": ["dogs", "cats", "duo_pets", "multi_pets", "owner_pet", "couple_pet", "fine_art"],
+  "supportsDedication": false,
+  "supportsPetName": true,
+  "priceTier": "standard | duo | owner_pet",
+  "slotLabels": { "left": "Etiqueta lado izquierdo (ej. Izquierda / Persona)", "right": "Etiqueta lado derecho (ej. Derecha / Mascota)" },
+  "styleBlueprint": "Concise English wardrobe, lighting, art medium, color palette and background blueprint (no animal species unless owner_pet/couple_pet).",
+  "prompt": "Master synthesis prompt in English (no specific pet species).",
+  "negativePrompt": "Negative constraints in English (if owner_pet/couple_pet do NOT ban human faces)."
 }
 Devuelve SOLO el JSON sin explicaciones adicionales.`;
 
-    // 1. Intentar con modelos de Google Gemini (Free Tier / Multimodal)
+    // 1. Intentar con modelos de Google Gemini (ultrarrápido con thinkingBudget=0)
     if (geminiKey && geminiKey.length > 5 && base64Data) {
       const geminiCandidateModels = [
-        "gemini-3.1-flash-lite",
-        "gemini-3.5-flash",
         "gemini-flash-lite-latest",
+        "gemini-flash-latest",
+        "gemini-2.5-flash",
       ];
 
       for (const modelId of geminiCandidateModels) {
@@ -293,8 +377,9 @@ Devuelve SOLO el JSON sin explicaciones adicionales.`;
               ],
               generationConfig: {
                 temperature: 0.2,
-                maxOutputTokens: 1000,
+                maxOutputTokens: 1100,
                 responseMimeType: "application/json",
+                thinkingConfig: { thinkingBudget: 0 },
               },
             }),
           });
@@ -314,25 +399,10 @@ Devuelve SOLO el JSON sin explicaciones adicionales.`;
               const parsedData: CharacterAnalysisResult =
                 JSON.parse(cleanedText);
 
-              if (parsedData.name && parsedData.prompt) {
+              if (parsedData.name) {
                 return NextResponse.json({
                   success: true,
-                  data: {
-                    name: parsedData.name,
-                    characterTitle:
-                      parsedData.characterTitle || "Personaje de Colección",
-                    universe: parsedData.universe || "Colección Apolena",
-                    description: sanitizeSpanishDescriptionToSpeciesNeutral(
-                      parsedData.description || "",
-                    ),
-                    prompt: sanitizeCharacterPromptToSpeciesNeutral(
-                      parsedData.prompt,
-                      false,
-                    ),
-                    negativePrompt:
-                      parsedData.negativePrompt ||
-                      "human face, human hands, cartoon, illustration, low quality, blurry, deformed eyes",
-                  },
+                  data: normalizeAnalyzedResult(parsedData),
                   source: "gemini-flash-free",
                 });
               }
@@ -344,7 +414,7 @@ Devuelve SOLO el JSON sin explicaciones adicionales.`;
       }
     }
 
-    // 2. Si Gemini no responde por spike, probar OpenAI gpt-4o-mini Vision si hay API Key
+    // 2. Respaldo automático con OpenAI gpt-4o-mini Vision
     if (openAiKey && openAiKey.length > 5 && base64Data) {
       try {
         const oRes = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -377,7 +447,7 @@ Devuelve SOLO el JSON sin explicaciones adicionales.`;
                 ],
               },
             ],
-            max_tokens: 800,
+            max_tokens: 950,
           }),
         });
 
@@ -386,25 +456,10 @@ Devuelve SOLO el JSON sin explicaciones adicionales.`;
           const content = oJson.choices?.[0]?.message?.content;
           if (content) {
             const parsedData: CharacterAnalysisResult = JSON.parse(content);
-            if (parsedData.name && parsedData.prompt) {
+            if (parsedData.name) {
               return NextResponse.json({
                 success: true,
-                data: {
-                  name: parsedData.name,
-                  characterTitle:
-                    parsedData.characterTitle || "Personaje de Colección",
-                  universe: parsedData.universe || "Colección Apolena",
-                  description: sanitizeSpanishDescriptionToSpeciesNeutral(
-                    parsedData.description || "",
-                  ),
-                  prompt: sanitizeCharacterPromptToSpeciesNeutral(
-                    parsedData.prompt,
-                    false,
-                  ),
-                  negativePrompt:
-                    parsedData.negativePrompt ||
-                    "human face, human hands, cartoon, illustration, low quality, blurry, deformed eyes",
-                },
+                data: normalizeAnalyzedResult(parsedData),
                 source: "openai-mini-vision",
               });
             }
@@ -416,7 +471,7 @@ Devuelve SOLO el JSON sin explicaciones adicionales.`;
     }
 
     // 3. Respaldo Inteligente Local (Costo $0 garantizado)
-    const fallback = getLocalHeuristicAnalysis(fileName);
+    const fallback = normalizeAnalyzedResult(getLocalHeuristicAnalysis(fileName));
     return NextResponse.json({
       success: true,
       data: fallback,

@@ -36,6 +36,12 @@ import { OrderSummaryCard } from "@/components/canvas/OrderSummaryCard";
 import { PencilDedicationCard } from "@/components/canvas/PencilDedicationCard";
 import { PetPhotoCropModal } from "@/components/canvas/PetPhotoCropModal";
 import { SavedCreationsBar } from "@/components/canvas/SavedCreationsBar";
+import { ProposalVariationBar } from "@/components/canvas/ProposalVariationBar";
+import { StudioFormatBar } from "@/components/studio/StudioFormatBar";
+import {
+  loadSessionStudioPhoto,
+  saveSessionStudioPhoto,
+} from "@/lib/studio-photo-cache";
 import { ChangePhotoButton } from "@/components/canvas/StudioActionButton";
 import {
   type SavedStudioCreation,
@@ -789,44 +795,62 @@ function RetratoALapizStudioContent() {
   const cleanPetName = petName.trim();
   const cleanDedication = dedicationQuote.trim();
 
-  const proposalsSwitcherNode =
-    proposals.length > 1 ? (
-      <div className="flex items-center justify-between gap-2.5 pt-2 border-t border-cream-200/80">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
-          Propuestas
-        </span>
-        <div className="flex items-center gap-2">
-          {proposals.map((prop, idx) => {
-            const active = idx === selectedProposalIdx;
-            return (
-              <button
-                key={prop.id}
-                type="button"
-                onClick={() => setSelectedProposalIdx(idx)}
-                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
-                  active
-                    ? "bg-[#174B3D]/10 border-[#174B3D] text-[#174B3D]"
-                    : "bg-white border-[#E8DEC8] text-stone-600 hover:border-stone-400"
-                }`}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={prop.imageUrl}
-                  alt={prop.label}
-                  className="w-6 h-7 rounded-md object-cover border border-[#E8DEC8]"
-                />
-                <span>{prop.label}</span>
-                {active && <Check className="w-3.5 h-3.5" />}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    ) : null;
+  const proposalsSwitcherNode = (
+    <ProposalVariationBar
+      jobId={activeJobId}
+      proposals={proposals}
+      activeIndex={selectedProposalIdx}
+      onSelectProposal={setSelectedProposalIdx}
+      onVariationAdded={(_newVar, allVars) => {
+        const nextList: PencilProposal[] = allVars.map((v, idx) => ({
+          id: v.id || `variant-${idx + 1}`,
+          label: `Propuesta ${idx + 1}`,
+          imageUrl: v.imageUrl,
+        }));
+        setProposals(nextList);
+        setSelectedProposalIdx(Math.max(0, nextList.length - 1));
+        if (activeJobId && nextList.length > 0) {
+          const latest = nextList[nextList.length - 1];
+          upsertSavedCreation({
+            jobId: activeJobId,
+            characterId: PENCIL_PORTRAIT_TEMPLATE_ID,
+            characterName: "Retrato a Lápiz",
+            petImageUrl: petImage || "",
+            petSpecies: "dog",
+            fusedResultUrl: latest.imageUrl,
+            variants: allVars,
+            selectedVariantId: latest.id,
+            selectedPrintPresetId: selectedSize.id,
+            selectedFrameId: selectedFrame.id,
+            includePetInscription: Boolean(petName.trim()),
+            petInscriptionName: petName.trim(),
+            dedicationNote: dedicationQuote.trim(),
+            productSlug: PENCIL_PORTRAIT_PRODUCT_SLUG,
+            updatedAt: new Date().toISOString(),
+          });
+        }
+      }}
+    />
+  );
+
+  useEffect(() => {
+    const cachedPhoto = loadSessionStudioPhoto("primary");
+    if (cachedPhoto?.dataUrl) {
+      setPetImage((prev) => prev || cachedPhoto.dataUrl);
+      setRawPetImage((prev) => prev || cachedPhoto.dataUrl);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (petImage && petImage.startsWith("data:image/")) {
+      saveSessionStudioPhoto({ dataUrl: petImage, validated: true });
+    }
+  }, [petImage]);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FFFBF2] text-[#141414]">
       <Header />
+      {!isGenerating && <StudioFormatBar active="retrato-a-lapiz" />}
 
       <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 w-full space-y-5">
         {/* Barra Genérica Persistente de Creaciones Guardadas (retoma cualquier obra sin volver a generarla) */}
@@ -1154,40 +1178,7 @@ function RetratoALapizStudioContent() {
               inscriptionLayout="bottom-centered"
               dedicationQuote={dedicationQuote}
               onChangeDedicationQuote={setDedicationQuote}
-              proposalsSlot={
-                proposals.length > 1 ? (
-                  <div className="bg-white rounded-2xl border border-cream-200 px-3 py-2 shadow-2xs flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500">
-                      Propuestas
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      {proposals.map((prop, idx) => {
-                        const active = idx === selectedProposalIdx;
-                        return (
-                          <button
-                            key={prop.id}
-                            type="button"
-                            onClick={() => setSelectedProposalIdx(idx)}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-bold transition-all cursor-pointer ${
-                              active
-                                ? "bg-[#174B3D]/10 border-[#174B3D] text-[#174B3D]"
-                                : "bg-white border-cream-200 text-stone-600"
-                            }`}
-                          >
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={prop.imageUrl}
-                              alt={prop.label}
-                              className="w-5 h-6 rounded object-cover border border-cream-200"
-                            />
-                            <span>{prop.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ) : null
-              }
+              proposalsSlot={proposalsSwitcherNode}
               unitPrice={discountResolution.effectiveSubtotal}
               basePricePen={selectedSize.pricePen}
               compareAtPricePen={selectedSize.compareAtPricePen}

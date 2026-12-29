@@ -43,6 +43,13 @@ export interface CartItemCustomizations {
     color?: string;
     style?: string;
   } | null;
+  selected_options?: Array<{
+    group_id: string;
+    group_name: string;
+    value_id: string;
+    value_label: string;
+    price_modifier_pen: number;
+  }>;
   [key: string]: unknown;
 }
 
@@ -86,6 +93,12 @@ export function buildCartItemSignature(item: AddCartItemInput): string {
       ? `${Math.round(c.crop_position.x * 100)},${Math.round(c.crop_position.y * 100)}`
       : "",
     (c.dedication_note || "").trim().toLowerCase(),
+    Array.isArray(c.selected_options) && c.selected_options.length > 0
+      ? c.selected_options
+          .map((o) => `${o.group_id}:${o.value_id}`)
+          .sort()
+          .join(",")
+      : "",
   ];
   return parts.join("|");
 }

@@ -93,6 +93,7 @@ export async function processGenerationJob(jobId: string): Promise<void> {
       provider: job.provider,
       species: job.species,
       apiKeys,
+      generationMode: "fast_single",
       onProgress: async (progress, stepLabel, stage) => {
         if (isFinished) return;
         const currentJob = localJobs.get(jobId) || job;

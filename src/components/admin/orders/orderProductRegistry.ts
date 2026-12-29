@@ -14,6 +14,8 @@ import { CuadroOrderCardContent } from "./products/cuadros-personalizados/Cuadro
 import { CuadroOrderSpecCard } from "./products/cuadros-personalizados/CuadroOrderSpecCard";
 import { FotolienzoOrderCardContent } from "./products/fotolienzo/FotolienzoOrderCardContent";
 import { FotolienzoOrderSpecCard } from "./products/fotolienzo/FotolienzoOrderSpecCard";
+import { GenericMerchOrderCardContent } from "./products/generic/GenericMerchOrderCardContent";
+import { GenericMerchOrderSpecCard } from "./products/generic/GenericMerchOrderSpecCard";
 
 export interface OrderProductRegistryEntry {
   meta: OrderProductVisualMeta;
@@ -96,8 +98,30 @@ export function resolveOrderProductEntry(
     typeof orderOrType === "string"
       ? orderOrType
       : getOrderProductType(orderOrType);
-  return (
-    ORDER_PRODUCT_REGISTRY[productType] ||
-    ORDER_PRODUCT_REGISTRY.cuadros_personalizados
-  );
+  if (ORDER_PRODUCT_REGISTRY[productType]) {
+    return ORDER_PRODUCT_REGISTRY[productType];
+  }
+  const dynamicMeta = getOrderProductMeta(productType);
+  return {
+    meta: dynamicMeta,
+    CardContent: GenericMerchOrderCardContent,
+    SpecCard: GenericMerchOrderSpecCard,
+    buildSupplierHeaderLines: (item) => {
+      const custom = item?.customizations as Record<string, any> | undefined;
+      const lines = [`• Producto: ${dynamicMeta.supplierProductLabel}`];
+      if (custom?.theme_name) {
+        lines.push(`• Diseño / Arte: ${custom.theme_name}`);
+      }
+      if (Array.isArray(custom?.selected_options)) {
+        for (const opt of custom.selected_options) {
+          if (opt?.value_label) {
+            lines.push(
+              `• ${opt.group_name || "Opción"}: ${opt.value_label}`,
+            );
+          }
+        }
+      }
+      return lines;
+    },
+  };
 }

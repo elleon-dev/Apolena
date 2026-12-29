@@ -1,4 +1,6 @@
+import sharp from "sharp";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
+import type { ArtTechniqueMode, SubjectMode } from "@/lib/studio-templates";
 
 export interface QualityBreakdown {
   petFidelity: number;
@@ -56,9 +58,35 @@ function clampScore(value: unknown, fallback = 8): number {
   return Math.max(1, Math.min(10, Math.round(n * 10) / 10));
 }
 
+async function downscaleForFastJudge(
+  img: JudgeImageInput,
+): Promise<JudgeImageInput> {
+  try {
+    const buf = Buffer.from(img.base64, "base64");
+    if (buf.length <= 95 * 1024) return img;
+    const resized = await sharp(buf)
+      .rotate()
+      .resize({
+        width: 512,
+        height: 512,
+        fit: "inside",
+        withoutEnlargement: true,
+      })
+      .jpeg({ quality: 76 })
+      .toBuffer();
+    return {
+      mimeType: "image/jpeg",
+      base64: resized.toString("base64"),
+    };
+  } catch {
+    return img;
+  }
+}
+
 /**
- * Juez Automático de Calidad con Gemini Vision (ultra rápido y <$0.0002/eval).
- * Evalúa la obra generada frente a la foto original de la mascota y la imagen del personaje.
+ * Juez Automático de Calidad con Gemini Vision (ultra rápido ~1.2 s y <$0.0002/eval).
+ * Evalúa la obra generada frente a la foto original y la plantilla adaptándose a
+ * cualquier técnica artística (escena, grafito, acuarela, óleo, pop art, dueño+mascota).
  * Diseño fail-open: si la API falla o excede el timeout, retorna null sin bloquear la generación.
  */
 export async function evaluatePortraitQuality(params: {
@@ -68,6 +96,8 @@ export async function evaluatePortraitQuality(params: {
   geminiKey: string;
   characterName: string;
   isPencilPortrait?: boolean;
+  subjectMode?: SubjectMode;
+  artMode?: ArtTechniqueMode;
 }): Promise<PortraitQualityEvaluation | null> {
   const {
     pet1Data,
@@ -76,31 +106,76 @@ export async function evaluatePortraitQuality(params: {
     geminiKey,
     characterName,
     isPencilPortrait = false,
+    subjectMode = "single_pet",
+    artMode,
   } = params;
 
   if (!geminiKey || geminiKey.includes("your_")) return null;
-  const generatedImg = parseDataUrl(generatedDataUrl);
-  if (!generatedImg) return null;
+  const generatedImgRaw = parseDataUrl(generatedDataUrl);
+  if (!generatedImgRaw) return null;
+
+  const [pet1Small, themeSmall, generatedSmall] = await Promise.all([
+    downscaleForFastJudge(pet1Data),
+    themeData ? downscaleForFastJudge(themeData) : Promise.resolve(null),
+    downscaleForFastJudge(generatedImgRaw),
+  ]);
+
+  const effectiveArtMode: ArtTechniqueMode =
+    artMode || (isPencilPortrait ? "pencil_graphite" : "scene_fusion");
+  const isHumanPet =
+    subjectMode === "owner_pet" || subjectMode === "couple_pet";
+  const isDuo = subjectMode === "duo_pets";
+  const isPureMedium =
+    effectiveArtMode === "pencil_graphite" ||
+    effectiveArtMode === "watercolor" ||
+    effectiveArtMode === "oil_classic" ||
+    effectiveArtMode === "pop_art" ||
+    effectiveArtMode === "name_drop";
+
+  const rubricPrompt =
+    effectiveArtMode === "pencil_graphite"
+      ? `You are a strict art quality inspector for hyper-realistic graphite/charcoal pencil portraits on white cotton paper. Evaluate IMAGE C against IMAGE A.
+FIRST CHECK (CRITICAL): Is IMAGE C actually a monochrome black-and-white graphite/charcoal pencil drawing on clean white paper? If IMAGE C is an AI policy refusal graphic, a text card, an error screen, blank/corrupted, a full-color photograph/oil painting, or does NOT show a pencil drawing of the subject, you MUST set "isRefusalOrTextCard": true, "isValidPetPortrait": false, and set all 4 scores to 1.
+Otherwise set "isRefusalOrTextCard": false, "isValidPetPortrait": true, and score 1-10:
+1. "petFidelity": Does IMAGE C depict the EXACT same species, pose, face, eyes, ears, and fur markings as IMAGE A?
+2. "proportions": Are head, ears, snout, body, and paws anatomically natural and faithful to IMAGE A?
+3. "characterMatch": Is IMAGE C strictly a museum-grade monochrome black-and-white graphite/charcoal pencil drawing on clean bright white drawing paper (NO color, NO costumes, NO text/names/signatures, NO picture frame)?
+4. "framing": Is the full subject uncropped with clean white paper margin around it (especially bottom) and NO frame, border, or table?`
+      : isPureMedium
+        ? `You are a strict art quality inspector for gallery fine-art portraits (${effectiveArtMode}). Evaluate IMAGE C against IMAGE A.
+FIRST CHECK (CRITICAL): If IMAGE C is an AI refusal graphic, text card, error screen, blank/corrupted, or missing the subject from IMAGE A, set "isRefusalOrTextCard": true, "isValidPetPortrait": false, and all 4 scores to 1.
+Otherwise set "isRefusalOrTextCard": false, "isValidPetPortrait": true, and score 1-10:
+1. "petFidelity": Does IMAGE C preserve the EXACT subject(s) face, eyes, markings${isHumanPet ? " (including human likeness + pet likeness)" : ""} from IMAGE A?
+2. "proportions": Are anatomical proportions natural and faithful to IMAGE A?
+3. "characterMatch": Does IMAGE C cleanly embody the "${effectiveArtMode}" fine-art medium (NO costumes, NO text/letters, NO drawn picture frame)?
+4. "framing": Uncropped head/ears with clean breathing room and NO frame, border, or wall?`
+        : `You are a strict art quality inspector for luxury custom portraits${isHumanPet ? " featuring BOTH owner(s) and pet(s)" : isDuo ? " featuring TWO pets side-by-side" : " of pets"}. Evaluate IMAGE C against IMAGE A${themeSmall ? " and IMAGE B" : ""}.
+FIRST CHECK (CRITICAL): Is IMAGE C actually a valid portrait? If IMAGE C is an AI policy refusal graphic, a text card, an error screen, blank/corrupted, or missing the subject(s) from IMAGE A, set "isRefusalOrTextCard": true, "isValidPetPortrait": false, and set all 4 scores to 1.
+Otherwise set "isRefusalOrTextCard": false, "isValidPetPortrait": true, and score 1-10:
+1. "petFidelity": Does IMAGE C depict the EXACT same ${isHumanPet ? "person(s) AND pet(s) (exact human facial identity + exact pet species, breed, eyes, ears, fur markings)" : isDuo ? "BOTH pets (preserving each individual pet's species, face, ears, and fur markings without merging them)" : "animal species, face, natural eye color, fur colors/markings, and ears"} as IMAGE A? (Score <= 5 if it kept the sample subject from Image B or distorted faces).
+2. "proportions": Are head-to-body proportions, neck blending, and visible limbs/paws natural and anatomically accurate?
+3. "characterMatch": Does IMAGE C match the outfits/costume, brightness, and color mood of "${characterName}"${themeSmall ? " in IMAGE B" : ""}?
+4. "framing": Is the full head/ears/headwear uncropped with clean headroom and NO picture frame, border, or wall?`;
 
   const parts: any[] = [
     {
-      text: "IMAGE A — ORIGINAL CUSTOMER PET PHOTO (ground truth for species, face, eyes, ears, and fur markings):",
+      text: "IMAGE A — ORIGINAL CUSTOMER PHOTO (ground truth for exact facial likeness, species, and markings):",
     },
     {
       inlineData: {
-        mimeType: pet1Data.mimeType,
-        data: pet1Data.base64,
+        mimeType: pet1Small.mimeType,
+        data: pet1Small.base64,
       },
     },
-    ...(themeData
+    ...(themeSmall
       ? [
           {
-            text: `IMAGE B — CHARACTER TEMPLATE "${characterName}" (ground truth for costume, brightness, colors, and background — IGNORE the sample animal in Image B):`,
+            text: `IMAGE B — DESIGN TEMPLATE "${characterName}" (ground truth for outfits, lighting, colors, and scene — IGNORE the sample subjects in Image B):`,
           },
           {
             inlineData: {
-              mimeType: themeData.mimeType,
-              data: themeData.base64,
+              mimeType: themeSmall.mimeType,
+              data: themeSmall.base64,
             },
           },
         ]
@@ -110,30 +185,12 @@ export async function evaluatePortraitQuality(params: {
     },
     {
       inlineData: {
-        mimeType: generatedImg.mimeType,
-        data: generatedImg.base64,
+        mimeType: generatedSmall.mimeType,
+        data: generatedSmall.base64,
       },
     },
     {
-      text: `${
-        isPencilPortrait
-          ? `You are a strict art quality inspector for hyper-realistic graphite/charcoal pencil pet portraits on white cotton paper. Evaluate IMAGE C against IMAGE A.
-FIRST CHECK (CRITICAL): Is IMAGE C actually a monochrome black-and-white graphite/charcoal pencil drawing of the pet on clean white paper? If IMAGE C is an AI policy refusal graphic, a text card, an error screen, blank/corrupted, a full-color photograph/oil painting, or does NOT show a pencil drawing of the pet, you MUST set "isRefusalOrTextCard": true, "isValidPetPortrait": false, and set all 4 scores to 1.
-
-Otherwise set "isRefusalOrTextCard": false, "isValidPetPortrait": true, and score each metric from 1 (terrible) to 10 (perfect):
-1. "petFidelity": Does IMAGE C depict the EXACT same animal species, pose, face, eyes, ears, and fur markings as IMAGE A?
-2. "proportions": Are the head, ears, snout, body, and paws anatomically natural and faithful to IMAGE A?
-3. "characterMatch": Is IMAGE C strictly a museum-grade monochrome black-and-white graphite/charcoal pencil drawing on clean bright white drawing paper (with NO color, NO costumes, NO added text/names/signatures, NO drawn picture frame)? (Score <= 5 if it has color, costumes, text, or a drawn frame).
-4. "framing": Is the full pet uncropped with clean white paper margin around it (especially at the bottom) and NO picture frame, border, or table?`
-          : `You are a strict art quality inspector for luxury custom pet portraits. Evaluate IMAGE C against IMAGE A${themeData ? " and IMAGE B" : ""}.
-FIRST CHECK (CRITICAL): Is IMAGE C actually a pet portrait? If IMAGE C is an AI policy refusal graphic (e.g., a shield icon or text like "I'm sorry, but I can't assist with that"), a text card, an error screen, blank/corrupted, or does NOT show a pet portrait at all, you MUST set "isRefusalOrTextCard": true, "isValidPetPortrait": false, and set all 4 scores to 1.
-
-Otherwise set "isRefusalOrTextCard": false, "isValidPetPortrait": true, and score each metric from 1 (terrible) to 10 (perfect):
-1. "petFidelity": Does IMAGE C depict the EXACT same animal species, face, natural real eye color/expression, fur colors/markings, and ears as IMAGE A? (Score <= 5 if it kept the sample animal from Image B, changed fur/species, or over-brightened/cartoonized the face).
-2. "proportions": Are the head-to-body proportions, neck-to-collar blending, and visible paws/limbs anatomically faithful to the EXACT SPECIES of IMAGE A (e.g., dainty cat paws for a cat, canine paws for a dog)? (Score <= 5 if bobblehead, pasted/floating cutout head at the collar, wrong-species paws like chunky dog paws on a cat, or oversized/bulky/splayed paws).
-3. "characterMatch": Does IMAGE C match the costume, accessories, brightness, and vibrant colors of "${characterName}"${themeData ? " in IMAGE B" : ""}? (Score <= 5 if overly dark/gloomy or wrong costume).
-4. "framing": Is the full head/ears/hat uncropped with clean headroom and NO picture frame, border, or wall?`
-      }
+      text: `${rubricPrompt}
 
 Return STRICT JSON ONLY:
 {
@@ -145,15 +202,15 @@ Return STRICT JSON ONLY:
   "framing": number,
   "correctionNote": string | null
 }
-If any metric is below 7, write a concise, concrete English "correctionNote" (max 40 words) instructing the image model exactly what to fix on retry. Otherwise set "correctionNote" to null.`,
+If any metric is below 6.5, write a concise English "correctionNote" (max 35 words) instructing the image model exactly what to fix on retry. Otherwise set "correctionNote" to null.`,
     },
   ];
 
-  const models = ["gemini-flash-latest", "gemini-2.5-flash"];
+  const models = ["gemini-flash-lite-latest", "gemini-flash-latest", "gemini-2.5-flash"];
 
   for (const modelId of models) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15000);
+    const timeoutId = setTimeout(() => controller.abort(), 9500);
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${encodeURIComponent(geminiKey)}`;
       const res = await fetch(url, {
@@ -165,6 +222,7 @@ If any metric is below 7, write a concise, concrete English "correctionNote" (ma
           generationConfig: {
             temperature: 0.1,
             responseMimeType: "application/json",
+            thinkingConfig: { thinkingBudget: 0 },
           },
         }),
       });
@@ -215,10 +273,10 @@ If any metric is below 7, write a concise, concrete English "correctionNote" (ma
         breakdown.framing * 0.15;
       const score = Math.round(weighted * 10) / 10;
       const passed =
-        score >= 7.0 &&
-        breakdown.petFidelity >= 6.5 &&
-        breakdown.proportions >= 6.5 &&
-        breakdown.characterMatch >= 6.0;
+        score >= 6.4 &&
+        breakdown.petFidelity >= 6.0 &&
+        breakdown.proportions >= 6.0 &&
+        breakdown.characterMatch >= 5.5;
 
       const correctionNote =
         typeof parsed.correctionNote === "string" &&

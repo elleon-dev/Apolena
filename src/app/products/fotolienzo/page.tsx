@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { Header } from "@/components/Header";
+import { StudioFormatBar } from "@/components/studio/StudioFormatBar";
 import { useCart } from "@/components/CartProvider";
 import { loadStoredCart } from "@/lib/cart";
 import type { AppliedCouponClient } from "@/components/CouponInputBox";
@@ -948,6 +949,7 @@ function FotolienzoStudioContent() {
   return (
     <div className="min-h-screen flex flex-col bg-[#FFFBF2] text-[#141414]">
       <Header />
+      <StudioFormatBar active="fotolienzo" />
 
       <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 w-full space-y-5">
         {/* Barra Genérica Persistente de Creaciones Guardadas (navega entre los 3 productos sin perder avance) */}

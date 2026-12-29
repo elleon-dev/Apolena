@@ -79,6 +79,11 @@ function toLeanCatalogCharacter(char: FamousCharacter): FamousCharacter {
     prompt: "",
     negativePrompt: "",
     isAvailable: char.isAvailable,
+    subjectMode: char.subjectMode,
+    artMode: char.artMode,
+    audienceTags: char.audienceTags,
+    isFeatured: char.isFeatured,
+    isNew: char.isNew,
   };
 }
 

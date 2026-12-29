@@ -1,6 +1,8 @@
 import * as fal from "@fal-ai/serverless-client";
+import { createHash } from "crypto";
 import fs from "fs";
 import path from "path";
+import sharp from "sharp";
 import {
   FamousCharacter,
   getCharacterById,
@@ -28,10 +30,21 @@ import {
   isPencilPortraitTemplate,
 } from "./pencil-portrait";
 import { isDuoCharacter } from "./duo-wall-art";
+import {
+  artModeUsesReferenceScene,
+  buildPureMediumPrompt,
+  resolveTemplateMeta,
+  subjectModeAllowsHumans,
+  subjectModeUsesDualSlots,
+  type ArtTechniqueMode,
+  type SubjectMode,
+} from "./studio-templates";
 
 export interface PipelineProgressCallback {
   (progress: number, stepLabel: string, stage: string): void;
 }
+
+export type GenerationSpeedMode = "fast_single" | "dual";
 
 export interface MultiModelFusionInput {
   petImageUrl: string;
@@ -44,6 +57,9 @@ export interface MultiModelFusionInput {
   apiKeys?: ApiKeysOverride;
   onProgress?: PipelineProgressCallback;
   species?: "dog" | "cat" | "both" | "other";
+  generationMode?: GenerationSpeedMode;
+  preferredProvider?: "gemini" | "openai";
+  variationIndex?: number;
 }
 
 export interface MultiModelFusionOutput {
@@ -169,23 +185,166 @@ export function sanitizeCharacterPromptToSpeciesNeutral(
   return cleaned;
 }
 
+// In-memory LRU cache (30 min TTL) for subject identity fingerprints:
+// Switching styles or requesting "Probar otra variación" with the same photo takes 0 ms!
+const identityFingerprintCache = new Map<
+  string,
+  { value: string; expiresAt: number }
+>();
+const FINGERPRINT_CACHE_TTL_MS = 30 * 60 * 1000;
+const FINGERPRINT_CACHE_MAX = 120;
+
+function computeFingerprintCacheKey(
+  pet1Data: ResolvedImageData,
+  pet2Data: ResolvedImageData | null,
+  subjectMode: SubjectMode,
+): string {
+  const hash = createHash("sha256")
+    .update(subjectMode)
+    .update("|")
+    .update(pet1Data.buffer.subarray(0, Math.min(pet1Data.buffer.length, 65536)))
+    .update(`:${pet1Data.buffer.length}`);
+  if (pet2Data) {
+    hash
+      .update("|")
+      .update(
+        pet2Data.buffer.subarray(0, Math.min(pet2Data.buffer.length, 65536)),
+      )
+      .update(`:${pet2Data.buffer.length}`);
+  }
+  return hash.digest("hex").slice(0, 32);
+}
+
+async function downscaleForFastVision(
+  img: ResolvedImageData,
+  maxDim = 512,
+): Promise<{ mimeType: string; base64: string }> {
+  try {
+    if (img.buffer.length <= 90 * 1024) {
+      return { mimeType: img.mimeType, base64: img.base64 };
+    }
+    const resized = await sharp(img.buffer)
+      .rotate()
+      .resize({
+        width: maxDim,
+        height: maxDim,
+        fit: "inside",
+        withoutEnlargement: true,
+      })
+      .jpeg({ quality: 78 })
+      .toBuffer();
+    return {
+      mimeType: "image/jpeg",
+      base64: resized.toString("base64"),
+    };
+  } catch {
+    return { mimeType: img.mimeType, base64: img.base64 };
+  }
+}
+
 /**
- * Extracts a concise, high-precision physical fingerprint of the user's uploaded pet(s)
- * so that every image generation engine prioritizes the user's exact pet as the #1 protagonist.
+ * Extracts a concise, high-precision physical fingerprint of the user's uploaded subject(s)
+ * (1 pet, 2 pets, or owner+pet) using fast Gemini Flash Vision (~1.0 s) with LRU caching
+ * and automatic OpenAI fallback.
  */
 async function extractPetIdentityFingerprint(
   pet1Data: ResolvedImageData,
   pet2Data: ResolvedImageData | null,
   openaiKey?: string,
   geminiKey?: string,
+  subjectMode: SubjectMode = "single_pet",
 ): Promise<string | null> {
-  const promptText = `Inspect the uploaded pet photo(s) at high visual detail. Write a concise, forensic physical identity sheet (max 85 words) of ${pet2Data ? "Pet #1 (first image) and Pet #2 (second image)" : "the pet in the image"} so a master portrait painter reproduces this EXACT individual animal without changing a single marking.
+  const cacheKey = computeFingerprintCacheKey(pet1Data, pet2Data, subjectMode);
+  const cached = identityFingerprintCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.value;
+  }
+
+  const allowsHumans = subjectModeAllowsHumans(subjectMode);
+  const promptText = allowsHumans
+    ? `Inspect the uploaded photo(s) at high visual detail. Write a concise forensic identity sheet (max 95 words) describing BOTH the human(s) AND the pet(s) visible in ${pet2Data ? "Image 1 and Image 2" : "Image 1"} so a master portrait artist preserves EVERY subject's exact recognizable identity:
+1. HUMAN(S): Approximate age/gender presentation, exact skin tone, face shape, eye color, hair color/length/style, glasses or facial hair if present, natural expression.
+2. PET(S): Exact species (DOG/CAT/other), breed/mix, exact fur base colors and facial markings, eye color, nose color, ear shape/posture, fur texture.
+Output ONLY the factual physical description, nothing else.`
+    : `Inspect the uploaded pet photo(s) at high visual detail. Write a concise, forensic physical identity sheet (max 85 words) of ${pet2Data ? "Pet #1 (first image) and Pet #2 (second image)" : "the pet(s) in the image"} so a master portrait painter reproduces this EXACT individual animal without changing a single marking.
 Explicitly state:
 1. Exact animal species (DOG, CAT, or other) and specific breed/mix.
-2. Exact fur/coat base colors, EVERY distinctive facial marking (stripes, tabby M, white blaze, eye patches, cheek fur, muzzle spots, chin/chest fur), exact fur length/texture (short sleek, smooth, silky, curly, fluffy, wiry), and the matching coat color/texture expected on its neck, chest, and paws.
+2. Exact fur/coat base colors, EVERY distinctive facial marking (stripes, tabby M, white blaze, eye patches, cheek fur, muzzle spots, chin/chest fur), exact fur length/texture (short sleek, smooth, silky, curly, fluffy, wiry), and matching coat color/texture on neck, chest, and paws.
 3. Exact eye color (precise iris hue), exact nose color/shape, exact muzzle/snout length & width, exact ear shape/size/posture (upright, half-folded, floppy), and natural gaze/expression.
 Output ONLY the factual physical description, nothing else.`;
 
+  const [img1Small, img2Small] = await Promise.all([
+    downscaleForFastVision(pet1Data, 512),
+    pet2Data ? downscaleForFastVision(pet2Data, 512) : Promise.resolve(null),
+  ]);
+
+  const remember = (text: string) => {
+    if (identityFingerprintCache.size >= FINGERPRINT_CACHE_MAX) {
+      const oldestKey = identityFingerprintCache.keys().next().value;
+      if (oldestKey) identityFingerprintCache.delete(oldestKey);
+    }
+    identityFingerprintCache.set(cacheKey, {
+      value: text,
+      expiresAt: Date.now() + FINGERPRINT_CACHE_TTL_MS,
+    });
+    return text;
+  };
+
+  // 1. Fast path: Gemini Flash Lite / Flash with thinkingBudget=0 (~0.8-1.4 s)
+  if (geminiKey && !geminiKey.includes("your_")) {
+    try {
+      const parts: any[] = [
+        { inlineData: { mimeType: img1Small.mimeType, data: img1Small.base64 } },
+      ];
+      if (img2Small) {
+        parts.push({
+          inlineData: { mimeType: img2Small.mimeType, data: img2Small.base64 },
+        });
+      }
+      parts.push({ text: promptText });
+
+      const candidateVisionModels = [
+        "gemini-flash-lite-latest",
+        "gemini-flash-latest",
+        "gemini-2.5-flash",
+      ];
+      for (const modelId of candidateVisionModels) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 7000);
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${encodeURIComponent(geminiKey)}`;
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({
+              contents: [{ role: "user", parts }],
+              generationConfig: {
+                temperature: 0.1,
+                maxOutputTokens: 200,
+                thinkingConfig: { thinkingBudget: 0 },
+              },
+            }),
+          });
+          clearTimeout(timer);
+          if (res.ok) {
+            const json = await res.json();
+            const text = json?.candidates?.[0]?.content?.parts
+              ?.map((p: any) => p.text || "")
+              .join(" ")
+              .trim();
+            if (text && !isVisionRefusal(text)) return remember(text);
+          }
+        } catch {
+          clearTimeout(timer);
+        }
+      }
+    } catch (e) {
+      console.warn("[extractPetIdentityFingerprint Gemini warning]:", e);
+    }
+  }
+
+  // 2. Fallback: OpenAI gpt-4o-mini (downscaled 512px)
   if (openaiKey && !openaiKey.includes("your_")) {
     try {
       const content: any[] = [
@@ -193,17 +352,17 @@ Output ONLY the factual physical description, nothing else.`;
         {
           type: "image_url",
           image_url: {
-            url: `data:${pet1Data.mimeType};base64,${pet1Data.base64}`,
-            detail: "high",
+            url: `data:${img1Small.mimeType};base64,${img1Small.base64}`,
+            detail: "low",
           },
         },
       ];
-      if (pet2Data) {
+      if (img2Small) {
         content.push({
           type: "image_url",
           image_url: {
-            url: `data:${pet2Data.mimeType};base64,${pet2Data.base64}`,
-            detail: "high",
+            url: `data:${img2Small.mimeType};base64,${img2Small.base64}`,
+            detail: "low",
           },
         });
       }
@@ -223,61 +382,10 @@ Output ONLY the factual physical description, nothing else.`;
       if (res.ok) {
         const json = await res.json();
         const text = json?.choices?.[0]?.message?.content?.trim();
-        if (text) return text;
+        if (text && !isVisionRefusal(text)) return remember(text);
       }
     } catch (e) {
       console.warn("[extractPetIdentityFingerprint OpenAI warning]:", e);
-    }
-  }
-
-  if (geminiKey && !geminiKey.includes("your_")) {
-    try {
-      const parts: any[] = [
-        {
-          inlineData: {
-            mimeType: pet1Data.mimeType,
-            data: pet1Data.base64,
-          },
-        },
-      ];
-      if (pet2Data) {
-        parts.push({
-          inlineData: {
-            mimeType: pet2Data.mimeType,
-            data: pet2Data.base64,
-          },
-        });
-      }
-      parts.push({ text: promptText });
-
-      const candidateVisionModels = [
-        "gemini-flash-lite-latest",
-        "gemini-flash-latest",
-        "gemini-flash-lite-latest",
-        "gemini-flash-latest",
-      ];
-      for (const modelId of candidateVisionModels) {
-        try {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${encodeURIComponent(geminiKey)}`;
-          const res = await fetch(url, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [{ role: "user", parts }],
-            }),
-          });
-          if (res.ok) {
-            const json = await res.json();
-            const text = json?.candidates?.[0]?.content?.parts
-              ?.map((p: any) => p.text || "")
-              .join(" ")
-              .trim();
-            if (text) return text;
-          }
-        } catch {}
-      }
-    } catch (e) {
-      console.warn("[extractPetIdentityFingerprint Gemini warning]:", e);
     }
   }
 
@@ -285,9 +393,9 @@ Output ONLY the factual physical description, nothing else.`;
 }
 
 /**
- * Builds the universal pet portrait fusion prompt where the user's uploaded pet
- * is ALWAYS the #1 protagonist and the selected character's reference image acts
- * strictly as a wardrobe, accessory, lighting, and background guide (no per-character prompt needed).
+ * Builds the universal portrait fusion prompt supporting all template modes:
+ * - scene_fusion / editorial_portrait (1 pet, 2 pets duo, owner+pet, couple+pet)
+ * - pencil_graphite, watercolor, oil_classic, pop_art, name_drop (pure mediums)
  */
 function buildFusionPrompt(
   character: FamousCharacter,
@@ -299,7 +407,10 @@ function buildFusionPrompt(
   hasThemeRefImage: boolean = false,
   species?: "dog" | "cat" | "both" | "other",
 ): string {
-  if (isPencilPortraitTemplate(character.id)) {
+  const templateMeta = resolveTemplateMeta(character);
+  const { subjectMode, artMode, styleBlueprint } = templateMeta;
+
+  if (artMode === "pencil_graphite" || isPencilPortraitTemplate(character.id)) {
     return buildPencilPortraitPrompt({
       hasSecondPet,
       petIdentityFingerprint,
@@ -307,74 +418,105 @@ function buildFusionPrompt(
     });
   }
 
-  const speciesAnatomyRule =
-    species === "cat"
+  if (
+    artMode === "watercolor" ||
+    artMode === "oil_classic" ||
+    artMode === "pop_art" ||
+    artMode === "name_drop"
+  ) {
+    return buildPureMediumPrompt({
+      artMode,
+      subjectMode,
+      hasSecondImage: hasSecondPet,
+      identityFingerprint: petIdentityFingerprint,
+      styleBlueprint: styleBlueprint || character.prompt || character.description,
+      customPrompt,
+    });
+  }
+
+  const allowsHumans = subjectModeAllowsHumans(subjectMode);
+  const isDuo = subjectMode === "duo_pets" || isDuoCharacter(character);
+
+  const speciesAnatomyRule = allowsHumans
+    ? "NATURAL HUMAN & PET ANATOMY LOCK: Preserve natural human facial geometry, hands, and posture alongside 100% species-accurate pet anatomy (head, ears, muzzle, paws) matching the uploaded photos."
+    : species === "cat"
       ? "SPECIES-MATCHED ANATOMY LOCK (CAT): Every visible body part — head, ears, muzzle, neck, legs, AND paws — MUST be 100% FELINE (small, dainty, compact, soft cat paws matching the cat in Image 1). STRICTLY DISCARD any bulky dog paws or canine limbs from the character reference image."
       : species === "dog"
         ? "SPECIES-MATCHED ANATOMY LOCK (DOG): Every visible body part — head, ears, muzzle, neck, legs, AND paws — MUST be 100% CANINE matching the exact dog breed and paw anatomy of Image 1. STRICTLY DISCARD any cat paws or other-breed limbs from the character reference image."
         : "SPECIES-MATCHED ANATOMY LOCK: Every visible body part (head, ears, muzzle, neck, legs, and paws/limbs) MUST 100% match the exact species and breed of the uploaded pet in Image 1 — STRICTLY DISCARD paws or limbs of any different species from the character reference image.";
-  const isDuo = isDuoCharacter(character);
-  const petCountText = isDuo
+
+  const petCountText = allowsHumans
     ? hasSecondPet
-      ? "BOTH uploaded pets (Pet #1 from Image 1 on the LEFT and Pet #2 from Image 2 on the RIGHT) side by side in a vertical 2:3 duo portrait"
-      : "BOTH pets visible in the uploaded group photo (Image 1) side by side in a vertical 2:3 duo portrait"
-    : hasSecondPet
-      ? "BOTH uploaded pets (Pet #1 from Image 1 and Pet #2 from Image 2) side by side"
-      : "the exact uploaded pet shown in Image 1";
+      ? "BOTH the exact person(s) from Image 1 AND the exact pet from Image 2 together harmoniously in a vertical 2:3 portrait"
+      : "BOTH the exact person(s) AND exact pet(s) from Image 1 together in a vertical 2:3 portrait"
+    : isDuo
+      ? hasSecondPet
+        ? "BOTH uploaded pets (Pet #1 from Image 1 on the LEFT and Pet #2 from Image 2 on the RIGHT) side by side in a vertical 2:3 duo portrait"
+        : "BOTH pets visible in the uploaded group photo (Image 1) side by side in a vertical 2:3 duo portrait"
+      : hasSecondPet
+        ? "BOTH uploaded pets (Pet #1 from Image 1 and Pet #2 from Image 2) side by side"
+        : "the exact uploaded pet shown in Image 1";
 
   const isCustomRef =
     hasCustomReferenceImage || character.id === "custom-reference";
   const hasVisualRef = isCustomRef || hasThemeRefImage;
   const refImageIndex = hasSecondPet ? 3 : 2;
 
-  const safeCatalogDescription = sanitizeCharacterPromptToSpeciesNeutral(
-    character.description || "",
-    hasSecondPet,
-  );
+  const safeCatalogDescription = allowsHumans
+    ? (character.description || "").trim()
+    : sanitizeCharacterPromptToSpeciesNeutral(
+        character.description || "",
+        hasSecondPet,
+      );
 
   const themeGuideText = isCustomRef
     ? extractedWardrobeDescription ||
       customPrompt?.trim() ||
       `Copy 100% of the exact clothing, headwear, accessories, lighting mood, and exact background architecture/scenery shown in Image ${refImageIndex} (the user's custom reference image).`
-    : extractedWardrobeDescription ||
+    : styleBlueprint ||
+      extractedWardrobeDescription ||
       `Theme: ${character.name} (${character.characterTitle || character.universe}). Wardrobe and atmosphere: ${safeCatalogDescription}`;
 
   const multiImageAssignment = hasVisualRef
-    ? isDuo
-      ? `STUDIO ART DIRECTION — DUO REFERENCE ROLES (2 PETS):
+    ? allowsHumans
+      ? `STUDIO ART DIRECTION — OWNER & PET REFERENCE ROLES:
+- ${hasSecondPet ? "IMAGE 1 (PERSON) & IMAGE 2 (PET)" : "IMAGE 1 (OWNER & PET TOGETHER)"}: THE EXACT CUSTOMER SUBJECTS. Faithfully preserve BOTH the exact human face(s), skin tone, hair, age, and natural expression AND the exact pet species, breed, face, eyes, ears, and fur markings.
+- IMAGE ${refImageIndex}: THE OUTFIT, LIGHTING, ARTISTIC MEDIUM & SCENE STYLE REFERENCE ONLY. Recreate the artistic atmosphere, attire styling, color palette, and background from Image ${refImageIndex}, replacing the sample people/pets with the exact customer subjects.\n\n`
+      : isDuo
+        ? `STUDIO ART DIRECTION — DUO REFERENCE ROLES (2 PETS):
 - ${hasSecondPet ? "IMAGE 1 (LEFT PET) & IMAGE 2 (RIGHT PET)" : "IMAGE 1 (BOTH PETS IN GROUP PHOTO)"}: THE TWO BELOVED PET SUBJECTS. Faithfully paint BOTH exact pets' individual species, breeds, facial structures, muzzle/snout shapes, fur colors, natural markings, eye colors, nose colors, ear shapes, and coat textures without blending or swapping traits between them.
 - IMAGE ${refImageIndex}: THE DUO COSTUME, HEADWEAR, LIGHTING & BACKGROUND STYLE REFERENCE ONLY. Recreate both outfits, fabric textures, embroidery, props, studio lighting, and background scenery from Image ${refImageIndex}, replacing BOTH sample animals (LEFT and RIGHT) with the customer's two pets.\n\n`
-      : `STUDIO ART DIRECTION — REFERENCE ROLES:
+        : `STUDIO ART DIRECTION — REFERENCE ROLES:
 - IMAGE 1${hasSecondPet ? " & IMAGE 2" : ""}: THE BELOVED PET SUBJECT. Faithfully paint this exact pet's species, breed, facial structure, muzzle/snout shape, fur colors, natural markings/spots/stripes, eye color, nose color, ear shape/posture, and coat texture across head, neck, chest, and visible paws.
 - IMAGE ${refImageIndex}: THE COSTUME, HEADWEAR, LIGHTING & BACKGROUND STYLE REFERENCE ONLY. Recreate the outfit design, fabric textures, embroidery, jewelry, headwear style, warm color palette, studio lighting, and background scenery inspired by Image ${refImageIndex}, tailored naturally onto the pet from Image 1. The animal depicted in the final painting must be solely the pet from Image 1 (do not depict the sample animal from Image ${refImageIndex}).\n\n`
     : "";
 
-  const protagonistSection = `${multiImageAssignment}PRIMARY SUBJECT (FINE ART PET PORTRAIT):
+  const protagonistSection = `${multiImageAssignment}PRIMARY SUBJECT (FINE ART STUDIO PORTRAIT):
 Create an ultra-realistic 8K fine art studio portrait of ${petCountText}.${
     petIdentityFingerprint
-      ? `\nPET SUBJECT VISUAL NOTES (PRESERVE ACCURATELY): ${petIdentityFingerprint}`
+      ? `\nSUBJECT IDENTITY LOCK (PRESERVE ACCURATELY): ${petIdentityFingerprint}`
       : ""
   }`;
 
   const themeGuideSection = hasVisualRef
     ? `
 COSTUME, ACCESSORIES & BACKGROUND STYLE (INSPIRED BY IMAGE ${refImageIndex}):
-Dress ${isDuo ? (hasSecondPet ? "BOTH pets (Image 1 on the LEFT and Image 2 on the RIGHT)" : "BOTH pets from Image 1") : "the pet from Image 1"} in the outfit, jewelry, headwear, lighting mood, and background setting shown in Image ${refImageIndex} ("${character.name}"):
+Style ${allowsHumans ? "the person(s) and pet(s)" : isDuo ? (hasSecondPet ? "BOTH pets (Image 1 on the LEFT and Image 2 on the RIGHT)" : "BOTH pets from Image 1") : "the pet from Image 1"} in the outfit, lighting mood, artistic texture, and background setting shown in Image ${refImageIndex} ("${character.name}"):
 ${themeGuideText}
-COAT CONSISTENCY NOTE: Match Image ${refImageIndex}'s wardrobe colors, embroidery, props, and background scenery faithfully while keeping ${isDuo ? "each pet's natural face, fur texture, fur length, and proportions 100% faithful to the uploaded pet photos" : "the pet's natural face, fur texture, fur length, and paws 100% faithful to the pet in Image 1"}.`
+CONSISTENCY NOTE: Match Image ${refImageIndex}'s palette, garments, props, and background scenery faithfully while keeping the customer's exact natural faces, markings, and proportions 100% faithful to the uploaded photo(s).`
     : `
-THEMATIC WARDROBE & SCENE GUIDE (USE "${character.name}" AS COSTUME & ENVIRONMENT GUIDE AROUND THE USER'S PET):
-Adapt the following thematic attire, accessories, lighting mood, and background setting onto the user's pet:
+THEMATIC WARDROBE & SCENE GUIDE (USE "${character.name}" AS COSTUME & ENVIRONMENT GUIDE):
+Adapt the following thematic attire, accessories, lighting mood, and background setting onto the subject(s):
 ${themeGuideText}`;
 
   const identityRules = `
-MANDATORY PET IDENTITY, WHOLE-BODY COAT CONSISTENCY & FULL-BLEED PORTRAIT RULES:
-1. 100% FACIAL, COLOR & WHOLE-BODY FUR FIDELITY: The generated portrait MUST unmistakably be the EXACT individual pet from Image 1 across its ENTIRE visible body. Lock its exact species (DOG vs CAT vs OTHER), breed, facial proportions, muzzle/snout geometry, nose color, exact eye iris color, exact fur shades, asymmetric markings, and authentic expression. Any visible paws, legs, chest, or neck fur MUST have the exact same fur length, texture, and coat colors as the pet in Image 1 (never copy fluffy, shaggy, or mismatched paws/limbs from Image ${refImageIndex}).
+MANDATORY IDENTITY, CONSISTENCY & FULL-BLEED PORTRAIT RULES:
+1. 100% FACIAL & MARKINGS FIDELITY: The generated portrait MUST unmistakably depict the EXACT subject(s) from the uploaded photo(s). Lock exact species/breed, facial proportions, eye iris color, fur shades, markings${allowsHumans ? ", and exact human facial features, hair, and skin tone" : ""}.
 2. FULL-BLEED EDGE-TO-EDGE ARTWORK ONLY (CRITICAL): Render a flat, full-bleed 2D portrait filling 100% of the image rectangle edge-to-edge. NEVER draw a picture frame, 3D canvas edge, wooden stretcher, white border, margin, mat, wall, or product mockup around the portrait.
-3. COMPLETE UNCROPPED HEAD, EARS & 20% HEADROOM: NEVER crop or cut off the top of the pet's head, forehead, ears, crown/hat, or chin! Even if the uploaded pet photo is tightly cropped, reconstruct the COMPLETE head, both complete ears, and upper chest/torso in a balanced medium-wide chest-up portrait shot with 20% to 25% of open background space above the highest point of the head/ears/headwear and 15% breathing room on both sides.
-4. UNOBSTRUCTED PET FACE & EARS: Any crown, hat, helmet, or headwear from Image ${refImageIndex} must sit lightly and naturally on top of the head so the pet's eyes, muzzle, forehead markings, and natural ears remain clearly visible and true to Image 1.
-5. NATURAL ANATOMICAL PROPORTIONS, SPECIES-MATCHED PAWS & COMPLETE COSTUME FIT: Reproduce the FULL torso costume, uniform, collar, badges, jewelry, and props from Image ${refImageIndex} with realistic head-to-shoulder proportions and real fur micro-textures matching Image 1 naturally overlapping the collar, cuffs, and neckline with soft realistic contact shadows (NEVER a pasted or floating cutout head). ${speciesAnatomyRule} Never make paws oversized, bulky, splayed, mutated, or human-like hands/fingers, and never make the portrait look cartoon, 3D-rendered, or plastic.
-6. PHOTOGRAPHY SPECS: Medium-wide half-body fine-art portrait (35mm full-frame camera, 50mm portrait lens), museum-grade lighting matching Image ${refImageIndex}, crisp eye catchlights. No watermarks, no text, no borders, no frames.`;
+3. COMPLETE UNCROPPED HEAD, EARS & 20% HEADROOM: NEVER crop or cut off the top of the head, forehead, ears, crown/hat, or chin! Maintain balanced medium-wide framing with 20% open background headroom above the highest point and 15% breathing room on both sides.
+4. UNOBSTRUCTED FACES: Any headwear or props must sit naturally without hiding recognizable facial features or eyes.
+5. NATURAL ANATOMICAL PROPORTIONS & SEAMLESS FIT: Realistic head-to-shoulder proportions with soft natural contact shadows (NEVER a pasted cutout head). ${speciesAnatomyRule} Never look cartoon, plastic, or 3D-rendered.
+6. PHOTOGRAPHY SPECS: Medium-wide half-body fine-art portrait (35mm full-frame, 50mm lens), museum-grade lighting matching Image ${refImageIndex}, crisp eye catchlights. Strictly NO watermarks, NO text, NO borders, NO frames.`;
 
   const extraUserPrompt = customPrompt?.trim()
     ? `\nADDITIONAL STUDIO DIRECTION: ${customPrompt.trim()}`
@@ -633,7 +775,9 @@ async function runOpenAIFusion(
     const formData = new FormData();
     formData.append("model", editModel);
     formData.append("prompt", fusionPrompt);
-    const useLandscape = hasSecondPet && !isDuoCharacter(character);
+    const templateMeta = resolveTemplateMeta(character);
+    const useLandscape =
+      hasSecondPet && !subjectModeUsesDualSlots(templateMeta.subjectMode);
     formData.append("size", useLandscape ? "1536x1024" : "1024x1536");
     // Cost-optimized quality tier: 'medium' balances photorealism and unit cost
     formData.append("quality", "medium");
@@ -1052,7 +1196,14 @@ async function runGeminiFusion(
           ).filter((img): img is ResolvedImageData => Boolean(img))
         : [];
 
-  const isPencilPortrait = isPencilPortraitTemplate(character.id);
+  const templateMeta = resolveTemplateMeta(character);
+  const isPencilPortrait =
+    templateMeta.artMode === "pencil_graphite" ||
+    isPencilPortraitTemplate(character.id);
+  const isPureMediumNoTheme = !artModeUsesReferenceScene(templateMeta.artMode);
+  const allowsHumans = subjectModeAllowsHumans(templateMeta.subjectMode);
+  const isDualSlotVertical = subjectModeUsesDualSlots(templateMeta.subjectMode);
+
   const parts: any[] = isPencilPortrait
     ? [
         {
@@ -1083,11 +1234,43 @@ async function runGeminiFusion(
           text: `${fusionPrompt}\n\nSTRICT GRAPHITE PENCIL DRAWING RULES:\n1. Render STRICTLY as a monochrome black-and-white hand-drawn graphite & velvety charcoal pencil illustration on pure bright white textured cotton drawing paper (#FAFAFA). ZERO color anywhere — NEVER output a color photograph.\n2. Draw ONLY the pet${hasSecondPet ? "s" : ""} (completely omit any people, hands, grass, furniture, or background clutter from the original photo).\n3. Preserve 100% of the pet's exact breed, pose, eyes, nose, ears, and fur strokes with rich tonal contrast and fine hair-by-hair pencil hatching.\n4. Leave a clean, completely blank white paper margin (~18% height) at the bottom and clean white paper around the head/ears. Output a ${hasSecondPet ? "HORIZONTAL 3:2" : "VERTICAL 2:3"} full-bleed drawing with NO picture frame, NO pencils on a desk, NO text, NO letters, and NO watermark.`,
         },
       ]
-    : [
+    : isPureMediumNoTheme
+      ? [
+          {
+            text: allowsHumans
+              ? "IMAGE 1 — CUSTOMER PHOTO (PRESERVE THE EXACT PERSON(S) AND PET(S) IN THIS FINE-ART MEDIUM — NO COSTUMES, NO TEXT, NO FRAME):"
+              : "IMAGE 1 — CUSTOMER PET PHOTO (PRESERVE THE EXACT PET(S) IN THIS FINE-ART MEDIUM — NO COSTUMES, NO TEXT, NO FRAME):",
+          },
+          {
+            inlineData: {
+              mimeType: pet1Data.mimeType,
+              data: pet1Data.base64,
+            },
+          },
+          ...(pet2Data
+            ? [
+                {
+                  text: "IMAGE 2 — SECOND CUSTOMER PHOTO (COMPOSE HARMONIOUSLY TOGETHER WITH IMAGE 1 PRESERVING 100% FACIAL LIKENESS):",
+                },
+                {
+                  inlineData: {
+                    mimeType: pet2Data.mimeType,
+                    data: pet2Data.base64,
+                  },
+                },
+              ]
+            : []),
+          {
+            text: `${fusionPrompt}\n\nOutput a VERTICAL 2:3 full-bleed fine-art portrait with NO picture frame, NO border, NO text, and NO watermark.`,
+          },
+        ]
+      : [
     ...(themeData
       ? [
           {
-            text: "IMAGE 1 — BASE CHARACTER TEMPLATE TO EDIT (KEEP THIS EXACT COSTUME, ACCESSORIES, POSE, BACKGROUND SCENE, BRIGHTNESS, AND VIBRANT LIGHTING — REPLACE ONLY THE ANIMAL):",
+            text: allowsHumans
+              ? "IMAGE 1 — BASE STYLE TEMPLATE TO EDIT (KEEP THIS EXACT COMPOSITION, OUTFITS, BACKGROUND SCENE, BRIGHTNESS, AND ARTISTIC LIGHTING — REPLACE THE SAMPLE PERSON(S) AND PET(S) WITH THE CUSTOMER'S EXACT SUBJECTS):"
+              : "IMAGE 1 — BASE CHARACTER TEMPLATE TO EDIT (KEEP THIS EXACT COSTUME, ACCESSORIES, POSE, BACKGROUND SCENE, BRIGHTNESS, AND VIBRANT LIGHTING — REPLACE ONLY THE ANIMAL):",
           },
           {
             inlineData: {
@@ -1098,9 +1281,13 @@ async function runGeminiFusion(
         ]
       : []),
     {
-      text: hasSecondPet
-        ? "IMAGE 2 — CUSTOMER PET 1 (REPLACE THE ANIMAL IN IMAGE 1 WITH THIS EXACT PET AND PET 2 BELOW — COPY 100% OF THIS PET'S REAL FACE, EYES, FUR COLOR/PATTERN, NOSE, AND EARS):"
-        : "IMAGE 2 — CUSTOMER PET PHOTO (PRIMARY ANGLE — COMPLETELY REPLACE THE ANIMAL IN IMAGE 1 WITH THIS EXACT PET — COPY 100% OF THIS PET'S REAL SPECIES, FACE, EYES, FUR COLOR/PATTERN, NOSE, EARS, AND PAWS):",
+      text: allowsHumans
+        ? hasSecondPet
+          ? "IMAGE 2 — CUSTOMER PERSON PHOTO (REPLACE THE SAMPLE PERSON IN IMAGE 1 WITH THIS EXACT PERSON — PRESERVE 100% OF THEIR REAL FACE, SKIN TONE, HAIR, AND EXPRESSION):"
+          : "IMAGE 2 — CUSTOMER OWNER & PET PHOTO (REPLACE THE SAMPLE SUBJECTS IN IMAGE 1 WITH BOTH THIS EXACT PERSON AND THIS EXACT PET — PRESERVE 100% OF BOTH REAL FACES AND MARKINGS):"
+        : hasSecondPet
+          ? "IMAGE 2 — CUSTOMER PET 1 (REPLACE THE ANIMAL IN IMAGE 1 WITH THIS EXACT PET AND PET 2 BELOW — COPY 100% OF THIS PET'S REAL FACE, EYES, FUR COLOR/PATTERN, NOSE, AND EARS):"
+          : "IMAGE 2 — CUSTOMER PET PHOTO (PRIMARY ANGLE — COMPLETELY REPLACE THE ANIMAL IN IMAGE 1 WITH THIS EXACT PET — COPY 100% OF THIS PET'S REAL SPECIES, FACE, EYES, FUR COLOR/PATTERN, NOSE, EARS, AND PAWS):",
     },
     {
       inlineData: {
@@ -1124,7 +1311,9 @@ async function runGeminiFusion(
     ...(pet2Data
       ? [
           {
-            text: "IMAGE 3 — CUSTOMER PET 2 (ALSO PLACE THIS EXACT SECOND PET SIDE-BY-SIDE IN THE PORTRAIT, PRESERVING 100% OF ITS REAL FACE, FUR, AND IDENTITY):",
+            text: allowsHumans
+              ? "IMAGE 3 — CUSTOMER PET PHOTO (PLACE THIS EXACT PET IN IMAGE 1 WITH 100% REAL SPECIES, FACE, EARS, AND FUR MARKINGS):"
+              : "IMAGE 3 — CUSTOMER PET 2 (ALSO PLACE THIS EXACT SECOND PET SIDE-BY-SIDE IN THE PORTRAIT, PRESERVING 100% OF ITS REAL FACE, FUR, AND IDENTITY):",
           },
           {
             inlineData: {
@@ -1135,7 +1324,7 @@ async function runGeminiFusion(
         ]
       : []),
     {
-      text: `${fusionPrompt}\n\nSTRICT EDITING & PHOTOREALISM RULES:\n1. Edit IMAGE 1 by COMPLETELY REPLACING its animal${isDuoCharacter(character) ? "s (BOTH the LEFT and RIGHT subjects)" : ""} with the EXACT customer pet${hasSecondPet ? "s" : ""} from IMAGE 2${hasSecondPet ? " (LEFT position) and IMAGE 3 (RIGHT position)" : extraPetImages.length > 0 ? " (using the additional reference angle photos of that SAME single pet — photograph STRICTLY ONE animal)" : ""}. Zero trace of the original sample animal's face or fur may remain.\n2. Keep IMAGE 1's exact costume, jewelry/accessories, background, camera framing, brightness, and vibrant natural studio lighting — DO NOT darken the scene or add gloomy shadows.\n3. PHOTOREALISTIC DSLR FINISH & SEAMLESS BLENDING: Render as an ultra-photorealistic 50mm full-frame DSLR studio photograph (indistinguishable from a real photograph: crisp individual whiskers and fur hairs, real woven fabric texture, natural subtle film grain, shallow studio depth of field — strictly NO airbrushed, CGI, 3D-render, or digital-illustration look). Blend the pet's neck fur naturally over the collar with soft real contact shadows so it NEVER looks pasted, and keep the pet's exact natural real eye color and calm expression.\n4. Keep 100% realistic head-to-shoulders proportions and species-matched sleek, compact paws (NEVER oversized/bulky paws or bobblehead) with 20-25% headroom above the ears/hat.\n5. Output a ${hasSecondPet && !isDuoCharacter(character) ? "HORIZONTAL 3:2" : "VERTICAL 2:3"} full-bleed photograph with NO picture frame, NO border, and NO watermark.`,
+      text: `${fusionPrompt}\n\nSTRICT EDITING & PHOTOREALISM RULES:\n1. Edit IMAGE 1 by COMPLETELY REPLACING its sample ${allowsHumans ? "person(s) and pet(s)" : isDuoCharacter(character) ? "animals (BOTH the LEFT and RIGHT subjects)" : "animal"} with the EXACT customer ${allowsHumans ? "person(s) and pet(s)" : `pet${hasSecondPet ? "s" : ""}`} from IMAGE 2${hasSecondPet ? " (LEFT position) and IMAGE 3 (RIGHT position)" : extraPetImages.length > 0 ? " (using the additional reference angle photos of that SAME single pet — photograph STRICTLY ONE animal)" : ""}. Zero trace of the original sample subject may remain.\n2. Keep IMAGE 1's exact outfits, accessories, background, camera framing, brightness, and vibrant natural studio lighting — DO NOT darken the scene or add gloomy shadows.\n3. GALLERY FINISH & SEAMLESS BLENDING: Render with ultra-crisp natural texture, individual hairs/whiskers, realistic woven fabrics, natural depth of field, and soft contact shadows — NEVER pasted cutout heads or plastic CGI.\n4. Keep 100% realistic anatomical proportions with 20-25% headroom above the ears/head/headwear.\n5. Output a ${hasSecondPet && !isDualSlotVertical ? "HORIZONTAL 3:2" : "VERTICAL 2:3"} full-bleed artwork with NO picture frame, NO border, and NO watermark.`,
     },
   ];
 
@@ -1162,7 +1351,7 @@ async function runGeminiFusion(
           responseModalities: ["TEXT", "IMAGE"],
           imageConfig: {
             aspectRatio:
-              hasSecondPet && !isDuoCharacter(character) ? "3:2" : "2:3",
+              hasSecondPet && !isDualSlotVertical ? "3:2" : "2:3",
           },
         },
       }),
@@ -1520,12 +1709,20 @@ export async function runMultiModelFusionPipeline(
       : `/fusions/${knownSamplePrefix}-dog.jpg`;
   };
 
-  // DUAL ARTISTIC PROPOSAL GENERATION (OpenAI & Gemini in parallel)
-  // Generates 2 distinct options (1 by OpenAI and 1 by Gemini) without technical jargon
+  // ULTRA-FAST SINGLE PROPOSAL MODE (default, estilo Frame & Tail: ~10-14 s, 50% menor costo IA)
+  // o MODO DUAL (solo cuando se solicita explícitamente `generationMode: "dual"`).
   if (hasValidOpenAI || hasValidGemini) {
+    const generationMode: GenerationSpeedMode =
+      input.generationMode || "fast_single";
+    const templateMeta = resolveTemplateMeta(character);
+    const isPencilPortrait =
+      templateMeta.artMode === "pencil_graphite" ||
+      isPencilPortraitTemplate(character.id);
+    const usesReferenceScene = artModeUsesReferenceScene(templateMeta.artMode);
+
     onProgress?.(
       18,
-      "Analizando facciones de tu mascota y vestuario del personaje...",
+      "Analizando facciones y preparando tu composición...",
       "analyzing",
     );
 
@@ -1533,17 +1730,18 @@ export async function runMultiModelFusionPipeline(
     let sharedWardrobeDesc: string | null = null;
     let learnedCharacterHints: string | null = null;
     let sharedAssets: PrecomputedFusionAssets | undefined = undefined;
-    const isPencilPortrait = isPencilPortraitTemplate(character.id);
-    const themeSource = isPencilPortrait
+    const themeSource = !usesReferenceScene
       ? ""
       : customThemeImageUrl ||
         character.characterImageUrl ||
         character.fusionSampleUrl;
     const isCustomRef =
-      !isPencilPortrait &&
+      usesReferenceScene &&
       (Boolean(customThemeImageUrl) || character.id === "custom-reference");
     const hasDetailedCatalogDesc =
-      !isCustomRef && (character.description?.trim().length ?? 0) >= 40;
+      !isCustomRef &&
+      ((templateMeta.styleBlueprint?.length ?? 0) >= 30 ||
+        (character.description?.trim().length ?? 0) >= 40);
 
     try {
       const [pet1Data, pet2Data, themeData, extraPetRaw] = await Promise.all([
@@ -1568,8 +1766,6 @@ export async function runMultiModelFusionPipeline(
       );
       sharedAssets = { pet1Data, extraPetImages, pet2Data, themeData };
 
-      // Skip extra Vision API wardrobe extraction for catalog characters that already have a
-      // detailed description AND visual themeData attached directly to the image editors.
       const shouldExtractWardrobe = Boolean(
         themeData && (isCustomRef || !hasDetailedCatalogDesc),
       );
@@ -1580,6 +1776,7 @@ export async function runMultiModelFusionPipeline(
           pet2Data,
           hasValidOpenAI ? openaiKey : undefined,
           hasValidGemini ? geminiKey : undefined,
+          templateMeta.subjectMode,
         ),
         shouldExtractWardrobe && themeData
           ? extractWardrobeFromThemeImage(
@@ -1590,8 +1787,10 @@ export async function runMultiModelFusionPipeline(
               hasValidGemini ? geminiKey : undefined,
               isCustomRef,
             )
+          : Promise.resolve(templateMeta.styleBlueprint || null),
+        usesReferenceScene
+          ? getLearnedCharacterPromptHints(character.id).catch(() => null)
           : Promise.resolve(null),
-        getLearnedCharacterPromptHints(character.id).catch(() => null),
       ]);
 
       sharedPetFingerprint = fpResult;
@@ -1602,40 +1801,71 @@ export async function runMultiModelFusionPipeline(
     }
 
     onProgress?.(
-      35,
-      "Componiendo propuestas artísticas en el atelier...",
+      38,
+      "Revelando tu retrato artístico en alta definición...",
       "lighting",
     );
 
-    const variants: GeneratedVariant[] = [];
+    const buildArtDirectionPrompt = (
+      variantSlot: "gemini_crisp" | "openai_oil",
+    ): MultiModelFusionInput => {
+      const styleFlavor = isPencilPortrait
+        ? variantSlot === "openai_oil"
+          ? "ARTISTIC DIRECTION (CLASSIC GRAPHITE 2B/4B): Fine, delicate hand-drawn graphite pencil strokes on pure white cotton paper. Crisp hair-by-hair fur texture, luminous realistic eyes, gentle airy shading fading smoothly into clean white paper. Strictly monochrome black-and-white graphite, no text, no frame."
+          : "ARTISTIC DIRECTION (VELVET CHARCOAL & GRAPHITE GALLERY): Richer tonal depth and velvety charcoal-graphite shading with ultra-sharp whisker and eye highlights on clean bright white drawing paper, generous clean white margin at the bottom. Strictly monochrome black-and-white, no text, no frame."
+        : !usesReferenceScene
+          ? variantSlot === "openai_oil"
+            ? "ARTISTIC DIRECTION (GALLERY MASTERWORK VARIATION): Rich artisanal fine-art texture, crisp lifelike eyes, balanced luminous tones, full-bleed artwork with NO frame and NO text."
+            : "ARTISTIC DIRECTION (LUMINOUS STUDIO DETAIL): Ultra-crisp fine fur/facial detail, luminous eyes, vibrant gallery finish, full-bleed composition with NO frame and NO text."
+          : variantSlot === "openai_oil"
+            ? "ARTISTIC DIRECTION (OIL FINE ART): Preserve the EXACT brightness, vibrant color palette, lighting, costume, and background scene of the character reference image — strictly do NOT darken the image or add heavy shadows. Render with rich classic museum oil-painting brushwork and natural lifelike fur depth."
+            : "ARTISTIC DIRECTION (CRISP STUDIO DETAIL): Preserve the EXACT brightness, luminous ambient lighting, vibrant color palette, costume, and background scene of the character reference image — strictly NO dark/chiaroscuro mood and NO darkening of the background. Emphasize ultra-crisp fine detail in the eyes, whiskers, and fur texture with a clean, vibrant gallery finish and full-bleed edge-to-edge composition (strictly NO frames, NO canvas borders, NO walls).";
 
-    // Run both artistic proposals concurrently using OpenAI (`gpt-image-1.5` with `input_fidelity: "high"`)
-    // so both proposals use the exact character blueprint + real customer pet face and preserve the
-    // original brightness/colors of the character image (with automatic Gemini fallback if OpenAI fails).
-    const proposal1Input: MultiModelFusionInput = {
-      ...input,
-      customPrompt: [
-        input.customPrompt?.trim(),
-        isPencilPortrait ? null : learnedCharacterHints,
-        isPencilPortrait
-          ? "ARTISTIC DIRECTION (PROPOSAL 1 — CLASSIC GRAPHITE 2B/4B): Fine, delicate hand-drawn graphite pencil strokes on pure white cotton paper. Crisp hair-by-hair fur texture, luminous realistic eyes, gentle airy shading fading smoothly into clean white paper. Strictly monochrome black-and-white graphite, no text, no frame."
-          : "ARTISTIC DIRECTION (PROPOSAL 1 - OIL FINE ART): Preserve the EXACT brightness, vibrant color palette, lighting, costume, and background scene of the character reference image — strictly do NOT darken the image or add heavy shadows. Render with rich classic museum oil-painting brushwork and natural lifelike fur depth.",
-      ]
-        .filter(Boolean)
-        .join("\n"),
+      return {
+        ...input,
+        customPrompt: [
+          input.customPrompt?.trim(),
+          usesReferenceScene ? learnedCharacterHints : null,
+          styleFlavor,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      };
     };
 
-    const proposal2Input: MultiModelFusionInput = {
-      ...input,
-      customPrompt: [
-        input.customPrompt?.trim(),
-        isPencilPortrait ? null : learnedCharacterHints,
-        isPencilPortrait
-          ? "ARTISTIC DIRECTION (PROPOSAL 2 — VELVET CHARCOAL & GRAPHITE GALLERY): Richer tonal depth and velvety charcoal-graphite shading with ultra-sharp whisker and eye highlights on clean bright white drawing paper, generous clean white margin at the bottom. Strictly monochrome black-and-white, no text, no frame."
-          : "ARTISTIC DIRECTION (PROPOSAL 2 - CRISP STUDIO DETAIL): Preserve the EXACT brightness, luminous ambient lighting, vibrant color palette, costume, and background scene of the character reference image — strictly NO dark/chiaroscuro mood and NO darkening of the background. Emphasize ultra-crisp fine detail in the eyes, whiskers, and fur texture with a clean, vibrant gallery finish and full-bleed edge-to-edge composition (strictly NO frames, NO canvas borders, NO walls).",
-      ]
-        .filter(Boolean)
-        .join("\n"),
+    const proposal1Input = buildArtDirectionPrompt("openai_oil");
+    const proposal2Input = buildArtDirectionPrompt("gemini_crisp");
+
+    const runOpenAiGenerator = async (
+      attemptInput: MultiModelFusionInput,
+      retryCtx?: { excludeModelId?: string; isRefusalRetry?: boolean },
+    ) => {
+      const res = await runOpenAIFusion(
+        attemptInput,
+        character,
+        openaiKey,
+        undefined,
+        sharedPetFingerprint,
+        sharedWardrobeDesc,
+        sharedAssets,
+        retryCtx?.excludeModelId ? [retryCtx.excludeModelId] : undefined,
+      );
+      void recordAiImageSpend("openai", 1);
+      return res;
+    };
+
+    const runGeminiGenerator = async (attemptInput: MultiModelFusionInput) => {
+      const res = await runGeminiFusion(
+        attemptInput,
+        character,
+        geminiKey,
+        openaiKey,
+        sharedPetFingerprint,
+        sharedWardrobeDesc,
+        sharedAssets,
+      );
+      void recordAiImageSpend("gemini", 1);
+      return res;
     };
 
     const runWithQualityGuard = async (
@@ -1649,10 +1879,18 @@ export async function runMultiModelFusionPipeline(
         providerModelId?: string;
       }>,
       label: string,
+      fallbackGenerator?: (
+        attemptInput: MultiModelFusionInput,
+      ) => Promise<{
+        imageUrl: string;
+        modelUsed: string;
+        providerModelId?: string;
+      }>,
     ): Promise<{
       imageUrl: string;
       modelUsed: string;
       providerModelId?: string;
+      usedFallbackProvider?: boolean;
       qualityScore?: number;
       qualityBreakdown?: QualityBreakdown;
       wasAutoRetried?: boolean;
@@ -1669,6 +1907,8 @@ export async function runMultiModelFusionPipeline(
         geminiKey,
         characterName: character.name,
         isPencilPortrait,
+        subjectMode: templateMeta.subjectMode,
+        artMode: templateMeta.artMode,
       });
 
       if (!eval1) {
@@ -1689,8 +1929,6 @@ export async function runMultiModelFusionPipeline(
         };
       }
 
-      // Auto-reintento inteligente (máx. 1 vez): si el modelo devolvió una tarjeta de rechazo/inválida,
-      // cambiamos inmediatamente al siguiente modelo disponible y descartamos la imagen inválida.
       console.info(
         `[AI Quality Judge] ${label} scored ${eval1.score}/10 (refusal=${eval1.isRefusalOrTextCard}) — auto-retrying with correction: ${eval1.correctionNote}`,
       );
@@ -1706,7 +1944,7 @@ export async function runMultiModelFusionPipeline(
           customPrompt: isFirstUnusable
             ? isPencilPortrait
               ? "Create a hyper-realistic, strictly monochrome black-and-white graphite and charcoal pencil drawing of this exact pet on clean bright white textured cotton paper. Preserve the pet's exact pose, eyes, ears, and fur strokes. Pure white background, NO color, NO costumes, NO text, NO letters, NO frame."
-              : "Create a classic warm museum oil painting portrait of this beloved pet wearing the festive traditional costume and background scenery. Pure artistic pet portrait, no text, no icons."
+              : "Create a classic warm museum fine-art portrait preserving 100% of the uploaded subject's exact facial likeness and matching the template style cleanly. Pure artistic portrait, no text, no icons, no frame."
             : [
                 baseInput.customPrompt?.trim(),
                 `ART STUDIO REFINEMENT NOTE: ${eval1.correctionNote}`,
@@ -1715,10 +1953,16 @@ export async function runMultiModelFusionPipeline(
                 .join("\n"),
         };
 
-        const second = await generator(retryInput, {
-          excludeModelId: isFirstUnusable ? first.providerModelId : undefined,
-          isRefusalRetry: isFirstUnusable,
-        });
+        const useFallback = Boolean(fallbackGenerator && (isFirstUnusable || eval1.score < 5.5));
+        const second = useFallback
+          ? await fallbackGenerator!(retryInput)
+          : await generator(retryInput, {
+              excludeModelId: isFirstUnusable
+                ? first.providerModelId
+                : undefined,
+              isRefusalRetry: isFirstUnusable,
+            });
+
         const eval2 = await evaluatePortraitQuality({
           pet1Data: sharedAssets.pet1Data,
           themeData: sharedAssets.themeData,
@@ -1726,6 +1970,8 @@ export async function runMultiModelFusionPipeline(
           geminiKey,
           characterName: character.name,
           isPencilPortrait,
+          subjectMode: templateMeta.subjectMode,
+          artMode: templateMeta.artMode,
         });
 
         const isSecondUnusable = Boolean(
@@ -1752,13 +1998,13 @@ export async function runMultiModelFusionPipeline(
         if (isFirstUnusable || !eval2 || eval2.score >= eval1.score) {
           return {
             ...second,
+            usedFallbackProvider: useFallback,
             qualityScore: eval2?.score ?? (isFirstUnusable ? 8 : eval1.score),
             qualityBreakdown: eval2?.breakdown ?? eval1.breakdown,
             wasAutoRetried: true,
           };
         }
 
-        // Si el primer intento tuvo mejor nota que el reintento, conservar el mejor
         return {
           ...first,
           qualityScore: eval1.score,
@@ -1782,131 +2028,227 @@ export async function runMultiModelFusionPipeline(
       }
     };
 
-    // Arquitectura 1 propuesta = 1 proveedor en paralelo:
-    // Propuesta 1: OpenAI (auto-descubrimiento) | Propuesta 2: Google Gemini (auto-descubrimiento)
-    const [openaiResult, geminiResult] = await Promise.allSettled([
-      hasValidOpenAI
-        ? runWithQualityGuard(
-            proposal1Input,
-            async (attemptInput, retryCtx) => {
-              const res = await runOpenAIFusion(
-                attemptInput,
-                character,
-                openaiKey,
-                undefined,
-                sharedPetFingerprint,
-                sharedWardrobeDesc,
-                sharedAssets,
-                retryCtx?.excludeModelId
-                  ? [retryCtx.excludeModelId]
-                  : undefined,
-              );
-              void recordAiImageSpend("openai", 1);
-              return res;
-            },
-            "Propuesta 1 (OpenAI)",
-          )
-        : Promise.reject(new Error("OpenAI no configurado")),
-      hasValidGemini
-        ? runWithQualityGuard(
-            proposal2Input,
-            async (attemptInput) => {
-              const res = await runGeminiFusion(
-                attemptInput,
-                character,
-                geminiKey,
-                openaiKey,
-                sharedPetFingerprint,
-                sharedWardrobeDesc,
-                sharedAssets,
-              );
-              void recordAiImageSpend("gemini", 1);
-              return res;
-            },
-            "Propuesta 2 (Gemini)",
-          )
-        : Promise.reject(new Error("Gemini no configurado")),
-    ]);
+    const variants: GeneratedVariant[] = [];
 
-    if (openaiResult.status === "fulfilled") {
-      variants.push({
-        id: "variant-1",
-        provider: "openai",
-        providerTitle: "Propuesta 1 · Óleo Fine Art",
-        modelUsed: "Técnica Óleo Bellas Artes",
-        imageUrl: openaiResult.value.imageUrl,
-        executionSeconds: parseFloat(
-          ((Date.now() - startTime) / 1000).toFixed(2),
-        ),
-        qualityScore: openaiResult.value.qualityScore,
-        qualityBreakdown: openaiResult.value.qualityBreakdown,
-        wasAutoRetried: openaiResult.value.wasAutoRetried,
-      });
-      void recordIntegrationSuccess("openai", {
-        activeModel: openaiResult.value.providerModelId,
-      });
-    } else {
-      const errObj = (openaiResult as PromiseRejectedResult).reason;
-      const reason =
-        errObj?.message || String(errObj || "Error en OpenAI");
-      console.warn("[OpenAI Proposal 1 Error]:", errObj?.stack || reason);
-      if (hasValidOpenAI) {
-        void reportAiProviderDegradation({ provider: "openai", reason });
-      }
-    }
+    if (generationMode === "fast_single") {
+      // Modo Ultra-Rápido (~10-14 s): prioriza Gemini Image (más veloz) o el proveedor solicitado
+      // (ej. OpenAI cuando el cliente pide "Probar otra variación"), con failover automático al otro motor.
+      const primaryProvider: "gemini" | "openai" =
+        input.preferredProvider === "openai" && hasValidOpenAI
+          ? "openai"
+          : input.preferredProvider === "gemini" && hasValidGemini
+            ? "gemini"
+            : hasValidGemini
+              ? "gemini"
+              : "openai";
+      const secondaryProvider: "gemini" | "openai" | null =
+        primaryProvider === "gemini"
+          ? hasValidOpenAI
+            ? "openai"
+            : null
+          : hasValidGemini
+            ? "gemini"
+            : null;
 
-    if (geminiResult.status === "fulfilled") {
-      variants.push({
-        id: "variant-2",
-        provider: "gemini",
-        providerTitle: "Propuesta 2 · Detalle y Luminosidad",
-        modelUsed: "Técnica Detalle de Estudio",
-        imageUrl: geminiResult.value.imageUrl,
-        executionSeconds: parseFloat(
-          ((Date.now() - startTime) / 1000).toFixed(2),
-        ),
-        qualityScore: geminiResult.value.qualityScore,
-        qualityBreakdown: geminiResult.value.qualityBreakdown,
-        wasAutoRetried: geminiResult.value.wasAutoRetried,
-      });
-      void recordIntegrationSuccess("gemini", {
-        activeModel: geminiResult.value.providerModelId,
-      });
-    } else {
-      const errObj = (geminiResult as PromiseRejectedResult).reason;
-      const reason =
-        errObj?.message || String(errObj || "Error en Gemini");
-      console.warn("[Gemini Proposal 2 Error]:", errObj?.stack || reason);
-      if (hasValidGemini) {
-        void reportAiProviderDegradation({ provider: "gemini", reason });
-      }
-    }
+      const variantIdx = Math.max(1, input.variationIndex || 1);
+      const variantId = `variant-${variantIdx}`;
 
-    // Entregar exclusivamente las propuestas reales generadas por los modelos que respondieron
-    // (sin duplicar propuestas si un modelo falló o agotó cuota).
-    if (variants.length >= 1) {
-      const count = variants.length;
-      onProgress?.(
-        92,
-        count > 1
-          ? `¡${count} propuestas artísticas listas! Preparando vista previa...`
-          : "¡Retrato listo! Preparando vista previa...",
-        "finishing",
-      );
-      const executionSeconds = parseFloat(
-        ((Date.now() - startTime) / 1000).toFixed(2),
-      );
-      return {
-        outputImageUrl: variants[0].imageUrl,
-        hdOutputImageUrl: variants[0].imageUrl,
-        executionSeconds,
-        providerUsed: variants[0].provider,
-        modelUsed:
-          count > 1
-            ? `Composición Multi-Modelo (${count} propuestas)`
-            : variants[0].modelUsed,
-        variants,
+      const attemptProvider = async (prov: "gemini" | "openai") => {
+        const isGemini = prov === "gemini";
+        const baseInput = isGemini ? proposal2Input : proposal1Input;
+        const primaryGen = isGemini ? runGeminiGenerator : runOpenAiGenerator;
+        const fallbackGen =
+          secondaryProvider && secondaryProvider !== prov
+            ? secondaryProvider === "gemini"
+              ? runGeminiGenerator
+              : runOpenAiGenerator
+            : undefined;
+        const out = await runWithQualityGuard(
+          baseInput,
+          primaryGen,
+          `Propuesta ${variantIdx} (${isGemini ? "Gemini" : "OpenAI"})`,
+          fallbackGen,
+        );
+        const actualProv: "gemini" | "openai" = out.usedFallbackProvider && secondaryProvider
+          ? secondaryProvider
+          : prov;
+        void recordIntegrationSuccess(actualProv, {
+          activeModel: out.providerModelId,
+        });
+        return { out, actualProv };
       };
+
+      let succeeded: {
+        out: Awaited<ReturnType<typeof runWithQualityGuard>>;
+        actualProv: "gemini" | "openai";
+      } | null = null;
+
+      try {
+        succeeded = await attemptProvider(primaryProvider);
+      } catch (primaryErr: any) {
+        const reason =
+          primaryErr?.message || String(primaryErr || "Error en proveedor primario");
+        console.warn(`[FastSingle ${primaryProvider} Error]:`, reason);
+        void reportAiProviderDegradation({ provider: primaryProvider, reason });
+
+        if (secondaryProvider) {
+          onProgress?.(
+            55,
+            "Aplicando motor artístico de respaldo para asegurar máxima calidad...",
+            "inpainting",
+          );
+          try {
+            succeeded = await attemptProvider(secondaryProvider);
+          } catch (secondaryErr: any) {
+            const secReason =
+              secondaryErr?.message || String(secondaryErr || "Error en respaldo");
+            console.warn(`[FastSingle ${secondaryProvider} Error]:`, secReason);
+            void reportAiProviderDegradation({
+              provider: secondaryProvider,
+              reason: secReason,
+            });
+          }
+        }
+      }
+
+      if (succeeded) {
+        const { out, actualProv } = succeeded;
+        const executionSeconds = parseFloat(
+          ((Date.now() - startTime) / 1000).toFixed(2),
+        );
+        const titleLabel =
+          actualProv === "openai"
+            ? `Propuesta ${variantIdx} · Óleo Fine Art`
+            : `Propuesta ${variantIdx} · Detalle y Luminosidad`;
+        const modelLabel =
+          actualProv === "openai"
+            ? "Técnica Óleo Bellas Artes"
+            : "Técnica Detalle de Estudio";
+
+        variants.push({
+          id: variantId,
+          provider: actualProv,
+          providerTitle: titleLabel,
+          modelUsed: modelLabel,
+          imageUrl: out.imageUrl,
+          executionSeconds,
+          qualityScore: out.qualityScore,
+          qualityBreakdown: out.qualityBreakdown,
+          wasAutoRetried: out.wasAutoRetried,
+        });
+
+        onProgress?.(
+          92,
+          "¡Retrato listo! Preparando vista previa...",
+          "finishing",
+        );
+
+        return {
+          outputImageUrl: variants[0].imageUrl,
+          hdOutputImageUrl: variants[0].imageUrl,
+          executionSeconds,
+          providerUsed: actualProv,
+          modelUsed: modelLabel,
+          variants,
+        };
+      }
+    } else {
+      // MODO DUAL (compatibilidad explícita: OpenAI + Gemini en paralelo)
+      const [openaiResult, geminiResult] = await Promise.allSettled([
+        hasValidOpenAI
+          ? runWithQualityGuard(
+              proposal1Input,
+              runOpenAiGenerator,
+              "Propuesta 1 (OpenAI)",
+            )
+          : Promise.reject(new Error("OpenAI no configurado")),
+        hasValidGemini
+          ? runWithQualityGuard(
+              proposal2Input,
+              runGeminiGenerator,
+              "Propuesta 2 (Gemini)",
+            )
+          : Promise.reject(new Error("Gemini no configurado")),
+      ]);
+
+      if (openaiResult.status === "fulfilled") {
+        variants.push({
+          id: "variant-1",
+          provider: "openai",
+          providerTitle: "Propuesta 1 · Óleo Fine Art",
+          modelUsed: "Técnica Óleo Bellas Artes",
+          imageUrl: openaiResult.value.imageUrl,
+          executionSeconds: parseFloat(
+            ((Date.now() - startTime) / 1000).toFixed(2),
+          ),
+          qualityScore: openaiResult.value.qualityScore,
+          qualityBreakdown: openaiResult.value.qualityBreakdown,
+          wasAutoRetried: openaiResult.value.wasAutoRetried,
+        });
+        void recordIntegrationSuccess("openai", {
+          activeModel: openaiResult.value.providerModelId,
+        });
+      } else {
+        const errObj = (openaiResult as PromiseRejectedResult).reason;
+        const reason =
+          errObj?.message || String(errObj || "Error en OpenAI");
+        console.warn("[OpenAI Proposal 1 Error]:", errObj?.stack || reason);
+        if (hasValidOpenAI) {
+          void reportAiProviderDegradation({ provider: "openai", reason });
+        }
+      }
+
+      if (geminiResult.status === "fulfilled") {
+        variants.push({
+          id: "variant-2",
+          provider: "gemini",
+          providerTitle: "Propuesta 2 · Detalle y Luminosidad",
+          modelUsed: "Técnica Detalle de Estudio",
+          imageUrl: geminiResult.value.imageUrl,
+          executionSeconds: parseFloat(
+            ((Date.now() - startTime) / 1000).toFixed(2),
+          ),
+          qualityScore: geminiResult.value.qualityScore,
+          qualityBreakdown: geminiResult.value.qualityBreakdown,
+          wasAutoRetried: geminiResult.value.wasAutoRetried,
+        });
+        void recordIntegrationSuccess("gemini", {
+          activeModel: geminiResult.value.providerModelId,
+        });
+      } else {
+        const errObj = (geminiResult as PromiseRejectedResult).reason;
+        const reason =
+          errObj?.message || String(errObj || "Error en Gemini");
+        console.warn("[Gemini Proposal 2 Error]:", errObj?.stack || reason);
+        if (hasValidGemini) {
+          void reportAiProviderDegradation({ provider: "gemini", reason });
+        }
+      }
+
+      if (variants.length >= 1) {
+        const count = variants.length;
+        onProgress?.(
+          92,
+          count > 1
+            ? `¡${count} propuestas artísticas listas! Preparando vista previa...`
+            : "¡Retrato listo! Preparando vista previa...",
+          "finishing",
+        );
+        const executionSeconds = parseFloat(
+          ((Date.now() - startTime) / 1000).toFixed(2),
+        );
+        return {
+          outputImageUrl: variants[0].imageUrl,
+          hdOutputImageUrl: variants[0].imageUrl,
+          executionSeconds,
+          providerUsed: variants[0].provider,
+          modelUsed:
+            count > 1
+              ? `Composición Multi-Modelo (${count} propuestas)`
+              : variants[0].modelUsed,
+          variants,
+        };
+      }
     }
   }
 

@@ -1,7 +1,7 @@
 import dynamic from "next/dynamic";
 import Header from "@/components/Header";
 import BannerCarousel from "@/components/BannerCarousel";
-import HomeProductsStripSection from "@/components/HomeProductsStripSection";
+import { HomeAudienceCategoryStrip } from "@/components/HomeAudienceCategoryStrip";
 import StyleSelectionSection from "@/components/StyleSelectionSection";
 import HomeFinalCtaSection from "@/components/HomeFinalCtaSection";
 import HomePaymentMethodsSection from "@/components/HomePaymentMethodsSection";
@@ -273,6 +273,11 @@ function toLeanHomeCharacter(char: FamousCharacter): FamousCharacter {
     prompt: "",
     negativePrompt: "",
     isAvailable: char.isAvailable,
+    subjectMode: char.subjectMode,
+    artMode: char.artMode,
+    audienceTags: char.audienceTags,
+    isFeatured: char.isFeatured,
+    isNew: char.isNew,
   };
 }
 
@@ -423,61 +428,60 @@ export default async function Home() {
         }
       />
 
-      {/* 1B. Tira compacta de los 4 formatos oficiales (estilo Crown & Paw · 0 KB JS cliente) */}
-      <HomeProductsStripSection
+      {/* 1B. Barra circular "¿Quién sale en el cuadro?" (estilo Frame & Tail · menos scroll en móvil) */}
+      <HomeAudienceCategoryStrip
+        showSeeAllLink
         items={[
           {
-            slug: "cuadros-personalizados",
-            href: "/products/cuadros-personalizados",
-            title: "Estilos Personalizados",
-            subtitle: "1 mascota · 30+ personajes icónicos",
-            badge: "Más elegido",
-            badgeTone: "featured",
+            id: "bestsellers",
+            label: "Más vendidos",
+            sublabel: `Desde S/ ${wallArtEffectiveFromPrice}`,
             imageSrc: "/images/services/estilos-personalizados.jpg",
-            imageAlt: "Estilos Personalizados de mascotas en lienzo Apolena",
-            fromPricePen: wallArtEffectiveFromPrice,
-            originalFromPricePen: wallArtOriginalFromPrice,
-            promoBadgeLabel: wallArtPromo?.badgeLabel || null,
+            imageAlt: "Los cuadros personalizados más vendidos de Apolena",
+            href: "/products?collection=bestsellers",
+            badge: "Top",
           },
           {
-            slug: "cuadros-duo",
-            href: "/products/cuadros-duo",
-            title: "Cuadros Dúo",
-            subtitle: "2 mascotas juntas · Elige su lado",
-            badge: "2 Mascotas",
-            badgeTone: "duo",
+            id: "single-pet",
+            label: "1 Mascota",
+            sublabel: "30+ estilos",
+            imageSrc: "/images/quienes-somos/perro-policia.jpg",
+            imageAlt: "Estilos personalizados para 1 mascota",
+            href: "/products?product=cuadros_personalizados",
+          },
+          {
+            id: "duo-pets",
+            label: "2 Mascotas",
+            sublabel: `Desde S/ ${duoEffectiveFromPrice}`,
             imageSrc: "/images/services/cuadros-duo.webp",
-            imageAlt: "Cuadro Dúo de dos mascotas juntas Apolena",
-            fromPricePen: duoEffectiveFromPrice,
-            originalFromPricePen: duoOriginalFromPrice,
-            promoBadgeLabel: duoPromo?.badgeLabel || null,
+            imageAlt: "Cuadros Dúo de dos mascotas juntas",
+            href: "/products/cuadros-duo",
+            badge: "Dúo",
           },
           {
-            slug: "retrato-a-lapiz",
-            href: "/products/retrato-a-lapiz",
-            title: "Retrato a Lápiz",
-            subtitle: "Grafito fiel + dedicatoria gratis",
-            badge: "Nuevo",
-            badgeTone: "new",
+            id: "pencil",
+            label: "Retrato a Lápiz",
+            sublabel: `Desde S/ ${pencilEffectiveFromPrice}`,
             imageSrc: "/images/services/retrato-a-lapiz.webp",
-            imageAlt: "Retrato a Lápiz grafito hiperrealista de mascota Apolena",
-            fromPricePen: pencilEffectiveFromPrice,
-            originalFromPricePen: pencilOriginalFromPrice,
-            promoBadgeLabel: pencilPromo?.badgeLabel || null,
+            imageAlt: "Retrato a lápiz grafito con dedicatoria",
+            href: "/products/retrato-a-lapiz",
+            badge: "Fine Art",
           },
           {
-            slug: "fotolienzo",
-            href: "/products/fotolienzo",
-            title: "Fotolienzo",
-            subtitle: "Tu foto original en canvas 300 DPI",
-            badge: "Tu foto",
-            badgeTone: "classic",
+            id: "fotolienzo",
+            label: "Tu Foto Real",
+            sublabel: `Desde S/ ${fotolienzoEffectiveFromPrice}`,
             imageSrc: "/images/services/fotolienzo.jpg",
-            imageAlt: "Fotolienzo personalizado con foto original Apolena",
-            imageObjectPosition: "object-top",
-            fromPricePen: fotolienzoEffectiveFromPrice,
-            originalFromPricePen: fotolienzoOriginalFromPrice,
-            promoBadgeLabel: fotolienzoPromo?.badgeLabel || null,
+            imageAlt: "Fotolienzo con tu foto original en canvas 300 DPI",
+            href: "/products/fotolienzo",
+          },
+          {
+            id: "all",
+            label: "Ver todos",
+            sublabel: "Catálogo completo",
+            imageSrc: "/images/characters/duo/duo-dinastia-inca.webp",
+            imageAlt: "Explorar todo el catálogo de cuadros Apolena",
+            href: "/products",
           },
         ]}
       />

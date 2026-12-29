@@ -1,6 +1,12 @@
 import type { FamousCharacter } from "@/data/characters";
 import { inferCharacterCategory } from "@/lib/character-categories";
 import { resolveHomeCarouselVariantGallery } from "@/lib/character-variants";
+import {
+  resolveTemplateMeta,
+  type ArtTechniqueMode,
+  type AudienceCategoryId,
+  type SubjectMode,
+} from "@/lib/studio-templates";
 
 export type HomeUnifiedItemKind =
   | "cuadros_personalizados"
@@ -40,6 +46,9 @@ export interface HomeUnifiedCatalogItem {
   badgeTone: "popular" | "duo" | "new" | "classic" | null;
   imageObjectPosition: "object-top" | "object-center";
   petCounts: CatalogPetCountOption[];
+  subjectMode?: SubjectMode;
+  artMode?: ArtTechniqueMode;
+  audienceTags?: AudienceCategoryId[];
   isNew: boolean;
   isPopular: boolean;
   popularityOrder: number;
@@ -98,23 +107,55 @@ function toWallArtItem(
     name: char.name,
     universe: char.universe,
   });
+  const meta = resolveTemplateMeta(char);
+  const subtitleSubject =
+    meta.subjectMode === "owner_pet"
+      ? "Dueño + mascota"
+      : meta.subjectMode === "couple_pet"
+        ? "Pareja + mascota"
+        : meta.subjectMode === "multi_pets"
+          ? "1 o más mascotas"
+          : "1 mascota";
+  const computedPetCounts: CatalogPetCountOption[] =
+    meta.subjectMode === "multi_pets"
+      ? ["1", "2", "3+"]
+      : meta.subjectMode === "duo_pets"
+        ? ["2"]
+        : ["1"];
   return {
     id: `wallart:${char.id}`,
     kind: "cuadros_personalizados",
     title: char.name,
-    subtitle: `1 mascota · ${category}`,
+    subtitle: `${subtitleSubject} · ${category}`,
     category,
     href: `/products/cuadros-personalizados?character=${encodeURIComponent(char.id)}&step=2`,
     primaryImage,
     extraVariantImages,
     fromPricePen: price.fromPricePen,
     originalFromPricePen: normalizeOriginalPrice(price),
-    badgeText: idx < 3 ? "Más pedido" : null,
-    badgeTone: idx < 3 ? "popular" : null,
+    badgeText: meta.isNew
+      ? "Nuevo"
+      : meta.subjectMode === "owner_pet"
+        ? "Dueño + Mascota"
+        : meta.subjectMode === "couple_pet"
+          ? "Pareja + Mascota"
+          : idx < 3 || meta.isFeatured
+            ? "Más pedido"
+            : null,
+    badgeTone: meta.isNew
+      ? "new"
+      : meta.subjectMode === "owner_pet" || meta.subjectMode === "couple_pet"
+        ? "duo"
+        : idx < 3 || meta.isFeatured
+          ? "popular"
+          : null,
     imageObjectPosition: "object-top",
-    petCounts: ["1"],
-    isNew: false,
-    isPopular: idx < 6,
+    petCounts: computedPetCounts,
+    subjectMode: meta.subjectMode,
+    artMode: meta.artMode,
+    audienceTags: meta.audienceTags,
+    isNew: meta.isNew,
+    isPopular: idx < 6 || meta.isFeatured,
     popularityOrder: idx,
     searchText: normalizeCatalogSearchText(
       [
@@ -123,7 +164,11 @@ function toWallArtItem(
         char.characterTitle,
         char.universe,
         char.description,
-        "estilos personalizados cuadro lienzo 1 mascota",
+        meta.subjectMode,
+        meta.artMode,
+        meta.audienceTags.join(" "),
+        subtitleSubject,
+        "estilos personalizados cuadro lienzo mascota",
       ]
         .filter(Boolean)
         .join(" "),

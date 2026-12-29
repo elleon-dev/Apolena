@@ -7,39 +7,26 @@ import {
 } from "@/lib/character-engagement";
 import { getCharacterShowcaseMap } from "@/lib/character-showcase";
 import { parseCharacterVariantUrls } from "@/lib/character-variants";
+import { inferCharacterCategory } from "@/lib/character-categories";
+import {
+  resolveTemplateMeta,
+  subjectModeUsesDualSlots,
+} from "@/lib/studio-templates";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   if (isDatabaseConfigured()) {
     try {
-      const [rows, engagementMap, pinnedSlugs, lifestyleRows, showcaseMap] =
-        await Promise.all([
-          prisma.characterTemplate.findMany({
-            where: { is_available: true },
-            orderBy: [{ created_at: "desc" }],
-          }),
-          getCharacterEngagementStats(),
-          getCharacterManualOrder(),
-          prisma
-            .$queryRaw<
-              Array<{ slug: string; lifestyle_preview_url: string | null }>
-            >`SELECT slug, lifestyle_preview_url FROM character_templates`
-            .catch(
-              () =>
-                [] as Array<{
-                  slug: string;
-                  lifestyle_preview_url: string | null;
-                }>,
-            ),
-          getCharacterShowcaseMap(),
-        ]);
-      const lifestyleMap = new Map(
-        lifestyleRows.map((row) => [
-          row.slug,
-          row.lifestyle_preview_url || "",
-        ]),
-      );
+      const [rows, engagementMap, pinnedSlugs, showcaseMap] = await Promise.all([
+        prisma.characterTemplate.findMany({
+          where: { is_available: true },
+          orderBy: [{ position: "asc" }, { created_at: "desc" }],
+        }),
+        getCharacterEngagementStats(),
+        getCharacterManualOrder(),
+        getCharacterShowcaseMap(),
+      ]);
       const sortedRows = sortCharactersByPriority(
         rows.map((c) => ({ ...c, id: c.slug, createdAt: c.created_at })),
         engagementMap,
@@ -50,13 +37,23 @@ export async function GET() {
         fromDatabase: true,
         count: sortedRows.length,
         templates: sortedRows.map((c) => {
-          const variantUrls = parseCharacterVariantUrls(
-            c.lifestyle_preview_url || lifestyleMap.get(c.slug) || "",
-          );
-          return {
+          const variantUrls = parseCharacterVariantUrls(c.lifestyle_preview_url);
+          const rawSlotLabels =
+            c.slot_labels &&
+            typeof c.slot_labels === "object" &&
+            !Array.isArray(c.slot_labels)
+              ? (c.slot_labels as { left?: string; right?: string })
+              : undefined;
+          const base = {
             id: c.slug,
             name: c.name,
             characterTitle: c.character_title || "",
+            category: inferCharacterCategory({
+              category: c.category,
+              slug: c.slug,
+              name: c.name,
+              universe: c.universe,
+            }),
             universe: c.universe,
             description: c.description || "",
             characterImageUrl: c.character_image_url,
@@ -73,6 +70,27 @@ export async function GET() {
             prompt: c.prompt || "",
             negativePrompt: c.negative_prompt || "",
             isAvailable: c.is_available,
+            subjectMode: c.subject_mode as any,
+            artMode: c.art_mode as any,
+            audienceTags: c.audience_tags as any,
+            priceTier: c.price_tier as any,
+            supportsPetName: c.supports_pet_name,
+            supportsDedication: c.supports_dedication,
+            slotLabels: rawSlotLabels
+              ? {
+                  left: rawSlotLabels.left || "Izquierda",
+                  right: rawSlotLabels.right || "Derecha",
+                }
+              : undefined,
+            styleBlueprint: c.style_blueprint || "",
+            isFeatured: c.is_featured,
+            isNew: c.is_new,
+          };
+          const meta = resolveTemplateMeta(base);
+          return {
+            ...base,
+            ...meta,
+            petSlots: subjectModeUsesDualSlots(meta.subjectMode) ? 2 : 1,
           };
         }),
       });

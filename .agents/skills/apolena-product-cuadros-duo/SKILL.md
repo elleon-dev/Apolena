@@ -53,8 +53,8 @@ Portada de servicio: `public/images/services/cuadros-duo.webp`.
      - `⇄ Invertir lados (Izq ↔ Der)`.
      - También incluye la acción rápida `Separar y recortar por lado` (usa `PetPhotoCropModal`) si el cliente desea recortar cada mascota individualmente.
 3. **Paso 3 — Personalizar y Ordenar:**
-   - Reutiliza `CanvasStagePreview` (desktop) y `MobileFotolienzoAppShell` (`productType="cuadros_duo"` en mobile), además de `SizeSelectorGrid`, `FrameSelectorList`, `FramePreviewModal`, `PetInscriptionCard`, `OrderSummaryCard`, `LeadEmailGateModal`, `PostAddToCartModal` y `SocialShareModal`.
-   - Permite alternar entre **Propuesta 1** y **Propuesta 2** (motores OpenAI y Gemini en paralelo).
+   - Reutiliza `CanvasStagePreview` (desktop) y `MobileFotolienzoAppShell` (`productType="cuadros_duo"` en mobile), además de `SizeSelectorGrid`, `FrameSelectorList`, `FramePreviewModal`, `PetInscriptionCard`, `OrderSummaryCard`, `LeadEmailGateModal`, `PostAddToCartModal`, `SocialShareModal`, `StudioFormatBar` y `ProposalVariationBar`.
+   - Generación inicial en **Modo Ultra-Rápido** (`1 propuesta` en ~10–14 s) + botón bajo demanda **"Probar otra variación"** (`POST /api/jobs/[id]/variation`, alternando Gemini ↔ OpenAI hasta 3 variaciones sin perder la anterior). Hidrata foto de sesión (`studio-photo-cache.ts`).
 
 ---
 

@@ -91,25 +91,17 @@ export async function resolveSourceToBuffer(source: string): Promise<Buffer> {
  * the preview to web resolution (max 860px, JPEG q=80) so the browser never
  * receives the clean 300 DPI master file during studio preview.
  */
-export async function burnServerSideWatermark(
-  sourceImageUrl: string,
-): Promise<string> {
-  try {
-    const srcBuffer = await resolveSourceToBuffer(sourceImageUrl);
-    const baseImage = sharp(srcBuffer);
-    const meta = await baseImage.metadata();
+interface CachedWatermarkAssets {
+  logoDataUri: string;
+  tileTextDataUri: string;
+  footerTextDataUri: string;
+}
 
-    const origW = meta.width || 1024;
-    const origH = meta.height || 1536;
+let cachedWatermarkAssetsPromise: Promise<CachedWatermarkAssets> | null = null;
 
-    const maxPreviewDim = 860;
-    const scale = Math.min(maxPreviewDim / origW, maxPreviewDim / origH, 1);
-    const width = Math.max(320, Math.round(origW * scale));
-    const height = Math.max(320, Math.round(origH * scale));
-
-    // Prepare official logo and pre-rendered watermark text PNGs as base64.
-    // Using pre-rendered PNGs avoids librsvg/fontconfig tofu boxes ("□□□") on
-    // Vercel serverless Linux where system fonts (Georgia/Arial) are not installed.
+async function getWatermarkAssets(): Promise<CachedWatermarkAssets> {
+  if (cachedWatermarkAssetsPromise) return cachedWatermarkAssetsPromise;
+  cachedWatermarkAssetsPromise = (async () => {
     let logoDataUri = "";
     const logoLightPath = path.join(process.cwd(), "public", "logo-light.png");
     const logoNormalPath = path.join(process.cwd(), "public", "logo.png");
@@ -145,6 +137,31 @@ export async function burnServerSideWatermark(
     if (fs.existsSync(footerTextPath)) {
       footerTextDataUri = `data:image/png;base64,${fs.readFileSync(footerTextPath).toString("base64")}`;
     }
+
+    return { logoDataUri, tileTextDataUri, footerTextDataUri };
+  })();
+  return cachedWatermarkAssetsPromise;
+}
+
+export async function burnServerSideWatermark(
+  sourceImageUrl: string,
+): Promise<string> {
+  try {
+    const [srcBuffer, { logoDataUri, tileTextDataUri, footerTextDataUri }] =
+      await Promise.all([
+        resolveSourceToBuffer(sourceImageUrl),
+        getWatermarkAssets(),
+      ]);
+    const baseImage = sharp(srcBuffer);
+    const meta = await baseImage.metadata();
+
+    const origW = meta.width || 1024;
+    const origH = meta.height || 1536;
+
+    const maxPreviewDim = 860;
+    const scale = Math.min(maxPreviewDim / origW, maxPreviewDim / origH, 1);
+    const width = Math.max(320, Math.round(origW * scale));
+    const height = Math.max(320, Math.round(origH * scale));
 
     // Build SVG overlay with subtle, well-spaced diagonal pattern + clean bottom security banner
     const patternW = 340;
@@ -353,6 +370,75 @@ export async function protectAndStoreJobVariants(
     watermarkedVariants,
     masterOutputUrl: firstMaster,
     masterVariants: masterMap,
+  };
+}
+
+/**
+ * Protege y agrega una nueva variación bajo demanda ("Probar otra variación")
+ * sobre un GenerationJob existente sin perder las propuestas ni los masters HD previos.
+ */
+export async function protectAndAppendJobVariant<
+  T extends {
+    id: string;
+    provider: any;
+    providerTitle: string;
+    modelUsed: string;
+    imageUrl: string;
+    executionSeconds: number;
+  },
+>(
+  jobId: string,
+  newVariant: T,
+  existingWatermarkedVariants: T[],
+  existingMasterVariants: Record<string, string>,
+): Promise<{
+  watermarkedVariant: T;
+  cleanMasterUrl: string;
+  allWatermarkedVariants: T[];
+  allMasterVariants: Record<string, string>;
+}> {
+  loadVaultFromDisk();
+
+  const [cleanMasterResolved, wmUrl] = await Promise.all([
+    externalizeBase64Image(newVariant.imageUrl, "artworks", {
+      maxDimension: 4096,
+      quality: 95,
+    }),
+    burnServerSideWatermark(newVariant.imageUrl),
+  ]);
+
+  const cleanMasterUrl = cleanMasterResolved || newVariant.imageUrl;
+  const watermarkedVariant: T = {
+    ...newVariant,
+    imageUrl: wmUrl,
+  };
+
+  const allWatermarkedVariants = [
+    ...existingWatermarkedVariants.filter((v) => v.id !== newVariant.id),
+    watermarkedVariant,
+  ];
+  const allMasterVariants: Record<string, string> = {
+    ...existingMasterVariants,
+    [newVariant.id]: cleanMasterUrl,
+  };
+  const allWatermarkedMap: Record<string, string> = {};
+  for (const v of allWatermarkedVariants) {
+    allWatermarkedMap[v.id] = v.imageUrl;
+  }
+
+  memoryVault.set(jobId, {
+    jobId,
+    masterVariants: allMasterVariants,
+    watermarkedVariants: allWatermarkedMap,
+    createdAt: new Date().toISOString(),
+  });
+  persistVaultToDisk();
+
+  return {
+    watermarkedVariant,
+    cleanMasterUrl,
+    allWatermarkedVariants,
+    allMasterVariants,
   };
 }
 

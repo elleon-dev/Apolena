@@ -257,8 +257,9 @@ export async function toggleCharacterShowcaseItem(params: {
       },
     });
 
-    // Sincronizar también en las variantes del personaje (character_templates y products.customization_config)
-    // adjuntando siempre la foto como ÚLTIMA variante en orden ascendente (sin alterar #1 Principal).
+    // Sincronizar también en las variantes del personaje en la tabla única normalizada `character_templates`
+    // (aplica tanto a diseños universales como a Cuadros Dúo), adjuntando siempre la foto como ÚLTIMA variante
+    // en orden ascendente (sin alterar #1 Principal).
     let syncedVariantUrls: string[] | null = null;
     let variantsLimitReached = false;
 
@@ -303,90 +304,6 @@ export async function toggleCharacterShowcaseItem(params: {
               data: {
                 lifestyle_preview_url:
                   serializeCharacterVariantUrls(nextVariants),
-              },
-            });
-          }
-        }
-
-        // Sincronizar también en products.customization_config.characters (cuadros-personalizados y cuadros-duo)
-        const targetProducts = await prisma.product.findMany({
-          where: {
-            slug: {
-              in: [
-                "cuadros-personalizados",
-                "personalized-wall-art",
-                "cuadros-duo",
-              ],
-            },
-          },
-          select: { id: true, slug: true, customization_config: true },
-        });
-
-        for (const prod of targetProducts) {
-          const cfg =
-            prod.customization_config &&
-            typeof prod.customization_config === "object"
-              ? (prod.customization_config as Record<string, any>)
-              : null;
-          if (!cfg || !Array.isArray(cfg.characters)) continue;
-
-          let productChanged = false;
-          const nextChars = cfg.characters.map((ch: any) => {
-            const chId = String(ch?.id || "")
-              .trim()
-              .toLowerCase();
-            if (chId !== cleanSlug) return ch;
-
-            const currentVars = parseCharacterVariantUrls(
-              ch.lifestylePreviewUrl,
-              ch.variantPreviewUrls,
-            );
-            let nextVars = currentVars;
-            if (syncedVariantUrls && prod.slug !== "cuadros-duo") {
-              nextVars = syncedVariantUrls;
-            } else if (isFeatured) {
-              const appended = appendVariantImageToEnd(
-                currentVars,
-                toggledImageUrl,
-                ch.characterImageUrl,
-              );
-              nextVars = appended.urls;
-              if (appended.limitReached) {
-                variantsLimitReached = true;
-              }
-            } else {
-              nextVars = ensureAtLeastOneVariant(
-                removeVariantImageUrl(currentVars, toggledImageUrl),
-                ch.characterImageUrl,
-              );
-            }
-
-            if (!syncedVariantUrls) {
-              syncedVariantUrls = nextVars;
-            }
-
-            const sameList =
-              nextVars.length === currentVars.length &&
-              nextVars.every((u, i) => u === currentVars[i]);
-            if (!sameList) {
-              productChanged = true;
-              return {
-                ...ch,
-                lifestylePreviewUrl: nextVars[0] || "",
-                variantPreviewUrls: nextVars,
-              };
-            }
-            return ch;
-          });
-
-          if (productChanged) {
-            await prisma.product.update({
-              where: { id: prod.id },
-              data: {
-                customization_config: {
-                  ...cfg,
-                  characters: nextChars,
-                } as any,
               },
             });
           }

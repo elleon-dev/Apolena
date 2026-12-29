@@ -45,9 +45,12 @@ export async function GET(
     }
   }
 
-  // Never expose the clean unwatermarked hdOutputImageUrl or internal IP hash to the public studio endpoint
-  const { client_ip_hash: _omitIpHash, ...publicSettings } =
-    job.settings || {};
+  // Never expose the clean unwatermarked hdOutputImageUrl, vault masters, or internal IP hash to the public studio endpoint
+  const {
+    client_ip_hash: _omitIpHash,
+    master_variants: _omitMasterVariants,
+    ...publicSettings
+  } = (job.settings || {}) as Record<string, unknown>;
   const safeClientJob = {
     ...job,
     hdOutputImageUrl: job.outputImageUrl,

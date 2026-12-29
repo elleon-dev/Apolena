@@ -33,8 +33,11 @@ import { ConfirmModal } from "@/components/ConfirmModal";
 
 interface AdminProductDiscountPanelProps {
   productName: string;
+  familyLabel?: string;
+  basePricePen?: number;
   sizes: PrintPreset[];
   discount?: ProductPricingDiscount | null;
+  defaultExpanded?: boolean;
   isSaving?: boolean;
   onSave: (nextDiscount: ProductPricingDiscount | null) => Promise<void>;
 }
@@ -84,6 +87,7 @@ type DiscountFormValues = z.infer<typeof discountSchema>;
 
 function toFormValues(
   discount?: ProductPricingDiscount | null,
+  hasSizes = true,
 ): DiscountFormValues {
   const src = discount || DEFAULT_PRODUCT_PRICING_DISCOUNT;
   return {
@@ -91,8 +95,8 @@ function toFormValues(
     label: src.label || "",
     type: src.type === "fixed" ? "fixed" : "percentage",
     value: String(src.value > 0 ? src.value : 10),
-    scope: src.scope === "selected" ? "selected" : "all",
-    sizeIds: Array.isArray(src.sizeIds) ? src.sizeIds : [],
+    scope: hasSizes && src.scope === "selected" ? "selected" : "all",
+    sizeIds: hasSizes && Array.isArray(src.sizeIds) ? src.sizeIds : [],
     endsAt: src.endsAt ? src.endsAt.slice(0, 10) : "",
     allowCouponStacking: Boolean(src.allowCouponStacking),
   };
@@ -100,17 +104,25 @@ function toFormValues(
 
 export function AdminProductDiscountPanel({
   productName,
+  familyLabel,
+  basePricePen,
   sizes,
   discount,
+  defaultExpanded,
   isSaving = false,
   onSave,
 }: AdminProductDiscountPanelProps) {
   const activeSizes = sizes.filter((s) => s.isAvailable !== false);
+  const hasSizes = activeSizes.length > 0;
   const currentlyActive = isPricingDiscountActive(discount);
   const currentlyExpired =
     Boolean(discount?.enabled) && isPricingDiscountExpired(discount);
 
-  const [isExpanded, setIsExpanded] = useState(currentlyActive || currentlyExpired);
+  const [isExpanded, setIsExpanded] = useState(
+    defaultExpanded !== undefined
+      ? defaultExpanded
+      : currentlyActive || currentlyExpired,
+  );
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   const {
@@ -123,13 +135,13 @@ export function AdminProductDiscountPanel({
     formState: { errors, isDirty },
   } = useForm<DiscountFormValues>({
     resolver: zodResolver(discountSchema),
-    defaultValues: toFormValues(discount),
+    defaultValues: toFormValues(discount, hasSizes),
   });
 
-  // Sincronizar al cambiar entre Cuadros Personalizados y Fotolienzo
+  // Sincronizar al cambiar de producto o actualizar promoción
   useEffect(() => {
-    reset(toFormValues(discount));
-  }, [productName, discount, reset]);
+    reset(toFormValues(discount, hasSizes));
+  }, [productName, discount, hasSizes, reset]);
 
   const watchValues = watch();
   const previewDiscount: ProductPricingDiscount = {
@@ -152,13 +164,14 @@ export function AdminProductDiscountPanel({
   };
 
   const handleFormSubmit = async (values: DiscountFormValues) => {
+    const effectiveScope = hasSizes ? values.scope : "all";
     const payload: ProductPricingDiscount = {
       enabled: values.enabled,
       label: values.label?.trim() || null,
       type: values.type,
       value: Math.round(Number(values.value) * 100) / 100,
-      scope: values.scope,
-      sizeIds: values.scope === "selected" ? values.sizeIds : [],
+      scope: effectiveScope,
+      sizeIds: effectiveScope === "selected" ? values.sizeIds : [],
       endsAt: values.endsAt?.trim() ? values.endsAt.trim() : null,
       allowCouponStacking: values.allowCouponStacking,
     };
@@ -180,7 +193,7 @@ export function AdminProductDiscountPanel({
 
   const handleDeleteDiscount = async () => {
     await onSave(null);
-    reset(toFormValues(null));
+    reset(toFormValues(null, hasSizes));
     setIsExpanded(false);
     setShowDeleteConfirm(false);
   };
@@ -210,14 +223,20 @@ export function AdminProductDiscountPanel({
           <div className="min-w-0 space-y-0.5">
             <div className="flex flex-wrap items-center gap-2">
               <h4 className="font-serif text-base font-bold text-stone-900">
-                Descuento Promocional por Medidas · {productName}
+                {productName}
               </h4>
+              {familyLabel && (
+                <span className="px-2 py-0.5 rounded-full bg-cream-100 text-stone-700 border border-cream-200 text-[10px] font-bold">
+                  {familyLabel}
+                </span>
+              )}
               {currentlyActive ? (
                 <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-200 text-[10px] font-bold uppercase">
                   Activo ·{" "}
                   {discount?.type === "percentage"
                     ? `-${discount.value}%`
                     : `-S/ ${Number(discount?.value || 0).toFixed(2)}`}
+                  {discount?.label ? ` · ${discount.label}` : ""}
                 </span>
               ) : currentlyExpired ? (
                 <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-bold uppercase">
@@ -366,112 +385,146 @@ export function AdminProductDiscountPanel({
             </div>
           </div>
 
-          {/* Alcance: Todas vs Seleccionadas */}
-          <div className="space-y-2.5">
-            <label className="font-bold text-stone-800 text-xs block">
-              Aplicar descuento a <span className="text-red-600">*</span>
-            </label>
-            <Controller
-              name="scope"
-              control={control}
-              render={({ field }) => (
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => field.onChange("all")}
-                    className={`px-3.5 py-2 rounded-full border text-xs font-semibold cursor-pointer transition-colors ${
-                      field.value === "all"
-                        ? "bg-[#1A3C34] text-white border-[#1A3C34]"
-                        : "bg-cream-50 text-stone-700 border-cream-300 hover:bg-cream-100"
-                    }`}
-                  >
-                    Todas las medidas activas ({activeSizes.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => field.onChange("selected")}
-                    className={`px-3.5 py-2 rounded-full border text-xs font-semibold cursor-pointer transition-colors ${
-                      field.value === "selected"
-                        ? "bg-[#1A3C34] text-white border-[#1A3C34]"
-                        : "bg-cream-50 text-stone-700 border-cream-300 hover:bg-cream-100"
-                    }`}
-                  >
-                    Solo medidas seleccionadas ({watchValues.sizeIds.length})
-                  </button>
-                </div>
-              )}
-            />
+          {/* Alcance: Medidas (Cuadros) o Precio Base (Productos Futuros sin medidas 300 DPI) */}
+          {hasSizes ? (
+            <div className="space-y-2.5">
+              <label className="font-bold text-stone-800 text-xs block">
+                Aplicar descuento a <span className="text-red-600">*</span>
+              </label>
+              <Controller
+                name="scope"
+                control={control}
+                render={({ field }) => (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => field.onChange("all")}
+                      className={`px-3.5 py-2 rounded-full border text-xs font-semibold cursor-pointer transition-colors ${
+                        field.value === "all"
+                          ? "bg-[#1A3C34] text-white border-[#1A3C34]"
+                          : "bg-cream-50 text-stone-700 border-cream-300 hover:bg-cream-100"
+                      }`}
+                    >
+                      Todas las medidas activas ({activeSizes.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => field.onChange("selected")}
+                      className={`px-3.5 py-2 rounded-full border text-xs font-semibold cursor-pointer transition-colors ${
+                        field.value === "selected"
+                          ? "bg-[#1A3C34] text-white border-[#1A3C34]"
+                          : "bg-cream-50 text-stone-700 border-cream-300 hover:bg-cream-100"
+                      }`}
+                    >
+                      Solo medidas seleccionadas ({watchValues.sizeIds.length})
+                    </button>
+                  </div>
+                )}
+              />
 
-            {/* Vista previa y selección por medida */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pt-1">
-              {activeSizes.map((preset) => {
-                const isSelected =
-                  watchValues.scope === "all" ||
-                  watchValues.sizeIds.includes(preset.id);
-                const resolved = resolveSizePricing(preset, {
-                  ...previewDiscount,
-                  scope: isSelected ? "all" : "selected",
-                  sizeIds: isSelected ? [preset.id] : [],
-                });
+              {/* Vista previa y selección por medida */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pt-1">
+                {activeSizes.map((preset) => {
+                  const isSelected =
+                    watchValues.scope === "all" ||
+                    watchValues.sizeIds.includes(preset.id);
+                  const resolved = resolveSizePricing(preset, {
+                    ...previewDiscount,
+                    scope: isSelected ? "all" : "selected",
+                    sizeIds: isSelected ? [preset.id] : [],
+                  });
 
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    disabled={watchValues.scope === "all"}
-                    onClick={() => toggleSizeId(preset.id)}
-                    className={`text-left p-3 rounded-2xl border transition-all flex items-center justify-between gap-2 ${
-                      watchValues.scope === "all"
-                        ? "bg-emerald-50/60 border-emerald-200 cursor-default"
-                        : isSelected
-                          ? "bg-emerald-50 border-[#1A3C34] ring-1 ring-[#1A3C34]/20 cursor-pointer"
-                          : "bg-cream-50/70 border-cream-200 hover:bg-white cursor-pointer opacity-75"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 ${
-                          isSelected
-                            ? "bg-[#1A3C34] border-[#1A3C34] text-white"
-                            : "bg-white border-stone-300"
-                        }`}
-                      >
-                        {isSelected && <Check className="w-3 h-3" />}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-stone-900 truncate">
-                          {preset.cmDimensions}
-                        </p>
-                        <p className="text-[10px] text-stone-500 truncate">
-                          Base: S/ {preset.pricePen.toFixed(2)}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="text-right shrink-0">
-                      {resolved.isPromoApplied ? (
-                        <>
-                          <span className="text-xs font-bold text-[#1A3C34] block">
-                            S/ {resolved.finalPricePen.toFixed(2)}
-                          </span>
-                          <span className="text-[10px] font-bold text-emerald-700">
-                            {resolved.discountSource === "size"
-                              ? `Propio ${resolved.promoBadgeLabel}`
-                              : resolved.promoBadgeLabel}
-                          </span>
-                        </>
-                      ) : (
-                        <span className="text-xs font-semibold text-stone-500">
-                          S/ {preset.pricePen.toFixed(2)}
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      disabled={watchValues.scope === "all"}
+                      onClick={() => toggleSizeId(preset.id)}
+                      className={`text-left p-3 rounded-2xl border transition-all flex items-center justify-between gap-2 ${
+                        watchValues.scope === "all"
+                          ? "bg-emerald-50/60 border-emerald-200 cursor-default"
+                          : isSelected
+                            ? "bg-emerald-50 border-[#1A3C34] ring-1 ring-[#1A3C34]/20 cursor-pointer"
+                            : "bg-cream-50/70 border-cream-200 hover:bg-white cursor-pointer opacity-75"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 ${
+                            isSelected
+                              ? "bg-[#1A3C34] border-[#1A3C34] text-white"
+                              : "bg-white border-stone-300"
+                          }`}
+                        >
+                          {isSelected && <Check className="w-3 h-3" />}
                         </span>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-stone-900 truncate">
+                            {preset.cmDimensions}
+                          </p>
+                          <p className="text-[10px] text-stone-500 truncate">
+                            Base: S/ {preset.pricePen.toFixed(2)}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        {resolved.isPromoApplied ? (
+                          <>
+                            <span className="text-xs font-bold text-[#1A3C34] block">
+                              S/ {resolved.finalPricePen.toFixed(2)}
+                            </span>
+                            <span className="text-[10px] font-bold text-emerald-700">
+                              {resolved.discountSource === "size"
+                                ? `Propio ${resolved.promoBadgeLabel}`
+                                : resolved.promoBadgeLabel}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-xs font-semibold text-stone-500">
+                            S/ {preset.pricePen.toFixed(2)}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              <FormFieldError message={errors.sizeIds?.message} />
             </div>
-            <FormFieldError message={errors.sizeIds?.message} />
-          </div>
+          ) : (
+            (() => {
+              const base = Number(basePricePen || 0);
+              const valNum = Number(watchValues.value) || 0;
+              const discountPen =
+                base > 0 && valNum > 0
+                  ? watchValues.type === "percentage"
+                    ? Math.round(((base * valNum) / 100) * 100) / 100
+                    : Math.min(base, valNum)
+                  : 0;
+              const finalPen = Math.max(0, base - discountPen);
+              return (
+                <div className="p-3.5 rounded-2xl bg-emerald-50/60 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                  <div>
+                    <p className="font-bold text-stone-900">
+                      Aplica sobre el precio base del producto
+                    </p>
+                    <p className="text-[11px] text-stone-600">
+                      Los recargos de variantes opcionales (talla, capacidad, caja de regalo, etc.) se suman aparte.
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className="text-[11px] text-stone-500 line-through mr-2">
+                      S/ {base.toFixed(2)}
+                    </span>
+                    <span className="text-sm font-bold text-[#1A3C34]">
+                      S/ {finalPen.toFixed(2)}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()
+          )}
 
           {/* Opciones booleanas y botón guardar */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-cream-200">

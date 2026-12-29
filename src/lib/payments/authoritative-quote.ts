@@ -11,8 +11,13 @@ import {
 } from "@/lib/db-service";
 import {
   applyPricingDiscountToSizes,
+  isPricingDiscountActive,
   resolveBestDiscountOrder,
 } from "@/lib/pricing-discounts";
+import {
+  isWallArtCanvasProduct,
+  normalizeFulfillmentType,
+} from "@/lib/product-registry";
 import {
   ACTIVE_PUBLIC_CURRENCIES,
   convertFromPen,
@@ -38,6 +43,9 @@ export interface QuoteRequestItem {
   size_id?: string | null;
   frame_id?: string | null;
   finish_mode?: string | null;
+  selected_options?:
+    | Record<string, string | string[]>
+    | Array<{ group_id: string; value_id: string }>;
   quantity?: number;
   customizations?: Record<string, any>;
 }
@@ -130,55 +138,68 @@ function resolveCatalogProduct(
   rawItem: QuoteRequestItem,
   products: ProductRecord[],
 ): ProductRecord {
+  const rawProductId = String(rawItem.product_id || "").trim();
+  const rawProductType = String(
+    rawItem.product_type || rawItem.customizations?.product_type || "",
+  )
+    .trim()
+    .toLowerCase();
+
+  // 1. Resolución directa data-driven por ID, slug o product_type (soporta cualquier producto futuro)
+  if (rawProductId) {
+    const exactByIdOrSlug = products.find(
+      (p) => p.id === rawProductId || p.slug === rawProductId,
+    );
+    if (exactByIdOrSlug) return exactByIdOrSlug;
+  }
+  if (rawProductType) {
+    const exactByType = products.find(
+      (p) =>
+        p.product_type.toLowerCase() === rawProductType ||
+        p.slug.toLowerCase() === rawProductType.replace(/_/g, "-"),
+    );
+    if (exactByType) return exactByType;
+  }
+
+  // 2. Retrocompatibilidad con alias históricos de los 4 productos de cuadros
   const isFotolienzo =
-    rawItem.product_type === "fotolienzo" ||
-    rawItem.customizations?.product_type === "fotolienzo" ||
+    rawProductType === "fotolienzo" ||
     rawItem.customizations?.theme_id === "fotolienzo" ||
-    rawItem.product_id === "fotolienzo" ||
-    rawItem.product_id === DEFAULT_FOTOLIENZO_PRODUCT.id;
+    rawProductId === "fotolienzo" ||
+    rawProductId === DEFAULT_FOTOLIENZO_PRODUCT.id;
 
   if (isFotolienzo) {
     return (
       products.find(
-        (p) =>
-          p.slug === "fotolienzo" ||
-          p.product_type === "fotolienzo" ||
-          p.id === rawItem.product_id,
+        (p) => p.slug === "fotolienzo" || p.product_type === "fotolienzo",
       ) || DEFAULT_FOTOLIENZO_PRODUCT
     );
   }
 
   const isPencilPortrait =
-    rawItem.product_type === "retrato_lapiz" ||
-    rawItem.customizations?.product_type === "retrato_lapiz" ||
+    rawProductType === "retrato_lapiz" ||
     rawItem.customizations?.theme_id === "retrato-a-lapiz" ||
-    rawItem.product_id === "retrato-a-lapiz" ||
-    rawItem.product_id === DEFAULT_PENCIL_PORTRAIT_PRODUCT.id;
+    rawProductId === "retrato-a-lapiz" ||
+    rawProductId === DEFAULT_PENCIL_PORTRAIT_PRODUCT.id;
 
   if (isPencilPortrait) {
     return (
       products.find(
         (p) =>
-          p.slug === "retrato-a-lapiz" ||
-          p.product_type === "retrato_lapiz" ||
-          p.id === rawItem.product_id,
+          p.slug === "retrato-a-lapiz" || p.product_type === "retrato_lapiz",
       ) || DEFAULT_PENCIL_PORTRAIT_PRODUCT
     );
   }
 
   const isDuoWallArt =
-    rawItem.product_type === "cuadros_duo" ||
-    rawItem.customizations?.product_type === "cuadros_duo" ||
-    rawItem.product_id === "cuadros-duo" ||
-    rawItem.product_id === DEFAULT_DUO_WALL_ART_PRODUCT.id;
+    rawProductType === "cuadros_duo" ||
+    rawProductId === "cuadros-duo" ||
+    rawProductId === DEFAULT_DUO_WALL_ART_PRODUCT.id;
 
   if (isDuoWallArt) {
     return (
       products.find(
-        (p) =>
-          p.slug === "cuadros-duo" ||
-          p.product_type === "cuadros_duo" ||
-          p.id === rawItem.product_id,
+        (p) => p.slug === "cuadros-duo" || p.product_type === "cuadros_duo",
       ) || DEFAULT_DUO_WALL_ART_PRODUCT
     );
   }
@@ -186,13 +207,42 @@ function resolveCatalogProduct(
   return (
     products.find(
       (p) =>
-        p.id === rawItem.product_id ||
         p.slug === "cuadros-personalizados" ||
         p.slug === "personalized-wall-art",
     ) ||
     products[0] ||
     DEFAULT_WALL_ART_PRODUCT
   );
+}
+
+function extractRequestedOptionValueIds(
+  rawItem: QuoteRequestItem,
+): Map<string, string[]> {
+  const map = new Map<string, string[]>();
+  const source =
+    rawItem.selected_options ?? rawItem.customizations?.selected_options;
+  if (!source) return map;
+
+  if (Array.isArray(source)) {
+    for (const entry of source) {
+      if (!entry || typeof entry !== "object") continue;
+      const gId = String((entry as any).group_id || "").trim();
+      const vId = String((entry as any).value_id || "").trim();
+      if (!gId || !vId) continue;
+      const prev = map.get(gId) || [];
+      if (!prev.includes(vId)) prev.push(vId);
+      map.set(gId, prev);
+    }
+  } else if (typeof source === "object") {
+    for (const [gId, rawVal] of Object.entries(source)) {
+      if (!gId) continue;
+      const values = Array.isArray(rawVal)
+        ? rawVal.map((v) => String(v || "").trim()).filter(Boolean)
+        : [String(rawVal || "").trim()].filter(Boolean);
+      if (values.length > 0) map.set(gId, values);
+    }
+  }
+  return map;
 }
 
 /**
@@ -217,55 +267,134 @@ export async function computeAuthoritativeCheckoutQuote(
     getPlatformSettings(),
   ]);
 
+  const resolvedFulfillments: string[] = [];
+
   const itemsSummary: AuthoritativeQuoteItem[] = input.items.map((rawItem, index) => {
     const product = resolveCatalogProduct(rawItem, products);
-    const cfg = product.customization_config;
-    const sizeId =
-      rawItem.size_id ||
-      rawItem.customizations?.size_id ||
-      cfg.sizes?.[0]?.id;
-    const frameId =
-      rawItem.frame_id ||
-      rawItem.customizations?.frame_id ||
-      "canvas-bastidor";
-    const finishMode =
-      rawItem.finish_mode ||
-      rawItem.customizations?.finish_mode ||
-      "full-bleed";
-
-    const resolvedSizes = applyPricingDiscountToSizes(
-      cfg.sizes || [],
-      cfg.pricingDiscount,
+    const cfg = product.customization_config || ({} as any);
+    const qty = Math.min(20, Math.max(1, Math.floor(Number(rawItem.quantity) || 1)));
+    const fulfillment = normalizeFulfillmentType(
+      product.fulfillment_type,
+      product.category,
     );
-    const matchedSize =
-      resolvedSizes.find((s) => s.id === sizeId && s.isAvailable !== false) ||
-      resolvedSizes.find((s) => s.id === sizeId) ||
-      resolvedSizes.find((s) => s.isAvailable !== false) ||
-      resolvedSizes[0];
+    resolvedFulfillments.push(fulfillment);
 
-    if (!matchedSize) {
-      throw new Error("No se encontró una medida válida en el catálogo.");
+    // ── Rama A: Familia Cuadros / Lienzos 300 DPI (`wall_art_canvas`) ──
+    if (isWallArtCanvasProduct(product)) {
+      const sizeId =
+        rawItem.size_id ||
+        rawItem.customizations?.size_id ||
+        cfg.sizes?.[0]?.id;
+      const frameId =
+        rawItem.frame_id ||
+        rawItem.customizations?.frame_id ||
+        "canvas-bastidor";
+      const finishMode =
+        rawItem.finish_mode ||
+        rawItem.customizations?.finish_mode ||
+        "full-bleed";
+
+      const resolvedSizes = applyPricingDiscountToSizes(
+        cfg.sizes || [],
+        cfg.pricingDiscount,
+      );
+      const matchedSize =
+        resolvedSizes.find((s) => s.id === sizeId && s.isAvailable !== false) ||
+        resolvedSizes.find((s) => s.id === sizeId) ||
+        resolvedSizes.find((s) => s.isAvailable !== false) ||
+        resolvedSizes[0];
+
+      if (!matchedSize) {
+        throw new Error("No se encontró una medida válida en el catálogo.");
+      }
+
+      const matchedFrame =
+        (cfg.frames || []).find((f) => f.id === frameId) ||
+        (cfg.frames || [])[0];
+      const matchedFinish = (cfg.finishes || []).find(
+        (fin) => fin.id === finishMode,
+      );
+
+      const sizeEffectivePen = Number(matchedSize.pricePen || 0);
+      const originalSizePricePen = Number(
+        matchedSize.originalPricePen ?? matchedSize.pricePen ?? 0,
+      );
+      const catalogDiscountPen = Number(matchedSize.promoDiscountPen || 0);
+      const allowCouponStacking = matchedSize.allowCouponStacking !== false;
+      const framePricePen = Number(matchedFrame?.priceModifierPen || 0);
+      const finishPricePen = Number(matchedFinish?.priceModifierPen || 0);
+
+      const unitPricePen = Number(
+        Math.max(0, sizeEffectivePen + framePricePen + finishPricePen).toFixed(2),
+      );
+      const subtotalPen = Number((unitPricePen * qty).toFixed(2));
+
+      return {
+        index,
+        productId: product.id,
+        productType: product.product_type,
+        quantity: qty,
+        unitPricePen,
+        originalSizePricePen,
+        catalogDiscountPen,
+        catalogDiscountLabel:
+          matchedSize.promoCampaignLabel || matchedSize.promoBadgeLabel || null,
+        allowCouponStacking,
+        framePricePen,
+        finishPricePen,
+        subtotalPen,
+      };
     }
 
-    const matchedFrame =
-      (cfg.frames || []).find((f) => f.id === frameId) ||
-      (cfg.frames || [])[0];
-    const matchedFinish = (cfg.finishes || []).find(
-      (fin) => fin.id === finishMode,
+    // ── Rama B: Productos Multi-Categoría con Grupos de Opciones Propios o Precio Fijo (Tazas, Almohadas, Polos, Digital) ──
+    const originalBasePen = Number(product.base_price || 0);
+    const activePromo = isPricingDiscountActive(cfg.pricingDiscount)
+      ? cfg.pricingDiscount
+      : null;
+    let catalogDiscountPen = 0;
+    if (activePromo && originalBasePen > 0) {
+      catalogDiscountPen =
+        activePromo.type === "percentage"
+          ? Number(((originalBasePen * activePromo.value) / 100).toFixed(2))
+          : Number(Math.min(originalBasePen, activePromo.value).toFixed(2));
+    }
+    const baseEffectivePen = Math.max(
+      0,
+      Number((originalBasePen - catalogDiscountPen).toFixed(2)),
     );
 
-    const sizeEffectivePen = Number(matchedSize.pricePen || 0);
-    const originalSizePricePen = Number(
-      matchedSize.originalPricePen ?? matchedSize.pricePen ?? 0,
-    );
-    const catalogDiscountPen = Number(matchedSize.promoDiscountPen || 0);
-    const allowCouponStacking = matchedSize.allowCouponStacking !== false;
-    const framePricePen = Number(matchedFrame?.priceModifierPen || 0);
-    const finishPricePen = Number(matchedFinish?.priceModifierPen || 0);
+    const requestedMap = extractRequestedOptionValueIds(rawItem);
+    const optionGroups = Array.isArray(product.option_groups)
+      ? product.option_groups.filter((g) => g.is_active !== false)
+      : [];
 
-    const qty = Math.min(20, Math.max(1, Math.floor(Number(rawItem.quantity) || 1)));
+    let optionsModifierPen = 0;
+    for (const group of optionGroups) {
+      const availableValues = (group.values || []).filter(
+        (v) => v.is_available !== false,
+      );
+      if (availableValues.length === 0) continue;
+
+      const requestedIds = requestedMap.get(group.id) || [];
+      if (group.selection_type === "multiple") {
+        const matched = availableValues.filter((v) =>
+          requestedIds.includes(v.id),
+        );
+        for (const v of matched) {
+          optionsModifierPen += Number(v.price_modifier_pen || 0);
+        }
+      } else {
+        const matched =
+          availableValues.find((v) => requestedIds.includes(v.id)) ||
+          (group.is_required ? availableValues[0] : undefined);
+        if (matched) {
+          optionsModifierPen += Number(matched.price_modifier_pen || 0);
+        }
+      }
+    }
+
     const unitPricePen = Number(
-      Math.max(0, sizeEffectivePen + framePricePen + finishPricePen).toFixed(2),
+      Math.max(0, baseEffectivePen + optionsModifierPen).toFixed(2),
     );
     const subtotalPen = Number((unitPricePen * qty).toFixed(2));
 
@@ -275,12 +404,12 @@ export async function computeAuthoritativeCheckoutQuote(
       productType: product.product_type,
       quantity: qty,
       unitPricePen,
-      originalSizePricePen,
+      originalSizePricePen: originalBasePen,
       catalogDiscountPen,
-      catalogDiscountLabel: matchedSize.promoCampaignLabel || matchedSize.promoBadgeLabel || null,
-      allowCouponStacking,
-      framePricePen,
-      finishPricePen,
+      catalogDiscountLabel: activePromo?.label || null,
+      allowCouponStacking: activePromo?.allowCouponStacking === true,
+      framePricePen: Number(optionsModifierPen.toFixed(2)),
+      finishPricePen: 0,
       subtotalPen,
     };
   });
@@ -320,15 +449,20 @@ export async function computeAuthoritativeCheckoutQuote(
     appliedCouponCode = couponCheck.coupon.code;
   }
 
+  const allItemsDigitalOnly =
+    resolvedFulfillments.length > 0 &&
+    resolvedFulfillments.every((f) => f === "digital_only");
   const shippingRates = settings.SHIPPING_RATES_CONFIG;
   const isLima =
     String(input.department || "").trim().toLowerCase() === "lima";
-  const shippingCostPen = Number(
-    (isLima
-      ? shippingRates.lima_metropolitana_pen
-      : shippingRates.provincias_pen
-    ).toFixed(2),
-  );
+  const shippingCostPen = allItemsDigitalOnly
+    ? 0
+    : Number(
+        (isLima
+          ? shippingRates.lima_metropolitana_pen
+          : shippingRates.provincias_pen
+        ).toFixed(2),
+      );
 
   const subtotalPen = Number(effectiveResolution.effectiveSubtotal.toFixed(2));
   const discountAmountPen = Number(

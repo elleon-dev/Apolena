@@ -4,6 +4,7 @@ import { isAdminRole } from "@/lib/auth";
 import {
   getAuthoritativeSessionUser,
   getPlatformSettings,
+  getProducts,
   updatePlatformSettings,
   updateProductCustomizationConfig,
   upsertSingleCharacterTemplate,
@@ -37,12 +38,14 @@ export async function PUT(request: Request) {
       const savedCharacter = await upsertSingleCharacterTemplate(
         body.characterUpsert.character,
       );
+      const products = await getProducts(false);
       try {
         revalidatePath("/");
         revalidatePath("/products");
         revalidatePath("/products/cuadros-personalizados");
+        revalidatePath("/products/cuadros-duo");
       } catch {}
-      return NextResponse.json({ character: savedCharacter });
+      return NextResponse.json({ character: savedCharacter, products });
     }
 
     if (body.productUpdate && body.productId) {
@@ -50,6 +53,7 @@ export async function PUT(request: Request) {
         body.productId,
         body.productUpdate,
       );
+      const products = await getProducts(false);
       try {
         revalidatePath("/");
         revalidatePath("/products");
@@ -58,7 +62,7 @@ export async function PUT(request: Request) {
         revalidatePath("/products/retrato-a-lapiz");
         revalidatePath("/products/fotolienzo");
       } catch {}
-      return NextResponse.json({ product: updatedProduct });
+      return NextResponse.json({ product: updatedProduct, products });
     }
 
     if (user.role !== "super_admin") {

@@ -28,40 +28,55 @@ async function getSidebarCounts() {
       coupons: 0,
       cuadros: 0,
       fotolienzo: 0,
+      extraFamilies: [] as Array<{ category: string; count: number }>,
     };
   }
-  const [emails, users, subscribers, characters, couponsRow, productRows] =
-    await Promise.all([
-      prisma.emailQueue.count().catch(() => 0),
-      prisma.profile.count().catch(() => 0),
-      prisma.newsletterSubscriber.count().catch(() => 0),
-      prisma.characterTemplate.count().catch(() => 0),
-      prisma.platformSetting
-        .findUnique({ where: { key: "DISCOUNT_COUPONS" }, select: { value: true } })
-        .catch(() => null),
-      prisma.product
-        .findMany({
-          where: { slug: { in: ["cuadros-personalizados", "fotolienzo"] } },
-          select: { slug: true, customization_config: true },
-        })
-        .catch(() => []),
-    ]);
+  const [
+    emails,
+    users,
+    subscribers,
+    characters,
+    couponsRow,
+    sizesCount,
+    framesCount,
+    nonCanvasGroups,
+  ] = await Promise.all([
+    prisma.emailQueue.count().catch(() => 0),
+    prisma.profile.count().catch(() => 0),
+    prisma.newsletterSubscriber.count().catch(() => 0),
+    prisma.characterTemplate.count().catch(() => 0),
+    prisma.platformSetting
+      .findUnique({ where: { key: "DISCOUNT_COUPONS" }, select: { value: true } })
+      .catch(() => null),
+    prisma.catalogSize.count().catch(() => 0),
+    prisma.catalogFrame.count().catch(() => 0),
+    prisma.product
+      .groupBy({
+        by: ["category"],
+        where: { variant_schema: { not: "wall_art_canvas" } },
+        _count: { _all: true },
+      })
+      .catch(() => []),
+  ]);
   const rawCoupons = (couponsRow?.value as any)?.coupons;
   const coupons = Array.isArray(rawCoupons)
     ? rawCoupons.filter((c: any) => c?.isActive !== false).length
     : 0;
-  const cuadrosRow = productRows.find((p) => p.slug === "cuadros-personalizados");
-  const fotoRow = productRows.find((p) => p.slug === "fotolienzo");
-  const cuadrosCfg = (cuadrosRow?.customization_config || {}) as Record<string, any>;
-  const fotoCfg = (fotoRow?.customization_config || {}) as Record<string, any>;
-  const cuadrosFramesCount = Array.isArray(cuadrosCfg.frames)
-    ? cuadrosCfg.frames.length
-    : 5;
-  const cuadros = characters + cuadrosFramesCount;
-  const fotolienzo =
-    (Array.isArray(fotoCfg.sizes) ? fotoCfg.sizes.length : 0) +
-    (Array.isArray(fotoCfg.frames) ? fotoCfg.frames.length : 0);
-  return { emails, users, subscribers, coupons, cuadros, fotolienzo };
+  const cuadros = characters;
+  const fotolienzo = sizesCount + framesCount;
+  const extraFamilies = nonCanvasGroups.map((g) => ({
+    category: g.category,
+    count: g._count._all,
+  }));
+  return {
+    emails,
+    users,
+    subscribers,
+    coupons,
+    cuadros,
+    fotolienzo,
+    extraFamilies,
+  };
 }
 
 export async function GET(request: Request) {

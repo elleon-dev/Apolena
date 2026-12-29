@@ -423,15 +423,31 @@ export async function resolveOrderedImageModels(
   apiKey: string,
   options?: { forceRefresh?: boolean; maxCandidates?: number },
 ): Promise<string[]> {
-  const [integrationCred, config, discovered] = await Promise.all([
+  const [integrationCred, config] = await Promise.all([
     resolveIntegrationCredential(provider, {
       forceRefresh: options?.forceRefresh,
     }),
     getAiModelConfig({ forceRefresh: options?.forceRefresh }),
-    provider === "openai"
-      ? discoverOpenAIImageModels(apiKey, { forceRefresh: options?.forceRefresh })
-      : discoverGeminiImageModels(apiKey, { forceRefresh: options?.forceRefresh }),
   ]);
+
+  let discovered: DiscoveredAiModel[];
+  if (options?.forceRefresh) {
+    discovered =
+      provider === "openai"
+        ? await discoverOpenAIImageModels(apiKey, { forceRefresh: true })
+        : await discoverGeminiImageModels(apiKey, { forceRefresh: true });
+  } else {
+    // Non-blocking fast path: return cached/fallback snapshot in 0 ms and refresh in background if cold
+    const snap = getCachedImageModelsSnapshot(provider);
+    discovered = snap.discovered;
+    if (!snap.fromLiveCache) {
+      const refreshFn =
+        provider === "openai"
+          ? discoverOpenAIImageModels
+          : discoverGeminiImageModels;
+      void refreshFn(apiKey).catch(() => {});
+    }
+  }
 
   const pinnedFromIntegration =
     integrationCred.modelMode === "pinned" && integrationCred.pinnedModel
