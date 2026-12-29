@@ -31,6 +31,7 @@ import {
 import { SavedCreationsBar } from "@/components/canvas/SavedCreationsBar";
 import { ProposalVariationBar } from "@/components/canvas/ProposalVariationBar";
 import { StudioFormatBar } from "@/components/studio/StudioFormatBar";
+import { GalleryFrameThumbnail } from "@/components/GalleryPortraitCard";
 import { loadSessionStudioPhoto } from "@/lib/studio-photo-cache";
 import { ChangePhotoButton, StudioActionButton } from "@/components/canvas/StudioActionButton";
 import {
@@ -923,6 +924,25 @@ function CuadrosDuoStudioContent() {
         {/* ================================================================ */}
         {step === 1 && (
           <div className="space-y-5">
+            {leftPetImage && (
+              <div className="rounded-2xl bg-[#174B3D]/[0.06] border border-[#174B3D]/25 px-3.5 py-2.5 flex items-center gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={leftPetImage}
+                  alt="Foto precargada de Mascota 1"
+                  className="w-10 h-10 rounded-xl object-cover border border-[#174B3D]/30 shrink-0"
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[#174B3D] leading-tight">
+                    Foto de Mascota 1 precargada desde tu sesión
+                  </p>
+                  <p className="text-[11px] text-stone-600 truncate">
+                    Elige un estilo Dúo y solo te faltará subir la foto de tu segunda mascota.
+                  </p>
+                </div>
+              </div>
+            )}
+
             <HorizontalScrollStrip
               ariaLabel="Categorías de Cuadros Dúo"
               wrapOnDesktop
@@ -1007,42 +1027,48 @@ function CuadrosDuoStudioContent() {
                           ? `Ver variantes del estilo ${char.name}`
                           : `Elegir estilo ${char.name}`
                       }
-                      className="relative aspect-square w-full rounded-2xl bg-[#EFE6D5] overflow-hidden shadow-[0_6px_20px_-8px_rgba(24,18,12,0.2)] group-hover:shadow-[0_14px_30px_-8px_rgba(23,75,61,0.28)] transition-all duration-300 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#174B3D]"
+                      className="cursor-pointer focus:outline-none"
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={primaryImage}
-                        alt={char.name}
-                        className="w-full h-full object-cover object-top group-hover:scale-[1.03] transition-transform duration-500"
-                      />
-
-                      {hasHoverGallery && (
-                        <CharacterHoverGalleryOverlay
-                          lifestylePreviewUrl={null}
-                          variantPreviewUrls={extraVariantImages}
-                          showcaseImages={null}
-                          altPrefix={char.name}
-                          isHovered={hoveredDuoCharId === char.id}
-                          forcedSlideIndex={manualSlideIdx}
-                          isSelected={manualSlideIdx !== null}
-                          includeBaseInHoverCycle={true}
-                        />
-                      )}
-
-                      <span className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#174B3D]/90 text-[#f4dcab] text-[10.5px] font-extrabold uppercase backdrop-blur-xs">
-                        <Users className="w-3 h-3" />
-                        <span>2 Mascotas</span>
-                      </span>
-
-                      {hasHoverGallery && (
-                        <span className="pointer-events-none absolute bottom-2.5 right-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/75 text-white text-[11px] font-bold backdrop-blur-xs tabular-nums">
-                          <span>
-                            {manualSlideIdx !== null
-                              ? `${manualSlideIdx + 1} / ${totalSlides}`
-                              : `${totalSlides} fotos`}
+                      <GalleryFrameThumbnail
+                        isSelected={manualSlideIdx !== null}
+                        topLeftSlot={
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#174B3D] text-[#f4dcab] border border-[#e6c88e]/70 text-[10px] font-extrabold uppercase shadow-sm">
+                            <Users className="w-3 h-3" />
+                            <span>2 Mascotas</span>
                           </span>
-                        </span>
-                      )}
+                        }
+                        bottomRightSlot={
+                          hasHoverGallery ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/75 text-white text-[10.5px] font-bold backdrop-blur-xs tabular-nums">
+                              <span>
+                                {manualSlideIdx !== null
+                                  ? `${manualSlideIdx + 1}/${totalSlides}`
+                                  : `${totalSlides} fotos`}
+                              </span>
+                            </span>
+                          ) : undefined
+                        }
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={primaryImage}
+                          alt={char.name}
+                          className="w-full h-full object-cover object-top group-hover:scale-[1.03] transition-transform duration-500"
+                        />
+
+                        {hasHoverGallery && (
+                          <CharacterHoverGalleryOverlay
+                            lifestylePreviewUrl={null}
+                            variantPreviewUrls={extraVariantImages}
+                            showcaseImages={null}
+                            altPrefix={char.name}
+                            isHovered={hoveredDuoCharId === char.id}
+                            forcedSlideIndex={manualSlideIdx}
+                            isSelected={manualSlideIdx !== null}
+                            includeBaseInHoverCycle={true}
+                          />
+                        )}
+                      </GalleryFrameThumbnail>
                     </div>
 
                     <div className="mt-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-0.5">
@@ -1098,7 +1124,7 @@ function CuadrosDuoStudioContent() {
                   />
                 </div>
                 <p className="text-[11px] text-stone-400">
-                  Preparando 2 propuestas de galería con tus 2 mascotas (aprox. 20–35 s).
+                  Preparando tu Cuadro Dúo de galería con ambas mascotas (~15 s). Luego podrás pedir más variaciones en 1 clic.
                 </p>
               </div>
             ) : (

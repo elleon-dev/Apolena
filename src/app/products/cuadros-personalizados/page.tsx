@@ -27,8 +27,18 @@ import { PetInscriptionCard } from "@/components/canvas/PetInscriptionCard";
 import { SavedCreationsBar } from "@/components/canvas/SavedCreationsBar";
 import { ProposalVariationBar } from "@/components/canvas/ProposalVariationBar";
 import { StudioFormatBar } from "@/components/studio/StudioFormatBar";
-import { resolveTemplateMeta } from "@/lib/studio-templates";
+import { SessionPhotoQuickBar } from "@/components/studio/SessionPhotoQuickBar";
 import {
+  GalleryCardSelectedBadge,
+  GalleryFrameThumbnail,
+} from "@/components/GalleryPortraitCard";
+import {
+  AUDIENCE_CATEGORY_CHIPS,
+  resolveTemplateMeta,
+  type SubjectMode,
+} from "@/lib/studio-templates";
+import {
+  clearSessionStudioPhotos,
   loadSessionStudioPhoto,
   saveSessionStudioPhoto,
 } from "@/lib/studio-photo-cache";
@@ -501,6 +511,9 @@ export default function personalizedWallArt() {
   const catalogFramesRef = useRef(catalogFrames);
   catalogFramesRef.current = catalogFrames;
   const pendingCharacterIdRef = useRef<string | null>(null);
+  const sessionPhotoValidatedRef = useRef<boolean>(false);
+  const autoGenerateFromUrlRef = useRef<boolean>(false);
+  const [autoGenerateReadyTick, setAutoGenerateReadyTick] = useState(0);
 
   const applySavedCreationToStudio = useCallback(
     (creation: SavedStudioCreation, goToStep3: boolean = true) => {
@@ -987,13 +1000,26 @@ export default function personalizedWallArt() {
       } catch {}
     }
 
-    // Hidratar foto de sesión si el usuario llegó desde el Hero ("Sube tu foto ahora") o desde otro formato
+    // Hidratar foto de sesión si el usuario llegó desde el Hero ("Sube tu foto ahora"), `/products` o desde otro formato
     const cachedSessionPhoto = loadSessionStudioPhoto("primary");
     if (cachedSessionPhoto?.dataUrl) {
       setPetImage((prev) => prev || cachedSessionPhoto.dataUrl);
       if (cachedSessionPhoto.species) {
         setPetSpecies(cachedSessionPhoto.species);
       }
+      if (cachedSessionPhoto.validated) {
+        sessionPhotoValidatedRef.current = true;
+      }
+    }
+
+    if (params.get("autoGenerate") === "1" && cachedSessionPhoto?.dataUrl) {
+      autoGenerateFromUrlRef.current = true;
+      setAutoGenerateReadyTick((t) => t + 1);
+      try {
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete("autoGenerate");
+        window.history.replaceState({}, "", cleanUrl.toString());
+      } catch {}
     }
 
     // Caso 4: Recarga normal o regreso sin parámetros -> restaurar última creación activa de Estilos Personalizados (nunca redirigir automáticamente a otro producto)
@@ -1221,11 +1247,13 @@ export default function personalizedWallArt() {
                   charParam.toLowerCase().includes(c.id.toLowerCase()),
               );
               if (match) {
+                pendingCharacterIdRef.current = null;
                 setHasSelectedCharacter(true);
                 setUseCustomTheme(false);
                 if (stepParam !== "3") {
                   setStep(2);
                 }
+                setAutoGenerateReadyTick((t) => t + 1);
                 return match;
               }
             }
@@ -1454,6 +1482,7 @@ export default function personalizedWallArt() {
             setFusionError(null);
             setErrorNotification(null);
             onDone(dataUrl);
+            sessionPhotoValidatedRef.current = true;
             saveSessionStudioPhoto({
               dataUrl,
               species:
@@ -1520,19 +1549,138 @@ export default function personalizedWallArt() {
     scrollToCreatePortrait();
   };
 
-  // Start Portrait Generation
-  const handleStartFusion = async () => {
+  const validateCachedDataUrlForSubject = async (
+    sourceDataUrl: string,
+    subjectMode: SubjectMode,
+  ): Promise<{
+    ok: boolean;
+    species?: "dog" | "cat" | "other";
+    reason?: string;
+  }> => {
+    try {
+      const detectDataUrl = await new Promise<string>((resolve) => {
+        const img = new window.Image();
+        img.onload = () => {
+          try {
+            const detectDim = 512;
+            let dWidth = img.width;
+            let dHeight = img.height;
+            if (dWidth > detectDim || dHeight > detectDim) {
+              if (dWidth > dHeight) {
+                dHeight = Math.max(1, Math.round((dHeight * detectDim) / dWidth));
+                dWidth = detectDim;
+              } else {
+                dWidth = Math.max(1, Math.round((dWidth * detectDim) / dHeight));
+                dHeight = detectDim;
+              }
+            }
+            const c = document.createElement("canvas");
+            c.width = dWidth;
+            c.height = dHeight;
+            const ctx = c.getContext("2d");
+            if (ctx) {
+              ctx.drawImage(img, 0, 0, dWidth, dHeight);
+              resolve(c.toDataURL("image/jpeg", 0.75));
+              return;
+            }
+          } catch {
+            // fallback below
+          }
+          resolve(sourceDataUrl);
+        };
+        img.onerror = () => resolve(sourceDataUrl);
+        img.src = sourceDataUrl;
+      });
+
+      const res = await fetch("/api/validate-pet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          image: detectDataUrl,
+          subjectMode,
+        }),
+      });
+      const result = await res.json().catch(() => null);
+      if (!res.ok || !result || result.isPet !== true) {
+        return {
+          ok: false,
+          reason:
+            result?.reason ||
+            "La fotografía debe mostrar claramente el rostro y las facciones de tu mascota. Prueba con una foto nítida y bien iluminada.",
+        };
+      }
+      const detectedSpecies: "dog" | "cat" | "other" =
+        result.species === "cat" || result.species === "other"
+          ? result.species
+          : "dog";
+      return { ok: true, species: detectedSpecies };
+    } catch {
+      return {
+        ok: false,
+        reason:
+          "No pudimos validar la fotografía en este momento. Verifica tu conexión e intenta nuevamente.",
+      };
+    }
+  };
+
+  // Start Portrait Generation (admite characterOverride para flujo "sube una vez y genera en 1 clic")
+  const handleStartFusion = async (characterOverride?: FamousCharacter) => {
     if (!petImage) return;
-    if (!hasSelectedCharacter && !useCustomTheme) {
+    const targetChar = characterOverride || selectedCharacter;
+    const isUsingCustom = !characterOverride && useCustomTheme && Boolean(customThemeImage);
+
+    if (characterOverride) {
+      setSelectedCharacter(characterOverride);
+      setHasSelectedCharacter(true);
+      setUseCustomTheme(false);
+    } else if (!hasSelectedCharacter && !useCustomTheme) {
       setStep(1);
       return;
     }
+
+    const targetThemeName = isUsingCustom
+      ? "Referencia Personalizada"
+      : targetChar.name;
 
     // Invitados pueden generar hasta 5 creaciones gratuitas cada 24h (tope anti-abuso validado en servidor)
     setIsGenerating(true);
     setFusionError(null);
     setErrorNotification(null);
-    setGenerationProgress(10);
+    setGenerationProgress(8);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    let resolvedSpecies: "dog" | "cat" | "other" = petSpecies;
+    if (!sessionPhotoValidatedRef.current && petImage.startsWith("data:image/")) {
+      setGenerationStepMessage(
+        "Verificando nitidez y rostro de tu mascota...",
+      );
+      const subjectMode = resolveTemplateMeta(targetChar).subjectMode;
+      const validation = await validateCachedDataUrlForSubject(
+        petImage,
+        subjectMode,
+      );
+      if (!validation.ok) {
+        setIsGenerating(false);
+        setStep(2);
+        triggerErrorNotification(
+          "Fotografía no válida",
+          validation.reason ||
+            "Sube una foto clara del rostro de tu mascota para generar el retrato.",
+        );
+        return;
+      }
+      resolvedSpecies = validation.species || petSpecies;
+      setPetSpecies(resolvedSpecies);
+      sessionPhotoValidatedRef.current = true;
+      saveSessionStudioPhoto({
+        dataUrl: petImage,
+        species: resolvedSpecies,
+        validated: true,
+      });
+      trackPetPhotoUploaded(resolvedSpecies);
+    }
+
+    setGenerationProgress(15);
     setGenerationStepMessage(
       "Preparando fotografías y referencias de estudio...",
     );
@@ -1542,21 +1690,18 @@ export default function personalizedWallArt() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          characterId:
-            useCustomTheme && customThemeImage
-              ? "custom-reference"
-              : selectedCharacter.id,
+          characterId: isUsingCustom ? "custom-reference" : targetChar.id,
           guestEmail: knownLeadEmail || getKnownLeadEmail() || undefined,
           petImageUrl: petImage,
           extraPetImageUrls: secondPetImage ? [] : extraPetImages,
           secondPetImageUrl: secondPetImage,
-          customThemeImageUrl: useCustomTheme ? customThemeImage : null,
+          customThemeImageUrl: isUsingCustom ? customThemeImage : null,
           customPrompt: customPrompt.trim() || null,
           provider: selectedProvider,
           petName:
             petInscriptionName.trim() ||
             (secondPetImage ? "Dúo de Mascotas" : "Mascota"),
-          species: petSpecies,
+          species: resolvedSpecies,
         }),
       });
 
@@ -1590,7 +1735,7 @@ export default function personalizedWallArt() {
         let finalUrl =
           job.hdOutputImageUrl ||
           job.outputImageUrl ||
-          selectedCharacter.fusionSampleUrl;
+          targetChar.fusionSampleUrl;
 
         if (Array.isArray(job.variants) && job.variants.length > 0) {
           setGeneratedVariants(job.variants);
@@ -1610,11 +1755,11 @@ export default function personalizedWallArt() {
         if (finalUrl && !job.isSimulation) {
           const snapshot: SavedStudioCreation = {
             jobId,
-            characterId: selectedCharacter.id,
-            characterName: activeThemeName,
+            characterId: targetChar.id,
+            characterName: targetThemeName,
             petImageUrl: job.petImageUrl || petImage || "",
             secondPetImageUrl: job.secondPetImageUrl || secondPetImage,
-            petSpecies,
+            petSpecies: resolvedSpecies,
             fusedResultUrl: finalUrl,
             variants: Array.isArray(job.variants) ? job.variants : [],
             selectedVariantId: finalSelectedVariantId,
@@ -1633,9 +1778,9 @@ export default function personalizedWallArt() {
           });
           setActiveCreationId(jobId);
           trackPortraitGenerated({
-            characterId: selectedCharacter.id,
-            characterName: activeThemeName,
-            species: petSpecies,
+            characterId: targetChar.id,
+            characterName: targetThemeName,
+            species: resolvedSpecies,
             jobId,
           });
           if (typeof window !== "undefined") {
@@ -1735,6 +1880,22 @@ export default function personalizedWallArt() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingAutoGenerate, isAuthenticated, petImage, isGenerating]);
 
+  // Generación automática en 1 clic al llegar desde `/products` con foto de sesión + `?autoGenerate=1`
+  useEffect(() => {
+    if (
+      !autoGenerateFromUrlRef.current ||
+      !petImage ||
+      !hasSelectedCharacter ||
+      pendingCharacterIdRef.current !== null ||
+      isGenerating
+    ) {
+      return;
+    }
+    autoGenerateFromUrlRef.current = false;
+    void handleStartFusion(selectedCharacter);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoGenerateReadyTick, petImage, hasSelectedCharacter, selectedCharacter, isGenerating]);
+
   const handleDownload = async (_presetOverride?: PrintPreset) => {
     const sourceUrl = fusedResultUrl || selectedCharacter.fusionSampleUrl;
     if (!sourceUrl) return;
@@ -1765,6 +1926,8 @@ export default function personalizedWallArt() {
     setEditingCartItemId(null);
     setHasSelectedCharacter(false);
     setPetImage(null);
+    sessionPhotoValidatedRef.current = false;
+    clearSessionStudioPhotos();
     setExtraPetImages([]);
     setSecondPetImage(null);
     setFusedResultUrl("");
@@ -2134,7 +2297,7 @@ export default function personalizedWallArt() {
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cream-100 text-stone-700 text-xs font-medium">
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-terracotta-500" />
                 <span>
-                  Apolena Studio · Elaborando 2 propuestas artísticas
+                  Apolena Studio · Revelando tu vista previa (~15 seg)
                 </span>
               </div>
               <h2 className="font-serif text-2xl font-semibold text-stone-900">
@@ -2177,37 +2340,41 @@ export default function personalizedWallArt() {
                   </span>
                 </div>
                 <p className="text-xs text-stone-500">
-                  Toca una obra para seleccionarla y ver ejemplos reales. Luego presiona Continuar.
+                  {petImage
+                    ? "Tu foto ya está lista: toca «Generar» en cualquier obra para ver tu vista previa en ~15 seg."
+                    : "Sube tu foto una sola vez arriba o elige tu estilo favorito para comenzar gratis."}
                 </p>
               </div>
 
-              {petImage && (
-                <div className="max-w-xl mx-auto flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-[#174B3D]/6 border border-[#174B3D]/25 shadow-2xs">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={petImage}
-                      alt="Tu foto cargada"
-                      className="w-10 h-10 rounded-xl object-cover border border-[#174B3D]/30 shrink-0"
-                    />
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#174B3D] leading-tight">
-                        ¡Tu foto ya está cargada!
-                      </p>
-                      <p className="text-[11px] text-stone-600 truncate">
-                        Elige el estilo que prefieras y revela tu vista previa en ~15 seg.
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setStep(2)}
-                    className="shrink-0 px-3 py-1.5 rounded-full bg-[#174B3D] hover:bg-[#11392E] text-white text-[11px] font-bold cursor-pointer"
-                  >
-                    Ir a generar
-                  </button>
-                </div>
-              )}
+              <div className="max-w-3xl mx-auto">
+                <SessionPhotoQuickBar
+                  photoDataUrl={petImage}
+                  onPhotoUploaded={(dataUrl) => {
+                    setPetImage(dataUrl);
+                    sessionPhotoValidatedRef.current = false;
+                    setErrorNotification(null);
+                    setFusionError(null);
+                  }}
+                  onPhotoCleared={() => {
+                    setPetImage(null);
+                    sessionPhotoValidatedRef.current = false;
+                  }}
+                  primaryActionLabel={
+                    hasSelectedCharacter
+                      ? `Generar ${selectedCharacter.name}`
+                      : undefined
+                  }
+                  onPrimaryAction={
+                    hasSelectedCharacter
+                      ? () => {
+                          void handleStartFusion(selectedCharacter);
+                        }
+                      : undefined
+                  }
+                  readyTitle="¡Tu foto ya está cargada!"
+                  readySubtitle="Toca «Generar» en cualquier estilo para revelar tu retrato al instante sin volver a subirla."
+                />
+              </div>
 
               {/* Barra de Filtros por Categoría (Todos | Tendencias | Navidad | Culturas | Personajes | Realeza | Profesiones) */}
               {catalogCharacters.length > 0 && (() => {
@@ -2430,13 +2597,31 @@ export default function personalizedWallArt() {
                           }}
                           className="group relative block w-full cursor-pointer focus:outline-none"
                         >
-                          {/* Miniatura Protagonista Cuadrada 1:1 */}
-                          <div
-                            className={`relative aspect-square w-full overflow-hidden rounded-2xl bg-[#EFE6D5] shadow-[0_6px_20px_-8px_rgba(24,18,12,0.2)] group-hover:shadow-[0_14px_30px_-8px_rgba(23,75,61,0.28)] transition-all duration-300 ${
-                              isSelected
-                                ? "ring-2 ring-[#174B3D] ring-offset-2 ring-offset-[#FFFBF2]"
-                                : "group-focus-visible:ring-2 group-focus-visible:ring-[#174B3D]"
-                            }`}
+                          {/* Miniatura Enmarcada de Galería 4:5 */}
+                          <GalleryFrameThumbnail
+                            isSelected={isSelected}
+                            topLeftSlot={
+                              isTopPopular ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#174B3D] text-[#f4dcab] border border-[#e6c88e]/70 text-[10px] font-bold tracking-wide shadow-sm">
+                                  <Flame className="w-3 h-3 text-[#f0d59c] shrink-0" />
+                                  <span>Más pedido</span>
+                                </span>
+                              ) : undefined
+                            }
+                            topRightSlot={
+                              isSelected ? <GalleryCardSelectedBadge /> : undefined
+                            }
+                            bottomRightSlot={
+                              extraGalleryCount > 0 ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/75 text-white text-[10.5px] font-bold backdrop-blur-xs tabular-nums">
+                                  <span>
+                                    {manualSlideIdx !== null
+                                      ? `${manualSlideIdx + 1}/${extraGalleryCount + 1}`
+                                      : `${extraGalleryCount + 1} fotos`}
+                                  </span>
+                                </span>
+                              ) : undefined
+                            }
                           >
                             <NextImage
                               src={cardPrimaryImage}
@@ -2448,7 +2633,7 @@ export default function personalizedWallArt() {
                               unoptimized={cardPrimaryImage.startsWith(
                                 "data:",
                               )}
-                              sizes="(min-width: 1024px) 320px, (min-width: 768px) 32vw, 48vw"
+                              sizes="(min-width: 1024px) 300px, (min-width: 768px) 32vw, 46vw"
                               className="object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                             />
 
@@ -2464,33 +2649,9 @@ export default function personalizedWallArt() {
                                 includeBaseInHoverCycle={true}
                               />
                             )}
+                          </GalleryFrameThumbnail>
 
-                            {/* Badge de popularidad en los 3 estilos más pedidos */}
-                            {isTopPopular && (
-                              <span className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#174B3D]/90 text-[#f4dcab] border border-[#e6c88e]/60 text-[10.5px] font-bold tracking-wide backdrop-blur-xs shadow-xs">
-                                <Flame className="w-3 h-3 text-[#f0d59c] shrink-0" />
-                                <span>Más pedido</span>
-                              </span>
-                            )}
-
-                            {isSelected && (
-                              <div className="absolute top-2.5 right-2.5 z-10 w-6 h-6 rounded-full bg-[#174B3D] text-white flex items-center justify-center shadow-md border border-[#e6c88e]/70">
-                                <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                              </div>
-                            )}
-
-                            {extraGalleryCount > 0 && (
-                              <span className="pointer-events-none absolute bottom-2.5 right-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/75 text-white text-[11px] font-bold backdrop-blur-xs tabular-nums">
-                                <span>
-                                  {manualSlideIdx !== null
-                                    ? `${manualSlideIdx + 1} / ${extraGalleryCount + 1}`
-                                    : `${extraGalleryCount + 1} fotos`}
-                                </span>
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Pie limpio: Título + Categoría + Estado (cómodo en 2 cols móvil) */}
+                          {/* Pie limpio: Título + Categoría + Acción Directa (1-clic cuando ya hay foto) */}
                           <div className="mt-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-0.5">
                             <div className="min-w-0 flex-1 text-left">
                               <p className="font-serif font-bold text-sm sm:text-base text-[#174B3D] group-hover:text-[#9B1C24] transition-colors truncate leading-snug">
@@ -2505,22 +2666,46 @@ export default function personalizedWallArt() {
                                 })}
                               </p>
                             </div>
-                            <span
-                              className={`w-full sm:w-auto inline-flex items-center justify-center gap-1 px-3 py-2 sm:py-1.5 rounded-full text-xs font-bold shrink-0 border transition-all ${
-                                isSelected
-                                  ? "bg-[#174B3D] text-white border-[#174B3D]"
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedCharacter(char);
+                                setHasSelectedCharacter(true);
+                                setUseCustomTheme(false);
+                                setErrorNotification(null);
+                                setFusionError(null);
+                                if (petImage) {
+                                  void handleStartFusion(char);
+                                } else {
+                                  setStep(2);
+                                  window.scrollTo({ top: 0, behavior: "smooth" });
+                                }
+                              }}
+                              className={`w-full sm:w-auto inline-flex items-center justify-center gap-1 px-3 py-2 sm:py-1.5 rounded-full text-xs font-bold shrink-0 border transition-all cursor-pointer active:scale-95 ${
+                                isSelected || petImage
+                                  ? "bg-[#174B3D] hover:bg-[#0E2F26] text-white border-[#174B3D]"
                                   : "bg-white group-hover:bg-[#174B3D] text-[#174B3D] group-hover:text-white border-[#D9C7AE] group-hover:border-[#174B3D]"
                               }`}
                             >
-                              <span>{isSelected ? "Elegido" : "Elegir"}</span>
-                              <ArrowRight
-                                className={`w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 ${
-                                  isSelected
-                                    ? "text-[#f0d59c]"
-                                    : "text-[#c6a26c] group-hover:text-[#f0d59c]"
-                                }`}
-                              />
-                            </span>
+                              {petImage ? (
+                                <>
+                                  <Sparkles className="w-3 h-3 text-[#f0d59c] shrink-0" />
+                                  <span>Generar</span>
+                                </>
+                              ) : (
+                                <>
+                                  <span>{isSelected ? "Elegido" : "Elegir"}</span>
+                                  <ArrowRight
+                                    className={`w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 ${
+                                      isSelected
+                                        ? "text-[#f0d59c]"
+                                        : "text-[#c6a26c] group-hover:text-[#f0d59c]"
+                                    }`}
+                                  />
+                                </>
+                              )}
+                            </button>
                           </div>
                         </div>
                       );
@@ -2572,14 +2757,27 @@ export default function personalizedWallArt() {
                       return;
                     }
                     setErrorNotification(null);
-                    setStep(2);
-                    window.scrollTo({ top: 0, behavior: "smooth" });
+                    if (petImage) {
+                      void handleStartFusion();
+                    } else {
+                      setStep(2);
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }
                   }}
                   disabled={!useCustomTheme && catalogCharacters.length === 0}
                   className="shrink-0 py-3 sm:py-3.5 px-5 sm:px-7 rounded-full bg-[#174B3D] hover:bg-[#134034] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-card transition-all focus:outline-none focus:ring-4 focus:ring-emerald-700/30 cursor-pointer"
                 >
-                  <span>Continuar a subir foto</span>
-                  <ArrowRight className="w-4 h-4 text-[#c6a26c] shrink-0" />
+                  {petImage ? (
+                    <>
+                      <Sparkles className="w-4 h-4 text-[#f0d59c] shrink-0" />
+                      <span>Generar vista previa ahora</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Continuar a subir foto</span>
+                      <ArrowRight className="w-4 h-4 text-[#c6a26c] shrink-0" />
+                    </>
+                  )}
                 </button>
               </div>
             </div>
@@ -2615,13 +2813,16 @@ export default function personalizedWallArt() {
               <h2 className="font-serif text-2xl sm:text-4xl font-bold text-[#174B3D] tracking-tight">
                 {(() => {
                   const sMode = resolveTemplateMeta(selectedCharacter).subjectMode;
+                  if (sMode === "adaptive") return "Sube tu foto favorita";
                   if (sMode === "owner_pet") return "Sube una foto contigo y tu mascota";
                   if (sMode === "couple_pet") return "Sube la foto de pareja con tu mascota";
                   return "Sube la foto de tu mascota";
                 })()}
               </h2>
               <p className="text-stone-600 text-xs sm:text-sm">
-                Usa una foto nítida donde se vean bien las facciones.
+                {resolveTemplateMeta(selectedCharacter).subjectMode === "adaptive"
+                  ? "Funciona con 1 mascota, varias mascotas o tú junto a tu mascota. Usa una foto nítida."
+                  : "Usa una foto nítida donde se vean bien las facciones."}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5 text-[11px] font-semibold text-[#174B3D]">
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80">
@@ -2901,7 +3102,7 @@ export default function personalizedWallArt() {
                   <button
                     ref={createPortraitBtnRef}
                     type="button"
-                    onClick={handleStartFusion}
+                    onClick={() => void handleStartFusion()}
                     disabled={!petImage || isValidatingPetPhoto}
                     className={`w-full py-4 px-6 rounded-full text-sm font-bold flex items-center justify-center gap-2.5 shadow-soft transition-all focus:outline-none focus:ring-4 focus:ring-[#174B3D]/30 ${
                       petImage && !isValidatingPetPhoto
@@ -2918,10 +3119,38 @@ export default function personalizedWallArt() {
                     <ArrowRight className="w-4 h-4 text-[#c6a26c] shrink-0" />
                   </button>
                   <p className="text-[11px] text-stone-500 text-center">
-                    2 propuestas gratis · Sin tarjeta ni registro. En el
-                    siguiente paso podrás agregar su nombre y elegir marco.
+                    Vista previa gratis en ~15 seg · Sin tarjeta ni registro. En
+                    el siguiente paso podrás agregar su nombre, elegir marco o
+                    pedir más variaciones.
                   </p>
                 </div>
+
+                {/* Pills "Funciona con" (estilo Frame & Tail) */}
+                {(() => {
+                  const meta = resolveTemplateMeta(selectedCharacter);
+                  const matchingChips = AUDIENCE_CATEGORY_CHIPS.filter((chip) =>
+                    meta.audienceTags.includes(chip.id),
+                  );
+                  if (matchingChips.length === 0) return null;
+                  return (
+                    <div className="pt-2 border-t border-cream-200 space-y-1.5">
+                      <span className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-stone-500 block">
+                        Funciona con
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {matchingChips.map((chip) => (
+                          <span
+                            key={chip.id}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FAF6EE] border border-[#E5D7C0] text-[11px] font-semibold text-stone-700"
+                          >
+                            <Check className="w-3 h-3 text-[#174B3D] shrink-0" />
+                            <span>{chip.label}</span>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Guía de foto ideal: visible completa antes de subir; compacta como enlace cuando la foto ya está lista */}
                 {!petImage ? (
@@ -2970,6 +3199,44 @@ export default function personalizedWallArt() {
                 )}
               </div>
             </div>
+
+            {/* Tira "Mira ejemplos de este estilo" (estilo Frame & Tail · cuando existen variantes) */}
+            {(() => {
+              const { primaryImage, extraVariantImages } =
+                resolveHomeCarouselVariantGallery(selectedCharacter);
+              const galleryExamples = [primaryImage, ...extraVariantImages].filter(
+                Boolean,
+              );
+              if (galleryExamples.length <= 1) return null;
+              return (
+                <div className="pt-2 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-serif text-lg sm:text-xl font-bold text-[#174B3D]">
+                      Mira ejemplos reales de {activeThemeName}
+                    </h3>
+                    <span className="text-[11px] font-semibold text-stone-500">
+                      {galleryExamples.length} resultados
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {galleryExamples.slice(0, 4).map((imgUrl, idx) => (
+                      <div
+                        key={`step2-example-${idx}`}
+                        className="relative aspect-square rounded-2xl overflow-hidden bg-[#EFE6D5] border border-cream-200 shadow-2xs"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={imgUrl}
+                          alt={`Ejemplo ${idx + 1} de ${activeThemeName}`}
+                          loading="lazy"
+                          className="w-full h-full object-cover object-top"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         )}
 

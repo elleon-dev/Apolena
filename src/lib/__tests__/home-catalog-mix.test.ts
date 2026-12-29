@@ -194,4 +194,55 @@ describe("home-catalog-mix (Combined 4-product Home showcase grid & /products fi
     });
     expect(nameAsc[0].title).toBe("Chef");
   });
+
+  it("supports adaptive designs across 1/2/3+ pet counts and filters cleanly by audience tags", () => {
+    const adaptiveChar: FamousCharacter = {
+      ...makeChar("lleno-de-amor", "Lleno de Amor", "Tendencias"),
+      subjectMode: "adaptive",
+      audienceTags: ["dogs", "cats", "duo_pets", "multi_pets", "owner_pet", "couple_pet"],
+    };
+    const singleChar = makeChar("chef", "Chef", "Profesiones");
+
+    const { combinedAll } = buildCombinedHomeCatalogItems({
+      wallArtCharacters: [adaptiveChar, singleChar],
+      duoCharacters: [makeChar("duo-inca", "Dinastía Inca", "Culturas")],
+      wallArtPrice: { fromPricePen: 112 },
+      duoPrice: { fromPricePen: 133 },
+    });
+
+    const adaptiveItem = combinedAll.find((i) => i.id === "wallart:lleno-de-amor");
+    expect(adaptiveItem?.petCounts).toEqual(["1", "2", "3+"]);
+
+    // Audience "owner_pet" matches adaptive design + Fotolienzo, excluding fixed 1-pet & Duo
+    const ownerPetItems = filterAndSortCatalogItems(combinedAll, {
+      audiences: ["owner_pet"],
+    });
+    expect(ownerPetItems.map((i) => i.id).sort()).toEqual([
+      "product:fotolienzo",
+      "wallart:lleno-de-amor",
+    ]);
+
+    // Audience "fine_art" matches Retrato a Lápiz
+    const fineArtItems = filterAndSortCatalogItems(combinedAll, {
+      audiences: ["fine_art"],
+    });
+    expect(fineArtItems.map((i) => i.id)).toEqual(["product:retrato-a-lapiz"]);
+  });
+
+  it("omits standalone Retrato a Lápiz when a pencil_graphite design already exists in wallArtCharacters", () => {
+    const pencilDesign: FamousCharacter = {
+      ...makeChar("retrato-a-lapiz", "Retrato a Lápiz", "Fine Art"),
+      subjectMode: "adaptive",
+      artMode: "pencil_graphite",
+    };
+    const { combinedAll, standaloneItems } = buildCombinedHomeCatalogItems({
+      wallArtCharacters: [pencilDesign, makeChar("chef", "Chef", "Profesiones")],
+      duoCharacters: [],
+      wallArtPrice: { fromPricePen: 112 },
+    });
+
+    expect(standaloneItems.map((i) => i.id)).toEqual(["product:fotolienzo"]);
+    expect(combinedAll.some((i) => i.id === "product:retrato-a-lapiz")).toBe(false);
+    expect(combinedAll.some((i) => i.id === "wallart:retrato-a-lapiz")).toBe(true);
+  });
 });

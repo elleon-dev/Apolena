@@ -106,7 +106,7 @@ export const ADMIN_TAB_META: Record<
   cuadros: {
     title: "Cuadros",
     subtitle:
-      "Administra los formatos de cuadros (Estilos, Dúo, Retrato a Lápiz y Fotolienzo), diseños, medidas 300 DPI, marcos y acabados.",
+      "Administra el catálogo unificado de Retratos Artísticos IA (por audiencia y colección), Fotolienzo, medidas 300 DPI, marcos y acabados.",
   },
   cuadros_duo: {
     title: "Cuadros Dúo (2 Mascotas)",

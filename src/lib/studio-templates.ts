@@ -10,6 +10,7 @@ import {
  * el validador visual, la huella de identidad y las reglas espaciales del motor IA.
  */
 export type SubjectMode =
+  | "adaptive"
   | "single_pet"
   | "duo_pets"
   | "multi_pets"
@@ -37,10 +38,12 @@ export type ArtTechniqueMode =
 export type AudienceCategoryId =
   | "dogs"
   | "cats"
-  | "duo_pets"
   | "multi_pets"
-  | "owner_pet"
+  | "man_pet"
+  | "woman_pet"
   | "couple_pet"
+  | "duo_pets"
+  | "owner_pet"
   | "fine_art";
 
 export type PriceTier = "standard" | "duo" | "owner_pet";
@@ -75,6 +78,27 @@ export interface SubjectModeOption {
 
 export const SUBJECT_MODE_OPTIONS: readonly SubjectModeOption[] = [
   {
+    id: "adaptive",
+    label: "Universal / Adaptativo (Cualquier foto)",
+    shortLabel: "Universal",
+    description:
+      "Un solo diseño se adapta automáticamente a quien aparezca en la foto: 1 mascota, 2, 3+, dueño + mascota o pareja + mascota.",
+    allowsHumans: true,
+    usesDualSlots: false,
+    defaultPriceTier: "standard",
+    defaultSlotLabels: { left: "Foto", right: "Foto" },
+    defaultAudienceTags: [
+      "dogs",
+      "cats",
+      "multi_pets",
+      "man_pet",
+      "woman_pet",
+      "couple_pet",
+      "owner_pet",
+      "duo_pets",
+    ],
+  },
+  {
     id: "single_pet",
     label: "1 Mascota",
     shortLabel: "1 Mascota",
@@ -95,7 +119,7 @@ export const SUBJECT_MODE_OPTIONS: readonly SubjectModeOption[] = [
     usesDualSlots: true,
     defaultPriceTier: "duo",
     defaultSlotLabels: { left: "Izquierda", right: "Derecha" },
-    defaultAudienceTags: ["duo_pets", "dogs", "cats"],
+    defaultAudienceTags: ["multi_pets", "duo_pets", "dogs", "cats"],
   },
   {
     id: "multi_pets",
@@ -119,7 +143,7 @@ export const SUBJECT_MODE_OPTIONS: readonly SubjectModeOption[] = [
     usesDualSlots: true,
     defaultPriceTier: "owner_pet",
     defaultSlotLabels: { left: "Persona", right: "Mascota" },
-    defaultAudienceTags: ["owner_pet", "dogs", "cats"],
+    defaultAudienceTags: ["man_pet", "woman_pet", "owner_pet", "dogs", "cats"],
   },
   {
     id: "couple_pet",
@@ -131,7 +155,14 @@ export const SUBJECT_MODE_OPTIONS: readonly SubjectModeOption[] = [
     usesDualSlots: true,
     defaultPriceTier: "owner_pet",
     defaultSlotLabels: { left: "Pareja", right: "Mascota" },
-    defaultAudienceTags: ["couple_pet", "owner_pet", "dogs", "cats"],
+    defaultAudienceTags: [
+      "couple_pet",
+      "man_pet",
+      "woman_pet",
+      "owner_pet",
+      "dogs",
+      "cats",
+    ],
   },
 ] as const;
 
@@ -225,11 +256,75 @@ export const AUDIENCE_CATEGORY_CHIPS: ReadonlyArray<{
 }> = [
   { id: "dogs", label: "Perros", shortLabel: "Perros" },
   { id: "cats", label: "Gatos", shortLabel: "Gatos" },
-  { id: "duo_pets", label: "2 Mascotas", shortLabel: "2 Mascotas" },
-  { id: "multi_pets", label: "Varias Mascotas", shortLabel: "Varias" },
-  { id: "owner_pet", label: "Dueño y Mascota", shortLabel: "Dueño + Mascota" },
-  { id: "couple_pet", label: "Pareja y Mascota", shortLabel: "Pareja + Mascota" },
-  { id: "fine_art", label: "Fine Art / Lápiz", shortLabel: "Fine Art" },
+  { id: "multi_pets", label: "Varias mascotas", shortLabel: "Varias mascotas" },
+  { id: "man_pet", label: "Hombre y mascota", shortLabel: "Hombre y mascota" },
+  { id: "woman_pet", label: "Mujer y mascota", shortLabel: "Mujer y mascota" },
+  { id: "couple_pet", label: "Pareja y mascota", shortLabel: "Pareja y mascota" },
+] as const;
+
+/**
+ * Fuente única de verdad para la navegación "¿Quién sale en el cuadro?"
+ * (estilo limpio Frame & Tail): compartida por Header (desktop + drawer móvil),
+ * Home y `/products` para evitar duplicación de categorías.
+ */
+export interface PortraitAudienceNavItem {
+  id: AudienceCategoryId;
+  label: string;
+  href: string;
+  imageSrc: string;
+  imageAlt: string;
+  imagePosition?: string;
+}
+
+export const PORTRAIT_AUDIENCE_NAV_ITEMS: readonly PortraitAudienceNavItem[] = [
+  {
+    id: "dogs",
+    label: "Perros",
+    href: "/products?audience=dogs",
+    imageSrc: "/samples/dog-sample.jpg",
+    imageAlt: "Retratos personalizados de perros",
+    imagePosition: "object-center",
+  },
+  {
+    id: "cats",
+    label: "Gatos",
+    href: "/products?audience=cats",
+    imageSrc: "/samples/cat-sample.jpg",
+    imageAlt: "Retratos personalizados de gatos",
+    imagePosition: "object-center",
+  },
+  {
+    id: "multi_pets",
+    label: "Varias mascotas",
+    href: "/products?audience=multi_pets",
+    imageSrc: "/images/services/cuadros-duo.webp",
+    imageAlt: "Cuadros personalizados de 2 o más mascotas juntas",
+    imagePosition: "object-top",
+  },
+  {
+    id: "man_pet",
+    label: "Hombre y mascota",
+    href: "/products?audience=man_pet",
+    imageSrc: "/gallery/entregas/entrega-2.webp",
+    imageAlt: "Retratos personalizados de hombre y su mascota",
+    imagePosition: "object-top",
+  },
+  {
+    id: "woman_pet",
+    label: "Mujer y mascota",
+    href: "/products?audience=woman_pet",
+    imageSrc: "/gallery/entregas/entrega-1.webp",
+    imageAlt: "Retratos personalizados de mujer y su mascota",
+    imagePosition: "object-top",
+  },
+  {
+    id: "couple_pet",
+    label: "Pareja y mascota",
+    href: "/products?audience=couple_pet",
+    imageSrc: "/gallery/entregas/entrega-6.webp",
+    imageAlt: "Retratos personalizados de pareja y mascota",
+    imagePosition: "object-top",
+  },
 ] as const;
 
 export const DESIGN_COLLECTION_SUGGESTIONS: readonly string[] = [
@@ -249,6 +344,7 @@ export const DESIGN_COLLECTION_SUGGESTIONS: readonly string[] = [
 ] as const;
 
 const VALID_SUBJECT_MODES = new Set<SubjectMode>([
+  "adaptive",
   "single_pet",
   "duo_pets",
   "multi_pets",
@@ -269,10 +365,12 @@ const VALID_ART_MODES = new Set<ArtTechniqueMode>([
 const VALID_AUDIENCE_TAGS = new Set<AudienceCategoryId>([
   "dogs",
   "cats",
-  "duo_pets",
   "multi_pets",
-  "owner_pet",
+  "man_pet",
+  "woman_pet",
   "couple_pet",
+  "duo_pets",
+  "owner_pet",
   "fine_art",
 ]);
 
@@ -291,7 +389,11 @@ export function getArtTechniqueOption(mode: ArtTechniqueMode): ArtTechniqueOptio
 }
 
 export function subjectModeAllowsHumans(mode: SubjectMode): boolean {
-  return mode === "owner_pet" || mode === "couple_pet";
+  return mode === "adaptive" || mode === "owner_pet" || mode === "couple_pet";
+}
+
+export function isAdaptiveSubjectMode(mode: SubjectMode): boolean {
+  return mode === "adaptive";
 }
 
 export function subjectModeUsesDualSlots(mode: SubjectMode): boolean {
@@ -328,7 +430,7 @@ export function resolveTemplateMeta(
       ? character.artMode
       : isPencil
         ? "pencil_graphite"
-        : subjectModeAllowsHumans(subjectMode)
+        : subjectMode === "owner_pet" || subjectMode === "couple_pet"
           ? "editorial_portrait"
           : "scene_fusion";
 
@@ -634,6 +736,65 @@ export function buildHumanPetSpatialDirective(options: {
       ? `- Place the subjects cleanly swapping left/right balance (${leftRole} / ${rightRole}) to match the template composition naturally.`
       : `- Match the natural positioning and editorial framing of the template (${leftRole} / ${rightRole}) seamlessly.`,
   ].join("\n");
+}
+
+export interface DetectedPhotoSubjects {
+  petsCount?: number | null;
+  humansCount?: number | null;
+  subjectsSummary?: string | null;
+}
+
+/**
+ * Directiva maestra para diseños Universales / Adaptativos (estilo Frame & Tail):
+ * el diseño de referencia aporta el estilo pictórico, iluminación, paleta y concepto
+ * compositivo, mientras que los sujetos provienen 100% de la foto subida por el cliente
+ * (1 mascota, 2, 3+, dueño + mascota o pareja + mascota) sin inventar ni omitir nadie.
+ */
+export function buildAdaptiveUniversalDirective(options: {
+  detected?: DetectedPhotoSubjects | null;
+  styleBlueprint?: string | null;
+  conceptDescription?: string | null;
+}): string {
+  const petsCount =
+    typeof options.detected?.petsCount === "number" &&
+    options.detected.petsCount >= 0
+      ? Math.floor(options.detected.petsCount)
+      : null;
+  const humansCount =
+    typeof options.detected?.humansCount === "number" &&
+    options.detected.humansCount >= 0
+      ? Math.floor(options.detected.humansCount)
+      : null;
+  const summary = options.detected?.subjectsSummary?.trim() || "";
+
+  let manifestLine: string;
+  if (petsCount !== null && humansCount !== null) {
+    if (humansCount === 0) {
+      manifestLine = `EXACT SUBJECT COUNT FROM USER PHOTO: ${petsCount} pet(s) and ZERO (0) humans.${summary ? ` Subjects: ${summary}.` : ""} STRICTLY DO NOT draw any human, person, hand, or face from the reference image — compose ONLY the ${petsCount} uploaded pet(s) harmoniously using the template's artistic style and layout concept.`;
+    } else {
+      manifestLine = `EXACT SUBJECT COUNT FROM USER PHOTO: ${humansCount} human(s) and ${petsCount} pet(s).${summary ? ` Subjects: ${summary}.` : ""} Preserve EVERY uploaded human's EXACT face, hair, skin tone, age, and expression AND EVERY uploaded pet's EXACT breed, eyes, ears, and fur markings — NEVER copy any person or animal from the reference image.`;
+    }
+  } else {
+    manifestLine =
+      "AUTOMATIC SUBJECT ADAPTATION: Carefully count EVERY pet and EVERY human visible in the user's uploaded photo(s). Include ALL of them and ONLY them in the final portrait. If the user's photo has ONLY pets (no humans), DO NOT include any human from the reference image. If the user's photo has humans + pets, preserve 100% of the exact human faces and pet faces from the user's photo.";
+  }
+
+  const lines = [
+    "UNIVERSAL ADAPTIVE COMPOSITION (STYLE-FIRST, ZERO REFERENCE CLONING):",
+    `- ${manifestLine}`,
+    "- Use the template reference image STRICTLY for artistic medium, brushwork, lighting mood, color palette, background aesthetic, and compositional spirit (e.g., affectionate stacking, cozy framing, editorial pose).",
+    "- NEVER copy, blend, or hallucinate extra humans, extra pets, or identity traits from the template reference image.",
+    "- Leave generous headroom above all heads/ears and produce FULL-BLEED gallery artwork with NO picture frame, NO border, NO mockup room, NO text, and NO watermark.",
+  ];
+
+  if (options.styleBlueprint?.trim()) {
+    lines.push(`- STYLE BLUEPRINT: ${options.styleBlueprint.trim()}`);
+  }
+  if (options.conceptDescription?.trim()) {
+    lines.push(`- SCENE CONCEPT: ${options.conceptDescription.trim()}`);
+  }
+
+  return lines.join("\n");
 }
 
 export const PENCIL_TEMPLATE_PRESET_ID = PENCIL_PORTRAIT_TEMPLATE_ID;

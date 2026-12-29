@@ -9,6 +9,16 @@
 
 const SESSION_PHOTO_KEY = "apolena_session_pet_photo_v1";
 const SESSION_SECOND_PHOTO_KEY = "apolena_session_second_pet_photo_v1";
+export const SESSION_PHOTO_CHANGE_EVENT = "apolena:session-photo-change";
+
+function notifySessionPhotoChange(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.dispatchEvent(new Event(SESSION_PHOTO_CHANGE_EVENT));
+  } catch {
+    // ignore
+  }
+}
 
 export interface CachedStudioPhoto {
   dataUrl: string;
@@ -33,6 +43,7 @@ export function saveSessionStudioPhoto(
       updatedAt: Date.now(),
     };
     window.sessionStorage.setItem(key, JSON.stringify(payload));
+    notifySessionPhotoChange();
   } catch {
     // Ignorar silenciosamente si sessionStorage está lleno o restringido
   }
@@ -69,6 +80,7 @@ export function clearSessionStudioPhotos(): void {
   try {
     window.sessionStorage.removeItem(SESSION_PHOTO_KEY);
     window.sessionStorage.removeItem(SESSION_SECOND_PHOTO_KEY);
+    notifySessionPhotoChange();
   } catch {
     // ignore
   }

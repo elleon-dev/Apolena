@@ -204,6 +204,8 @@ export interface CatalogCategoryRecord {
   id: string;
   name: string;
   description: string | null;
+  cover_image_url: string | null;
+  show_on_home: boolean;
   position: number;
   is_active: boolean;
 }
@@ -3056,16 +3058,94 @@ export async function updateProductCustomizationConfig(
 
 export async function getCatalogCategories(): Promise<CatalogCategoryRecord[]> {
   if (!isDatabaseConfigured()) return [];
-  const rows = await prisma.catalogCategory.findMany({
-    orderBy: [{ position: "asc" }, { name: "asc" }],
+  try {
+    const rows = await prisma.catalogCategory.findMany({
+      orderBy: [{ position: "asc" }, { name: "asc" }],
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      description: r.description,
+      cover_image_url: r.cover_image_url ?? null,
+      show_on_home: r.show_on_home ?? true,
+      position: r.position,
+      is_active: r.is_active,
+    }));
+  } catch (err) {
+    console.warn("getCatalogCategories fallback:", err);
+    return [];
+  }
+}
+
+export async function updateCatalogCategoryMeta(input: {
+  name: string;
+  description?: string | null;
+  cover_image_url?: string | null;
+  show_on_home?: boolean;
+}): Promise<CatalogCategoryRecord | null> {
+  if (!isDatabaseConfigured()) return null;
+  const cleanName = input.name.trim();
+  if (!cleanName) return null;
+  const slugId = cleanName
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  if (!slugId) return null;
+
+  let resolvedCover: string | null | undefined = input.cover_image_url;
+  if (typeof resolvedCover === "string" && resolvedCover.startsWith("data:image/")) {
+    try {
+      resolvedCover = await externalizeBase64Image(
+        resolvedCover,
+        "categories",
+        { maxDimension: 1200, quality: 86 },
+      );
+    } catch (err) {
+      console.warn("Could not externalize category cover image:", err);
+    }
+  } else if (typeof resolvedCover === "string") {
+    resolvedCover = resolvedCover.trim() || null;
+  }
+
+  const updateData: Record<string, unknown> = {};
+  if (input.description !== undefined) {
+    updateData.description =
+      typeof input.description === "string" ? input.description.trim() || null : null;
+  }
+  if (resolvedCover !== undefined) {
+    updateData.cover_image_url = resolvedCover;
+  }
+  if (typeof input.show_on_home === "boolean") {
+    updateData.show_on_home = input.show_on_home;
+  }
+
+  const row = await prisma.catalogCategory.upsert({
+    where: { id: slugId },
+    create: {
+      id: slugId,
+      name: cleanName,
+      description:
+        typeof input.description === "string"
+          ? input.description.trim() || null
+          : null,
+      cover_image_url: resolvedCover ?? null,
+      show_on_home: input.show_on_home ?? true,
+      is_active: true,
+    },
+    update: updateData,
   });
-  return rows.map((r) => ({
-    id: r.id,
-    name: r.name,
-    description: r.description,
-    position: r.position,
-    is_active: r.is_active,
-  }));
+
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    cover_image_url: row.cover_image_url ?? null,
+    show_on_home: row.show_on_home ?? true,
+    position: row.position,
+    is_active: row.is_active,
+  };
 }
 
 export async function getProductOptionGroups(

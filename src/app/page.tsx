@@ -2,6 +2,12 @@ import dynamic from "next/dynamic";
 import Header from "@/components/Header";
 import BannerCarousel from "@/components/BannerCarousel";
 import { HomeAudienceCategoryStrip } from "@/components/HomeAudienceCategoryStrip";
+import {
+  HomeCollectionsGrid,
+  HomeCuratedPortraitRow,
+  HomeEmotionalGiftSection,
+  type HomeCollectionTile,
+} from "@/components/HomeEditorialShelves";
 import StyleSelectionSection from "@/components/StyleSelectionSection";
 import HomeFinalCtaSection from "@/components/HomeFinalCtaSection";
 import HomePaymentMethodsSection from "@/components/HomePaymentMethodsSection";
@@ -13,15 +19,22 @@ import RealDeliveriesGallerySection from "@/components/RealDeliveriesGallerySect
 import type { HomeActivePromoProduct } from "@/components/HomePromoBannerSection";
 import type { FaqSizePriceItem } from "@/components/FaqSection";
 import {
+  getCatalogCategories,
   getPlatformSettings,
   getProducts,
   type ProductRecord,
 } from "@/lib/db-service";
 import { applyPricingDiscountToSizes } from "@/lib/pricing-discounts";
-import { resolveCatalogCategories } from "@/lib/character-categories";
+import {
+  inferCharacterCategory,
+  resolveCatalogCategories,
+} from "@/lib/character-categories";
+import { buildCombinedHomeCatalogItems } from "@/lib/home-catalog-mix";
+import { getCharacterPrimaryVariantUrl } from "@/lib/character-variants";
 import { getFlattenedShowcaseGallery } from "@/lib/character-showcase";
 import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
 import { DEFAULT_DUO_CHARACTERS } from "@/lib/duo-wall-art";
+import { PORTRAIT_AUDIENCE_NAV_ITEMS } from "@/lib/studio-templates";
 import { resolveAppUrl } from "@/lib/app-url";
 import type { FamousCharacter } from "@/data/characters";
 
@@ -283,11 +296,13 @@ function toLeanHomeCharacter(char: FamousCharacter): FamousCharacter {
 
 export default async function Home() {
   // Una sola carga deduplicada: getProducts(true) ya incluye personajes ordenados y categorías en caché
-  const [products, settings, communityGallery] = await Promise.all([
-    getProducts(true),
-    getPlatformSettings(),
-    getFlattenedShowcaseGallery(16),
-  ]);
+  const [products, settings, communityGallery, dbCatalogCategories] =
+    await Promise.all([
+      getProducts(true),
+      getPlatformSettings(),
+      getFlattenedShowcaseGallery(16),
+      getCatalogCategories(),
+    ]);
 
   const wallArtProduct = products.find(
     (p) =>
@@ -406,11 +421,144 @@ export default async function Home() {
     ? `${heroPromo.campaignLabel || "Oferta"} (${heroPromo.badgeLabel}) · Delivery incluido Lima`
     : null;
 
+  // Curación editorial de estantes (estilo Frame & Tail): "Más vendidos" + 6 "Colecciones" reales desde BD
+  const { combinedAll: homeCatalogAll } = buildCombinedHomeCatalogItems({
+    wallArtCharacters: leanHomeCharacters || [],
+    duoCharacters: leanDuoCharacters,
+    wallArtPrice: {
+      fromPricePen: wallArtEffectiveFromPrice,
+      originalFromPricePen: wallArtOriginalFromPrice,
+    },
+    duoPrice: {
+      fromPricePen: duoEffectiveFromPrice,
+      originalFromPricePen: duoOriginalFromPrice,
+    },
+    pencilPrice: {
+      fromPricePen: pencilEffectiveFromPrice,
+      originalFromPricePen: pencilOriginalFromPrice,
+    },
+    fotolienzoPrice: {
+      fromPricePen: fotolienzoEffectiveFromPrice,
+      originalFromPricePen: fotolienzoOriginalFromPrice,
+    },
+    includeStandaloneProducts: true,
+  });
+
+  const bestSellersShelfItems = homeCatalogAll
+    .filter((item) => item.isPopular)
+    .slice(0, 4);
+
+  const COLLECTION_SUBTITLE_MAP: Record<string, string> = {
+    realeza: "Reyes, reinas y retratos nobles de galería",
+    culturas: "Identidad peruana, andina e histórica",
+    personajes: "Íconos épicos, cine, fantasía y héroes",
+    profesiones: "Policías, chefs, médicos y oficios icónicos",
+    navidad: "Edición festiva lista para regalar",
+    deportes: "Hinchas, camisetas y pasión deportiva",
+    tendencias: "Los estilos más virales de la temporada",
+  };
+
+  const categoryFirstImageMap = new Map<
+    string,
+    { label: string; imageSrc: string; count: number }
+  >();
+  for (const ch of leanHomeCharacters || []) {
+    const cat = inferCharacterCategory({
+      category: ch.category,
+      slug: ch.id,
+      name: ch.name,
+      universe: ch.universe,
+    });
+    const key = cat.toLowerCase();
+    const img = getCharacterPrimaryVariantUrl(ch);
+    const existing = categoryFirstImageMap.get(key);
+    if (existing) {
+      existing.count += 1;
+    } else if (img) {
+      categoryFirstImageMap.set(key, {
+        label: cat,
+        imageSrc: img,
+        count: 1,
+      });
+    }
+  }
+
+  const dbCategoryMetaMap = new Map(
+    dbCatalogCategories.map((c) => [c.name.toLowerCase(), c]),
+  );
+
+  const dynamicStyleCollectionTiles: HomeCollectionTile[] = Array.from(
+    categoryFirstImageMap.values(),
+  )
+    .filter((entry) => {
+      const dbMeta = dbCategoryMetaMap.get(entry.label.toLowerCase());
+      return dbMeta ? dbMeta.show_on_home !== false : true;
+    })
+    .sort((a, b) => {
+      const aMeta = dbCategoryMetaMap.get(a.label.toLowerCase());
+      const bMeta = dbCategoryMetaMap.get(b.label.toLowerCase());
+      if (aMeta && bMeta && aMeta.position !== bMeta.position) {
+        return aMeta.position - bMeta.position;
+      }
+      return b.count - a.count;
+    })
+    .slice(0, 3)
+    .map((entry) => {
+      const dbMeta = dbCategoryMetaMap.get(entry.label.toLowerCase());
+      return {
+        id: `col-cat-${entry.label.toLowerCase()}`,
+        title: entry.label,
+        subtitle:
+          dbMeta?.description?.trim() ||
+          COLLECTION_SUBTITLE_MAP[entry.label.toLowerCase()] ||
+          `Explora ${entry.count} diseños listos para personalizar`,
+        tag: `${entry.count} estilos`,
+        href: `/products?category=${encodeURIComponent(entry.label)}`,
+        imageSrc: dbMeta?.cover_image_url?.trim() || entry.imageSrc,
+        imageAlt: `Colección ${entry.label} de cuadros personalizados Apolena`,
+        imagePosition: "object-top",
+      };
+    });
+
+  const homeCollectionTiles: HomeCollectionTile[] = [
+    ...dynamicStyleCollectionTiles,
+    {
+      id: "col-multi-pets",
+      title: "Varias mascotas",
+      subtitle: "Dos o más mascotas juntas en una sola obra de galería",
+      tag: "2+ Mascotas",
+      href: "/products?audience=multi_pets",
+      imageSrc: "/images/services/cuadros-duo.webp",
+      imageAlt: "Cuadros personalizados para varias mascotas juntas en Apolena",
+      imagePosition: "object-top",
+    },
+    {
+      id: "col-retrato-lapiz",
+      title: "Retrato a Lápiz",
+      subtitle: "Grafito hiperrealista fiel a su foto + dedicatoria gratis",
+      tag: "Fine Art",
+      href: "/products/retrato-a-lapiz",
+      imageSrc: "/images/services/retrato-a-lapiz.webp",
+      imageAlt: "Retrato a lápiz grafito con dedicatoria en Apolena",
+      imagePosition: "object-center",
+    },
+    {
+      id: "col-fotolienzo",
+      title: "Fotolienzo Real",
+      subtitle: "Tu fotografía original impresa en lienzo canvas 300 DPI",
+      tag: `Desde S/ ${fotolienzoEffectiveFromPrice}`,
+      href: "/products/fotolienzo",
+      imageSrc: "/images/fotolienzo/fotolienzo-home.webp",
+      imageAlt: "Fotolienzo personalizado con tu foto real en lienzo",
+      imagePosition: "object-top",
+    },
+  ];
+
   return (
     <main className="min-h-screen bg-[#FFFBF2] text-[#141414] pb-16 lg:pb-0">
       <Header promoBannerText={headerPromoBannerText} />
 
-      {/* 1. Hero de Conversión Inmediata (1 H1, 1 <picture> móvil 62KB, 5.0★, ancla precio) */}
+      {/* 1. Hero de Conversión Inmediata Upload-First (1 H1, 1 <picture> móvil, 5.0★) */}
       <BannerCarousel
         baseFromPricePen={lowestEntryPrice.effective}
         lowestFromPricePen={lowestEntryPrice.effective}
@@ -428,69 +576,43 @@ export default async function Home() {
         }
       />
 
-      {/* 1B. Barra circular "¿Quién sale en el cuadro?" (estilo Frame & Tail · menos scroll en móvil) */}
+      {/* 1B. Barra circular "¿Quién sale en el cuadro?" (6 audiencias limpias estilo Frame & Tail) */}
       <HomeAudienceCategoryStrip
+        compact
         showSeeAllLink
-        items={[
-          {
-            id: "bestsellers",
-            label: "Más vendidos",
-            sublabel: `Desde S/ ${wallArtEffectiveFromPrice}`,
-            imageSrc: "/images/services/estilos-personalizados.jpg",
-            imageAlt: "Los cuadros personalizados más vendidos de Apolena",
-            href: "/products?collection=bestsellers",
-            badge: "Top",
-          },
-          {
-            id: "single-pet",
-            label: "1 Mascota",
-            sublabel: "30+ estilos",
-            imageSrc: "/images/quienes-somos/perro-policia.jpg",
-            imageAlt: "Estilos personalizados para 1 mascota",
-            href: "/products?product=cuadros_personalizados",
-          },
-          {
-            id: "duo-pets",
-            label: "2 Mascotas",
-            sublabel: `Desde S/ ${duoEffectiveFromPrice}`,
-            imageSrc: "/images/services/cuadros-duo.webp",
-            imageAlt: "Cuadros Dúo de dos mascotas juntas",
-            href: "/products/cuadros-duo",
-            badge: "Dúo",
-          },
-          {
-            id: "pencil",
-            label: "Retrato a Lápiz",
-            sublabel: `Desde S/ ${pencilEffectiveFromPrice}`,
-            imageSrc: "/images/services/retrato-a-lapiz.webp",
-            imageAlt: "Retrato a lápiz grafito con dedicatoria",
-            href: "/products/retrato-a-lapiz",
-            badge: "Fine Art",
-          },
-          {
-            id: "fotolienzo",
-            label: "Tu Foto Real",
-            sublabel: `Desde S/ ${fotolienzoEffectiveFromPrice}`,
-            imageSrc: "/images/services/fotolienzo.jpg",
-            imageAlt: "Fotolienzo con tu foto original en canvas 300 DPI",
-            href: "/products/fotolienzo",
-          },
-          {
-            id: "all",
-            label: "Ver todos",
-            sublabel: "Catálogo completo",
-            imageSrc: "/images/characters/duo/duo-dinastia-inca.webp",
-            imageAlt: "Explorar todo el catálogo de cuadros Apolena",
-            href: "/products",
-          },
-        ]}
+        items={PORTRAIT_AUDIENCE_NAV_ITEMS.map((item) => ({
+          id: item.id,
+          label: item.label,
+          imageSrc: item.imageSrc,
+          imageAlt: item.imageAlt,
+          imagePosition: item.imagePosition,
+          href: item.href,
+        }))}
       />
 
-      {/* 2. Catálogo Combinado de los 4 Productos (1:1 cuadrado estilo editorial, 0 KB Swiper) */}
+      {/* 2A. Estante Curado "Más vendidos" (4 tarjetas enmarcadas de galería) */}
+      <HomeCuratedPortraitRow
+        sectionId="mas-vendidos"
+        eyebrow="Favoritos de la comunidad"
+        title="Los más"
+        titleHighlight="vendidos"
+        subtitle="Retratos enmarcados listos para personalizar con la foto de tu mascota en segundos."
+        items={bestSellersShelfItems}
+        ctaLabel="Ver los más vendidos"
+        ctaHref="/products?collection=bestsellers"
+      />
+
+      {/* 2B. Grilla Editorial 3×2 de Colecciones y Formatos */}
+      <HomeCollectionsGrid tiles={homeCollectionTiles} />
+
+      {/* 2C. Explorador Interactivo Enmarcado por Categorías y Formatos */}
       <StyleSelectionSection
         initialCharacters={leanHomeCharacters}
         initialDuoCharacters={leanDuoCharacters}
         initialCategories={catalogCategories}
+        kickerText="Catálogo Interactivo"
+        titlePrefix="Explora por"
+        titleHighlight="estilo y formato"
         fromPricePen={wallArtEffectiveFromPrice}
         originalFromPricePen={wallArtOriginalFromPrice}
         duoFromPricePen={duoEffectiveFromPrice}
@@ -499,7 +621,13 @@ export default async function Home() {
         pencilOriginalFromPricePen={pencilOriginalFromPrice}
         fotolienzoFromPricePen={fotolienzoEffectiveFromPrice}
         fotolienzoOriginalFromPricePen={fotolienzoOriginalFromPrice}
-        subtitleText="Estilos personalizados, Cuadros Dúo, Retrato a Lápiz y Fotolienzo. Toca tu favorito y mira la vista previa gratis en segundos."
+        subtitleText="Filtra por temática, 2 mascotas, lápiz o fotolienzo y aprueba tu vista previa gratis antes de pagar."
+      />
+
+      {/* 2D. Bloque Emocional 50/50 ("Un regalo que nunca esperarán — y jamás olvidarán") */}
+      <HomeEmotionalGiftSection
+        fromPricePen={lowestEntryPrice.effective}
+        originalFromPricePen={lowestEntryPrice.original}
       />
 
       {/* 3. Prueba Social Física Inmediata: Videos Reales de Entregas (sube de #4 a #3) */}

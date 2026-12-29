@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   artModeUsesReferenceScene,
+  buildAdaptiveUniversalDirective,
   buildHumanPetSpatialDirective,
   buildPureMediumPrompt,
+  isAdaptiveSubjectMode,
   parseRawTemplateMetadata,
   resolveOrderProductTypeForTemplate,
   resolveStudioHrefForTemplate,
@@ -107,5 +109,33 @@ describe("studio-templates (Universal Design Model)", () => {
     expect(dir).toContain("OWNER & PET");
     expect(dir).toContain("PHOTO 1");
     expect(dir).toContain("PHOTO 2");
+  });
+
+  it("supports Universal Adaptive mode (1 design -> any number of pets and/or humans)", () => {
+    const meta = resolveTemplateMeta({
+      id: "lleno-de-amor",
+      name: "Lleno de amor",
+      subjectMode: "adaptive",
+    });
+    expect(meta.subjectMode).toBe("adaptive");
+    expect(isAdaptiveSubjectMode(meta.subjectMode)).toBe(true);
+    expect(subjectModeAllowsHumans(meta.subjectMode)).toBe(true);
+    expect(subjectModeUsesDualSlots(meta.subjectMode)).toBe(false);
+    expect(meta.audienceTags).toEqual(
+      expect.arrayContaining(["dogs", "cats", "duo_pets", "multi_pets", "owner_pet", "couple_pet"]),
+    );
+
+    const petsOnlyDir = buildAdaptiveUniversalDirective({
+      detected: { petsCount: 3, humansCount: 0, subjectsSummary: "1 white dog, 2 cats" },
+      styleBlueprint: "Warm painterly oil strokes on cream background",
+    });
+    expect(petsOnlyDir).toContain("3 pet(s) and ZERO (0) humans");
+    expect(petsOnlyDir).toContain("STRICTLY DO NOT draw any human");
+
+    const couplePetDir = buildAdaptiveUniversalDirective({
+      detected: { petsCount: 1, humansCount: 2, subjectsSummary: "man, woman, samoyed" },
+    });
+    expect(couplePetDir).toContain("2 human(s) and 1 pet(s)");
+    expect(couplePetDir).toContain("NEVER copy any person or animal from the reference image");
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -8,10 +8,15 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  Eye,
+  EyeOff,
   FolderPlus,
+  Image as ImageIcon,
+  Loader2,
   Pencil,
   Tag,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import type { FamousCharacter } from "@/data/characters";
@@ -19,8 +24,15 @@ import {
   inferCharacterCategory,
   normalizeCategoryName,
 } from "@/lib/character-categories";
+import { compressUploadedPhotoForStudio } from "@/lib/studio-photo-cache";
 import { FormInput } from "@/components/ui/FormFields";
 import { ConfirmModal } from "@/components/ConfirmModal";
+
+interface CategoryMetaState {
+  description: string;
+  cover_image_url: string | null;
+  show_on_home: boolean;
+}
 
 interface AdminCategoriesSectionProps {
   categories: string[];
@@ -63,6 +75,109 @@ export function AdminCategoriesSection({
     count: number;
   } | null>(null);
   const [reassignTo, setReassignTo] = useState<string>("");
+
+  // Metadatos editoriales de Home por categoría (portada, subtítulo, show_on_home)
+  const [metaByCat, setMetaByCat] = useState<Record<string, CategoryMetaState>>(
+    {},
+  );
+  const [expandedMetaCat, setExpandedMetaCat] = useState<string | null>(null);
+  const [draftDescription, setDraftDescription] = useState("");
+  const [draftCoverUrl, setDraftCoverUrl] = useState<string | null>(null);
+  const [draftShowOnHome, setDraftShowOnHome] = useState(true);
+  const [isSavingMeta, setIsSavingMeta] = useState(false);
+  const coverInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    fetch("/api/admin/categories", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!Array.isArray(data?.categories)) return;
+        const map: Record<string, CategoryMetaState> = {};
+        for (const row of data.categories) {
+          if (typeof row?.name === "string") {
+            map[row.name.toLowerCase()] = {
+              description: row.description || "",
+              cover_image_url: row.cover_image_url || null,
+              show_on_home: row.show_on_home !== false,
+            };
+          }
+        }
+        setMetaByCat(map);
+      })
+      .catch(() => {});
+  }, []);
+
+  const openMetaEditor = (catName: string) => {
+    const key = catName.toLowerCase();
+    if (expandedMetaCat === catName) {
+      setExpandedMetaCat(null);
+      return;
+    }
+    const current = metaByCat[key] || {
+      description: "",
+      cover_image_url: null,
+      show_on_home: true,
+    };
+    setDraftDescription(current.description);
+    setDraftCoverUrl(current.cover_image_url);
+    setDraftShowOnHome(current.show_on_home);
+    setExpandedMetaCat(catName);
+  };
+
+  const handleCoverFilePick = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const dataUrl = await compressUploadedPhotoForStudio(file, 960, 0.86);
+      setDraftCoverUrl(dataUrl);
+    } catch {
+      showToast("error", "No se pudo leer la imagen de portada seleccionada.");
+    }
+  };
+
+  const saveCategoryMeta = async (catName: string) => {
+    setIsSavingMeta(true);
+    try {
+      const res = await fetch("/api/admin/categories", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: catName,
+          description: draftDescription.trim() || null,
+          cover_image_url: draftCoverUrl,
+          show_on_home: draftShowOnHome,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "No se pudo guardar la portada.");
+      }
+      const saved = json.category;
+      setMetaByCat((prev) => ({
+        ...prev,
+        [catName.toLowerCase()]: {
+          description: saved?.description || "",
+          cover_image_url: saved?.cover_image_url || null,
+          show_on_home: saved?.show_on_home !== false,
+        },
+      }));
+      setExpandedMetaCat(null);
+      showToast(
+        "success",
+        `Portada y visibilidad de "${catName}" actualizadas.`,
+      );
+    } catch (err: any) {
+      showToast(
+        "error",
+        err?.message || "No se pudo guardar la configuración de la categoría.",
+      );
+    } finally {
+      setIsSavingMeta(false);
+    }
+  };
 
   const {
     register,
@@ -298,20 +413,34 @@ export function AdminCategoriesSection({
         {categories.map((cat, idx) => {
           const count = charCountByCategory.get(cat.toLowerCase()) || 0;
           const isEditing = editingIndex === idx;
+          const meta = metaByCat[cat.toLowerCase()];
+          const isMetaExpanded = expandedMetaCat === cat;
 
           return (
             <div
               key={`${cat}-${idx}`}
-              className="p-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-cream-50/50 transition-colors"
+              className="p-4 sm:px-6 space-y-3 hover:bg-cream-50/50 transition-colors"
             >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0 flex-1">
                 <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-cream-100 text-stone-600 border border-cream-200 shrink-0">
                   #{idx + 1}
                 </span>
 
-                <div className="w-8 h-8 rounded-xl bg-[#174B3D]/10 text-[#174B3D] flex items-center justify-center shrink-0">
-                  <Tag className="w-4 h-4" />
-                </div>
+                {meta?.cover_image_url ? (
+                  <div className="w-10 h-10 rounded-xl overflow-hidden border border-cream-200 bg-cream-100 shrink-0">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={meta.cover_image_url}
+                      alt={cat}
+                      className="w-full h-full object-cover object-top"
+                    />
+                  </div>
+                ) : (
+                  <div className="w-10 h-10 rounded-xl bg-[#174B3D]/10 text-[#174B3D] flex items-center justify-center shrink-0">
+                    <Tag className="w-4 h-4" />
+                  </div>
+                )}
 
                 {isEditing ? (
                   <div className="flex-1 max-w-md space-y-1">
@@ -373,12 +502,45 @@ export function AdminCategoriesSection({
                     >
                       {count} {count === 1 ? "personaje" : "personajes"}
                     </span>
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold ${
+                        meta?.show_on_home === false
+                          ? "bg-stone-100 text-stone-500"
+                          : "bg-[#174B3D]/10 text-[#174B3D]"
+                      }`}
+                    >
+                      {meta?.show_on_home === false ? (
+                        <>
+                          <EyeOff className="w-3 h-3" />
+                          <span>Oculta en Home</span>
+                        </>
+                      ) : (
+                        <>
+                          <Eye className="w-3 h-3" />
+                          <span>En Home</span>
+                        </>
+                      )}
+                    </span>
                   </div>
                 )}
               </div>
 
               {!isEditing && (
                 <div className="flex items-center gap-1.5 self-end sm:self-auto shrink-0">
+                  <button
+                    type="button"
+                    disabled={isSaving || isSavingMeta}
+                    onClick={() => openMetaEditor(cat)}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer border transition-colors ${
+                      isMetaExpanded
+                        ? "bg-[#174B3D] text-white border-[#174B3D]"
+                        : "bg-cream-50 hover:bg-cream-100 text-[#174B3D] border-cream-200"
+                    }`}
+                  >
+                    <ImageIcon className="w-3 h-3" />
+                    <span>Portada / Home</span>
+                  </button>
+
                   <div className="inline-flex items-center rounded-full border border-cream-200 bg-cream-50 p-0.5">
                     <button
                       type="button"
@@ -422,6 +584,115 @@ export function AdminCategoriesSection({
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
+                </div>
+              )}
+              </div>
+
+              {/* Editor desplegable de Portada, Subtítulo y Visibilidad en Home */}
+              {isMetaExpanded && (
+                <div className="rounded-2xl bg-cream-50/90 border border-cream-200 p-4 space-y-3">
+                  <input
+                    ref={coverInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleCoverFilePick}
+                    className="hidden"
+                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
+                    <div className="sm:col-span-4 space-y-2">
+                      <span className="text-[11px] font-bold text-stone-700 block">
+                        Foto de portada (Colecciones Home)
+                      </span>
+                      <div className="flex items-center gap-3">
+                        <div className="w-16 h-16 rounded-2xl overflow-hidden border border-cream-300 bg-white flex items-center justify-center shrink-0">
+                          {draftCoverUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={draftCoverUrl}
+                              alt={`Portada ${cat}`}
+                              className="w-full h-full object-cover object-top"
+                            />
+                          ) : (
+                            <ImageIcon className="w-5 h-5 text-stone-400" />
+                          )}
+                        </div>
+                        <div className="flex flex-col gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => coverInputRef.current?.click()}
+                            className="px-3 py-1.5 rounded-full bg-white hover:bg-cream-100 border border-cream-300 text-[#174B3D] text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Upload className="w-3 h-3" />
+                            <span>
+                              {draftCoverUrl ? "Cambiar foto" : "Subir portada"}
+                            </span>
+                          </button>
+                          {draftCoverUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setDraftCoverUrl(null)}
+                              className="text-[10.5px] font-semibold text-rose-600 hover:underline text-left cursor-pointer"
+                            >
+                              Quitar portada (usar auto)
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="sm:col-span-8 space-y-3">
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-bold text-stone-700 block">
+                          Subtítulo editorial en la Home (opcional)
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={90}
+                          value={draftDescription}
+                          onChange={(e) => setDraftDescription(e.target.value)}
+                          placeholder="Ej. Reyes, reinas y retratos nobles de galería"
+                          className="w-full px-3 py-2 rounded-xl bg-white border border-cream-300 text-xs text-stone-800 focus:outline-none focus:border-[#174B3D]"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                        <label className="inline-flex items-center gap-2 text-xs font-semibold text-stone-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={draftShowOnHome}
+                            onChange={(e) =>
+                              setDraftShowOnHome(e.target.checked)
+                            }
+                            className="rounded border-stone-300 text-[#174B3D]"
+                          />
+                          <span>Mostrar en “Colecciones” de la Home</span>
+                        </label>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedMetaCat(null)}
+                            className="px-3 py-1.5 rounded-full bg-white border border-cream-300 text-stone-600 text-[11px] font-semibold cursor-pointer"
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isSavingMeta}
+                            onClick={() => void saveCategoryMeta(cat)}
+                            className="px-4 py-1.5 rounded-full bg-[#174B3D] hover:bg-[#123B30] disabled:opacity-60 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            {isSavingMeta ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Check className="w-3 h-3 text-[#f0d59c]" />
+                            )}
+                            <span>Guardar portada</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>

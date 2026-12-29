@@ -32,7 +32,9 @@ import {
 import { isDuoCharacter } from "./duo-wall-art";
 import {
   artModeUsesReferenceScene,
+  buildAdaptiveUniversalDirective,
   buildPureMediumPrompt,
+  isAdaptiveSubjectMode,
   resolveTemplateMeta,
   subjectModeAllowsHumans,
   subjectModeUsesDualSlots,
@@ -260,13 +262,16 @@ async function extractPetIdentityFingerprint(
     return cached.value;
   }
 
+  const isAdaptive = isAdaptiveSubjectMode(subjectMode);
   const allowsHumans = subjectModeAllowsHumans(subjectMode);
-  const promptText = allowsHumans
-    ? `Inspect the uploaded photo(s) at high visual detail. Write a concise forensic identity sheet (max 95 words) describing BOTH the human(s) AND the pet(s) visible in ${pet2Data ? "Image 1 and Image 2" : "Image 1"} so a master portrait artist preserves EVERY subject's exact recognizable identity:
+  const promptText = isAdaptive
+    ? `Inspect the uploaded photo(s) at high visual detail. Start on line 1 with the exact count: "SUBJECT COUNT: <H> human(s), <P> pet(s)." (if 0 humans, add "NO HUMANS IN PHOTO"). Then write a concise forensic identity sheet (max 100 words) describing EVERY pet (exact species, breed/mix, fur colors, facial markings, eyes, ears, texture) and — ONLY if humans are actually present — EVERY human (approximate age/gender presentation, skin tone, hair color/style, glasses/facial hair, expression) visible in ${pet2Data ? "Image 1 and Image 2" : "Image 1"}. Output ONLY the factual physical count and description.`
+    : allowsHumans
+      ? `Inspect the uploaded photo(s) at high visual detail. Write a concise forensic identity sheet (max 95 words) describing BOTH the human(s) AND the pet(s) visible in ${pet2Data ? "Image 1 and Image 2" : "Image 1"} so a master portrait artist preserves EVERY subject's exact recognizable identity:
 1. HUMAN(S): Approximate age/gender presentation, exact skin tone, face shape, eye color, hair color/length/style, glasses or facial hair if present, natural expression.
 2. PET(S): Exact species (DOG/CAT/other), breed/mix, exact fur base colors and facial markings, eye color, nose color, ear shape/posture, fur texture.
 Output ONLY the factual physical description, nothing else.`
-    : `Inspect the uploaded pet photo(s) at high visual detail. Write a concise, forensic physical identity sheet (max 85 words) of ${pet2Data ? "Pet #1 (first image) and Pet #2 (second image)" : "the pet(s) in the image"} so a master portrait painter reproduces this EXACT individual animal without changing a single marking.
+      : `Inspect the uploaded pet photo(s) at high visual detail. Write a concise, forensic physical identity sheet (max 85 words) of ${pet2Data ? "Pet #1 (first image) and Pet #2 (second image)" : "the pet(s) in the image"} so a master portrait painter reproduces this EXACT individual animal without changing a single marking.
 Explicitly state:
 1. Exact animal species (DOG, CAT, or other) and specific breed/mix.
 2. Exact fur/coat base colors, EVERY distinctive facial marking (stripes, tabby M, white blaze, eye patches, cheek fur, muzzle spots, chin/chest fur), exact fur length/texture (short sleek, smooth, silky, curly, fluffy, wiry), and matching coat color/texture on neck, chest, and paws.
@@ -434,8 +439,56 @@ function buildFusionPrompt(
     });
   }
 
+  const isAdaptive = isAdaptiveSubjectMode(subjectMode);
   const allowsHumans = subjectModeAllowsHumans(subjectMode);
   const isDuo = subjectMode === "duo_pets" || isDuoCharacter(character);
+
+  if (isAdaptive) {
+    const isCustomRef =
+      hasCustomReferenceImage || character.id === "custom-reference";
+    const hasVisualRef = isCustomRef || hasThemeRefImage;
+    const refImageIndex = hasSecondPet ? 3 : 2;
+    const adaptiveConcept =
+      styleBlueprint ||
+      extractedWardrobeDescription ||
+      character.prompt?.trim() ||
+      (character.description || "").trim() ||
+      character.name;
+
+    // Parse optional "SUBJECT COUNT: <H> human(s), <P> pet(s)" from forensic fingerprint
+    const countMatch = petIdentityFingerprint?.match(
+      /SUBJECT COUNT:\s*(\d+)\s*human\(s\),\s*(\d+)\s*pet\(s\)/i,
+    );
+    const detectedSubjects = countMatch
+      ? {
+          humansCount: Number(countMatch[1]),
+          petsCount: Number(countMatch[2]),
+          subjectsSummary: null,
+        }
+      : null;
+
+    const adaptiveDirective = buildAdaptiveUniversalDirective({
+      detected: detectedSubjects,
+      styleBlueprint: adaptiveConcept,
+      conceptDescription: `${character.name}${character.universe ? ` (${character.universe})` : ""}`,
+    });
+
+    const refRoleBlock = hasVisualRef
+      ? `STUDIO ART DIRECTION — UNIVERSAL ADAPTIVE ROLES:
+- IMAGE 1${hasSecondPet ? " & IMAGE 2" : ""}: ALL CUSTOMER SUBJECTS. Render EVERY pet and EVERY human actually present in the customer photo(s) with 100% recognizable facial likeness, markings, hair, and expression.
+- IMAGE ${refImageIndex}: ARTISTIC STYLE, MEDIUM, BRUSHWORK, LIGHTING, COLOR PALETTE & COMPOSITIONAL CONCEPT ONLY ("${character.name}"). STRICTLY DO NOT copy the sample humans, sample pets, or subject count from Image ${refImageIndex}. Adapt the composition cleanly to the EXACT subjects in Image 1${hasSecondPet ? " & Image 2" : ""}.\n\n`
+      : "";
+
+    const extraAdaptivePrompt = customPrompt?.trim()
+      ? `\nADDITIONAL STUDIO DIRECTION: ${customPrompt.trim()}`
+      : "";
+
+    return `${refRoleBlock}${adaptiveDirective}${
+      petIdentityFingerprint
+        ? `\n\nSUBJECT IDENTITY LOCK (PRESERVE EVERY DETECTED SUBJECT ACCURATELY):\n${petIdentityFingerprint}`
+        : ""
+    }\n\nQUALITY & FRAMING RULES:\n1. FULL-BLEED EDGE-TO-EDGE ARTWORK ONLY: Fill 100% of the canvas edge-to-edge with ZERO picture frames, borders, mats, walls, or mockups.\n2. COMPLETE HEADS & EARS: Keep 15-20% breathing headroom above the highest ear/head; never crop faces or ears.\n3. ZERO TEXT / ZERO WATERMARK: Strictly no letters, signatures, or watermarks.${extraAdaptivePrompt}`;
+  }
 
   const speciesAnatomyRule = allowsHumans
     ? "NATURAL HUMAN & PET ANATOMY LOCK: Preserve natural human facial geometry, hands, and posture alongside 100% species-accurate pet anatomy (head, ears, muzzle, paws) matching the uploaded photos."

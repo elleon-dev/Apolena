@@ -37,7 +37,7 @@ const FAQS: FaqItem[] = [
     id: 1,
     question: "¿Puedo ver cómo queda antes de pagar?",
     textAnswer:
-      "Sí. Al subir la foto generas 2 propuestas gratis en segundos y apruebas tu favorita antes de comprar o imprimir.",
+      "Sí. Al subir la foto revelas tu vista previa gratis en ~15 segundos (y puedes pedir más variaciones en 1 clic) antes de comprar o imprimir.",
   },
   {
     id: 2,
@@ -48,7 +48,7 @@ const FAQS: FaqItem[] = [
     id: 3,
     question: "¿Qué pasa si no me gusta el resultado o llega dañado?",
     textAnswer:
-      "Nunca pagas a ciegas: primero revisas tus 2 propuestas gratis y solo ordenas si te encanta. Además, si tu cuadro sufriera algún daño durante el transporte, lo reponemos sin costo.",
+      "Nunca pagas a ciegas: primero revisas tu vista previa gratis y solo ordenas si te encanta. Además, si tu cuadro sufriera algún daño durante el transporte, lo reponemos sin costo.",
   },
   {
     id: 4,

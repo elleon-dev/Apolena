@@ -16,7 +16,7 @@ Este skill documenta el proceso completo de inicio a fin del producto **Estilos 
 
 - **Slug en PostgreSQL (`products`):** `cuadros-personalizados` (ID por defecto `00000000-0000-4000-8000-000000000101`).
 - **Ruta principal:** `/products/cuadros-personalizados` ([page.tsx](file:///Users/noel/Desktop/ELLEONDEV/projects/Apolena/src/app/products/cuadros-personalizados/page.tsx)).
-- **Deep-linking desde Home (`#estilos`):** `/products/cuadros-personalizados?character=<slug>` preselecciona el personaje y avanza a carga de foto.
+- **Deep-linking desde Home (`#estilos`) y `/products`:** `/products/cuadros-personalizados?character=<slug>&step=2` preselecciona el personaje y avanza a carga de foto; si el cliente ya cargó su foto en sesión (`studio-photo-cache`), añadir `&autoGenerate=1` dispara validación (si aún no está validada) y revelación inmediata en 1 clic sin detenerse en Paso 2.
 - **Regreso desde Checkout:** `/products/cuadros-personalizados?step=3` restaura el borrador de estudio desde `sessionStorage` (`apolena_studio_state`).
 - **Mobile App Shell dedicado:** `src/components/MobileStep3AppShell.tsx` (selector táctil inferior para medidas, marcos, nombre y vista previa en sala).
 
@@ -27,7 +27,7 @@ Este skill documenta el proceso completo de inicio a fin del producto **Estilos 
 ### Paso 1 — Selección de Estilo / Personaje
 - Consume `character_templates` vía `/api/templates` y `/api/products`, ordenados en 3 niveles (`sortCharactersByPriority`: Pines manuales -> Likes DESC -> Recientes DESC).
 - **Categorización Oficial (`character_templates.category` + `src/lib/character-categories.ts`):** Todos los personajes pertenecen a una categoría oficial (`Navidad`, `Culturas`, `Personajes`, `Realeza`, `Profesiones`, `Tendencias`) editable desde `/dashboard`, y el Paso 1 expone pestañas de filtro (`Todos`, `Tendencias`, `Navidad`, `Culturas`, `Personajes`, `Realeza`, `Profesiones`) con contadores en vivo (`Tendencias` incluye los marcados como `Tendencias` + top 8 por prioridad/likes).
-- **Avance directo en 1 toque:** Al tocar cualquier tarjeta de personaje en Paso 1 se selecciona el estilo y avanza automáticamente al Paso 2 (manteniendo aislados con `stopPropagation` la vista ampliada `Maximize2` y las interacciones sociales `CharacterSocialActions`).
+- **Tarjetas Enmarcadas de Galería (`GalleryFrameThumbnail`) y Barra Upload-First (`SessionPhotoQuickBar`):** el Paso 1 permite subir o cambiar la fotografía de la mascota una sola vez en la parte superior (o reutilizar la foto subida desde el Hero de la Home / `/products`). Cuando ya existe foto cargada en sesión, el botón de cada tarjeta cambia a **"Generar"** y el CTA fijo inferior a **"Generar vista previa ahora"**, lanzando validación visual (si aún no está validada) y generación en **1 solo clic** sin pasar por el Paso 2. Al volver desde el Paso 3 con **"Probar otro estilo"**, la foto validada permanece armada para iterar sobre otros diseños al instante.
 - Interacciones sociales (`CharacterSocialActions` + `useCharacterEngagement`): Likes sin login y Compartir nativo/portapapeles.
 - Soporta selección de personaje del catálogo o carga de referencia de vestuario personalizada.
 

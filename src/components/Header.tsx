@@ -42,6 +42,7 @@ import {
   fetchHeaderCatalogSnapshot,
   getInitialHeaderCatalogSnapshot,
 } from "@/lib/header-catalog";
+import { PORTRAIT_AUDIENCE_NAV_ITEMS } from "@/lib/studio-templates";
 
 export interface HeaderProps {
   currentStep?: 1 | 2 | 3;
@@ -895,26 +896,6 @@ export function Header({ promoBannerText }: HeaderProps = {}) {
                 )}
               </button>
 
-              {/* Cuadros Dúo (2 Mascotas) */}
-              <Link
-                href="/products/cuadros-duo"
-                onMouseEnter={() => setActiveMegaTab(null)}
-                className={`relative h-12 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 text-[13px] font-semibold transition-colors ${
-                  pathname.startsWith("/products/cuadros-duo")
-                    ? "text-[#174B3D] font-bold"
-                    : "text-stone-700 hover:text-[#174B3D]"
-                }`}
-              >
-                <span>Cuadros Dúo</span>
-                <span
-                  aria-label="Nuevo"
-                  className="w-1.5 h-1.5 rounded-full bg-[#9B1C24] shrink-0"
-                />
-                {pathname.startsWith("/products/cuadros-duo") && (
-                  <span className="absolute bottom-0 inset-x-0 h-[2.5px] bg-[#9B1C24] rounded-full" />
-                )}
-              </Link>
-
               {/* Ver todo (Catálogo completo con filtros) */}
               <Link
                 href="/products"
@@ -1039,79 +1020,55 @@ export function Header({ promoBannerText }: HeaderProps = {}) {
                     </div>
                   </div>
 
-                  {/* Columna 3 (2 cols): ¿Cuántas mascotas? (Estilo Crown & Paw) */}
-                  <div className="col-span-2 space-y-3 border-l border-[#F0E6D6] pl-5">
+                  {/* Columna 3 (2 cols): ¿Quién sale en el cuadro? (Estilo limpio Frame & Tail) */}
+                  <div className="col-span-2 space-y-2.5 border-l border-[#F0E6D6] pl-5">
                     <span className="block text-[11px] font-bold uppercase tracking-[0.12em] text-stone-500">
-                      ¿Cuántas mascotas?
+                      ¿Quién sale en el cuadro?
                     </span>
-                    <div className="space-y-2">
-                      <Link
-                        href="/products/cuadros-personalizados"
-                        onClick={() => setActiveMegaTab(null)}
-                        className="flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-[#E6D7BE] hover:border-[#174B3D] hover:bg-[#FAF5EB] text-xs font-semibold text-stone-800 hover:text-[#174B3D] transition-all"
-                      >
-                        <span>Una mascota</span>
-                        <span className="flex items-center gap-0.5" aria-hidden="true">
-                          <span className="w-1.5 h-1.5 rounded-full bg-stone-500" />
-                        </span>
-                      </Link>
-
-                      <Link
-                        href="/products/cuadros-duo"
-                        onClick={() => setActiveMegaTab(null)}
-                        className="flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-[#174B3D]/35 bg-[#174B3D]/[0.04] hover:border-[#174B3D] hover:bg-[#174B3D]/10 text-xs font-bold text-[#174B3D] transition-all"
-                      >
-                        <span>Dos mascotas</span>
-                        <span className="flex items-center gap-0.5" aria-hidden="true">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#174B3D]" />
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#174B3D]" />
-                        </span>
-                      </Link>
-
-                      <Link
-                        href="/products/retrato-a-lapiz"
-                        onClick={() => setActiveMegaTab(null)}
-                        className="flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-[#E6D7BE] hover:border-[#174B3D] hover:bg-[#FAF5EB] text-xs font-semibold text-stone-800 hover:text-[#174B3D] transition-all"
-                      >
-                        <span>1 o más a lápiz</span>
-                        <span className="flex items-center gap-0.5" aria-hidden="true">
-                          <span className="w-1.5 h-1.5 rounded-full bg-stone-500" />
-                          <span className="w-1.5 h-1.5 rounded-full bg-stone-500" />
-                          <span className="w-1.5 h-1.5 rounded-full bg-stone-500" />
-                        </span>
-                      </Link>
+                    <div className="space-y-1">
+                      {PORTRAIT_AUDIENCE_NAV_ITEMS.map((aud) => (
+                        <Link
+                          key={aud.id}
+                          href={aud.href}
+                          onClick={() => setActiveMegaTab(null)}
+                          className="group flex items-center justify-between gap-2 px-2 py-1.5 -mx-2 rounded-xl hover:bg-[#FAF5EB] text-xs font-semibold text-stone-800 hover:text-[#174B3D] transition-colors"
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={aud.imageSrc}
+                              alt={aud.imageAlt}
+                              className={`w-7 h-7 rounded-full object-cover ${aud.imagePosition || "object-top"} border border-[#E5D7C0] shrink-0`}
+                            />
+                            <span className="truncate">{aud.label}</span>
+                          </span>
+                          <ArrowRight className="w-3 h-3 text-stone-400 group-hover:text-[#174B3D] group-hover:translate-x-0.5 transition-all shrink-0" />
+                        </Link>
+                      ))}
                     </div>
-
-                    <Link
-                      href="/products/fotolienzo"
-                      onClick={() => setActiveMegaTab(null)}
-                      className="inline-flex items-center gap-1 pt-1 text-[11px] font-semibold text-[#9B1C24] hover:underline leading-snug"
-                    >
-                      <span>¿Foto con humanos? Ver Fotolienzo →</span>
-                    </Link>
                   </div>
 
-                  {/* Columna 4 (2 cols): Tarjeta Destacada Editorial (Nuevo Cuadros Dúo) */}
+                  {/* Columna 4 (2 cols): Tarjeta Destacada Editorial */}
                   <div className="col-span-2">
                     <Link
-                      href="/products/cuadros-duo"
+                      href="/products?audience=multi_pets"
                       onClick={() => setActiveMegaTab(null)}
                       className="group block h-full rounded-2xl bg-[#174B3D] hover:bg-[#123B30] text-white p-4 space-y-3.5 transition-colors shadow-md"
                     >
                       <div className="space-y-2">
                         <span className="inline-flex items-center gap-1 text-[9.5px] font-extrabold uppercase tracking-[0.14em] text-[#f0d59c]">
                           <Sparkles className="w-3 h-3" />
-                          <span>Nuevo · 2 Mascotas</span>
+                          <span>2 o más mascotas</span>
                         </span>
                         <h3 className="font-serif text-lg font-bold leading-snug">
-                          Cuadros Dúo
+                          Varias mascotas juntas
                         </h3>
                         <p className="text-[11.5px] text-white/80 leading-relaxed">
-                          Dos mascotas juntas en una sola obra épica. Elige qué mascota va a cada lado.
+                          Junta a todas tus mascotas o a tu familia en una sola obra de galería.
                         </p>
                       </div>
                       <span className="inline-flex items-center gap-1 text-[11.5px] font-bold text-[#f0d59c] underline underline-offset-4 group-hover:gap-1.5 transition-all">
-                        <span>Crear Cuadro Dúo</span>
+                        <span>Explorar estilos</span>
                         <ArrowRight className="w-3 h-3" />
                       </span>
                     </Link>
@@ -1348,128 +1305,93 @@ export function Header({ promoBannerText }: HeaderProps = {}) {
                       </div>
                     )
                   ) : (
-                    /* Lista visual con miniaturas (idéntica a Crown & Paw mobile) */
-                    <div className="divide-y divide-[#F1E8D8]">
-                      <button
-                        type="button"
-                        onClick={() => setMobileView("bestsellers")}
-                        className="w-full py-3 flex items-center justify-between gap-3 text-left cursor-pointer"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src="/images/quienes-somos/perro-policia.jpg"
-                            alt="Los más vendidos"
-                            className="w-11 h-11 rounded-xl object-cover border border-[#E8DEC8] shrink-0"
-                          />
-                          <span className="text-sm font-bold text-[#9B1C24] truncate">
+                    /* Navegación móvil simple y directa estilo Frame & Tail ("¿Quién sale en el cuadro?") */
+                    <div className="space-y-4">
+                      <div>
+                        <span className="block text-[10.5px] font-bold uppercase tracking-[0.14em] text-stone-400 pb-2 border-b border-[#F1E8D8]">
+                          ¿Quién sale en el cuadro?
+                        </span>
+                        <div className="divide-y divide-[#F6EFE2]">
+                          {PORTRAIT_AUDIENCE_NAV_ITEMS.map((aud) => (
+                            <Link
+                              key={aud.id}
+                              href={aud.href}
+                              onClick={closeDrawer}
+                              className="w-full py-2.5 flex items-center justify-between gap-3 group"
+                            >
+                              <div className="flex items-center gap-3.5 min-w-0">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={aud.imageSrc}
+                                  alt={aud.imageAlt}
+                                  className={`w-12 h-12 rounded-full object-cover ${aud.imagePosition || "object-top"} border border-[#E8DEC8] shrink-0`}
+                                />
+                                <span className="font-serif italic text-[17px] font-bold text-stone-900 group-hover:text-[#174B3D] truncate">
+                                  {aud.label}
+                                </span>
+                              </div>
+                              <ArrowRight className="w-4 h-4 text-stone-400 group-hover:text-[#174B3D] shrink-0" />
+                            </Link>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="pt-2 border-t border-[#EFE6D6] divide-y divide-[#F6EFE2]">
+                        <button
+                          type="button"
+                          onClick={() => setMobileView("bestsellers")}
+                          className="w-full py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer"
+                        >
+                          <span className="text-sm font-bold text-[#9B1C24]">
                             Los más vendidos
                           </span>
-                        </div>
-                        <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
-                      </button>
+                          <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
+                        </button>
 
-                      <button
-                        type="button"
-                        onClick={() => setMobileView("styles")}
-                        className="w-full py-3 flex items-center justify-between gap-3 text-left cursor-pointer"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src="/images/services/estilos-personalizados.jpg"
-                            alt="Estilos y Retratos"
-                            className="w-11 h-11 rounded-xl object-cover border border-[#E8DEC8] shrink-0"
-                          />
-                          <span className="text-sm font-bold text-stone-900 truncate">
-                            Estilos y Retratos
+                        <button
+                          type="button"
+                          onClick={() => setMobileView("styles")}
+                          className="w-full py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer"
+                        >
+                          <span className="text-sm font-bold text-stone-900">
+                            Explorar por colecciones
                           </span>
-                        </div>
-                        <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
-                      </button>
+                          <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
+                        </button>
 
-                      <Link
-                        href="/products/cuadros-duo"
-                        onClick={closeDrawer}
-                        className="w-full py-3 flex items-center justify-between gap-3"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src="/images/services/cuadros-duo.webp"
-                            alt="Cuadros Dúo (2 Mascotas)"
-                            className="w-11 h-11 rounded-xl object-cover border border-[#E8DEC8] shrink-0"
-                          />
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-sm font-bold text-stone-900 truncate">
-                              Cuadros Dúo
-                            </span>
-                            <span className="px-2 py-0.5 rounded-full bg-[#174B3D] text-[#f4dcab] text-[9px] font-extrabold uppercase shrink-0">
-                              2 Mascotas
-                            </span>
-                          </div>
-                        </div>
-                        <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
-                      </Link>
-
-                      <Link
-                        href="/products/retrato-a-lapiz"
-                        onClick={closeDrawer}
-                        className="w-full py-3 flex items-center justify-between gap-3"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src="/images/services/retrato-a-lapiz.webp"
-                            alt="Retrato a Lápiz"
-                            className="w-11 h-11 rounded-xl object-cover border border-[#E8DEC8] shrink-0"
-                          />
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-sm font-bold text-stone-900 truncate">
-                              Retrato a Lápiz
-                            </span>
-                            <span className="px-2 py-0.5 rounded-full bg-[#9B1C24] text-white text-[9px] font-extrabold uppercase shrink-0">
-                              Nuevo
-                            </span>
-                          </div>
-                        </div>
-                        <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
-                      </Link>
-
-                      <Link
-                        href="/products/fotolienzo"
-                        onClick={closeDrawer}
-                        className="w-full py-3 flex items-center justify-between gap-3"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src="/images/fotolienzo/fotolienzo-home.webp"
-                            alt="Fotolienzo"
-                            className="w-11 h-11 rounded-xl object-cover border border-[#E8DEC8] shrink-0"
-                          />
-                          <span className="text-sm font-bold text-stone-900 truncate">
-                            Fotolienzo
+                        <Link
+                          href="/products/retrato-a-lapiz"
+                          onClick={closeDrawer}
+                          className="w-full py-2.5 flex items-center justify-between gap-3"
+                        >
+                          <span className="text-sm font-semibold text-stone-800">
+                            Retrato a Lápiz
                           </span>
-                        </div>
-                        <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
-                      </Link>
+                          <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
+                        </Link>
 
-                      <Link
-                        href="/products"
-                        onClick={closeDrawer}
-                        className="w-full py-3 flex items-center justify-between gap-3"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-11 h-11 rounded-xl bg-[#FAF4E8] border border-[#E8DEC8] text-[#174B3D] flex items-center justify-center shrink-0">
-                            <Sparkles className="w-4 h-4 text-[#c6a26c]" />
-                          </div>
-                          <span className="text-sm font-bold text-[#174B3D] truncate">
-                            Todos los productos
+                        <Link
+                          href="/products/fotolienzo"
+                          onClick={closeDrawer}
+                          className="w-full py-2.5 flex items-center justify-between gap-3"
+                        >
+                          <span className="text-sm font-semibold text-stone-800">
+                            Fotolienzo (Tu foto real)
                           </span>
-                        </div>
-                        <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
-                      </Link>
+                          <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
+                        </Link>
+
+                        <Link
+                          href="/products"
+                          onClick={closeDrawer}
+                          className="w-full py-2.5 flex items-center justify-between gap-3"
+                        >
+                          <span className="text-sm font-bold text-[#174B3D]">
+                            Ver todo el catálogo
+                          </span>
+                          <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
+                        </Link>
+                      </div>
                     </div>
                   )}
 

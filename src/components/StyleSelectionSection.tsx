@@ -1,18 +1,13 @@
 "use client";
 
 import React, { useMemo, useState, useEffect } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import {
   Sparkles,
   ArrowRight,
   Gift,
-  Flame,
-  Images,
   ChevronDown,
   Users,
-  Pencil,
-  Camera,
 } from "lucide-react";
 import type { FamousCharacter } from "@/data/characters";
 import {
@@ -21,12 +16,16 @@ import {
   resolveCatalogCategories,
 } from "@/lib/character-categories";
 import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
-import { CharacterHoverGalleryOverlay } from "@/components/CharacterHoverGalleryOverlay";
+import { GalleryPortraitCard } from "@/components/GalleryPortraitCard";
 import { HorizontalScrollStrip } from "@/components/ui/HorizontalScrollStrip";
 import {
   buildCombinedHomeCatalogItems,
   type HomeUnifiedCatalogItem,
 } from "@/lib/home-catalog-mix";
+import {
+  SESSION_PHOTO_CHANGE_EVENT,
+  loadSessionStudioPhoto,
+} from "@/lib/studio-photo-cache";
 
 interface StyleSelectionSectionProps {
   initialCharacters?: FamousCharacter[];
@@ -111,11 +110,16 @@ export default function StyleSelectionSection({
     useState<FamousCharacter[]>(initialFiltered);
   const [activeTab, setActiveTab] = useState<string>("Todos");
   const [showAllInGrid, setShowAllInGrid] = useState(false);
-  const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
-  const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
-  const [slideIndexByCard, setSlideIndexByCard] = useState<
-    Record<string, number>
-  >({});
+  const [hasSessionPhoto, setHasSessionPhoto] = useState(false);
+
+  useEffect(() => {
+    const sync = () => {
+      setHasSessionPhoto(Boolean(loadSessionStudioPhoto("primary")?.dataUrl));
+    };
+    sync();
+    window.addEventListener(SESSION_PHOTO_CHANGE_EVENT, sync);
+    return () => window.removeEventListener(SESSION_PHOTO_CHANGE_EVENT, sync);
+  }, []);
 
   // Solo hace fetch como fallback si SSR no envió personajes
   const hasServerInitialCharacters = initialCharacters !== undefined;
@@ -303,7 +307,6 @@ export default function StyleSelectionSection({
   ]);
 
   useEffect(() => {
-    setSelectedCardId(null);
     setShowAllInGrid(false);
   }, [activeTab]);
 
@@ -461,9 +464,9 @@ export default function StyleSelectionSection({
           </div>
         )}
 
-        {/* Grilla Combinada Cuadrada 1:1 (4 cols desktop · 3 cols tablet · 2 cols mobile) */}
+        {/* Grilla Combinada Enmarcada de Galería (4 cols desktop · 3 cols tablet · 2 cols mobile) */}
         {showSkeleton ? (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-6 sm:gap-x-5 sm:gap-y-8">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3.5 gap-y-6 sm:gap-x-5 sm:gap-y-8">
             {Array.from({ length: SKELETON_COUNT }).map((_, idx) => (
               <div
                 key={`style-skeleton-${idx}`}
@@ -480,206 +483,17 @@ export default function StyleSelectionSection({
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-6 sm:gap-x-5 sm:gap-y-8">
-            {renderedItems.map((item, idx) => {
-              const extraGalleryCount = item.extraVariantImages.length;
-              const totalSlides = extraGalleryCount + 1;
-              const hasHoverGallery = extraGalleryCount > 0;
-              const isCardHovered = hoveredCardId === item.id;
-              const isCardSelected = selectedCardId === item.id;
-              const manualSlideIdx =
-                isCardSelected && item.id in slideIndexByCard
-                  ? slideIndexByCard[item.id]
-                  : null;
-              const isDataImage = item.primaryImage.startsWith("data:");
-              const itemHasDiscount = Boolean(
-                item.originalFromPricePen &&
-                  item.originalFromPricePen > item.fromPricePen,
-              );
-              const savingsPen =
-                itemHasDiscount && item.originalFromPricePen
-                  ? Math.round(item.originalFromPricePen - item.fromPricePen)
-                  : 0;
-
-              const handleThumbnailClick = () => {
-                setSelectedCardId(item.id);
-                if (!hasHoverGallery) return;
-                setSlideIndexByCard((prev) => {
-                  const current = isCardSelected ? (prev[item.id] ?? 0) : 0;
-                  return {
-                    ...prev,
-                    [item.id]: (current + 1) % totalSlides,
-                  };
-                });
-              };
-
-              const renderBadge = () => {
-                if (!item.badgeText) return null;
-                if (item.badgeTone === "duo") {
-                  return (
-                    <span className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#174B3D]/95 text-[#f4dcab] border border-[#e6c88e]/60 text-[10px] font-bold tracking-wide backdrop-blur-xs shadow-xs">
-                      <Users className="w-3 h-3 text-[#f0d59c] shrink-0" />
-                      <span>{item.badgeText}</span>
-                    </span>
-                  );
-                }
-                if (item.badgeTone === "new") {
-                  return (
-                    <span className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#9B1C24]/95 text-white border border-white/25 text-[10px] font-bold tracking-wide backdrop-blur-xs shadow-xs">
-                      <Pencil className="w-2.5 h-2.5 shrink-0" />
-                      <span>{item.badgeText}</span>
-                    </span>
-                  );
-                }
-                if (item.badgeTone === "classic") {
-                  return (
-                    <span className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-stone-900/85 text-[#f4dcab] border border-white/20 text-[10px] font-bold tracking-wide backdrop-blur-xs shadow-xs">
-                      <Camera className="w-2.5 h-2.5 shrink-0" />
-                      <span>{item.badgeText}</span>
-                    </span>
-                  );
-                }
-                return (
-                  <span className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#174B3D]/90 text-[#f4dcab] border border-[#e6c88e]/60 text-[10px] font-bold tracking-wide backdrop-blur-xs shadow-xs">
-                    <Flame className="w-3 h-3 text-[#f0d59c] shrink-0" />
-                    <span>{item.badgeText}</span>
-                  </span>
-                );
-              };
-
-              return (
-                <article
-                  key={item.id}
-                  onMouseEnter={() =>
-                    hasHoverGallery && setHoveredCardId(item.id)
-                  }
-                  onMouseLeave={() =>
-                    setHoveredCardId((prev) =>
-                      prev === item.id ? null : prev,
-                    )
-                  }
-                  className="group flex flex-col"
-                >
-                  {/* Miniatura Protagonista Cuadrada 1:1 */}
-                  {hasHoverGallery ? (
-                    <div
-                      role="button"
-                      tabIndex={0}
-                      onClick={handleThumbnailClick}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          handleThumbnailClick();
-                        }
-                      }}
-                      aria-label={`Ver variantes de ${item.title}`}
-                      className={`relative aspect-square w-full overflow-hidden rounded-2xl bg-[#EFE6D5] shadow-[0_6px_20px_-8px_rgba(24,18,12,0.2)] group-hover:shadow-[0_14px_30px_-8px_rgba(23,75,61,0.28)] transition-all duration-300 cursor-pointer focus:outline-none ${
-                        isCardSelected
-                          ? "ring-2 ring-[#174B3D] ring-offset-2 ring-offset-[#FFFBF2]"
-                          : "group-focus-visible:ring-2 group-focus-visible:ring-[#174B3D]"
-                      }`}
-                    >
-                      <Image
-                        src={item.primaryImage}
-                        alt={`${item.title} · ${item.subtitle}`}
-                        fill
-                        quality={84}
-                        priority={idx < 4}
-                        loading={idx < 4 ? "eager" : "lazy"}
-                        unoptimized={isDataImage}
-                        sizes={sharedSizes}
-                        className={`object-cover ${item.imageObjectPosition} transition-transform duration-500 ease-out group-hover:scale-[1.03]`}
-                      />
-
-                      <CharacterHoverGalleryOverlay
-                        lifestylePreviewUrl={null}
-                        variantPreviewUrls={item.extraVariantImages}
-                        showcaseImages={null}
-                        altPrefix={item.title}
-                        isHovered={isCardHovered}
-                        forcedSlideIndex={manualSlideIdx}
-                        isSelected={isCardSelected}
-                        includeBaseInHoverCycle={true}
-                      />
-
-                      {renderBadge()}
-
-                      {/* Badge inferior derecho contador de variantes */}
-                      <span className="pointer-events-none absolute bottom-2.5 right-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/70 text-white text-[10.5px] font-bold tracking-tight backdrop-blur-xs tabular-nums">
-                        <Images className="w-3 h-3 text-[#f0d59c]" />
-                        <span>
-                          {manualSlideIdx !== null
-                            ? `${manualSlideIdx + 1} / ${totalSlides}`
-                            : `${totalSlides} fotos`}
-                        </span>
-                      </span>
-                    </div>
-                  ) : (
-                    <Link
-                      href={item.href}
-                      aria-label={`Crear ${item.title}`}
-                      className="relative block aspect-square w-full overflow-hidden rounded-2xl bg-[#EFE6D5] shadow-[0_6px_20px_-8px_rgba(24,18,12,0.2)] group-hover:shadow-[0_14px_30px_-8px_rgba(23,75,61,0.28)] transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#174B3D]"
-                    >
-                      <Image
-                        src={item.primaryImage}
-                        alt={`${item.title} · ${item.subtitle}`}
-                        fill
-                        quality={84}
-                        priority={idx < 4}
-                        loading={idx < 4 ? "eager" : "lazy"}
-                        unoptimized={isDataImage}
-                        sizes={sharedSizes}
-                        className={`object-cover ${item.imageObjectPosition} transition-transform duration-500 ease-out group-hover:scale-[1.03]`}
-                      />
-
-                      {renderBadge()}
-                    </Link>
-                  )}
-
-                  {/* Pie editorial estilo Crown & Paw: Título + Subtítulo + Ahorro + Precio + CTA */}
-                  <div className="mt-2.5 sm:mt-3 flex flex-col gap-1 px-0.5">
-                    <Link
-                      href={item.href}
-                      className="min-w-0 group/meta focus:outline-none"
-                    >
-                      <h3 className="font-serif font-bold text-[14.5px] sm:text-base text-[#174B3D] group-hover:text-[#9B1C24] transition-colors truncate leading-snug">
-                        {item.title}
-                      </h3>
-                      <p className="text-[11px] sm:text-xs text-stone-500 mt-0.5 truncate">
-                        {item.subtitle}
-                      </p>
-                    </Link>
-
-                    {itemHasDiscount && item.originalFromPricePen && (
-                      <div className="flex items-center gap-1.5 pt-0.5">
-                        <span className="text-[11px] text-stone-400 line-through tabular-nums">
-                          S/ {formatPenShort(item.originalFromPricePen)}
-                        </span>
-                        {savingsPen > 0 && (
-                          <span className="px-1.5 py-0.5 rounded bg-[#9B1C24]/10 text-[#9B1C24] text-[10px] font-extrabold leading-none tabular-nums">
-                            Ahorras S/ {savingsPen}
-                          </span>
-                        )}
-                      </div>
-                    )}
-
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-0.5">
-                      <span className="text-[13px] sm:text-[13.5px] font-extrabold text-stone-900 tabular-nums whitespace-nowrap">
-                        Desde S/ {formatPenShort(item.fromPricePen)}
-                      </span>
-
-                      <Link
-                        href={item.href}
-                        className="w-full sm:w-auto inline-flex items-center justify-center gap-1 px-3 py-2 sm:py-1.5 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] active:scale-[0.98] text-white font-bold text-xs shadow-xs border border-[#e6c88e]/40 shrink-0 transition-all"
-                      >
-                        <span>Crear</span>
-                        <ArrowRight className="w-3 h-3 text-[#f0d59c] transition-transform group-hover:translate-x-0.5" />
-                      </Link>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3.5 gap-y-6 sm:gap-x-5 sm:gap-y-8">
+            {renderedItems.map((item, idx) => (
+              <GalleryPortraitCard
+                key={item.id}
+                item={item}
+                priority={idx < 4}
+                deferPaint={idx >= 4}
+                hasSessionPhoto={hasSessionPhoto}
+                sizes={sharedSizes}
+              />
+            ))}
           </div>
         )}
 

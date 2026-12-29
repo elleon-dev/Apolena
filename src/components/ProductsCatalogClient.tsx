@@ -2,7 +2,6 @@
 
 import React, {
   Suspense,
-  memo,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -11,20 +10,15 @@ import React, {
   useState,
 } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   ArrowUp,
-  Camera,
   Check,
   ChevronDown,
   ChevronUp,
-  Flame,
   Frame,
   Heart,
-  Images,
-  Pencil,
   Search,
   ShieldCheck,
   SlidersHorizontal,
@@ -32,14 +26,18 @@ import {
   Star,
   Tag,
   Truck,
-  Users,
   X,
 } from "lucide-react";
 import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
-import { CharacterHoverGalleryOverlay } from "@/components/CharacterHoverGalleryOverlay";
+import { GalleryPortraitCard } from "@/components/GalleryPortraitCard";
 import { HomeAudienceCategoryStrip } from "@/components/HomeAudienceCategoryStrip";
+import { SessionPhotoQuickBar } from "@/components/studio/SessionPhotoQuickBar";
 import { HorizontalScrollStrip } from "@/components/ui/HorizontalScrollStrip";
 import { useModalBackNavigation } from "@/lib/useModalBackNavigation";
+import {
+  SESSION_PHOTO_CHANGE_EVENT,
+  loadSessionStudioPhoto,
+} from "@/lib/studio-photo-cache";
 import {
   filterAndSortCatalogItems,
   normalizeCatalogSearchText,
@@ -49,6 +47,11 @@ import {
   type HomeUnifiedCatalogItem,
   type HomeUnifiedItemKind,
 } from "@/lib/home-catalog-mix";
+import {
+  AUDIENCE_CATEGORY_CHIPS,
+  PORTRAIT_AUDIENCE_NAV_ITEMS,
+  type AudienceCategoryId,
+} from "@/lib/studio-templates";
 
 export interface CatalogThemeFacet {
   label: string;
@@ -110,11 +113,6 @@ const SORT_OPTIONS: Array<{ id: CatalogSortOption; label: string }> = [
   { id: "name_desc", label: "Nombre: Z – A" },
 ];
 
-function formatPrice(val: number): string {
-  const rounded = Number(val.toFixed(2));
-  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
-}
-
 function parseProductKindsParam(raw: string | null): HomeUnifiedItemKind[] {
   if (!raw) return [];
   const valid: HomeUnifiedItemKind[] = [
@@ -161,12 +159,26 @@ function parseSortParam(raw: string | null): CatalogSortOption {
   return "featured";
 }
 
+function parseAudiencesParam(raw: string | null): AudienceCategoryId[] {
+  if (!raw) return [];
+  const valid = new Set<AudienceCategoryId>([
+    ...AUDIENCE_CATEGORY_CHIPS.map((c) => c.id),
+    "owner_pet",
+    "duo_pets",
+  ]);
+  return raw
+    .split(",")
+    .map((part) => part.trim().toLowerCase().replace(/-/g, "_"))
+    .filter((v): v is AudienceCategoryId => valid.has(v as AudienceCategoryId));
+}
+
 interface ParsedUrlFilters {
   query: string;
   collection: CatalogCollectionPreset;
   categories: string[];
   productKinds: HomeUnifiedItemKind[];
   petCounts: CatalogPetCountOption[];
+  audiences: AudienceCategoryId[];
   onlyDiscounted: boolean;
   sortBy: CatalogSortOption;
 }
@@ -199,6 +211,7 @@ function CatalogUrlParamsSync({
       categories,
       productKinds: parseProductKindsParam(params.get("product")),
       petCounts: parsePetCountsParam(params.get("pets")),
+      audiences: parseAudiencesParam(params.get("audience")),
       onlyDiscounted: params.get("promo") === "1",
       sortBy: parseSortParam(params.get("sort")),
     });
@@ -207,195 +220,21 @@ function CatalogUrlParamsSync({
   return null;
 }
 
-function renderCardBadge(item: HomeUnifiedCatalogItem) {
-  if (!item.badgeText) return null;
-  if (item.badgeTone === "duo") {
-    return (
-      <span className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#174B3D]/95 text-[#f4dcab] border border-[#e6c88e]/60 text-[10px] font-bold tracking-wide backdrop-blur-xs shadow-xs">
-        <Users className="w-3 h-3 text-[#f0d59c] shrink-0" />
-        <span>{item.badgeText}</span>
-      </span>
-    );
-  }
-  if (item.badgeTone === "new") {
-    return (
-      <span className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#9B1C24]/95 text-white border border-white/25 text-[10px] font-bold tracking-wide backdrop-blur-xs shadow-xs">
-        <Pencil className="w-2.5 h-2.5 shrink-0" />
-        <span>{item.badgeText}</span>
-      </span>
-    );
-  }
-  if (item.badgeTone === "classic") {
-    return (
-      <span className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-stone-900/85 text-[#f4dcab] border border-white/20 text-[10px] font-bold tracking-wide backdrop-blur-xs shadow-xs">
-        <Camera className="w-2.5 h-2.5 shrink-0" />
-        <span>{item.badgeText}</span>
-      </span>
-    );
-  }
-  return (
-    <span className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#174B3D]/90 text-[#f4dcab] border border-[#e6c88e]/60 text-[10px] font-bold tracking-wide backdrop-blur-xs shadow-xs">
-      <Flame className="w-3 h-3 text-[#f0d59c] shrink-0" />
-      <span>{item.badgeText}</span>
-    </span>
-  );
-}
-
-/**
- * Tarjeta memorizada con estado local de hover y ciclo táctil de variantes:
- * interactuar con una tarjeta solo re-renderiza esa tarjeta (0 re-renders en la grilla).
- */
-const CatalogProductCard = memo(function CatalogProductCard({
-  item,
-  priority,
-  deferPaint,
-}: {
-  item: HomeUnifiedCatalogItem;
-  priority: boolean;
-  deferPaint: boolean;
-}) {
-  const [isHovered, setIsHovered] = useState(false);
-  const [manualSlideIdx, setManualSlideIdx] = useState<number | null>(null);
-
-  const extraGalleryCount = item.extraVariantImages.length;
-  const totalSlides = extraGalleryCount + 1;
-  const hasHoverGallery = extraGalleryCount > 0;
-  const isDataImage = item.primaryImage.startsWith("data:");
-  const itemHasDiscount = Boolean(
-    item.originalFromPricePen && item.originalFromPricePen > item.fromPricePen,
-  );
-  const savingsPen =
-    itemHasDiscount && item.originalFromPricePen
-      ? Math.round(item.originalFromPricePen - item.fromPricePen)
-      : 0;
-
-  const handleThumbnailClick = () => {
-    if (!hasHoverGallery) return;
-    setManualSlideIdx((prev) => ((prev ?? 0) + 1) % totalSlides);
-  };
-
-  return (
-    <article
-      onMouseEnter={() => hasHoverGallery && setIsHovered(true)}
-      onMouseLeave={() => hasHoverGallery && setIsHovered(false)}
-      className={`group flex flex-col ${deferPaint ? "cv-card" : ""}`}
-    >
-      {hasHoverGallery ? (
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={handleThumbnailClick}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              handleThumbnailClick();
-            }
-          }}
-          aria-label={`Ver variantes de ${item.title}`}
-          className={`relative aspect-square w-full overflow-hidden rounded-2xl bg-[#EFE6D5] shadow-[0_6px_20px_-8px_rgba(24,18,12,0.18)] group-hover:shadow-[0_14px_30px_-8px_rgba(23,75,61,0.26)] transition-all duration-300 cursor-pointer focus:outline-none ${
-            manualSlideIdx !== null
-              ? "ring-2 ring-[#174B3D] ring-offset-2 ring-offset-[#FFFBF2]"
-              : "group-focus-visible:ring-2 group-focus-visible:ring-[#174B3D]"
-          }`}
-        >
-          <Image
-            src={item.primaryImage}
-            alt={`${item.title} · ${item.subtitle}`}
-            fill
-            quality={80}
-            priority={priority}
-            loading={priority ? "eager" : "lazy"}
-            unoptimized={isDataImage}
-            sizes="(min-width: 1280px) 275px, (min-width: 768px) 31vw, 46vw"
-            className={`object-cover ${item.imageObjectPosition} transition-transform duration-500 ease-out group-hover:scale-[1.03]`}
-          />
-          <CharacterHoverGalleryOverlay
-            lifestylePreviewUrl={null}
-            variantPreviewUrls={item.extraVariantImages}
-            showcaseImages={null}
-            altPrefix={item.title}
-            isHovered={isHovered}
-            forcedSlideIndex={manualSlideIdx}
-            isSelected={manualSlideIdx !== null}
-            includeBaseInHoverCycle={true}
-          />
-          {renderCardBadge(item)}
-          <span className="pointer-events-none absolute bottom-2 right-2 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/70 text-white text-[10px] font-bold tracking-tight backdrop-blur-xs tabular-nums">
-            <Images className="w-3 h-3 text-[#f0d59c]" />
-            <span>
-              {manualSlideIdx !== null
-                ? `${manualSlideIdx + 1} / ${totalSlides}`
-                : `${totalSlides} fotos`}
-            </span>
-          </span>
-        </div>
-      ) : (
-        <Link
-          href={item.href}
-          aria-label={`Crear ${item.title}`}
-          className="relative block aspect-square w-full overflow-hidden rounded-2xl bg-[#EFE6D5] shadow-[0_6px_20px_-8px_rgba(24,18,12,0.18)] group-hover:shadow-[0_14px_30px_-8px_rgba(23,75,61,0.26)] transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#174B3D]"
-        >
-          <Image
-            src={item.primaryImage}
-            alt={`${item.title} · ${item.subtitle}`}
-            fill
-            quality={80}
-            priority={priority}
-            loading={priority ? "eager" : "lazy"}
-            unoptimized={isDataImage}
-            sizes="(min-width: 1280px) 275px, (min-width: 768px) 31vw, 46vw"
-            className={`object-cover ${item.imageObjectPosition} transition-transform duration-500 ease-out group-hover:scale-[1.03]`}
-          />
-          {renderCardBadge(item)}
-        </Link>
-      )}
-
-      <div className="mt-2.5 flex flex-col gap-1 px-0.5">
-        <Link href={item.href} className="min-w-0 group/meta focus:outline-none">
-          <h3 className="font-serif font-bold text-[14.5px] sm:text-base text-[#174B3D] group-hover:text-[#9B1C24] transition-colors truncate leading-snug">
-            {item.title}
-          </h3>
-          <p className="text-[11px] sm:text-xs text-stone-500 mt-0.5 truncate">
-            {item.subtitle}
-          </p>
-        </Link>
-
-        {itemHasDiscount && item.originalFromPricePen && (
-          <div className="flex items-center gap-1.5 pt-0.5">
-            <span className="text-[11px] text-stone-400 line-through tabular-nums">
-              S/ {formatPrice(item.originalFromPricePen)}
-            </span>
-            {savingsPen > 0 && (
-              <span className="px-1.5 py-0.5 rounded bg-[#9B1C24]/10 text-[#9B1C24] text-[10px] font-extrabold leading-none tabular-nums">
-                Ahorras S/ {savingsPen}
-              </span>
-            )}
-          </div>
-        )}
-
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2 pt-0.5">
-          <span className="text-[13px] sm:text-[13.5px] font-extrabold text-stone-900 tabular-nums whitespace-nowrap">
-            Desde S/ {formatPrice(item.fromPricePen)}
-          </span>
-
-          <Link
-            href={item.href}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-1 px-3 py-2 sm:py-1.5 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] active:scale-[0.98] text-white font-bold text-xs shadow-xs border border-[#e6c88e]/40 shrink-0 transition-all"
-          >
-            <span>Crear</span>
-            <ArrowRight className="w-3 h-3 text-[#f0d59c] transition-transform group-hover:translate-x-0.5" />
-          </Link>
-        </div>
-      </div>
-    </article>
-  );
-});
-
 export default function ProductsCatalogClient({
   initialItems,
   themeFacets,
   hasAnyDiscount,
 }: ProductsCatalogClientProps) {
+  const [hasSessionPhoto, setHasSessionPhoto] = useState(false);
+
+  useEffect(() => {
+    const sync = () => {
+      setHasSessionPhoto(Boolean(loadSessionStudioPhoto("primary")?.dataUrl));
+    };
+    sync();
+    window.addEventListener(SESSION_PHOTO_CHANGE_EVENT, sync);
+    return () => window.removeEventListener(SESSION_PHOTO_CHANGE_EVENT, sync);
+  }, []);
   const [searchText, setSearchText] = useState("");
   const deferredSearch = useDeferredValue(searchText);
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
@@ -408,6 +247,9 @@ export default function ProductsCatalogClient({
   >([]);
   const [selectedPetCounts, setSelectedPetCounts] = useState<
     CatalogPetCountOption[]
+  >([]);
+  const [selectedAudiences, setSelectedAudiences] = useState<
+    AudienceCategoryId[]
   >([]);
   const [onlyDiscounted, setOnlyDiscounted] = useState(false);
   const [sortBy, setSortBy] = useState<CatalogSortOption>("featured");
@@ -441,6 +283,7 @@ export default function ProductsCatalogClient({
     setSelectedCategories(parsed.categories);
     setSelectedProductKinds(parsed.productKinds);
     setSelectedPetCounts(parsed.petCounts);
+    setSelectedAudiences(parsed.audiences);
     setOnlyDiscounted(parsed.onlyDiscounted);
     setSortBy(parsed.sortBy);
     hasHydratedUrlRef.current = true;
@@ -468,6 +311,8 @@ export default function ProductsCatalogClient({
       params.set("product", selectedProductKinds.join(","));
     if (selectedPetCounts.length > 0)
       params.set("pets", selectedPetCounts.join(","));
+    if (selectedAudiences.length > 0)
+      params.set("audience", selectedAudiences.join(","));
     if (onlyDiscounted) params.set("promo", "1");
     if (sortBy !== "featured") params.set("sort", sortBy);
 
@@ -484,6 +329,7 @@ export default function ProductsCatalogClient({
     selectedCategories,
     selectedProductKinds,
     selectedPetCounts,
+    selectedAudiences,
     onlyDiscounted,
     sortBy,
     isMobileFilterOpen,
@@ -568,6 +414,7 @@ export default function ProductsCatalogClient({
         petCounts: selectedPetCounts,
         productKinds: selectedProductKinds,
         categories: selectedCategories,
+        audiences: selectedAudiences,
         onlyDiscounted,
         sortBy,
       }),
@@ -578,6 +425,7 @@ export default function ProductsCatalogClient({
       selectedPetCounts,
       selectedProductKinds,
       selectedCategories,
+      selectedAudiences,
       onlyDiscounted,
       sortBy,
     ],
@@ -592,6 +440,7 @@ export default function ProductsCatalogClient({
     selectedPetCounts,
     selectedProductKinds,
     selectedCategories,
+    selectedAudiences,
     onlyDiscounted,
     sortBy,
   ]);
@@ -650,6 +499,12 @@ export default function ProductsCatalogClient({
     );
   };
 
+  const toggleAudience = (aud: AudienceCategoryId) => {
+    setSelectedAudiences((prev) =>
+      prev.includes(aud) ? prev.filter((a) => a !== aud) : [...prev, aud],
+    );
+  };
+
   const resetAllFilters = () => {
     setSearchText("");
     setIsMobileSearchOpen(false);
@@ -657,6 +512,7 @@ export default function ProductsCatalogClient({
     setSelectedCategories([]);
     setSelectedProductKinds([]);
     setSelectedPetCounts([]);
+    setSelectedAudiences([]);
     setOnlyDiscounted(false);
     setSortBy("featured");
   };
@@ -696,6 +552,7 @@ export default function ProductsCatalogClient({
     selectedCategories.length +
     selectedProductKinds.length +
     selectedPetCounts.length +
+    selectedAudiences.length +
     (onlyDiscounted ? 1 : 0) +
     (searchText.trim() ? 1 : 0);
 
@@ -720,6 +577,14 @@ export default function ProductsCatalogClient({
         ? `Retratos para ${label}`
         : "Cuadros Personalizados para Mascotas";
     }
+    if (selectedAudiences.length === 1 && activeFilterCount === 1) {
+      const label = AUDIENCE_CATEGORY_CHIPS.find(
+        (c) => c.id === selectedAudiences[0],
+      )?.label;
+      return label
+        ? `Retratos · ${label}`
+        : "Cuadros Personalizados para Mascotas";
+    }
     return "Cuadros Personalizados para Mascotas";
   }, [
     searchText,
@@ -727,6 +592,7 @@ export default function ProductsCatalogClient({
     selectedProductKinds,
     selectedCategories,
     selectedPetCounts,
+    selectedAudiences,
     activeFilterCount,
   ]);
 
@@ -1111,78 +977,36 @@ export default function ProductsCatalogClient({
         compact
         title="¿Quién sale en el cuadro?"
         activeId={
-          selectedCollection === "bestsellers" &&
-          selectedProductKinds.length === 0
-            ? "bestsellers"
-            : selectedProductKinds.length === 1
-              ? selectedProductKinds[0]
-              : activeFilterCount === 0
-                ? "all"
-                : null
+          selectedAudiences.length === 1 ? selectedAudiences[0] : null
         }
         onSelect={(id) => {
-          if (id === "all") {
-            selectFeaturedCollection({ type: "all" });
-          } else if (id === "bestsellers") {
-            selectFeaturedCollection({
-              type: "collection",
-              value: "bestsellers",
-            });
-          } else if (
-            id === "cuadros_personalizados" ||
-            id === "cuadros_duo" ||
-            id === "retrato_lapiz" ||
-            id === "fotolienzo"
-          ) {
-            selectFeaturedCollection({ type: "kind", value: id });
-          }
+          const aud = id as AudienceCategoryId;
+          setSelectedCollection("all");
+          setSelectedProductKinds([]);
+          setSelectedAudiences((prev) =>
+            prev.length === 1 && prev[0] === aud ? [] : [aud],
+          );
         }}
-        items={[
-          {
-            id: "all",
-            label: "Todos",
-            imageSrc: "/images/characters/duo/duo-dinastia-inca.webp",
-            imageAlt: "Ver todos los diseños de Apolena",
-          },
-          {
-            id: "bestsellers",
-            label: "Más vendidos",
-            imageSrc: "/images/services/estilos-personalizados.jpg",
-            imageAlt: "Los más vendidos de Apolena",
-            badge: "Top",
-          },
-          {
-            id: "cuadros_personalizados",
-            label: "1 Mascota",
-            imageSrc: "/images/quienes-somos/perro-policia.jpg",
-            imageAlt: "Estilos personalizados para 1 mascota",
-          },
-          {
-            id: "cuadros_duo",
-            label: "2 Mascotas",
-            imageSrc: "/images/services/cuadros-duo.webp",
-            imageAlt: "Cuadros Dúo para 2 mascotas juntas",
-            badge: "Dúo",
-          },
-          {
-            id: "retrato_lapiz",
-            label: "Lápiz / Fine Art",
-            imageSrc: "/images/services/retrato-a-lapiz.webp",
-            imageAlt: "Retrato a Lápiz grafito Fine Art",
-          },
-          {
-            id: "fotolienzo",
-            label: "Fotolienzo",
-            imageSrc: "/images/services/fotolienzo.jpg",
-            imageAlt: "Fotolienzo con tu foto original",
-          },
-        ]}
+        items={PORTRAIT_AUDIENCE_NAV_ITEMS.map((item) => ({
+          id: item.id,
+          label: item.label,
+          imageSrc: item.imageSrc,
+          imageAlt: item.imageAlt,
+          imagePosition: item.imagePosition,
+        }))}
       />
 
       {/* ================================================================ */}
-      {/* 2. CATÁLOGO CON SIDEBAR DE FILTROS + GRILLA 4 COLS CUADRADA 1:1  */}
+      {/* 1B. BARRA UPLOAD-FIRST: SUBE TU FOTO UNA VEZ (ESTILO FRAME&TAIL) */}
       {/* ================================================================ */}
-      <section className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5">
+        <SessionPhotoQuickBar />
+      </div>
+
+      {/* ================================================================ */}
+      {/* 2. CATÁLOGO CON SIDEBAR DE FILTROS + GRILLA ENMARCADA DE GALERÍA */}
+      {/* ================================================================ */}
+      <section className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
         <div className="flex flex-col lg:flex-row items-start gap-6 lg:gap-9 min-w-0">
           {/* SIDEBAR IZQUIERDO DESKTOP (colapsable con "Filtrar por") */}
           {isDesktopSidebarOpen && (
@@ -1473,6 +1297,20 @@ export default function ProductsCatalogClient({
                       <X className="w-3 h-3" />
                     </button>
                   ))}
+                  {selectedAudiences.map((aud) => (
+                    <button
+                      key={`active-aud-${aud}`}
+                      type="button"
+                      onClick={() => toggleAudience(aud)}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#174B3D]/10 text-[#174B3D] text-[11px] font-bold hover:bg-[#174B3D]/20 cursor-pointer"
+                    >
+                      <span>
+                        {AUDIENCE_CATEGORY_CHIPS.find((c) => c.id === aud)
+                          ?.label || aud}
+                      </span>
+                      <X className="w-3 h-3" />
+                    </button>
+                  ))}
                   {onlyDiscounted && (
                     <button
                       type="button"
@@ -1513,11 +1351,12 @@ export default function ProductsCatalogClient({
                   } gap-x-3.5 gap-y-6 sm:gap-x-5 sm:gap-y-8`}
                 >
                   {visibleItems.map((item, idx) => (
-                    <CatalogProductCard
+                    <GalleryPortraitCard
                       key={item.id}
                       item={item}
                       priority={idx < 4}
                       deferPaint={idx >= 4}
+                      hasSessionPhoto={hasSessionPhoto}
                     />
                   ))}
                 </div>

@@ -1003,7 +1003,7 @@ function RetratoALapizStudioContent() {
                       />
                     </div>
                     <p className="text-[11px] text-stone-400">
-                      Estamos preparando 2 propuestas en grafito fino para ti (aprox. 20–35 s).
+                      Estamos dibujando tu retrato en grafito fino (~15 s). Luego podrás pedir más variaciones en 1 clic.
                     </p>
                   </div>
                 ) : (

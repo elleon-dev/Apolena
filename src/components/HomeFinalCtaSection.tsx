@@ -56,7 +56,7 @@ export default function HomeFinalCtaSection({
             </h2>
 
             <p className="text-xs sm:text-base text-white/85 leading-relaxed max-w-xl mx-auto">
-              Sube una foto desde tu celular, recibe 2 propuestas gratis en
+              Sube una foto desde tu celular, mira tu vista previa gratis en
               segundos y decide solo si te enamora. Cuadros desde{" "}
               {hasPromo && originalFromPricePen ? (
                 <>

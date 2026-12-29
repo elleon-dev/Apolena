@@ -15,7 +15,12 @@ import { AdminCatalogInsightsModal } from "@/components/AdminCatalogInsightsModa
 import { AdminDesignMetaFields } from "@/components/admin/AdminDesignMetaFields";
 import { AdminDesignTestModal } from "@/components/admin/AdminDesignTestModal";
 import { AdminOptionGroupsPanel } from "@/components/admin/catalog/AdminOptionGroupsPanel";
-import { resolveTemplateMeta } from "@/lib/studio-templates";
+import {
+  getArtTechniqueOption,
+  getSubjectModeOption,
+  resolveTemplateMeta,
+} from "@/lib/studio-templates";
+import { isDuoCharacterId } from "@/lib/duo-wall-art";
 import {
   formatBudgetMoney,
   type AiProviderBudgetSnapshot,
@@ -318,7 +323,14 @@ export default function AdminDashboardPage() {
   const [adminCharCategoryFilter, setAdminCharCategoryFilter] =
     useState<string>("Todos");
   const [adminCharSubjectFilter, setAdminCharSubjectFilter] = useState<
-    "all" | "single_pet" | "owner_pet" | "fine_art"
+    | "all"
+    | "adaptive"
+    | "dogs"
+    | "cats"
+    | "multi_pets"
+    | "man_pet"
+    | "woman_pet"
+    | "couple_pet"
   >("all");
   const [adminCharStatusFilter, setAdminCharStatusFilter] = useState<
     "all" | "active" | "hidden"
@@ -1175,6 +1187,7 @@ export default function AdminDashboardPage() {
     setCharsPage(1);
   }, [
     adminCharCategoryFilter,
+    adminCharSubjectFilter,
     adminCharStatusFilter,
     adminCharSearch,
     adminCharViewMode,
@@ -1562,21 +1575,27 @@ export default function AdminDashboardPage() {
 
   const activeTabMeta = useMemo(() => getAdminTabMeta(activeTab), [activeTab]);
 
-  const isPencilTab = activeTab === "retrato_lapiz";
-  const isDuoTab = activeTab === "cuadros_duo";
-  const isFotolienzoTab = activeTab === "fotolienzo" || isPencilTab;
-  const activeCatalogProduct =
-    activeTab === "fotolienzo"
-      ? fotolienzoProduct
-      : isPencilTab
-        ? pencilProduct
-        : isDuoTab
-          ? duoProduct
-          : wallArtProduct;
+  const isFotolienzoTab = activeTab === "fotolienzo";
+  const activeCatalogProduct = isFotolienzoTab
+    ? fotolienzoProduct
+    : wallArtProduct;
 
-  const cuadrosBadgeCount =
-    (wallArtProduct?.customization_config?.characters?.length || 0) +
-    (duoProduct?.customization_config?.characters?.length || 0);
+  const isDuoCatalogCharacter = useCallback(
+    (char: Pick<FamousCharacter, "id" | "subjectMode">): boolean =>
+      char.subjectMode === "duo_pets" || isDuoCharacterId(char.id),
+    [],
+  );
+
+  const cuadrosBadgeCount = useMemo(() => {
+    const seen = new Set<string>();
+    for (const c of wallArtProduct?.customization_config?.characters || []) {
+      if (c.id) seen.add(c.id);
+    }
+    for (const c of duoProduct?.customization_config?.characters || []) {
+      if (c.id) seen.add(c.id);
+    }
+    return seen.size;
+  }, [wallArtProduct, duoProduct]);
 
   const duoBadgeCount =
     (duoProduct?.customization_config?.characters?.length || 0) +
@@ -1602,15 +1621,19 @@ export default function AdminDashboardPage() {
       };
     }
 
-    // Deduplicación estricta por ID único para evitar colisiones en React reconciler
+    // En Retratos Artísticos unificamos todos los diseños IA (Universal + 1 Mascota + Dúo/Varias + Dueño/Pareja + Fine Art)
     const seenCharIds = new Set<string>();
-    const uniqueChars = isFotolienzoTab
+    const rawMergedChars = isFotolienzoTab
       ? []
-      : (raw.characters || []).filter((c) => {
-          if (!c.id || seenCharIds.has(c.id)) return false;
-          seenCharIds.add(c.id);
-          return true;
-        });
+      : [
+          ...(wallArtProduct?.customization_config?.characters || []),
+          ...(duoProduct?.customization_config?.characters || []),
+        ];
+    const uniqueChars = rawMergedChars.filter((c) => {
+      if (!c.id || seenCharIds.has(c.id)) return false;
+      seenCharIds.add(c.id);
+      return true;
+    });
 
     const seenFrameIds = new Set<string>();
     const uniqueFrames = (raw.frames || []).filter((f) => {
@@ -1636,7 +1659,7 @@ export default function AdminDashboardPage() {
       finishes: raw.finishes || [],
       pricingDiscount: raw.pricingDiscount || null,
     };
-  }, [activeCatalogProduct, isFotolienzoTab]);
+  }, [activeCatalogProduct, isFotolienzoTab, wallArtProduct, duoProduct]);
 
   const dynamicCategories = useMemo(
     () =>
@@ -1650,14 +1673,32 @@ export default function AdminDashboardPage() {
   const persistWallArtConfig = async (
     nextConfig: ProductCustomizationConfig,
     successMessage: string,
-  ) => {
-    const targetProduct = activeCatalogProduct;
-    if (!targetProduct) return;
+    targetProductOverride?: ProductRecord | null,
+  ): Promise<boolean> => {
+    const targetProduct = targetProductOverride || activeCatalogProduct;
+    if (!targetProduct) return false;
     setIsSavingCuadros(true);
     try {
-      const payloadConfig = isFotolienzoTab
+      const targetIsFotolienzo =
+        targetProduct.slug === "fotolienzo" ||
+        targetProduct.product_type === "fotolienzo";
+      const targetIsDuo =
+        targetProduct.slug === "cuadros-duo" ||
+        targetProduct.product_type === "cuadros_duo";
+
+      const payloadConfig: ProductCustomizationConfig = targetIsFotolienzo
         ? { ...nextConfig, characters: [] }
-        : nextConfig;
+        : Array.isArray(nextConfig.characters)
+          ? {
+              ...nextConfig,
+              characters: nextConfig.characters.filter((c) =>
+                targetIsDuo
+                  ? isDuoCatalogCharacter(c)
+                  : !isDuoCatalogCharacter(c),
+              ),
+            }
+          : nextConfig;
+
       const res = await fetch("/api/admin/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -1681,19 +1722,24 @@ export default function AdminDashboardPage() {
             ),
           );
         }
-        showToast("success", successMessage);
+        if (successMessage) {
+          showToast("success", successMessage);
+        }
+        return true;
       } else {
         showToast(
           "error",
           data.error ||
-            `No se pudo guardar la configuración de ${isPencilTab ? "Retrato a Lápiz" : isFotolienzoTab ? "Fotolienzo" : isDuoTab ? "Cuadros Dúo" : "Cuadros Personalizados"}.`,
+            `No se pudo guardar la configuración de ${targetIsFotolienzo ? "Fotolienzo" : "Retratos Artísticos"}.`,
         );
+        return false;
       }
     } catch {
       showToast(
         "error",
         "Error de red al guardar la configuración del catálogo.",
       );
+      return false;
     } finally {
       setIsSavingCuadros(false);
     }
@@ -1852,6 +1898,7 @@ export default function AdminDashboardPage() {
   };
 
   const openCreateCharacterModal = () => {
+    const adaptiveOpt = getSubjectModeOption("adaptive");
     setEditingCharacterId(null);
     setAnalysisSuccessMsg(null);
     setAnalysisErrorMsg(null);
@@ -1875,7 +1922,13 @@ export default function AdminDashboardPage() {
       variantPreviewUrls: [],
       prompt: "",
       negativePrompt:
-        "human face, human hands, cartoon, illustration, low quality, blurry, deformed eyes",
+        "cartoon, illustration, low quality, blurry, deformed eyes, extra limbs",
+      subjectMode: "adaptive",
+      artMode: "scene_fusion",
+      audienceTags: [...adaptiveOpt.defaultAudienceTags],
+      priceTier: adaptiveOpt.defaultPriceTier,
+      supportsPetName: true,
+      supportsDedication: false,
       isAvailable: true,
     });
     setShowCharacterModal(true);
@@ -1985,8 +2038,9 @@ export default function AdminDashboardPage() {
 
     let cleanId = editingCharacterId;
     if (!cleanId) {
+      const wantsDuoSlug = charForm.subjectMode === "duo_pets";
       const normalizedBase =
-        isDuoTab && !baseSlug.startsWith("duo-")
+        wantsDuoSlug && !baseSlug.startsWith("duo-")
           ? `duo-${baseSlug}`
           : baseSlug;
       let candidateId = normalizedBase;
@@ -2004,7 +2058,6 @@ export default function AdminDashboardPage() {
     const resolvedMeta = resolveTemplateMeta({
       ...charForm,
       id: cleanId,
-      ...(isDuoTab && !charForm.subjectMode ? { subjectMode: "duo_pets" as const } : {}),
     });
 
     const characterRecord: FamousCharacter = {
@@ -2033,10 +2086,41 @@ export default function AdminDashboardPage() {
       accentColor: charForm.accentColor || "bg-terracotta-500",
       negativePrompt:
         charForm.negativePrompt ||
-        "human face, human hands, cartoon, illustration, low quality, blurry, deformed eyes",
+        "cartoon, illustration, low quality, blurry, deformed eyes",
       isAvailable: charForm.isAvailable !== false,
       status: charForm.isAvailable === false ? "draft" : "published",
     };
+
+    const isDuoTarget =
+      isDuoCatalogCharacter(characterRecord) ||
+      (existingEditingChar ? isDuoCatalogCharacter(existingEditingChar) : false);
+
+    if (isDuoTarget && duoProduct) {
+      const existingDuoChars =
+        duoProduct.customization_config?.characters || [];
+      const nextDuoChars = editingCharacterId
+        ? existingDuoChars.map((c) =>
+            c.id === editingCharacterId ? characterRecord : c,
+          )
+        : [
+            characterRecord,
+            ...existingDuoChars.filter((c) => c.id !== characterRecord.id),
+          ];
+      const ok = await persistWallArtConfig(
+        {
+          ...duoProduct.customization_config,
+          characters: nextDuoChars,
+        },
+        editingCharacterId
+          ? `Diseño "${characterRecord.name}" actualizado.`
+          : `Diseño "${characterRecord.name}" agregado al catálogo.`,
+        duoProduct,
+      );
+      if (ok) {
+        setShowCharacterModal(false);
+      }
+      return;
+    }
 
     setIsSavingCuadros(true);
     try {
@@ -2055,7 +2139,7 @@ export default function AdminDashboardPage() {
         if (Array.isArray(data.products) && data.products.length > 0) {
           setProducts(data.products);
         } else {
-          const targetId = activeCatalogProduct?.id;
+          const targetId = wallArtProduct?.id;
           setProducts((prev) =>
             prev.map((p) => {
               if (p.id !== targetId) return p;
@@ -2190,19 +2274,23 @@ export default function AdminDashboardPage() {
     const nextPinned = pinnedCharIds.filter((id) => id !== charId);
     setPinnedCharIds(nextPinned);
     const nextRevision = ++reorderRevisionRef.current;
-    const currentIds = (wallArtConfig.characters || []).map((c) => c.id);
+    const currentIds = (
+      wallArtProduct?.customization_config?.characters || []
+    ).map((c) => c.id);
     void flushCharacterReorder(
       currentIds,
       nextPinned,
       nextRevision,
-      "Personaje liberado al orden automático (Likes y Recientes).",
+      "Diseño liberado al orden automático (Likes y Recientes).",
     );
   };
 
   const handleResetAutomaticOrder = () => {
     setPinnedCharIds([]);
     const nextRevision = ++reorderRevisionRef.current;
-    const currentIds = (wallArtConfig.characters || []).map((c) => c.id);
+    const currentIds = (
+      wallArtProduct?.customization_config?.characters || []
+    ).map((c) => c.id);
     void flushCharacterReorder(
       currentIds,
       [],
@@ -2219,11 +2307,47 @@ export default function AdminDashboardPage() {
     setDraggedCharId(null);
     setDragOverCharId(null);
 
-    if (!sourceCharId || sourceCharId === targetCharId || !activeCatalogProduct) {
+    if (!sourceCharId || sourceCharId === targetCharId || !wallArtProduct) {
       return;
     }
 
-    const currentChars = [...(wallArtConfig.characters || [])];
+    const allChars = wallArtConfig.characters || [];
+    const sourceChar = allChars.find((c) => c.id === sourceCharId);
+    const targetChar = allChars.find((c) => c.id === targetCharId);
+    if (!sourceChar || !targetChar) return;
+
+    const sourceIsDuo = isDuoCatalogCharacter(sourceChar);
+    const targetIsDuo = isDuoCatalogCharacter(targetChar);
+
+    if (sourceIsDuo && targetIsDuo && duoProduct) {
+      const duoChars = [...(duoProduct.customization_config?.characters || [])];
+      const fromIdx = duoChars.findIndex((c) => c.id === sourceCharId);
+      const toIdx = duoChars.findIndex((c) => c.id === targetCharId);
+      if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return;
+      const [moved] = duoChars.splice(fromIdx, 1);
+      duoChars.splice(toIdx, 0, moved);
+      void persistWallArtConfig(
+        {
+          ...duoProduct.customization_config,
+          characters: duoChars,
+        },
+        "Orden de diseños Varias Mascotas actualizado.",
+        duoProduct,
+      );
+      return;
+    }
+
+    if (sourceIsDuo !== targetIsDuo) {
+      showToast(
+        "error",
+        "Para reordenar diseños de Varias Mascotas (Dúo), arrástralos entre sí o filtra por 'Varias mascotas'.",
+      );
+      return;
+    }
+
+    const currentChars = [
+      ...(wallArtProduct.customization_config?.characters || []),
+    ];
     const fromIdx = currentChars.findIndex((c) => c.id === sourceCharId);
     const toIdx = currentChars.findIndex((c) => c.id === targetCharId);
     if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) {
@@ -2233,25 +2357,14 @@ export default function AdminDashboardPage() {
     const [moved] = currentChars.splice(fromIdx, 1);
     currentChars.splice(toIdx, 0, moved);
 
-    if (isDuoTab) {
-      void persistWallArtConfig(
-        {
-          ...wallArtConfig,
-          characters: currentChars,
-        },
-        "Orden de estilos Dúo actualizado.",
-      );
-      return;
-    }
-
     // 1. Actualización optimista instantánea (0 ms) para permitir múltiples movimientos seguidos sin demora
     setProducts((prev) =>
       prev.map((p) =>
-        p.id === activeCatalogProduct.id || p.slug === activeCatalogProduct.slug
+        p.id === wallArtProduct.id || p.slug === wallArtProduct.slug
           ? {
               ...p,
               customization_config: {
-                ...wallArtConfig,
+                ...p.customization_config,
                 characters: currentChars,
               },
             }
@@ -2285,7 +2398,31 @@ export default function AdminDashboardPage() {
   };
 
   const handleToggleCharacterAvailability = async (charId: string) => {
-    const nextCharacters = (wallArtConfig.characters || []).map((c) =>
+    const targetChar = (wallArtConfig.characters || []).find(
+      (c) => c.id === charId,
+    );
+    if (!targetChar) return;
+
+    if (isDuoCatalogCharacter(targetChar) && duoProduct) {
+      const nextDuoChars = (
+        duoProduct.customization_config?.characters || []
+      ).map((c) =>
+        c.id === charId ? { ...c, isAvailable: c.isAvailable === false } : c,
+      );
+      await persistWallArtConfig(
+        {
+          ...duoProduct.customization_config,
+          characters: nextDuoChars,
+        },
+        "Visibilidad del diseño actualizada.",
+        duoProduct,
+      );
+      return;
+    }
+
+    const nextCharacters = (
+      wallArtProduct?.customization_config?.characters || []
+    ).map((c) =>
       c.id === charId ? { ...c, isAvailable: c.isAvailable === false } : c,
     );
     await persistWallArtConfig(
@@ -2293,15 +2430,18 @@ export default function AdminDashboardPage() {
         ...wallArtConfig,
         characters: nextCharacters,
       },
-      "Visibilidad del personaje actualizada.",
+      "Visibilidad del diseño actualizada.",
+      wallArtProduct,
     );
   };
-const handleDeleteCharacter = (charId: string, charName: string) => {
+
+  const handleDeleteCharacter = (charId: string, charName: string) => {
     const currentChars = wallArtConfig.characters || [];
+    const targetChar = currentChars.find((c) => c.id === charId);
     if (currentChars.length <= 1) {
       showToast(
         "error",
-        "El estudio debe conservar al menos 1 personaje activo."
+        "El estudio debe conservar al menos 1 diseño activo.",
       );
       return;
     }
@@ -2309,17 +2449,34 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
     // Abre el modal para pedir confirmación
     setConfirmModalData({
       open: true,
-      title: "Eliminar Personaje",
-      description: `¿Estás seguro de que deseas eliminar el personaje "${charName}" del catálogo? Esta acción no se puede deshacer.`,
+      title: "Eliminar Diseño",
+      description: `¿Estás seguro de que deseas eliminar el diseño "${charName}" del catálogo? Esta acción no se puede deshacer.`,
       variant: "destructive",
       action: async () => {
-        const nextCharacters = currentChars.filter((c) => c.id !== charId);
+        if (targetChar && isDuoCatalogCharacter(targetChar) && duoProduct) {
+          const nextDuoChars = (
+            duoProduct.customization_config?.characters || []
+          ).filter((c) => c.id !== charId);
+          await persistWallArtConfig(
+            {
+              ...duoProduct.customization_config,
+              characters: nextDuoChars,
+            },
+            `Diseño "${charName}" eliminado del catálogo.`,
+            duoProduct,
+          );
+          return;
+        }
+        const nextCharacters = (
+          wallArtProduct?.customization_config?.characters || []
+        ).filter((c) => c.id !== charId);
         await persistWallArtConfig(
           {
             ...wallArtConfig,
             characters: nextCharacters,
           },
-          `Personaje "${charName}" eliminado del catálogo.`
+          `Diseño "${charName}" eliminado del catálogo.`,
+          wallArtProduct,
         );
       },
     });
@@ -4418,46 +4575,25 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
               <Loader2 className="w-6 h-6 animate-spin text-[#174B3D] mx-auto" />
               <p className="text-xs text-stone-500">
                 Cargando catálogo de{" "}
-                {activeTab === "retrato_lapiz"
-                  ? "Retrato a Lápiz"
-                  : activeTab === "cuadros_duo"
-                    ? "Cuadros Dúo (2 Mascotas)"
-                    : activeTab === "fotolienzo"
-                      ? "Fotolienzo"
-                      : "Cuadros Personalizados"}
-                ...
+                {isFotolienzoTab ? "Fotolienzo" : "Retratos Artísticos"}...
               </p>
             </div>
           ) : (
           /* ================================================================= */
-          /* TAB: CONFIGURACIÓN DINÁMICA DE CUADROS PERSONALIZADOS / FOTOLIENZO*/
+          /* TAB: CONFIGURACIÓN DINÁMICA DE RETRATOS ARTÍSTICOS / FOTOLIENZO   */
           /* ================================================================= */
           <div className="space-y-6">
-            {/* Header Unificado del Catálogo + Filtro de Formato / Producto */}
+            {/* Header Unificado del Catálogo + Selector Simplificado (Retratos Artísticos vs Fotolienzo) */}
             <div className="bg-white border border-cream-200 rounded-3xl p-5 sm:p-7 shadow-soft space-y-4">
-              {/* Filtro Superior de Formato (Unificado en 1 solo módulo de Catálogo) */}
+              {/* Filtro Superior de Formato (2 pestañas limpias y escalables) */}
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-cream-200">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {(
                     [
                       {
                         id: "cuadros" as AdminDashboardTab,
-                        label: "Estilos 1 Mascota / Universal",
-                        count:
-                          wallArtProduct?.customization_config?.characters
-                            ?.length || 0,
-                      },
-                      {
-                        id: "cuadros_duo" as AdminDashboardTab,
-                        label: "Cuadros Dúo (2 Mascotas)",
-                        count:
-                          duoProduct?.customization_config?.characters
-                            ?.length || 0,
-                      },
-                      {
-                        id: "retrato_lapiz" as AdminDashboardTab,
-                        label: "Retrato a Lápiz",
-                        count: null,
+                        label: "Retratos Artísticos",
+                        count: cuadrosBadgeCount,
                       },
                       {
                         id: "fotolienzo" as AdminDashboardTab,
@@ -4466,7 +4602,10 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                       },
                     ] as const
                   ).map((prodTab) => {
-                    const isSelected = activeTab === prodTab.id;
+                    const isSelected =
+                      prodTab.id === "fotolienzo"
+                        ? isFotolienzoTab
+                        : !isFotolienzoTab;
                     return (
                       <button
                         key={prodTab.id}
@@ -4475,10 +4614,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                           setActiveTab(prodTab.id);
                           setAdminCharCategoryFilter("Todos");
                           setAdminCharSubjectFilter("all");
-                          if (
-                            prodTab.id === "fotolienzo" ||
-                            prodTab.id === "retrato_lapiz"
-                          ) {
+                          if (prodTab.id === "fotolienzo") {
                             setCuadrosSection((prev) =>
                               prev === "characters" || prev === "categories"
                                 ? "sizes"
@@ -4510,15 +4646,7 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                 </div>
 
                 <Link
-                  href={
-                    isPencilTab
-                      ? "/products/retrato-a-lapiz"
-                      : isDuoTab
-                        ? "/products/cuadros-duo"
-                        : activeTab === "fotolienzo"
-                          ? "/products/fotolienzo"
-                          : "/products/cuadros-personalizados"
-                  }
+                  href={isFotolienzoTab ? "/products/fotolienzo" : "/products"}
                   target="_blank"
                   className="text-[11px] font-bold text-[#174B3D] hover:underline inline-flex items-center gap-1 shrink-0"
                 >
@@ -4536,32 +4664,20 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                       <Frame className="w-3.5 h-3.5" />
                     )}
                     <span>
-                      {isPencilTab
-                        ? "Formato · /products/retrato-a-lapiz"
-                        : isDuoTab
-                          ? "Formato · /products/cuadros-duo"
-                          : activeTab === "fotolienzo"
-                            ? "Formato · /products/fotolienzo"
-                            : "Formato · /products/cuadros-personalizados"}
+                      {isFotolienzoTab
+                        ? "Producto directo · /products/fotolienzo"
+                        : "Catálogo unificado · /products"}
                     </span>
                   </div>
                   <h2 className="font-serif text-2xl font-semibold text-stone-900">
-                    {isPencilTab
-                      ? "Retrato a Lápiz"
-                      : isDuoTab
-                        ? "Cuadros Dúo (2 Mascotas)"
-                        : activeTab === "fotolienzo"
-                          ? "Fotolienzo Personalizado"
-                          : "Estilos Personalizados (Catálogo Universal)"}
+                    {isFotolienzoTab
+                      ? "Fotolienzo Personalizado"
+                      : "Retratos Artísticos (Catálogo Unificado)"}
                   </h2>
                   <p className="text-xs text-stone-500 leading-relaxed">
-                    {isPencilTab
-                      ? "Comparte automáticamente las tablas maestras 300 DPI de la familia Cuadros (medidas, marcos y acabados) con su propia configuración promocional."
-                      : isDuoTab
-                        ? "Gestiona los diseños de 2 mascotas (Dúo) en la tabla unificada y comparte automáticamente medidas, marcos y acabados de la familia Cuadros."
-                        : activeTab === "fotolienzo"
-                          ? "Comparte automáticamente las tablas maestras 300 DPI de la familia Cuadros con ajuste propio de tarifa (-S/ 30) y promoción independiente."
-                          : "Administra diseños universales (1 mascota, Dueño + Mascota, Fine Art), categorías relacionales y tablas maestras 300 DPI de la familia Cuadros."}
+                    {isFotolienzoTab
+                      ? "Tu foto directa impresa en lienzo HD sin plantillas IA. Comparte las tablas maestras 300 DPI de Cuadros con ajuste propio (-S/ 30)."
+                      : "Un solo catálogo para todos tus diseños IA (Universal, Perros, Gatos, Varias mascotas, Dueño o Pareja + Mascota y Fine Art), categorías con portada y tabla maestra 300 DPI."}
                   </p>
                 </div>
 
@@ -4667,14 +4783,45 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                   nextCharacters,
                   successMessage,
                 ) => {
+                  const nextNonDuo = nextCharacters
+                    ? nextCharacters.filter((c) => !isDuoCatalogCharacter(c))
+                    : undefined;
+                  const nextDuo = nextCharacters
+                    ? nextCharacters.filter((c) => isDuoCatalogCharacter(c))
+                    : undefined;
+
+                  const prevDuoCats = new Map(
+                    (duoProduct?.customization_config?.characters || []).map(
+                      (c) => [c.id, c.category],
+                    ),
+                  );
+                  const duoCategoryChanged = Boolean(
+                    nextDuo &&
+                      duoProduct &&
+                      nextDuo.some((c) => prevDuoCats.get(c.id) !== c.category),
+                  );
+
                   await persistWallArtConfig(
                     {
                       ...wallArtConfig,
                       categories: nextCategories,
-                      ...(nextCharacters ? { characters: nextCharacters } : {}),
+                      ...(nextNonDuo ? { characters: nextNonDuo } : {}),
                     },
-                    successMessage,
+                    duoCategoryChanged ? "" : successMessage,
+                    wallArtProduct,
                   );
+
+                  if (duoCategoryChanged && duoProduct && nextDuo) {
+                    await persistWallArtConfig(
+                      {
+                        ...duoProduct.customization_config,
+                        characters: nextDuo,
+                      },
+                      successMessage,
+                      duoProduct,
+                    );
+                  }
+
                   if (
                     adminCharCategoryFilter !== "Todos" &&
                     !nextCategories.some(
@@ -4728,12 +4875,12 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                       className="px-4 py-2.5 rounded-full bg-terracotta-500 hover:bg-terracotta-600 text-white text-xs font-semibold shadow-soft flex items-center gap-1.5 cursor-pointer"
                     >
                       <Plus className="w-4 h-4" />
-                      <span>Nuevo Personaje / Escena</span>
+                      <span>Nuevo Diseño</span>
                     </button>
                   </div>
                 </div>
 
-                {/* Barra de Filtros (Categoría, Estado, Búsqueda) + Conmutador Tarjetas / Lista */}
+                {/* Barra de Filtros (Audiencia, Colección, Estado, Búsqueda) + Conmutador Tarjetas / Lista */}
                 {(() => {
                   const allChars = wallArtConfig.characters || [];
                   const getCat = (c: FamousCharacter) =>
@@ -4743,6 +4890,82 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                       name: c.name,
                       universe: c.universe,
                     });
+
+                  const matchesAudienceFilter = (
+                    char: FamousCharacter,
+                    filter: typeof adminCharSubjectFilter,
+                  ): boolean => {
+                    if (filter === "all") return true;
+                    const m = resolveTemplateMeta(char);
+                    if (filter === "adaptive") {
+                      return m.subjectMode === "adaptive";
+                    }
+                    if (filter === "multi_pets") {
+                      return (
+                        m.subjectMode === "adaptive" ||
+                        m.subjectMode === "duo_pets" ||
+                        m.subjectMode === "multi_pets" ||
+                        m.audienceTags.includes("multi_pets") ||
+                        m.audienceTags.includes("duo_pets")
+                      );
+                    }
+                    if (filter === "man_pet") {
+                      return (
+                        m.subjectMode === "adaptive" ||
+                        m.subjectMode === "owner_pet" ||
+                        m.audienceTags.includes("man_pet") ||
+                        m.audienceTags.includes("owner_pet")
+                      );
+                    }
+                    if (filter === "woman_pet") {
+                      return (
+                        m.subjectMode === "adaptive" ||
+                        m.subjectMode === "owner_pet" ||
+                        m.audienceTags.includes("woman_pet") ||
+                        m.audienceTags.includes("owner_pet")
+                      );
+                    }
+                    if (filter === "couple_pet") {
+                      return (
+                        m.subjectMode === "adaptive" ||
+                        m.subjectMode === "couple_pet" ||
+                        m.audienceTags.includes("couple_pet")
+                      );
+                    }
+                    if (filter === "dogs") {
+                      return (
+                        m.subjectMode === "adaptive" ||
+                        m.subjectMode === "single_pet" ||
+                        m.audienceTags.includes("dogs")
+                      );
+                    }
+                    if (filter === "cats") {
+                      return (
+                        m.subjectMode === "adaptive" ||
+                        m.subjectMode === "single_pet" ||
+                        m.audienceTags.includes("cats")
+                      );
+                    }
+                    return true;
+                  };
+
+                  const audienceFilterPills = [
+                    { id: "all" as const, label: "Todos" },
+                    { id: "adaptive" as const, label: "Universal" },
+                    { id: "dogs" as const, label: "Perros" },
+                    { id: "cats" as const, label: "Gatos" },
+                    { id: "multi_pets" as const, label: "Varias mascotas" },
+                    { id: "man_pet" as const, label: "Hombre y mascota" },
+                    { id: "woman_pet" as const, label: "Mujer y mascota" },
+                    { id: "couple_pet" as const, label: "Pareja y mascota" },
+                  ];
+
+                  const audienceCounts: Record<string, number> = {};
+                  for (const pill of audienceFilterPills) {
+                    audienceCounts[pill.id] = allChars.filter((c) =>
+                      matchesAudienceFilter(c, pill.id),
+                    ).length;
+                  }
 
                   const catCounts: Record<string, number> = {
                     Todos: allChars.length,
@@ -4762,27 +4985,10 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                       ) {
                         return false;
                       }
-                      if (adminCharSubjectFilter !== "all") {
-                        const m = resolveTemplateMeta(char);
-                        if (
-                          adminCharSubjectFilter === "single_pet" &&
-                          m.subjectMode !== "single_pet"
-                        ) {
-                          return false;
-                        }
-                        if (
-                          adminCharSubjectFilter === "owner_pet" &&
-                          m.subjectMode !== "owner_pet" &&
-                          m.subjectMode !== "couple_pet"
-                        ) {
-                          return false;
-                        }
-                        if (
-                          adminCharSubjectFilter === "fine_art" &&
-                          m.artMode === "scene_fusion"
-                        ) {
-                          return false;
-                        }
+                      if (
+                        !matchesAudienceFilter(char, adminCharSubjectFilter)
+                      ) {
+                        return false;
                       }
                       const isActive = char.isAvailable !== false;
                       if (adminCharStatusFilter === "active" && !isActive) {
@@ -4813,37 +5019,45 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                   return (
                     <>
                       <div className="bg-white border border-cream-200 rounded-2xl p-3.5 sm:p-4 shadow-2xs space-y-3">
-                        {!isDuoTab && (
-                          <div className="flex flex-wrap items-center gap-1.5 pb-2 border-b border-cream-100">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 mr-1">
-                              Tipo de diseño:
-                            </span>
-                            {(
-                              [
-                                { id: "all", label: "Todos" },
-                                { id: "single_pet", label: "1 Mascota" },
-                                { id: "owner_pet", label: "Dueño / Pareja + Mascota" },
-                                { id: "fine_art", label: "Fine Art / Acuarela / Óleo" },
-                              ] as const
-                            ).map((sf) => (
+                        <div className="flex flex-wrap items-center gap-1.5 pb-2.5 border-b border-cream-100">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 mr-1">
+                            ¿Quién sale?:
+                          </span>
+                          {audienceFilterPills.map((sf) => {
+                            const count = audienceCounts[sf.id] || 0;
+                            const isSelected =
+                              adminCharSubjectFilter === sf.id;
+                            return (
                               <button
                                 key={sf.id}
                                 type="button"
                                 onClick={() => setAdminCharSubjectFilter(sf.id)}
-                                className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors cursor-pointer ${
-                                  adminCharSubjectFilter === sf.id
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors cursor-pointer ${
+                                  isSelected
                                     ? "bg-stone-900 text-white border-stone-900"
                                     : "bg-cream-50 text-stone-600 border-cream-200 hover:border-stone-400"
                                 }`}
                               >
-                                {sf.label}
+                                <span>{sf.label}</span>
+                                <span
+                                  className={`px-1.5 py-0.5 rounded-full text-[9px] font-extrabold leading-none ${
+                                    isSelected
+                                      ? "bg-white/20 text-white"
+                                      : "bg-stone-200/70 text-stone-600"
+                                  }`}
+                                >
+                                  {count}
+                                </span>
                               </button>
-                            ))}
-                          </div>
-                        )}
+                            );
+                          })}
+                        </div>
                         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                          {/* Píldoras de Categoría */}
+                          {/* Píldoras de Colección */}
                           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 mr-1 shrink-0">
+                              Colección:
+                            </span>
                             {["Todos", ...dynamicCategories].map((cat) => {
                               const count = catCounts[cat] || 0;
                               if (cat !== "Todos" && count === 0) return null;
@@ -4953,17 +5167,19 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                         </div>
 
                         {(adminCharCategoryFilter !== "Todos" ||
+                          adminCharSubjectFilter !== "all" ||
                           adminCharStatusFilter !== "all" ||
                           cleanQuery) && (
                           <div className="flex items-center justify-between text-[11px] text-stone-500 pt-1 border-t border-cream-100">
                             <span>
                               Mostrando <strong>{filteredChars.length}</strong>{" "}
-                              de {allChars.length} personajes
+                              de {allChars.length} diseños
                             </span>
                             <button
                               type="button"
                               onClick={() => {
                                 setAdminCharCategoryFilter("Todos");
+                                setAdminCharSubjectFilter("all");
                                 setAdminCharStatusFilter("all");
                                 setAdminCharSearch("");
                               }}
@@ -5088,6 +5304,25 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                                       <span className="px-2 py-0.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] border border-[#174B3D]/20 text-[10px] font-bold">
                                         {charCat}
                                       </span>
+                                      {(() => {
+                                        const cMeta = resolveTemplateMeta(char);
+                                        const subjOpt = getSubjectModeOption(
+                                          cMeta.subjectMode,
+                                        );
+                                        return (
+                                          <span
+                                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                              cMeta.subjectMode === "adaptive"
+                                                ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                                                : cMeta.subjectMode === "duo_pets"
+                                                  ? "bg-amber-50 text-amber-800 border-amber-200"
+                                                  : "bg-cream-100 text-stone-700 border-cream-200"
+                                            }`}
+                                          >
+                                            {subjOpt.shortLabel}
+                                          </span>
+                                        );
+                                      })()}
                                       <span
                                         title="Total de Likes"
                                         className="px-1.5 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-bold inline-flex items-center gap-0.5"
@@ -5359,6 +5594,35 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                                   universe: char.universe,
                                 })}
                               </span>
+                              {(() => {
+                                const cMeta = resolveTemplateMeta(char);
+                                const subjOpt = getSubjectModeOption(
+                                  cMeta.subjectMode,
+                                );
+                                const artOpt = getArtTechniqueOption(
+                                  cMeta.artMode,
+                                );
+                                return (
+                                  <>
+                                    <span
+                                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                        cMeta.subjectMode === "adaptive"
+                                          ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                                          : cMeta.subjectMode === "duo_pets"
+                                            ? "bg-amber-50 text-amber-800 border-amber-200"
+                                            : "bg-cream-100 text-stone-700 border-cream-200"
+                                      }`}
+                                    >
+                                      {subjOpt.shortLabel}
+                                    </span>
+                                    {cMeta.artMode !== "scene_fusion" && (
+                                      <span className="px-2 py-0.5 rounded-full bg-stone-100 text-stone-700 border border-stone-200 text-[10px] font-bold">
+                                        {artOpt.shortLabel}
+                                      </span>
+                                    )}
+                                  </>
+                                );
+                              })()}
                               <span className="text-[11px] font-medium text-stone-500 truncate">
                                 {char.universe}
                               </span>
@@ -5715,13 +5979,9 @@ const handleDeleteCharacter = (charId: string, charName: string) => {
                   <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
                     <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                      {isDuoTab
-                        ? "Medidas compartidas · Ajuste Dúo (+S/ 30)"
-                        : isFotolienzoTab
-                          ? "Medidas compartidas · Ajuste Fotolienzo (-S/ 30)"
-                          : isPencilTab
-                            ? "Medidas compartidas · Tarifa estándar"
-                            : "Tabla maestra 300 DPI · Base para los 4 formatos"}
+                      {isFotolienzoTab
+                        ? "Medidas compartidas · Ajuste Fotolienzo (-S/ 30)"
+                        : "Tabla maestra 300 DPI · Base para todos los Cuadros"}
                     </span>
                     <button
                       type="button"

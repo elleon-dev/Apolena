@@ -1,12 +1,18 @@
 import { NextResponse } from "next/server";
 import { resolveIntegrationCredential } from "@/lib/integrations-service";
 import type { SubjectMode } from "@/lib/studio-templates";
-import { subjectModeAllowsHumans } from "@/lib/studio-templates";
+import {
+  isAdaptiveSubjectMode,
+  subjectModeAllowsHumans,
+} from "@/lib/studio-templates";
 
 interface PetValidationResult {
   isPet: boolean;
   hasClearFace: boolean;
   species: "dog" | "cat" | "other";
+  petsCount?: number;
+  humansCount?: number;
+  subjectsSummary?: string;
   reason: string;
 }
 
@@ -22,6 +28,15 @@ const PET_ONLY_VALIDATION_PROMPT =
   "- Una foto de mascota donde NO se distingan sus facciones faciales (de espaldas, demasiado borrosa, muy oscura o cortada). " +
   "Responde EXCLUSIVAMENTE en JSON válido con esta estructura exacta: " +
   '{"isPet": boolean, "hasClearFace": boolean, "species": "dog" | "cat" | "other", "reason": "explicación breve y cordial en español (máx. 18 palabras) indicando qué se ve y pidiendo una foto clara del rostro de la mascota"}';
+
+const ADAPTIVE_UNIVERSAL_VALIDATION_PROMPT =
+  "Eres el validador de fotografías para retratos personalizados Universales de Apolena (un mismo estilo funciona con 1 mascota, varias mascotas o personas junto a su mascota). " +
+  "Analiza cuidadosamente la imagen adjunta y verifica DOS requisitos obligatorios: " +
+  "1) Debe ser una fotografía REAL que incluya AL MENOS 1 mascota real (perro, gato, conejo, ave, etc.). Puede mostrar 1 mascota sola, 2 o más mascotas juntas, o 1 o más personas junto a su(s) mascota(s). " +
+  "2) Los rostros visibles (de la mascota y de las personas si aparecen) deben distinguirse con claridad para poder retratarlos fielmente. " +
+  "RECHAZA (isPet: false o hasClearFace: false) si es: una foto de solo personas sin ninguna mascota, un objeto inanimado, captura de pantalla, dibujo/caricatura o una foto demasiado borrosa/oscura/de espaldas. " +
+  "Responde EXCLUSIVAMENTE en JSON válido con esta estructura exacta: " +
+  '{"isPet": boolean, "hasClearFace": boolean, "species": "dog" | "cat" | "other", "petsCount": number, "humansCount": number, "subjectsSummary": "resumen muy breve en inglés de los sujetos (ej. 3 pets: 1 white dog, 2 cats, 0 humans)", "reason": "explicación breve y cordial en español (máx. 18 palabras)"}';
 
 const HUMAN_OR_PET_VALIDATION_PROMPT =
   "Eres el validador de fotografías para retratos personalizados Dueño + Mascota / Pareja + Mascota de Apolena. " +
@@ -52,10 +67,30 @@ function normalizeValidationResult(raw: unknown): PetValidationResult | null {
     ? "La imagen no muestra una mascota real. Sube una fotografía clara del rostro de tu mascota."
     : "No se distinguen bien las facciones de tu mascota. Sube una foto más nítida donde se vea su rostro y ojos.";
 
+  const petsCount =
+    typeof parsed.petsCount === "number" &&
+    Number.isFinite(parsed.petsCount) &&
+    parsed.petsCount >= 0
+      ? Math.floor(parsed.petsCount)
+      : undefined;
+  const humansCount =
+    typeof parsed.humansCount === "number" &&
+    Number.isFinite(parsed.humansCount) &&
+    parsed.humansCount >= 0
+      ? Math.floor(parsed.humansCount)
+      : undefined;
+  const subjectsSummary =
+    typeof parsed.subjectsSummary === "string" && parsed.subjectsSummary.trim()
+      ? parsed.subjectsSummary.trim().slice(0, 180)
+      : undefined;
+
   return {
     isPet: approved,
     hasClearFace,
     species,
+    ...(petsCount !== undefined ? { petsCount } : {}),
+    ...(humansCount !== undefined ? { humansCount } : {}),
+    ...(subjectsSummary ? { subjectsSummary } : {}),
     reason:
       typeof parsed.reason === "string" && parsed.reason.trim()
         ? parsed.reason.trim()
@@ -195,13 +230,18 @@ export async function POST(req: Request) {
       );
     }
 
+    const isAdaptive =
+      typeof subjectMode === "string" &&
+      isAdaptiveSubjectMode(subjectMode as SubjectMode);
     const permitsHuman =
       Boolean(allowHuman) ||
       (typeof subjectMode === "string" &&
         subjectModeAllowsHumans(subjectMode as SubjectMode));
-    const validationPrompt = permitsHuman
-      ? HUMAN_OR_PET_VALIDATION_PROMPT
-      : PET_ONLY_VALIDATION_PROMPT;
+    const validationPrompt = isAdaptive
+      ? ADAPTIVE_UNIVERSAL_VALIDATION_PROMPT
+      : permitsHuman
+        ? HUMAN_OR_PET_VALIDATION_PROMPT
+        : PET_ONLY_VALIDATION_PROMPT;
 
     const dataUrl = image.startsWith("data:")
       ? image

@@ -172,10 +172,10 @@ export function LiveSocialProofToast() {
       role="status"
       aria-live="polite"
       aria-atomic="true"
-      className={`fixed top-1.5 left-2 sm:top-2 sm:left-4 z-[80] w-[calc(100vw-138px)] max-w-[265px] sm:w-[320px] sm:max-w-[320px] transition-all duration-300 ease-out ${
+      className={`fixed bottom-20 left-2.5 sm:bottom-5 sm:left-5 z-40 w-[calc(100vw-88px)] max-w-[275px] sm:w-[320px] sm:max-w-[320px] transition-all duration-300 ease-out ${
         isVisible
           ? "opacity-100 translate-y-0 pointer-events-auto"
-          : "opacity-0 -translate-y-3 pointer-events-none"
+          : "opacity-0 translate-y-3 pointer-events-none"
       }`}
     >
       <div className="relative flex items-center gap-2 sm:gap-2.5 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-[#FFFBF2] border border-[#D9C7AE] shadow-[0_8px_24px_rgba(23,75,61,0.18)]">

@@ -71,6 +71,7 @@ export interface CatalogFilterCriteria {
   petCounts?: CatalogPetCountOption[];
   productKinds?: HomeUnifiedItemKind[];
   categories?: string[];
+  audiences?: AudienceCategoryId[];
   onlyDiscounted?: boolean;
   sortBy?: CatalogSortOption;
 }
@@ -109,15 +110,17 @@ function toWallArtItem(
   });
   const meta = resolveTemplateMeta(char);
   const subtitleSubject =
-    meta.subjectMode === "owner_pet"
-      ? "Dueño + mascota"
-      : meta.subjectMode === "couple_pet"
-        ? "Pareja + mascota"
-        : meta.subjectMode === "multi_pets"
-          ? "1 o más mascotas"
-          : "1 mascota";
+    meta.subjectMode === "adaptive"
+      ? "Cualquier foto (1+ mascotas o dueño)"
+      : meta.subjectMode === "owner_pet"
+        ? "Dueño + mascota"
+        : meta.subjectMode === "couple_pet"
+          ? "Pareja + mascota"
+          : meta.subjectMode === "multi_pets"
+            ? "1 o más mascotas"
+            : "1 mascota";
   const computedPetCounts: CatalogPetCountOption[] =
-    meta.subjectMode === "multi_pets"
+    meta.subjectMode === "adaptive" || meta.subjectMode === "multi_pets"
       ? ["1", "2", "3+"]
       : meta.subjectMode === "duo_pets"
         ? ["2"]
@@ -199,6 +202,8 @@ function toDuoItem(
     badgeTone: "duo",
     imageObjectPosition: "object-top",
     petCounts: ["2"],
+    subjectMode: "duo_pets",
+    audienceTags: ["multi_pets", "duo_pets", "dogs", "cats"],
     isNew: true,
     isPopular: idx < 3,
     popularityOrder: 100 + idx,
@@ -235,6 +240,9 @@ function buildStandalonePencilItem(
     badgeTone: "new",
     imageObjectPosition: "object-center",
     petCounts: ["1", "2", "3+"],
+    subjectMode: "multi_pets",
+    artMode: "pencil_graphite",
+    audienceTags: ["dogs", "cats", "duo_pets", "multi_pets", "fine_art"],
     isNew: true,
     isPopular: true,
     popularityOrder: -2,
@@ -262,6 +270,17 @@ function buildStandaloneFotolienzoItem(
     badgeTone: "classic",
     imageObjectPosition: "object-top",
     petCounts: ["1", "2", "3+"],
+    subjectMode: "adaptive",
+    audienceTags: [
+      "dogs",
+      "cats",
+      "multi_pets",
+      "man_pet",
+      "woman_pet",
+      "couple_pet",
+      "owner_pet",
+      "duo_pets",
+    ],
     isNew: false,
     isPopular: true,
     popularityOrder: -1,
@@ -307,15 +326,26 @@ export function buildCombinedHomeCatalogItems(
     .filter((c) => c.isAvailable !== false)
     .map((c, idx) => toDuoItem(c, idx, duoPrice));
 
-  const standaloneItems: HomeUnifiedCatalogItem[] =
+  // Si Retrato a Lápiz ya existe como diseño administrable en `wallArtItems` (artMode: "pencil_graphite" o slug "retrato-a-lapiz"),
+  // no inyectar tarjeta standalone duplicada.
+  const hasPencilInWallArt = wallArtItems.some(
+    (item) =>
+      item.artMode === "pencil_graphite" || item.id === "wallart:retrato-a-lapiz",
+  );
+  const standalonePencil =
+    input.includeStandaloneProducts !== false && !hasPencilInWallArt
+      ? buildStandalonePencilItem(input.pencilPrice ?? input.wallArtPrice)
+      : null;
+  const standaloneFotolienzo =
     input.includeStandaloneProducts !== false
-      ? [
-          buildStandalonePencilItem(input.pencilPrice ?? input.wallArtPrice),
-          buildStandaloneFotolienzoItem(
-            input.fotolienzoPrice ?? input.wallArtPrice,
-          ),
-        ]
-      : [];
+      ? buildStandaloneFotolienzoItem(
+          input.fotolienzoPrice ?? input.wallArtPrice,
+        )
+      : null;
+  const standaloneItems: HomeUnifiedCatalogItem[] = [
+    ...(standalonePencil ? [standalonePencil] : []),
+    ...(standaloneFotolienzo ? [standaloneFotolienzo] : []),
+  ];
 
   const combinedAll: HomeUnifiedCatalogItem[] = [];
   let wIdx = 0;
@@ -336,8 +366,12 @@ export function buildCombinedHomeCatalogItems(
     return false;
   };
 
-  // Fila 1: Retrato a Lápiz, Estilo #1, Estilo #2, Dúo #1
-  if (standaloneItems[0]) combinedAll.push(standaloneItems[0]);
+  // Fila 1: Retrato a Lápiz (si aún no está como diseño en catálogo), Estilo #1, Estilo #2, Dúo #1
+  if (standalonePencil) {
+    combinedAll.push(standalonePencil);
+  } else {
+    pushNextWallArt();
+  }
   pushNextWallArt();
   pushNextWallArt();
   if (!pushNextDuo()) pushNextWallArt();
@@ -345,7 +379,7 @@ export function buildCombinedHomeCatalogItems(
   // Fila 2: Estilo #3, Estilo #4, Fotolienzo, Dúo #2
   pushNextWallArt();
   pushNextWallArt();
-  if (standaloneItems[1]) combinedAll.push(standaloneItems[1]);
+  if (standaloneFotolienzo) combinedAll.push(standaloneFotolienzo);
   if (!pushNextDuo()) pushNextWallArt();
 
   // Filas 3+: 3 Estilos Personalizados por cada 1 Cuadro Dúo restante
@@ -380,6 +414,7 @@ export function filterAndSortCatalogItems(
   const selectedCategories = (criteria.categories ?? []).map((c) =>
     normalizeCatalogSearchText(c),
   );
+  const selectedAudiences = criteria.audiences ?? [];
   const collection = criteria.collection ?? "all";
 
   const filtered = items.filter((item) => {
@@ -401,6 +436,23 @@ export function filterAndSortCatalogItems(
     if (selectedCategories.length > 0) {
       const itemCat = normalizeCatalogSearchText(item.category);
       if (!selectedCategories.includes(itemCat)) {
+        return false;
+      }
+    }
+    if (selectedAudiences.length > 0) {
+      const tags = item.audienceTags ?? [];
+      const matchesAudience = selectedAudiences.some((aud) => {
+        if (tags.includes(aud)) return true;
+        if (aud === "multi_pets" && tags.includes("duo_pets")) return true;
+        if (
+          (aud === "man_pet" || aud === "woman_pet") &&
+          tags.includes("owner_pet")
+        ) {
+          return true;
+        }
+        return false;
+      });
+      if (!matchesAudience) {
         return false;
       }
     }
