@@ -1,10 +1,5 @@
 import { NextResponse } from "next/server";
 import { resolveIntegrationCredential } from "@/lib/integrations-service";
-import type { SubjectMode } from "@/lib/studio-templates";
-import {
-  isAdaptiveSubjectMode,
-  subjectModeAllowsHumans,
-} from "@/lib/studio-templates";
 
 interface PetValidationResult {
   isPet: boolean;
@@ -37,15 +32,6 @@ const ADAPTIVE_UNIVERSAL_VALIDATION_PROMPT =
   "RECHAZA (isPet: false o hasClearFace: false) si es: una foto de solo personas sin ninguna mascota, un objeto inanimado, captura de pantalla, dibujo/caricatura o una foto demasiado borrosa/oscura/de espaldas. " +
   "Responde EXCLUSIVAMENTE en JSON válido con esta estructura exacta: " +
   '{"isPet": boolean, "hasClearFace": boolean, "species": "dog" | "cat" | "other", "petsCount": number, "humansCount": number, "subjectsSummary": "resumen muy breve en inglés de los sujetos (ej. 3 pets: 1 white dog, 2 cats, 0 humans)", "reason": "explicación breve y cordial en español (máx. 18 palabras)"}';
-
-const HUMAN_OR_PET_VALIDATION_PROMPT =
-  "Eres el validador de fotografías para retratos personalizados Dueño + Mascota / Pareja + Mascota de Apolena. " +
-  "Verifica DOS requisitos obligatorios: " +
-  "1) Debe ser una fotografía REAL de una o más personas y/o una o más mascotas (puede ser una foto de la persona sola, la mascota sola, o ambos juntos). " +
-  "2) Los rostros visibles deben distinguirse con claridad (nitidez e iluminación suficientes para retratarlos fielmente). " +
-  "RECHAZA (isPet: false o hasClearFace: false) si es un objeto inanimado sin personas ni mascotas, texto, captura de pantalla, dibujo/caricatura o una foto demasiado borrosa/oscura/de espaldas. " +
-  "Responde EXCLUSIVAMENTE en JSON válido con esta estructura exacta: " +
-  '{"isPet": boolean, "hasClearFace": boolean, "species": "dog" | "cat" | "other", "reason": "explicación breve y cordial en español (máx. 18 palabras)"}';
 
 function normalizeValidationResult(raw: unknown): PetValidationResult | null {
   if (!raw || typeof raw !== "object") return null;
@@ -221,7 +207,7 @@ async function validateWithGemini(
 
 export async function POST(req: Request) {
   try {
-    const { image, subjectMode, allowHuman } = await req.json();
+    const { image, strictPetOnly } = await req.json();
 
     if (!image || typeof image !== "string") {
       return NextResponse.json(
@@ -230,18 +216,12 @@ export async function POST(req: Request) {
       );
     }
 
-    const isAdaptive =
-      typeof subjectMode === "string" &&
-      isAdaptiveSubjectMode(subjectMode as SubjectMode);
-    const permitsHuman =
-      Boolean(allowHuman) ||
-      (typeof subjectMode === "string" &&
-        subjectModeAllowsHumans(subjectMode as SubjectMode));
-    const validationPrompt = isAdaptive
-      ? ADAPTIVE_UNIVERSAL_VALIDATION_PROMPT
-      : permitsHuman
-        ? HUMAN_OR_PET_VALIDATION_PROMPT
-        : PET_ONLY_VALIDATION_PROMPT;
+    // Modo universal por defecto (estilo Frame & Tail): cualquier foto real con 1 mascota,
+    // varias mascotas o personas junto a su mascota es válida para cualquier diseño.
+    const validationPrompt =
+      strictPetOnly === true
+        ? PET_ONLY_VALIDATION_PROMPT
+        : ADAPTIVE_UNIVERSAL_VALIDATION_PROMPT;
 
     const dataUrl = image.startsWith("data:")
       ? image

@@ -324,7 +324,6 @@ export default function AdminDashboardPage() {
     useState<string>("Todos");
   const [adminCharSubjectFilter, setAdminCharSubjectFilter] = useState<
     | "all"
-    | "adaptive"
     | "dogs"
     | "cats"
     | "multi_pets"
@@ -4897,9 +4896,6 @@ export default function AdminDashboardPage() {
                   ): boolean => {
                     if (filter === "all") return true;
                     const m = resolveTemplateMeta(char);
-                    if (filter === "adaptive") {
-                      return m.subjectMode === "adaptive";
-                    }
                     if (filter === "multi_pets") {
                       return (
                         m.subjectMode === "adaptive" ||
@@ -4951,7 +4947,6 @@ export default function AdminDashboardPage() {
 
                   const audienceFilterPills = [
                     { id: "all" as const, label: "Todos" },
-                    { id: "adaptive" as const, label: "Universal" },
                     { id: "dogs" as const, label: "Perros" },
                     { id: "cats" as const, label: "Gatos" },
                     { id: "multi_pets" as const, label: "Varias mascotas" },
@@ -5306,20 +5301,12 @@ export default function AdminDashboardPage() {
                                       </span>
                                       {(() => {
                                         const cMeta = resolveTemplateMeta(char);
-                                        const subjOpt = getSubjectModeOption(
-                                          cMeta.subjectMode,
-                                        );
+                                        if (cMeta.artMode === "scene_fusion") {
+                                          return null;
+                                        }
                                         return (
-                                          <span
-                                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                                              cMeta.subjectMode === "adaptive"
-                                                ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                                                : cMeta.subjectMode === "duo_pets"
-                                                  ? "bg-amber-50 text-amber-800 border-amber-200"
-                                                  : "bg-cream-100 text-stone-700 border-cream-200"
-                                            }`}
-                                          >
-                                            {subjOpt.shortLabel}
+                                          <span className="px-2 py-0.5 rounded-full bg-stone-100 text-stone-700 border border-stone-200 text-[10px] font-bold">
+                                            {getArtTechniqueOption(cMeta.artMode).shortLabel}
                                           </span>
                                         );
                                       })()}
@@ -5596,31 +5583,13 @@ export default function AdminDashboardPage() {
                               </span>
                               {(() => {
                                 const cMeta = resolveTemplateMeta(char);
-                                const subjOpt = getSubjectModeOption(
-                                  cMeta.subjectMode,
-                                );
-                                const artOpt = getArtTechniqueOption(
-                                  cMeta.artMode,
-                                );
+                                if (cMeta.artMode === "scene_fusion") {
+                                  return null;
+                                }
                                 return (
-                                  <>
-                                    <span
-                                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                                        cMeta.subjectMode === "adaptive"
-                                          ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                                          : cMeta.subjectMode === "duo_pets"
-                                            ? "bg-amber-50 text-amber-800 border-amber-200"
-                                            : "bg-cream-100 text-stone-700 border-cream-200"
-                                      }`}
-                                    >
-                                      {subjOpt.shortLabel}
-                                    </span>
-                                    {cMeta.artMode !== "scene_fusion" && (
-                                      <span className="px-2 py-0.5 rounded-full bg-stone-100 text-stone-700 border border-stone-200 text-[10px] font-bold">
-                                        {artOpt.shortLabel}
-                                      </span>
-                                    )}
-                                  </>
+                                  <span className="px-2 py-0.5 rounded-full bg-stone-100 text-stone-700 border border-stone-200 text-[10px] font-bold">
+                                    {getArtTechniqueOption(cMeta.artMode).shortLabel}
+                                  </span>
                                 );
                               })()}
                               <span className="text-[11px] font-medium text-stone-500 truncate">
@@ -7054,11 +7023,11 @@ export default function AdminDashboardPage() {
                       );
                     })()}
 
-                    {/* PASO 2: CAMPOS ESENCIALES DEL PERSONAJE */}
+                    {/* PASO 2: CAMPOS ESENCIALES DEL DISEÑO */}
                     <div className="pt-2 border-t border-cream-200 space-y-3.5">
                       <div className="flex items-center justify-between">
                         <label className="font-semibold text-stone-900 block text-sm">
-                          3. Datos del Personaje
+                          3. Datos del Diseño
                         </label>
                         <label className="inline-flex items-center gap-2 font-medium text-stone-700 cursor-pointer text-xs">
                           <input
@@ -7079,7 +7048,7 @@ export default function AdminDashboardPage() {
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="space-y-1">
                           <label className="font-semibold text-stone-800 block">
-                            Nombre del Personaje / Escena
+                            Nombre del Diseño
                           </label>
                           <input
                             type="text"
@@ -7095,7 +7064,7 @@ export default function AdminDashboardPage() {
 
                         <div className="space-y-1">
                           <label className="font-semibold text-stone-800 block">
-                            Categoría
+                            Colección
                           </label>
                           <select
                             value={(() => {
@@ -7160,7 +7129,7 @@ export default function AdminDashboardPage() {
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         )}
                         <span>
-                          {isSavingCuadros ? "Guardando..." : "Guardar Personaje"}
+                          {isSavingCuadros ? "Guardando..." : "Guardar Diseño"}
                         </span>
                       </button>
                     </div>

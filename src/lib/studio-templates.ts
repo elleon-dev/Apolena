@@ -79,10 +79,10 @@ export interface SubjectModeOption {
 export const SUBJECT_MODE_OPTIONS: readonly SubjectModeOption[] = [
   {
     id: "adaptive",
-    label: "Universal / Adaptativo (Cualquier foto)",
+    label: "Universal / Adaptativo (Recomendado · Cualquier foto)",
     shortLabel: "Universal",
     description:
-      "Un solo diseño se adapta automáticamente a quien aparezca en la foto: 1 mascota, 2, 3+, dueño + mascota o pareja + mascota.",
+      "Un solo diseño se adapta automáticamente a quien aparezca en la foto: 1 mascota, varias mascotas o dueño/pareja + mascota.",
     allowsHumans: true,
     usesDualSlots: false,
     defaultPriceTier: "standard",
@@ -100,7 +100,7 @@ export const SUBJECT_MODE_OPTIONS: readonly SubjectModeOption[] = [
   },
   {
     id: "single_pet",
-    label: "1 Mascota",
+    label: "Solo 1 Mascota",
     shortLabel: "1 Mascota",
     description: "Perro, gato u otra mascota como protagonista individual.",
     allowsHumans: false,
@@ -111,7 +111,7 @@ export const SUBJECT_MODE_OPTIONS: readonly SubjectModeOption[] = [
   },
   {
     id: "duo_pets",
-    label: "2 Mascotas (Dúo)",
+    label: "2 Mascotas · Posiciones Izq/Der (Dúo)",
     shortLabel: "2 Mascotas",
     description:
       "Dos mascotas juntas con carga flexible (2 fotos o 1 grupal) y asignación Izquierda/Derecha.",
@@ -123,7 +123,7 @@ export const SUBJECT_MODE_OPTIONS: readonly SubjectModeOption[] = [
   },
   {
     id: "multi_pets",
-    label: "1 o más Mascotas (Foto libre)",
+    label: "Varias Mascotas (1 sola foto grupal)",
     shortLabel: "Varias Mascotas",
     description:
       "Admite 1, 2 o más mascotas en una sola fotografía respetando su pose natural.",
@@ -135,7 +135,7 @@ export const SUBJECT_MODE_OPTIONS: readonly SubjectModeOption[] = [
   },
   {
     id: "owner_pet",
-    label: "Persona + Mascota",
+    label: "Hombre / Mujer + Mascota",
     shortLabel: "Dueño + Mascota",
     description:
       "Retrato artístico de una persona junto a su mascota (1 foto juntos o 2 fotos separadas).",

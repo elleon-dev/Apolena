@@ -397,9 +397,23 @@ Output ONLY the factual physical description, nothing else.`;
   return null;
 }
 
+function parseDetectedSubjectsFromFingerprint(
+  fingerprint?: string | null,
+): { humansCount: number; petsCount: number } | null {
+  if (!fingerprint) return null;
+  const match = fingerprint.match(
+    /SUBJECT COUNT:\s*(\d+)\s*human\(s\),\s*(\d+)\s*pet\(s\)/i,
+  );
+  if (!match) return null;
+  return {
+    humansCount: Number(match[1]),
+    petsCount: Number(match[2]),
+  };
+}
+
 /**
  * Builds the universal portrait fusion prompt supporting all template modes:
- * - scene_fusion / editorial_portrait (1 pet, 2 pets duo, owner+pet, couple+pet)
+ * - scene_fusion / editorial_portrait (automatically adapts to 1 pet, multiple pets, or humans + pets!)
  * - pencil_graphite, watercolor, oil_classic, pop_art, name_drop (pure mediums)
  */
 function buildFusionPrompt(
@@ -443,7 +457,19 @@ function buildFusionPrompt(
   const allowsHumans = subjectModeAllowsHumans(subjectMode);
   const isDuo = subjectMode === "duo_pets" || isDuoCharacter(character);
 
-  if (isAdaptive) {
+  const detectedCounts = parseDetectedSubjectsFromFingerprint(
+    petIdentityFingerprint,
+  );
+  // Estilo Frame & Tail: si la foto del cliente trae humanos o múltiples mascotas (o 1 sola en diseño dúo),
+  // activamos automáticamente el motor adaptativo universal para incluir SIEMPRE a TODOS los sujetos de la foto.
+  const shouldUseAdaptiveUniversal =
+    isAdaptive ||
+    (detectedCounts !== null &&
+      (detectedCounts.humansCount > 0 ||
+        (detectedCounts.petsCount > 1 && !isDuo) ||
+        (isDuo && !hasSecondPet && detectedCounts.petsCount !== 2)));
+
+  if (shouldUseAdaptiveUniversal) {
     const isCustomRef =
       hasCustomReferenceImage || character.id === "custom-reference";
     const hasVisualRef = isCustomRef || hasThemeRefImage;
@@ -455,14 +481,10 @@ function buildFusionPrompt(
       (character.description || "").trim() ||
       character.name;
 
-    // Parse optional "SUBJECT COUNT: <H> human(s), <P> pet(s)" from forensic fingerprint
-    const countMatch = petIdentityFingerprint?.match(
-      /SUBJECT COUNT:\s*(\d+)\s*human\(s\),\s*(\d+)\s*pet\(s\)/i,
-    );
-    const detectedSubjects = countMatch
+    const detectedSubjects = detectedCounts
       ? {
-          humansCount: Number(countMatch[1]),
-          petsCount: Number(countMatch[2]),
+          humansCount: detectedCounts.humansCount,
+          petsCount: detectedCounts.petsCount,
           subjectsSummary: null,
         }
       : null;
@@ -1254,7 +1276,16 @@ async function runGeminiFusion(
     templateMeta.artMode === "pencil_graphite" ||
     isPencilPortraitTemplate(character.id);
   const isPureMediumNoTheme = !artModeUsesReferenceScene(templateMeta.artMode);
-  const allowsHumans = subjectModeAllowsHumans(templateMeta.subjectMode);
+  const detectedInPhoto = parseDetectedSubjectsFromFingerprint(
+    petIdentityFingerprint,
+  );
+  const isAdaptivePhotoRender =
+    isAdaptiveSubjectMode(templateMeta.subjectMode) ||
+    (detectedInPhoto !== null &&
+      (detectedInPhoto.humansCount > 0 || detectedInPhoto.petsCount > 1));
+  const allowsHumans =
+    subjectModeAllowsHumans(templateMeta.subjectMode) ||
+    Boolean(detectedInPhoto && detectedInPhoto.humansCount > 0);
   const isDualSlotVertical = subjectModeUsesDualSlots(templateMeta.subjectMode);
 
   const parts: any[] = isPencilPortrait
@@ -1321,9 +1352,11 @@ async function runGeminiFusion(
     ...(themeData
       ? [
           {
-            text: allowsHumans
-              ? "IMAGE 1 — BASE STYLE TEMPLATE TO EDIT (KEEP THIS EXACT COMPOSITION, OUTFITS, BACKGROUND SCENE, BRIGHTNESS, AND ARTISTIC LIGHTING — REPLACE THE SAMPLE PERSON(S) AND PET(S) WITH THE CUSTOMER'S EXACT SUBJECTS):"
-              : "IMAGE 1 — BASE CHARACTER TEMPLATE TO EDIT (KEEP THIS EXACT COSTUME, ACCESSORIES, POSE, BACKGROUND SCENE, BRIGHTNESS, AND VIBRANT LIGHTING — REPLACE ONLY THE ANIMAL):",
+            text: isAdaptivePhotoRender
+              ? "IMAGE 1 — ARTISTIC STYLE, COSTUME THEME & LIGHTING REFERENCE ONLY (KEEP THIS ARTISTIC MEDIUM, WARDROBE THEME, LIGHTING, AND BACKGROUND STYLE — ADAPT THE COMPOSITION TO INCLUDE EVERY EXACT SUBJECT FROM IMAGE 2 WITHOUT COPYING SAMPLE HUMANS OR PETS):"
+              : allowsHumans
+                ? "IMAGE 1 — BASE STYLE TEMPLATE TO EDIT (KEEP THIS EXACT COMPOSITION, OUTFITS, BACKGROUND SCENE, BRIGHTNESS, AND ARTISTIC LIGHTING — REPLACE THE SAMPLE PERSON(S) AND PET(S) WITH THE CUSTOMER'S EXACT SUBJECTS):"
+                : "IMAGE 1 — BASE CHARACTER TEMPLATE TO EDIT (KEEP THIS EXACT COSTUME, ACCESSORIES, POSE, BACKGROUND SCENE, BRIGHTNESS, AND VIBRANT LIGHTING — REPLACE ONLY THE ANIMAL):",
           },
           {
             inlineData: {
@@ -1334,13 +1367,15 @@ async function runGeminiFusion(
         ]
       : []),
     {
-      text: allowsHumans
-        ? hasSecondPet
-          ? "IMAGE 2 — CUSTOMER PERSON PHOTO (REPLACE THE SAMPLE PERSON IN IMAGE 1 WITH THIS EXACT PERSON — PRESERVE 100% OF THEIR REAL FACE, SKIN TONE, HAIR, AND EXPRESSION):"
-          : "IMAGE 2 — CUSTOMER OWNER & PET PHOTO (REPLACE THE SAMPLE SUBJECTS IN IMAGE 1 WITH BOTH THIS EXACT PERSON AND THIS EXACT PET — PRESERVE 100% OF BOTH REAL FACES AND MARKINGS):"
-        : hasSecondPet
-          ? "IMAGE 2 — CUSTOMER PET 1 (REPLACE THE ANIMAL IN IMAGE 1 WITH THIS EXACT PET AND PET 2 BELOW — COPY 100% OF THIS PET'S REAL FACE, EYES, FUR COLOR/PATTERN, NOSE, AND EARS):"
-          : "IMAGE 2 — CUSTOMER PET PHOTO (PRIMARY ANGLE — COMPLETELY REPLACE THE ANIMAL IN IMAGE 1 WITH THIS EXACT PET — COPY 100% OF THIS PET'S REAL SPECIES, FACE, EYES, FUR COLOR/PATTERN, NOSE, EARS, AND PAWS):",
+      text: isAdaptivePhotoRender
+        ? "IMAGE 2 — CUSTOMER PHOTO (RENDER EVERY SINGLE PET AND EVERY SINGLE PERSON VISIBLE IN THIS PHOTO WITH 100% REAL FACIAL LIKENESS, MARKINGS, AND EXACT SUBJECT COUNT — DO NOT DROP ANY SUBJECT):"
+        : allowsHumans
+          ? hasSecondPet
+            ? "IMAGE 2 — CUSTOMER PERSON PHOTO (REPLACE THE SAMPLE PERSON IN IMAGE 1 WITH THIS EXACT PERSON — PRESERVE 100% OF THEIR REAL FACE, SKIN TONE, HAIR, AND EXPRESSION):"
+            : "IMAGE 2 — CUSTOMER OWNER & PET PHOTO (REPLACE THE SAMPLE SUBJECTS IN IMAGE 1 WITH BOTH THIS EXACT PERSON AND THIS EXACT PET — PRESERVE 100% OF BOTH REAL FACES AND MARKINGS):"
+          : hasSecondPet
+            ? "IMAGE 2 — CUSTOMER PET 1 (REPLACE THE ANIMAL IN IMAGE 1 WITH THIS EXACT PET AND PET 2 BELOW — COPY 100% OF THIS PET'S REAL FACE, EYES, FUR COLOR/PATTERN, NOSE, AND EARS):"
+            : "IMAGE 2 — CUSTOMER PET PHOTO (PRIMARY ANGLE — COMPLETELY REPLACE THE ANIMAL IN IMAGE 1 WITH THIS EXACT PET — COPY 100% OF THIS PET'S REAL SPECIES, FACE, EYES, FUR COLOR/PATTERN, NOSE, EARS, AND PAWS):",
     },
     {
       inlineData: {
@@ -1829,7 +1864,7 @@ export async function runMultiModelFusionPipeline(
           pet2Data,
           hasValidOpenAI ? openaiKey : undefined,
           hasValidGemini ? geminiKey : undefined,
-          templateMeta.subjectMode,
+          "adaptive",
         ),
         shouldExtractWardrobe && themeData
           ? extractWardrobeFromThemeImage(

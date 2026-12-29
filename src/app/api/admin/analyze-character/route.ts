@@ -306,9 +306,10 @@ export async function POST(request: Request) {
 
     const systemInstruction = `Eres un experto director de arte para Apolena, un estudio de retratos personalizados de lujo para mascotas y sus dueños (perros, gatos, 2 mascotas dúo, dueño + mascota, pareja + mascota, fine art a lápiz, acuarela, óleo, editorial, moda, cine, cultura, humor).
 Examina la imagen de referencia con precisión visual total:
-1. DETECTA QUIÉN SALE EN EL DISEÑO ("subjectMode"):
-   - "single_pet": 1 sola mascota (perro, gato, etc.)
-   - "duo_pets": exactamente 2 mascotas lado a lado
+1. DETECTA EL MODO DE FOTO / SUJETO ("subjectMode"):
+   - "adaptive": estilo artístico/editorial/minimalista/fine-art adaptable a cualquier foto (1 mascota, varias mascotas o dueño/pareja + mascota) — PREFERIDO cuando el estilo no depende de un disfraz rígido único
+   - "single_pet": disfraz o escena rígida para 1 sola mascota (perro, gato, etc.)
+   - "duo_pets": exactamente 2 mascotas lado a lado con roles izquierda/derecha
    - "multi_pets": 3+ mascotas o composición libre de varias mascotas
    - "owner_pet": 1 persona (hombre o mujer) junto a 1 mascota
    - "couple_pet": 2 personas / pareja junto a 1 o más mascotas
@@ -328,11 +329,11 @@ Devuelve EXCLUSIVAMENTE un objeto JSON válido con estas claves:
   "name": "Nombre comercial conciso en español (ej. 'Sapa Inca Imperial', 'Noir Companions', 'Acuarela Botánica')",
   "characterTitle": "Subtítulo breve en español",
   "universe": "Colección o universo editorial en español",
-  "category": "Una categoría limpia entre: Fine Art | Tradición | Culturas | Personajes | Cine y Series | Realeza | Profesiones | Deportes | Divertidos | Moda y Editorial | Fantasía | Navidad | Tendencias",
+  "category": "Una colección limpia entre: Fine Art | Tradición | Culturas | Personajes | Cine y Series | Realeza | Profesiones | Deportes | Divertidos | Moda y Editorial | Fantasía | Navidad | Tendencias",
   "description": "1 o 2 oraciones atractivas en español describiendo vestuario/estilo/atmósfera.",
-  "subjectMode": "single_pet | duo_pets | multi_pets | owner_pet | couple_pet",
+  "subjectMode": "adaptive | single_pet | duo_pets | multi_pets | owner_pet | couple_pet",
   "artMode": "scene_fusion | editorial_portrait | pencil_graphite | watercolor | oil_classic | pop_art | name_drop",
-  "audienceTags": ["dogs", "cats", "duo_pets", "multi_pets", "owner_pet", "couple_pet", "fine_art"],
+  "audienceTags": ["dogs", "cats", "multi_pets", "man_pet", "woman_pet", "couple_pet"],
   "supportsDedication": false,
   "supportsPetName": true,
   "priceTier": "standard | duo | owner_pet",

@@ -1436,8 +1436,7 @@ export default function personalizedWallArt() {
             }
             const detectDataUrl = detectCanvas.toDataURL("image/jpeg", 0.75);
 
-            // 3. Validación visual adaptada al tipo de sujeto (admite humano+mascota en diseños owner_pet/couple_pet)
-            const currentSubjectMode = resolveTemplateMeta(selectedCharacter).subjectMode;
+            // 3. Validación visual universal (acepta 1 mascota, varias mascotas o personas + mascotas)
             let detectedSpecies: string = petSpecies;
             try {
               const res = await fetch("/api/validate-pet", {
@@ -1445,7 +1444,7 @@ export default function personalizedWallArt() {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                   image: detectDataUrl,
-                  subjectMode: currentSubjectMode,
+                  subjectMode: "adaptive",
                 }),
               });
 
@@ -1652,12 +1651,11 @@ export default function personalizedWallArt() {
     let resolvedSpecies: "dog" | "cat" | "other" = petSpecies;
     if (!sessionPhotoValidatedRef.current && petImage.startsWith("data:image/")) {
       setGenerationStepMessage(
-        "Verificando nitidez y rostro de tu mascota...",
+        "Verificando nitidez y rostros de tu fotografía...",
       );
-      const subjectMode = resolveTemplateMeta(targetChar).subjectMode;
       const validation = await validateCachedDataUrlForSubject(
         petImage,
-        subjectMode,
+        "adaptive",
       );
       if (!validation.ok) {
         setIsGenerating(false);
@@ -2811,18 +2809,11 @@ export default function personalizedWallArt() {
             {/* Título directo + pills de cero fricción (estilo Frame & Tail) */}
             <div className="text-center space-y-2 max-w-xl mx-auto">
               <h2 className="font-serif text-2xl sm:text-4xl font-bold text-[#174B3D] tracking-tight">
-                {(() => {
-                  const sMode = resolveTemplateMeta(selectedCharacter).subjectMode;
-                  if (sMode === "adaptive") return "Sube tu foto favorita";
-                  if (sMode === "owner_pet") return "Sube una foto contigo y tu mascota";
-                  if (sMode === "couple_pet") return "Sube la foto de pareja con tu mascota";
-                  return "Sube la foto de tu mascota";
-                })()}
+                Sube tu foto favorita
               </h2>
               <p className="text-stone-600 text-xs sm:text-sm">
-                {resolveTemplateMeta(selectedCharacter).subjectMode === "adaptive"
-                  ? "Funciona con 1 mascota, varias mascotas o tú junto a tu mascota. Usa una foto nítida."
-                  : "Usa una foto nítida donde se vean bien las facciones."}
+                Funciona con 1 mascota, varias mascotas o tú junto a tu mascota.
+                Usa una foto nítida donde se vean bien los rostros.
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5 text-[11px] font-semibold text-[#174B3D]">
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80">
