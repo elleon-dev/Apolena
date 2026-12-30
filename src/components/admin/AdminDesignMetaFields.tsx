@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { ChevronDown, FlaskConical, Sparkles } from "lucide-react";
 import type { FamousCharacter } from "@/data/characters";
 import {
@@ -12,10 +12,13 @@ import {
   type AudienceCategoryId,
 } from "@/lib/studio-templates";
 
+import type { PortraitCategoryItem } from "@/components/AdminPortraitCategoriesSection";
+
 interface AdminDesignMetaFieldsProps {
   value: FamousCharacter;
   onChange: (next: FamousCharacter) => void;
   onOpenTestModal: () => void;
+  portraitCategories?: PortraitCategoryItem[];
 }
 
 const ALL_SIX_AUDIENCES: AudienceCategoryId[] = [
@@ -31,8 +34,63 @@ export function AdminDesignMetaFields({
   value,
   onChange,
   onOpenTestModal,
+  portraitCategories = [],
 }: AdminDesignMetaFieldsProps) {
+  const [fetchedCategories, setFetchedCategories] = useState<
+    PortraitCategoryItem[]
+  >([]);
+
+  useEffect(() => {
+    if (portraitCategories.length > 0) return;
+    let active = true;
+    fetch("/api/admin/portrait-categories", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (active && Array.isArray(data?.categories)) {
+          setFetchedCategories(data.categories);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [portraitCategories.length]);
+
+  const resolvedCategories =
+    portraitCategories.length > 0 ? portraitCategories : fetchedCategories;
+
+  const parentChips: Array<{ id: AudienceCategoryId; label: string }> =
+    resolvedCategories.filter((c) => !c.parent_id).length > 0
+      ? resolvedCategories
+          .filter((c) => !c.parent_id)
+          .map((c) => ({ id: c.id as AudienceCategoryId, label: c.name }))
+      : AUDIENCE_CATEGORY_CHIPS.map((c) => ({ id: c.id, label: c.label }));
+
   const meta = resolveTemplateMeta(value);
+
+  const subcategoryGroups = parentChips
+    .map((parent) => ({
+      parent,
+      subs: resolvedCategories.filter((c) => c.parent_id === parent.id),
+    }))
+    .filter((group) => group.subs.length > 0);
+
+  const toggleSubcategoryTag = (
+    subId: AudienceCategoryId,
+    parentId: AudienceCategoryId,
+  ) => {
+    const exists = meta.audienceTags.includes(subId);
+    let nextTags: AudienceCategoryId[];
+    if (exists) {
+      nextTags = meta.audienceTags.filter((t) => t !== subId);
+    } else {
+      nextTags = Array.from(new Set([...meta.audienceTags, parentId, subId]));
+    }
+    onChange({
+      ...value,
+      audienceTags: nextTags.length > 0 ? nextTags : [parentId],
+    });
+  };
 
   const handleArtModeChange = (nextArt: ArtTechniqueMode) => {
     const opt = getArtTechniqueOption(nextArt);
@@ -46,20 +104,34 @@ export function AdminDesignMetaFields({
 
   const toggleAudienceTag = (tag: AudienceCategoryId) => {
     const exists = meta.audienceTags.includes(tag);
-    const nextTags = exists
-      ? meta.audienceTags.filter((t) => t !== tag)
-      : [...meta.audienceTags, tag];
+    if (exists) {
+      const childIds = new Set(
+        resolvedCategories
+          .filter((c) => c.parent_id === tag)
+          .map((c) => c.id),
+      );
+      const nextTags = meta.audienceTags.filter(
+        (t) => t !== tag && !childIds.has(t),
+      );
+      onChange({
+        ...value,
+        audienceTags: nextTags.length > 0 ? nextTags : [tag],
+      });
+      return;
+    }
     onChange({
       ...value,
-      audienceTags: nextTags.length > 0 ? nextTags : [tag],
+      audienceTags: [...meta.audienceTags, tag],
     });
   };
 
   const selectAllAudiences = () => {
+    const allParentIds = parentChips.map((c) => c.id);
     onChange({
       ...value,
       subjectMode: "adaptive",
-      audienceTags: [...ALL_SIX_AUDIENCES],
+      audienceTags:
+        allParentIds.length > 0 ? allParentIds : [...ALL_SIX_AUDIENCES],
     });
   };
 
@@ -68,7 +140,7 @@ export function AdminDesignMetaFields({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="font-semibold text-stone-900 text-sm flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-[#174B3D]" />
+            <Sparkles className="w-3.5 h-3.5 text-primary" />
             <span>4. Técnica IA y Audiencia</span>
           </p>
           <p className="text-[11px] text-stone-500">
@@ -80,7 +152,7 @@ export function AdminDesignMetaFields({
           type="button"
           onClick={onOpenTestModal}
           disabled={!value.name?.trim()}
-          className="px-3.5 py-1.5 rounded-full bg-[#174B3D] hover:bg-[#11392E] disabled:opacity-45 text-[#f4dcab] font-bold text-[11px] inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed shadow-xs"
+          className="px-3.5 py-1.5 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-45 text-[#F5C451] font-bold text-[11px] inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed shadow-xs"
         >
           <FlaskConical className="w-3.5 h-3.5" />
           <span>Probar diseño (Test IA)</span>
@@ -97,7 +169,7 @@ export function AdminDesignMetaFields({
           onChange={(e) =>
             handleArtModeChange(e.target.value as ArtTechniqueMode)
           }
-          className="w-full px-3 py-2.5 rounded-xl bg-cream-50 border border-cream-200 focus:outline-none focus:border-[#174B3D] text-xs font-semibold text-stone-800"
+          className="w-full px-3 py-2.5 rounded-xl bg-cream-50 border border-cream-200 focus:outline-none focus:border-primary text-xs font-semibold text-stone-800"
         >
           {ART_TECHNIQUE_OPTIONS.map((opt) => (
             <option key={opt.id} value={opt.id}>
@@ -113,19 +185,19 @@ export function AdminDesignMetaFields({
       {/* ¿Quién sale? (Dónde se muestra este diseño en la tienda y Home) */}
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <label className="font-semibold text-stone-800 block text-xs">
-            ¿Quién sale? (Dónde mostrar este diseño en tienda y Home)
+          <label className="font-semibold text-[#111816] block text-xs">
+            Categorías (Dónde mostrar este diseño en Home, Menú y Tienda)
           </label>
           <button
             type="button"
             onClick={selectAllAudiences}
-            className="text-[10px] font-bold text-[#174B3D] hover:underline cursor-pointer"
+            className="text-[10px] font-bold text-primary hover:underline cursor-pointer"
           >
             Marcar todas
           </button>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {AUDIENCE_CATEGORY_CHIPS.map((chip) => {
+          {parentChips.map((chip) => {
             const active = meta.audienceTags.includes(chip.id);
             return (
               <button
@@ -134,8 +206,8 @@ export function AdminDesignMetaFields({
                 onClick={() => toggleAudienceTag(chip.id)}
                 className={`px-3 py-1.5 rounded-full text-[11px] font-bold border transition-colors cursor-pointer ${
                   active
-                    ? "bg-[#174B3D] text-white border-[#174B3D]"
-                    : "bg-white text-stone-600 border-cream-300 hover:border-[#174B3D]/40"
+                    ? "bg-primary text-white border-primary"
+                    : "bg-white text-stone-600 border-cream-300 hover:border-primary/40"
                 }`}
               >
                 {chip.label}
@@ -143,6 +215,51 @@ export function AdminDesignMetaFields({
             );
           })}
         </div>
+
+        {subcategoryGroups.length > 0 && (
+          <div className="pt-2.5 space-y-2 rounded-2xl bg-[#F6F8F7] border border-[#E6ECE9] p-3">
+            <label className="font-semibold text-[#111816] block text-[11px]">
+              Subcategorías (al seleccionar una, se marca automáticamente su
+              categoría padre)
+            </label>
+            <div className="space-y-2">
+              {subcategoryGroups.map(({ parent, subs }) => (
+                <div
+                  key={parent.id}
+                  className="flex flex-wrap items-center gap-1.5"
+                >
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500 min-w-[118px]">
+                    {parent.label}:
+                  </span>
+                  {subs.map((sub) => {
+                    const active = meta.audienceTags.includes(
+                      sub.id as AudienceCategoryId,
+                    );
+                    return (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        onClick={() =>
+                          toggleSubcategoryTag(
+                            sub.id as AudienceCategoryId,
+                            parent.id,
+                          )
+                        }
+                        className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold border transition-colors cursor-pointer ${
+                          active
+                            ? "bg-[#111816] text-white border-[#111816]"
+                            : "bg-white text-stone-700 border-[#E6ECE9] hover:border-[#111816]/45"
+                        }`}
+                      >
+                        {sub.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Opciones rápidas en 1 fila limpia */}
@@ -154,7 +271,7 @@ export function AdminDesignMetaFields({
             onChange={(e) =>
               onChange({ ...value, supportsPetName: e.target.checked })
             }
-            className="rounded border-stone-300 text-[#174B3D]"
+            className="rounded border-stone-300 text-primary"
           />
           <span>Nombre en lienzo</span>
         </label>
@@ -165,7 +282,7 @@ export function AdminDesignMetaFields({
             onChange={(e) =>
               onChange({ ...value, supportsDedication: e.target.checked })
             }
-            className="rounded border-stone-300 text-[#174B3D]"
+            className="rounded border-stone-300 text-primary"
           />
           <span>Dedicatoria</span>
         </label>
@@ -176,7 +293,7 @@ export function AdminDesignMetaFields({
             onChange={(e) =>
               onChange({ ...value, isFeatured: e.target.checked })
             }
-            className="rounded border-stone-300 text-[#174B3D]"
+            className="rounded border-stone-300 text-primary"
           />
           <span>Destacado</span>
         </label>
@@ -185,7 +302,7 @@ export function AdminDesignMetaFields({
             type="checkbox"
             checked={meta.isNew}
             onChange={(e) => onChange({ ...value, isNew: e.target.checked })}
-            className="rounded border-stone-300 text-[#174B3D]"
+            className="rounded border-stone-300 text-primary"
           />
           <span>Badge Nuevo</span>
         </label>
@@ -201,7 +318,7 @@ export function AdminDesignMetaFields({
           value={value.description || ""}
           onChange={(e) => onChange({ ...value, description: e.target.value })}
           placeholder="Ej. Retrato pictórico clásico con luz cálida de galería..."
-          className="w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-200 text-xs text-stone-800 focus:outline-none focus:border-[#174B3D]"
+          className="w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-200 text-xs text-stone-800 focus:outline-none focus:border-primary"
         />
       </div>
 
@@ -222,7 +339,7 @@ export function AdminDesignMetaFields({
               onChange({ ...value, styleBlueprint: e.target.value })
             }
             placeholder="Se autocompleta al analizar la imagen. Evita análisis en vivo y ahorra 3-5 s al cliente."
-            className="w-full px-3 py-2 rounded-xl bg-white border border-cream-200 text-[11px] font-mono text-stone-700 focus:outline-none focus:border-[#174B3D]"
+            className="w-full px-3 py-2 rounded-xl bg-white border border-cream-200 text-[11px] font-mono text-stone-700 focus:outline-none focus:border-primary"
           />
         </div>
       </details>

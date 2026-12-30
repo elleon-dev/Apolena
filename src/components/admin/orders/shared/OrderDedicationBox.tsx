@@ -27,10 +27,10 @@ export function OrderDedicationBox({
   return (
     <div className="space-y-1.5 text-stone-700">
       {dedicationNote && (
-        <div className="bg-[#FFFBF2] p-3.5 rounded-2xl border border-[#E8DEC8] mt-2 space-y-2 shadow-2xs">
+        <div className="bg-white p-3.5 rounded-2xl border border-[#E6ECE9] mt-2 space-y-2 shadow-2xs">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-[#174B3D]">
-              <Gift className="w-4 h-4 text-[#c6a26c] shrink-0" />
+            <div className="flex items-center gap-1.5 text-xs font-bold text-primary">
+              <Gift className="w-4 h-4 text-[#D99B26] shrink-0" />
               <span>Dedicatoria para Regalo (Tarjeta Taller):</span>
             </div>
             <button
@@ -54,7 +54,7 @@ export function OrderDedicationBox({
               )}
             </button>
           </div>
-          <p className="text-xs italic text-stone-700 font-serif bg-white/80 p-3 rounded-xl border border-[#E8DEC8]/80 whitespace-pre-wrap leading-relaxed">
+          <p className="text-xs italic text-stone-700 font-serif bg-white/80 p-3 rounded-xl border border-[#E6ECE9]/80 whitespace-pre-wrap leading-relaxed">
             &ldquo;{dedicationNote}&rdquo;
           </p>
         </div>

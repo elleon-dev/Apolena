@@ -108,7 +108,7 @@ export function JsonLd() {
       {
         "@type": "ListItem",
         position: 4,
-        url: `${baseUrl}/products/fotolienzo`,
+        url: `${baseUrl}/productos/fotolienzo`,
         name: "Fotolienzo Personalizado (Tu Foto Original en Canvas 300 DPI)",
       },
     ],

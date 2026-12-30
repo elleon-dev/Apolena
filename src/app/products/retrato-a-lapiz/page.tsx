@@ -848,7 +848,7 @@ function RetratoALapizStudioContent() {
   }, [petImage]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FFFBF2] text-[#141414]">
+    <div className="min-h-screen flex flex-col bg-white text-[#111816]">
       <Header />
       {!isGenerating && <StudioFormatBar active="retrato-a-lapiz" />}
 
@@ -927,7 +927,7 @@ function RetratoALapizStudioContent() {
 
         {/* Cabecera compacta de pasos */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#174B3D] leading-tight">
+          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#111816] leading-tight">
             {step === 1
               ? "Convierte su foto en un dibujo a lápiz"
               : "Retrato a Lápiz"}
@@ -951,8 +951,8 @@ function RetratoALapizStudioContent() {
           <div className={`grid grid-cols-1 lg:grid-cols-12 gap-6 items-start ${!isGenerating && petImage ? "pb-24 lg:pb-0" : ""}`}>
             {/* Columna izquierda: Referencia visual real de calidad */}
             <div className="lg:col-span-5 order-2 lg:order-1">
-              <div className="bg-white border border-[#E8DEC8] rounded-3xl p-4 sm:p-5 shadow-2xs space-y-3">
-                <div className="relative aspect-[3/4] w-full rounded-2xl overflow-hidden bg-[#FAF5EB] border border-[#E8DEC8]">
+              <div className="bg-white border border-[#E6ECE9] rounded-3xl p-4 sm:p-5 shadow-2xs space-y-3">
+                <div className="relative aspect-[3/4] w-full rounded-2xl overflow-hidden bg-[#F6F8F7] border border-[#E6ECE9]">
                   <Image
                     src="/images/services/retrato-a-lapiz.webp"
                     alt="Ejemplo de Retrato a Lápiz Apolena en marco negro"
@@ -961,21 +961,21 @@ function RetratoALapizStudioContent() {
                     sizes="(min-width: 1024px) 420px, 92vw"
                     className="object-cover"
                   />
-                  <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-[#174B3D]/90 text-[#f4dcab] text-[10px] font-bold uppercase tracking-wider backdrop-blur-xs">
+                  <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-primary/90 text-[#F5C451] text-[10px] font-bold uppercase tracking-wider backdrop-blur-xs">
                     Grafito Fine Art 300 DPI
                   </span>
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-center pt-1">
-                  <div className="rounded-xl bg-[#FAF5EB] p-2">
-                    <p className="text-[11px] font-bold text-[#174B3D]">Fiel 100%</p>
+                  <div className="rounded-xl bg-[#F6F8F7] p-2">
+                    <p className="text-[11px] font-bold text-primary">Fiel 100%</p>
                     <p className="text-[10px] text-stone-500">Misma pose real</p>
                   </div>
-                  <div className="rounded-xl bg-[#FAF5EB] p-2">
-                    <p className="text-[11px] font-bold text-[#174B3D]">Dedicatoria</p>
+                  <div className="rounded-xl bg-[#F6F8F7] p-2">
+                    <p className="text-[11px] font-bold text-primary">Dedicatoria</p>
                     <p className="text-[10px] text-stone-500">Nombre y frase</p>
                   </div>
-                  <div className="rounded-xl bg-[#FAF5EB] p-2">
-                    <p className="text-[11px] font-bold text-[#174B3D]">Gratis</p>
+                  <div className="rounded-xl bg-[#F6F8F7] p-2">
+                    <p className="text-[11px] font-bold text-primary">Gratis</p>
                     <p className="text-[10px] text-stone-500">Ves antes de pagar</p>
                   </div>
                 </div>
@@ -984,21 +984,21 @@ function RetratoALapizStudioContent() {
 
             {/* Columna derecha: Subida de foto + botón Generar */}
             <div className="lg:col-span-7 order-1 lg:order-2">
-              <div className="bg-white border border-[#E8DEC8] rounded-3xl p-5 sm:p-7 shadow-soft space-y-5">
+              <div className="bg-white border border-[#E6ECE9] rounded-3xl p-5 sm:p-7 shadow-soft space-y-5">
                 {isGenerating ? (
                   <div className="py-12 flex flex-col items-center text-center space-y-4">
-                    <div className="w-16 h-16 rounded-full bg-[#174B3D]/10 flex items-center justify-center">
-                      <Loader2 className="w-8 h-8 animate-spin text-[#174B3D]" />
+                    <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center">
+                      <Loader2 className="w-8 h-8 animate-spin text-primary" />
                     </div>
                     <div className="space-y-1 max-w-sm">
-                      <h2 className="font-serif text-xl font-bold text-[#174B3D]">
+                      <h2 className="font-serif text-xl font-bold text-[#111816]">
                         Dibujando tu retrato a lápiz...
                       </h2>
                       <p className="text-xs text-stone-500">{genStatusText}</p>
                     </div>
                     <div className="w-full max-w-xs h-2 rounded-full bg-[#EFE7D8] overflow-hidden">
                       <div
-                        className="h-full bg-[#174B3D] transition-all duration-500"
+                        className="h-full bg-primary transition-all duration-500"
                         style={{ width: `${Math.min(96, Math.max(12, genProgress))}%` }}
                       />
                     </div>
@@ -1020,11 +1020,11 @@ function RetratoALapizStudioContent() {
                     {/* Alerta breve: cómo subir la foto */}
                     <div
                       role="note"
-                      className="rounded-2xl bg-[#FAF5EB] border border-[#E6D5B8] px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-stone-700"
+                      className="rounded-2xl bg-[#F6F8F7] border border-[#E6D5B8] px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-stone-700"
                     >
-                      <Info className="w-4 h-4 text-[#174B3D] shrink-0 mt-0.5" />
+                      <Info className="w-4 h-4 text-primary shrink-0 mt-0.5" />
                       <p className="leading-snug">
-                        <strong className="text-[#174B3D]">Tip:</strong> Sube una foto nítida y con buena luz (1 o más mascotas juntas). Puedes recortarla para enfocarla mejor; nosotros limpiamos el fondo.
+                        <strong className="text-primary">Tip:</strong> Sube una foto nítida y con buena luz (1 o más mascotas juntas). Puedes recortarla para enfocarla mejor; nosotros limpiamos el fondo.
                       </p>
                     </div>
 
@@ -1040,9 +1040,9 @@ function RetratoALapizStudioContent() {
                             fileInputRef.current?.click();
                           }
                         }}
-                        className="border-2 border-dashed border-[#D9C7AE] hover:border-[#174B3D] bg-[#FAF8F4] hover:bg-[#FAF5EB] rounded-2xl p-8 text-center transition-all cursor-pointer space-y-3"
+                        className="border-2 border-dashed border-[#D1DBD6] hover:border-primary bg-[#FAF8F4] hover:bg-[#F6F8F7] rounded-2xl p-8 text-center transition-all cursor-pointer space-y-3"
                       >
-                        <div className="w-12 h-12 rounded-2xl bg-[#174B3D] text-[#f4dcab] mx-auto flex items-center justify-center shadow-sm">
+                        <div className="w-12 h-12 rounded-2xl bg-primary text-[#F5C451] mx-auto flex items-center justify-center shadow-sm">
                           {isValidatingPet ? (
                             <Loader2 className="w-6 h-6 animate-spin" />
                           ) : (
@@ -1061,8 +1061,8 @@ function RetratoALapizStudioContent() {
                         </div>
                       </div>
                     ) : (
-                      <div className="flex flex-col sm:flex-row items-center gap-4 p-4 rounded-2xl bg-[#FAF8F4] border border-[#E8DEC8]">
-                        <div className="relative w-28 h-28 rounded-2xl overflow-hidden border border-[#E8DEC8] bg-white shrink-0">
+                      <div className="flex flex-col sm:flex-row items-center gap-4 p-4 rounded-2xl bg-[#FAF8F4] border border-[#E6ECE9]">
+                        <div className="relative w-28 h-28 rounded-2xl overflow-hidden border border-[#E6ECE9] bg-white shrink-0">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
                             src={petImage}
@@ -1079,7 +1079,7 @@ function RetratoALapizStudioContent() {
                             <button
                               type="button"
                               onClick={() => setIsCropModalOpen(true)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#174B3D]/10 border border-[#174B3D]/25 text-xs font-bold text-[#174B3D] hover:bg-[#174B3D]/15 cursor-pointer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary/10 border border-primary/25 text-xs font-bold text-primary hover:bg-primary/15 cursor-pointer"
                             >
                               <Crop className="w-3.5 h-3.5" />
                               <span>Recortar / enfocar</span>
@@ -1115,28 +1115,28 @@ function RetratoALapizStudioContent() {
                       type="button"
                       disabled={!petImage || isValidatingPet || isGenerating}
                       onClick={() => void handleGeneratePencilPortrait()}
-                      className="w-full py-3.5 px-6 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] disabled:opacity-50 text-white text-sm font-bold shadow-md flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-[0.99] focus:outline-none focus:ring-4 focus:ring-[#174B3D]/25"
+                      className="w-full py-3.5 px-6 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-50 text-white text-sm font-bold shadow-md flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-[0.99] focus:outline-none focus:ring-4 focus:ring-primary/25"
                     >
-                      <Sparkles className="w-4 h-4 text-[#f0d59c]" />
+                      <Sparkles className="w-4 h-4 text-[#F5C451]" />
                       <span>Ver mi Retrato a Lápiz GRATIS</span>
                       <ArrowRight className="w-4 h-4" />
                     </button>
 
                     <div className="flex items-center justify-center gap-1.5 text-[11px] font-medium text-stone-500">
-                      <ShieldCheck className="w-3.5 h-3.5 text-[#174B3D]" />
+                      <ShieldCheck className="w-3.5 h-3.5 text-primary" />
                       <span>Sin tarjeta · Sin registro · Apruebas el dibujo antes de pedir</span>
                     </div>
 
                     {/* Barra sticky inferior en mobile cuando ya se subió la foto */}
                     {petImage && !isValidatingPet && (
-                      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E8DEC8] px-4 py-3 shadow-[0_-10px_28px_rgba(23,75,61,0.12)]">
+                      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E6ECE9] px-4 py-3 shadow-[0_-10px_28px_rgba(23,75,61,0.12)]">
                         <button
                           type="button"
                           disabled={isGenerating}
                           onClick={() => void handleGeneratePencilPortrait()}
-                          className="w-full py-3.5 px-5 rounded-full bg-[#174B3D] active:scale-[0.98] text-white text-sm font-bold shadow-md flex items-center justify-center gap-2"
+                          className="w-full py-3.5 px-5 rounded-full bg-primary active:scale-[0.98] text-white text-sm font-bold shadow-md flex items-center justify-center gap-2"
                         >
-                          <Sparkles className="w-4 h-4 text-[#f0d59c]" />
+                          <Sparkles className="w-4 h-4 text-[#F5C451]" />
                           <span>Ver mi Retrato a Lápiz GRATIS</span>
                           <ArrowRight className="w-4 h-4" />
                         </button>
@@ -1335,8 +1335,8 @@ function RetratoALapizStudioContent() {
                 {/* Tarjeta secundaria limpia: Compartir */}
                 <div className="bg-white border border-cream-200 rounded-2xl px-4 py-3 shadow-2xs flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-xl bg-[#FAF5EB] border border-[#E8DEC8] flex items-center justify-center shrink-0">
-                      <Share2 className="w-3.5 h-3.5 text-[#94713F]" />
+                    <div className="w-8 h-8 rounded-xl bg-[#F6F8F7] border border-[#E6ECE9] flex items-center justify-center shrink-0">
+                      <Share2 className="w-3.5 h-3.5 text-[#B87D14]" />
                     </div>
                     <div className="min-w-0 leading-tight">
                       <h4 className="text-xs font-bold text-stone-900 truncate">
@@ -1350,9 +1350,9 @@ function RetratoALapizStudioContent() {
                   <button
                     type="button"
                     onClick={() => setShowSocialShareModal(true)}
-                    className="shrink-0 py-1.5 px-3.5 rounded-full bg-[#FAF5EB] hover:bg-[#F2E7D3] border border-[#D9C7AE] text-[#174B3D] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    className="shrink-0 py-1.5 px-3.5 rounded-full bg-[#F6F8F7] hover:bg-[#F2E7D3] border border-[#D1DBD6] text-primary text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
-                    <Share2 className="w-3.5 h-3.5 text-[#94713F]" />
+                    <Share2 className="w-3.5 h-3.5 text-[#B87D14]" />
                     <span>Compartir</span>
                   </button>
                 </div>
@@ -1433,15 +1433,15 @@ export default function RetratoALapizPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex flex-col items-center justify-center bg-[#FFFBF2] px-4 text-center space-y-3">
-          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#174B3D] leading-tight">
+        <div className="min-h-screen flex flex-col items-center justify-center bg-white px-4 text-center space-y-3">
+          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#111816] leading-tight">
             Retrato a Lápiz de Mascota Hiperrealista con Dedicatoria
           </h1>
           <p className="text-xs sm:text-sm text-stone-600 max-w-md">
             Convierte la foto real de tu perro o gato en un dibujo a grafito 300 DPI con nombre caligráfico y dedicatoria gratis.
           </p>
           <div className="inline-flex items-center text-xs text-stone-500 pt-1">
-            <Loader2 className="w-4 h-4 animate-spin mr-2 text-[#174B3D]" />
+            <Loader2 className="w-4 h-4 animate-spin mr-2 text-primary" />
             <span>Cargando estudio de Retrato a Lápiz...</span>
           </div>
         </div>

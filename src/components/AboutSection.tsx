@@ -38,13 +38,13 @@ export default function AboutSection() {
   return (
     <section
       id="quienes-somos"
-      className="w-full py-12 sm:py-16 lg:py-20 bg-[#174B3D] text-white border-b border-[#c6a26c]/30 scroll-mt-20"
+      className="w-full py-12 sm:py-16 lg:py-20 bg-primary text-white border-b border-[#D99B26]/30 scroll-mt-20"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-12 items-center">
           {/* Foto realista protagonista de cuadros colgados en sala */}
           <div className="lg:col-span-5">
-            <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl border border-[#c6a26c]/45 bg-[#0F3229] aspect-[16/11] lg:aspect-[4/5] max-w-lg mx-auto">
+            <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl border border-[#D99B26]/45 bg-primary-600 aspect-[16/11] lg:aspect-[4/5] max-w-lg mx-auto">
               <Image
                 src="/banners/canvas-living-room.jpg"
                 alt="Cuadros en lienzo canvas Apolena montados en una sala moderna"
@@ -60,7 +60,7 @@ export default function AboutSection() {
           {/* Historia breve (sin repeticiones) + 4 garantías claras */}
           <div className="lg:col-span-7 space-y-5 text-left">
             <div className="space-y-2">
-              <span className="inline-block px-3 py-1 rounded-full bg-white/10 border border-[#c6a26c]/40 text-[#e8cf9b] text-[10px] sm:text-xs font-bold tracking-widest uppercase">
+              <span className="inline-block px-3 py-1 rounded-full bg-white/10 border border-[#D99B26]/40 text-[#e8cf9b] text-[10px] sm:text-xs font-bold tracking-widest uppercase">
                 Apolena Studio · Perú
               </span>
 
@@ -79,9 +79,9 @@ export default function AboutSection() {
                 return (
                   <div
                     key={item.title}
-                    className="p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-[#123B30] border border-[#c6a26c]/25 flex flex-col sm:flex-row items-start gap-2 sm:gap-3"
+                    className="p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-primary-600 border border-[#D99B26]/25 flex flex-col sm:flex-row items-start gap-2 sm:gap-3"
                   >
-                    <div className="w-8 h-8 rounded-lg bg-[#c6a26c]/20 text-[#c6a26c] flex items-center justify-center shrink-0">
+                    <div className="w-8 h-8 rounded-lg bg-[#D99B26]/20 text-[#D99B26] flex items-center justify-center shrink-0">
                       <Icon className="w-4 h-4" />
                     </div>
                     <div>
@@ -100,10 +100,10 @@ export default function AboutSection() {
             <div className="pt-1">
               <Link
                 href="/products/cuadros-personalizados?step=1"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#c6a26c] hover:bg-[#b58f56] text-[#174B3D] font-extrabold text-xs sm:text-sm uppercase tracking-wider shadow-md transition-all active:scale-[0.98]"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#D99B26] hover:bg-[#b58f56] text-primary font-extrabold text-xs sm:text-sm uppercase tracking-wider shadow-md transition-all active:scale-[0.98]"
               >
                 <span>Probar GRATIS con su foto</span>
-                <ArrowRight className="w-4 h-4 text-[#174B3D]" />
+                <ArrowRight className="w-4 h-4 text-primary" />
               </Link>
             </div>
           </div>

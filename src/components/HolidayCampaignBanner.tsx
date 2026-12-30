@@ -64,18 +64,18 @@ export default function HolidayCampaignBanner() {
                 <div className="pt-2 flex flex-wrap items-center gap-3">
                   <Link
                     href="/products/cuadros-personalizados?step=1"
-                    className="group relative overflow-hidden inline-flex items-center justify-center gap-2.5 bg-[#FFFBF2] hover:bg-[#f7edd8] text-[#174B3D] px-7 py-3.5 rounded-full font-bold text-sm sm:text-base shadow-[0_8px_24px_rgba(0,0,0,0.22)] border border-[#e6c88a] transition-all active:scale-95"
+                    className="group relative overflow-hidden inline-flex items-center justify-center gap-2.5 bg-[#FFFBF2] hover:bg-[#f7edd8] text-primary px-7 py-3.5 rounded-full font-bold text-sm sm:text-base shadow-[0_8px_24px_rgba(0,0,0,0.22)] border border-[#e6c88a] transition-all active:scale-95"
                   >
                     <Sparkles className="w-4 h-4 text-[#9B1C24] shrink-0" />
                     <span>Crear regalo navideño</span>
-                    <ArrowRight className="w-4 h-4 text-[#174B3D] transition-transform group-hover:translate-x-1" />
+                    <ArrowRight className="w-4 h-4 text-primary transition-transform group-hover:translate-x-1" />
                   </Link>
                 </div>
               </div>
             </div>
 
             {/* Panel Fotográfico Derecho (Escena Navideña Apolena con Mascotas) */}
-            <div className="lg:col-span-7 relative min-h-[260px] sm:min-h-[360px] lg:min-h-[430px] bg-[#174B3D]">
+            <div className="lg:col-span-7 relative min-h-[260px] sm:min-h-[360px] lg:min-h-[430px] bg-primary">
               <Image
                 src="/banners/navidad-apolena-banner.jpg"
                 alt="Retrato personalizado de mascota Apolena junto a árbol de Navidad y mascotas felices"
@@ -94,7 +94,7 @@ export default function HolidayCampaignBanner() {
               />
 
               {/* Sello flotante de colección */}
-              <div className="absolute bottom-4 right-4 sm:bottom-6 sm:right-6 z-10 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#174B3D]/90 backdrop-blur-md border border-[#e6c88a]/65 text-[#FFFBF2] shadow-lg text-xs font-bold tracking-wide">
+              <div className="absolute bottom-4 right-4 sm:bottom-6 sm:right-6 z-10 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/90 backdrop-blur-md border border-[#e6c88a]/65 text-[#FFFBF2] shadow-lg text-xs font-bold tracking-wide">
                 <Sparkles className="w-3.5 h-3.5 text-[#f0d59c]" />
                 <span>Edición Especial · Desde S/ 160.00</span>
               </div>

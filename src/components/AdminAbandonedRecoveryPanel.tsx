@@ -164,7 +164,7 @@ export function AdminAbandonedRecoveryPanel({
   const candidates = statusData?.candidates ?? [];
 
   return (
-    <div className="bg-white border border-[#E8DEC8] rounded-3xl p-5 sm:p-6 shadow-2xs space-y-4">
+    <div className="bg-white border border-[#E6ECE9] rounded-3xl p-5 sm:p-6 shadow-2xs space-y-4">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -207,7 +207,7 @@ export function AdminAbandonedRecoveryPanel({
             type="button"
             disabled={isLoading || isDispatching || eligibleCount === 0}
             onClick={() => setConfirmOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#174B3D] hover:bg-[#123b30] text-white text-xs font-bold shadow-xs transition-all cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary hover:bg-primary-600 text-white text-xs font-bold shadow-xs transition-all cursor-pointer disabled:opacity-50"
           >
             {isLoading ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -249,16 +249,16 @@ export function AdminAbandonedRecoveryPanel({
             {candidates.slice(0, 6).map((cand) => (
               <div
                 key={cand.jobId}
-                className="flex items-center gap-3 p-2.5 rounded-2xl bg-[#FAF8F5] border border-[#E8DEC8]"
+                className="flex items-center gap-3 p-2.5 rounded-2xl bg-[#F6F8F7] border border-[#E6ECE9]"
               >
                 {cand.previewImageUrl ? (
                   <img
                     src={cand.previewImageUrl}
                     alt={cand.themeName}
-                    className="w-11 h-12 object-cover rounded-xl border border-[#E8DEC8] shrink-0"
+                    className="w-11 h-12 object-cover rounded-xl border border-[#E6ECE9] shrink-0"
                   />
                 ) : (
-                  <div className="w-11 h-12 rounded-xl bg-cream-100 border border-[#E8DEC8] shrink-0" />
+                  <div className="w-11 h-12 rounded-xl bg-cream-100 border border-[#E6ECE9] shrink-0" />
                 )}
                 <div className="min-w-0 flex-1 text-xs">
                   <p className="font-semibold text-stone-900 truncate">
@@ -273,7 +273,7 @@ export function AdminAbandonedRecoveryPanel({
                   onClick={() =>
                     handleCopyResumeUrl(cand.jobId, cand.resumeUrl)
                   }
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#E8DEC8] text-[#174B3D] text-[11px] font-semibold hover:bg-[#FAF5EB] cursor-pointer shrink-0"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#E6ECE9] text-primary text-[11px] font-semibold hover:bg-[#F6F8F7] cursor-pointer shrink-0"
                 >
                   {copiedJobId === cand.jobId ? (
                     <>

@@ -455,7 +455,7 @@ export function EditOrderModal({
                 </span>
                 <span className="text-[11px] font-semibold text-stone-600">
                   Pagado:{" "}
-                  <strong className="text-[#174B3D]">
+                  <strong className="text-primary">
                     S/ {Number(order.advance_amount || 0).toFixed(2)}
                   </strong>
                   {Number(order.remaining_amount || 0) > 0.05 && (
@@ -603,12 +603,12 @@ export function EditOrderModal({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-6 py-2.5 rounded-full bg-[#174B3D] hover:bg-[#123B30] disabled:opacity-50 text-white font-semibold shadow-soft flex items-center gap-2 cursor-pointer"
+                className="px-6 py-2.5 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-50 text-white font-semibold shadow-soft flex items-center gap-2 cursor-pointer"
               >
                 {isSubmitting ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
-                  <Save className="w-4 h-4 text-[#c6a26c]" />
+                  <Save className="w-4 h-4 text-[#D99B26]" />
                 )}
                 <span>Guardar Cambios</span>
               </button>

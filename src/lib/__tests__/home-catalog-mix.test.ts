@@ -77,12 +77,15 @@ describe("home-catalog-mix (Combined 4-product Home showcase grid & /products fi
     expect(chefCard?.fromPricePen).toBe(112);
     expect(chefCard?.originalFromPricePen).toBe(160);
 
-    // Duo card routes directly to /products/cuadros-duo?character=... with duo pricing
+    // Wall-art & Duo cards route directly to /producto/[slug], while Fotolienzo uses /productos/fotolienzo
+    expect(chefCard?.href).toBe("/producto/chef");
     const duoCard = combinedAll.find((i) => i.id === "duo:duo-inca");
-    expect(duoCard?.href).toBe("/products/cuadros-duo?character=duo-inca");
+    expect(duoCard?.href).toBe("/producto/duo-inca");
     expect(duoCard?.fromPricePen).toBe(133);
     expect(duoCard?.originalFromPricePen).toBe(190);
     expect(duoCard?.badgeText).toBe("2 Mascotas");
+    const fotoCard = combinedAll.find((i) => i.id === "product:fotolienzo");
+    expect(fotoCard?.href).toBe("/productos/fotolienzo");
   });
 
   it("handles empty duo characters gracefully without gaps or duplicates", () => {

@@ -36,9 +36,8 @@ export const ORDER_PRODUCT_REGISTRY: Record<
     CardContent: CuadroOrderCardContent,
     SpecCard: CuadroOrderSpecCard,
     buildSupplierHeaderLines: (item) => [
-      `• Producto: Cuadro Personalizado`,
-      `• Temática / Personaje: ${item?.customizations?.theme_name || "Personalizado"}`,
-      `• Mascotas en retrato: ${item?.customizations?.pet_count || 1}`,
+      `• Producto: Retrato Artístico (Lienzo 300 DPI)`,
+      `• Diseño: ${item?.customizations?.theme_name || "Personalizado"}`,
     ],
   },
   fotolienzo: {
@@ -67,8 +66,8 @@ export const ORDER_PRODUCT_REGISTRY: Record<
     SpecCard: CuadroOrderSpecCard,
     buildSupplierHeaderLines: (item) => {
       const lines = [
-        `• Producto: Retrato a Lápiz (Dibujo Grafito 300 DPI)`,
-        `• Mascotas en retrato: ${item?.customizations?.pet_count || 1}`,
+        `• Producto: Retrato Artístico (Lienzo 300 DPI)`,
+        `• Diseño: ${item?.customizations?.theme_name || "Retrato a Lápiz"}`,
       ];
       const quote = (item?.customizations as any)?.dedication_quote;
       if (typeof quote === "string" && quote.trim()) {
@@ -82,10 +81,10 @@ export const ORDER_PRODUCT_REGISTRY: Record<
     CardContent: CuadroOrderCardContent,
     SpecCard: CuadroOrderSpecCard,
     buildSupplierHeaderLines: (item) => {
-      const themeName = item?.customizations?.theme_name || "Estilo Dúo";
+      const themeName = item?.customizations?.theme_name || "Personalizado";
       return [
-        `• Producto: Cuadro Dúo (2 Mascotas · ${themeName})`,
-        `• Mascotas en retrato: 2`,
+        `• Producto: Retrato Artístico (Lienzo 300 DPI)`,
+        `• Diseño: ${themeName}`,
       ];
     },
   },

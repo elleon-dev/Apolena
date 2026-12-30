@@ -52,7 +52,7 @@ export default function HolidayGrinchWidget() {
         {/* Burbuja editorial flotante con CTA sutil */}
         <Link
           href="/products/cuadros-personalizados?step=1"
-          className="mb-1 mr-10 sm:mr-12 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FFFBF2]/95 backdrop-blur-md border border-[#c6a26c]/75 shadow-[0_6px_20px_rgba(23,75,61,0.18)] text-[11px] sm:text-xs font-bold text-[#174B3D] hover:bg-[#174B3D] hover:text-[#FFFBF2] transition-colors whitespace-nowrap"
+          className="mb-1 mr-10 sm:mr-12 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FFFBF2]/95 backdrop-blur-md border border-[#c6a26c]/75 shadow-[0_6px_20px_rgba(23,75,61,0.18)] text-[11px] sm:text-xs font-bold text-primary hover:bg-primary hover:text-[#FFFBF2] transition-colors whitespace-nowrap"
         >
           <Sparkles className="w-3 h-3 text-[#9B1C24] group-hover:text-[#f0d59c] shrink-0" />
           <span>¿Aún sin regalo? Crea su retrato</span>
@@ -63,7 +63,7 @@ export default function HolidayGrinchWidget() {
           type="button"
           onClick={handleDismiss}
           aria-label="Cerrar personaje navideño"
-          className="absolute top-7 sm:top-8 right-1 sm:right-1.5 z-20 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#174B3D] hover:bg-[#9B1C24] text-white border-2 border-[#FFFBF2] shadow-md flex items-center justify-center transition-colors cursor-pointer"
+          className="absolute top-7 sm:top-8 right-1 sm:right-1.5 z-20 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-primary hover:bg-[#9B1C24] text-white border-2 border-[#FFFBF2] shadow-md flex items-center justify-center transition-colors cursor-pointer"
         >
           <X className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5]" />
         </button>

@@ -48,11 +48,20 @@ export const PENCIL_PORTRAIT_VIRTUAL_CHARACTER: FamousCharacter = {
   characterImageUrl: "/images/services/retrato-a-lapiz.webp",
   maskUrl: "/masks/default-mask.png",
   fusionSampleUrl: "/images/services/retrato-a-lapiz.webp",
+  lifestylePreviewUrl: "/images/services/retrato-a-lapiz.webp",
+  variantPreviewUrls: ["/images/services/retrato-a-lapiz.webp"],
   accentColor: "bg-stone-900",
   tagColor: "bg-white/95 text-stone-900 border-stone-300",
   prompt: "",
   negativePrompt:
     "color, colored fur, colored background, costume, hat, clothes, frame, picture frame, wooden desk, pencils on table, hands holding paper, text, watermark, signature, letters, words, cartoon, anime, digital filter, harsh black outline",
+  subjectMode: "adaptive",
+  artMode: "pencil_graphite",
+  audienceTags: ["dogs", "cats", "multi_pets", "other_pets", "fine_art"],
+  supportsPetName: true,
+  supportsDedication: true,
+  isFeatured: true,
+  isNew: true,
   isAvailable: true,
 };
 
@@ -73,24 +82,29 @@ export function buildPencilPortraitPrompt(options: {
 }): string {
   const { hasSecondPet, petIdentityFingerprint, customPrompt } = options;
   const petSubject = hasSecondPet
-    ? "BOTH uploaded pets (Pet #1 from Image 1 and Pet #2 from Image 2) drawn together harmoniously side by side"
-    : "ALL pet(s) shown in Image 1 (whether 1 single pet or multiple pets together in the same photo — draw EVERY pet visible in Image 1 faithfully together in their exact natural pose)";
+    ? "ALL main subjects across BOTH uploaded photos (every pet and any featured person posing together) drawn harmoniously side by side"
+    : "EVERY main subject starring in the uploaded customer photo(s) — whether 1 single pet, multiple pets together, or person(s) posing with their pet(s) — drawn faithfully together in their natural affectionate pose";
 
   const fingerprintBlock = petIdentityFingerprint?.trim()
     ? `\nIDENTITY LOCK (MANDATORY): ${petIdentityFingerprint.trim()}\n`
     : "";
 
-  const extraDirection = customPrompt?.trim()
-    ? `\nADDITIONAL ART DIRECTION:\n${customPrompt.trim()}\n`
+  const hasUserEdit = Boolean(customPrompt?.trim());
+  const extraDirection = hasUserEdit
+    ? `\nUSER EXPLICIT EDIT / CUSTOMIZATION REQUEST (HIGH PRIORITY — MUST BE CLEARLY VISIBLE):\n"${customPrompt!.trim()}"\nApply this exact requested modification naturally in the same hyper-realistic graphite/charcoal style (overriding the default "no props/accessories" restriction ONLY for what the user explicitly requested), while still keeping every subject's exact facial likeness and clean full-bleed white cotton paper composition.\n`
     : "";
 
-  return `MASTER FINE-ART GRAPHITE PENCIL PET PORTRAIT (MUSEUM QUALITY):
+  const propConstraintLine = hasUserEdit
+    ? "- Preserve every subject's authentic look and ONLY add/modify accessories, props, or details explicitly requested in the USER EXPLICIT EDIT section below."
+    : "- STRICTLY DO NOT add costumes, hats, crowns, clothes, or props that are not in the original photo.";
+
+  return `MASTER FINE-ART GRAPHITE PENCIL PORTRAIT (MUSEUM QUALITY):
 Draw ${petSubject} as a breathtaking, hand-drawn hyper-realistic graphite and fine charcoal pencil portrait on pure white, subtly textured cold-pressed cotton drawing paper.
 ${fingerprintBlock}
-STRICT FIDELITY TO THE UPLOADED PHOTOGRAPH:
-- Preserve 100% of the pet's EXACT face, breed, eye shape, luminous soulful catchlights in the eyes, wet nose texture, ears, muzzle, fur markings, natural pose, paws, and any real collar or harness worn in the original photo (rendered naturally in monochrome graphite tones).
-- ISOLATE ONLY THE PET(S): Completely omit any people, human hands, arms, grass, furniture, walls, frames, or background clutter visible in the original photo. Draw ONLY the pet(s) cleanly on pure white paper.
-- STRICTLY DO NOT add costumes, hats, crowns, clothes, or props that are not in the original photo.
+STRICT FIDELITY TO THE UPLOADED PHOTOGRAPH(S):
+- Preserve 100% of EVERY main subject's EXACT face, expression, luminous soulful catchlights in the eyes, fur/hair texture, markings, natural pose, and real accessories/collar (rendered naturally in monochrome graphite tones). If a person is posing as a main subject alongside the pet(s), faithfully draw BOTH the person and the pet(s) together with 100% recognizable facial likeness!
+- CLEAN SUBJECT ISOLATION: Omit ONLY distracting background clutter (grass, furniture, walls, frames, cars, messy surroundings, or accidental cropped arms/hands at the frame edge). Draw all main subject(s) cleanly on pure white cotton paper.
+${propConstraintLine}
 - TONAL RANGE & HYPER-REALISM: Render every strand of fur with meticulous, delicate pencil hatching, cross-hatching, and soft blended graphite shading across the full tonal scale — crisp deep velvety blacks in the pupils, nostrils, and inner shadows (5B–6B), rich midtone fur strokes (2B–3B), and luminous pure-white highlights in the eyes and bright fur so it looks unmistakably hand-drawn by a master portrait artist (NEVER washed-out, muddy, or a cheap grayscale photo filter).
 
 COMPOSITION & PAPER BACKGROUND (CRITICAL FOR GALLERY FRAMING):

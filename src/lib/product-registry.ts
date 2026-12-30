@@ -266,12 +266,12 @@ export const KNOWN_PRODUCT_SPECS: Record<string, KnownProductSpec> = {
     creationMode: "photo_direct",
     fulfillmentType: "physical_wall_art",
     shortLabel: "Fotolienzo",
-    route: "/products/fotolienzo",
+    route: "/productos/fotolienzo",
     defaultPriceDeltaPen: -30,
     supportsTemplates: false,
     subjectSlots: 1,
-    badgeClassName: "bg-[#174B3D]/10 text-[#174B3D] border-[#174B3D]/25",
-    dotClassName: "bg-[#174B3D]",
+    badgeClassName: "bg-primary/10 text-primary border-primary/25",
+    dotClassName: "bg-primary",
   },
 };
 

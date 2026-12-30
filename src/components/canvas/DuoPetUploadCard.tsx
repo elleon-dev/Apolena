@@ -198,8 +198,8 @@ export function DuoPetUploadCard({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
       {/* Resumen compacto horizontal SOLO EN MOBILE para que el uploader quede visible de inmediato sin scroll largo */}
-      <div className="lg:hidden bg-white border border-[#E8DEC8] rounded-2xl p-3 shadow-2xs flex items-center gap-3">
-        <div className="relative w-16 h-20 rounded-xl overflow-hidden bg-[#F5EFE4] border border-[#E8DEC8] shrink-0">
+      <div className="lg:hidden bg-white border border-[#E6ECE9] rounded-2xl p-3 shadow-2xs flex items-center gap-3">
+        <div className="relative w-16 h-20 rounded-xl overflow-hidden bg-[#F5EFE4] border border-[#E6ECE9] shrink-0">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={displayCharacterImageUrl}
@@ -213,24 +213,24 @@ export function DuoPetUploadCard({
         </div>
         <div className="flex-1 min-w-0 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-serif font-bold text-[#174B3D] text-sm truncate">
+            <span className="font-serif font-bold text-primary text-sm truncate">
               {character.name}
             </span>
-            <span className="px-2 py-0.5 rounded-full bg-[#FAF5EB] border border-[#E6D7BE] text-[9.5px] font-bold text-[#94713F] shrink-0">
+            <span className="px-2 py-0.5 rounded-full bg-[#F6F8F7] border border-[#E6ECE9] text-[9.5px] font-bold text-[#B87D14] shrink-0">
               2 Mascotas
             </span>
           </div>
           <div className="grid grid-cols-2 gap-1.5 text-[10.5px]">
-            <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#FAF8F4] border border-[#EDE3D2] min-w-0">
+            <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#FAF8F4] border border-[#E6ECE9] min-w-0">
               {uploadMode === "two-photos" && leftPetImage ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={leftPetImage}
                   alt="Mascota 1"
-                  className="w-4 h-4 rounded-full object-cover shrink-0 border border-[#174B3D]"
+                  className="w-4 h-4 rounded-full object-cover shrink-0 border border-primary"
                 />
               ) : (
-                <span className="w-4 h-4 rounded-full bg-[#174B3D] text-[#f0d59c] text-[9px] font-extrabold flex items-center justify-center shrink-0">
+                <span className="w-4 h-4 rounded-full bg-primary text-[#F5C451] text-[9px] font-extrabold flex items-center justify-center shrink-0">
                   1
                 </span>
               )}
@@ -238,16 +238,16 @@ export function DuoPetUploadCard({
                 {leftLabel}
               </span>
             </div>
-            <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#FAF8F4] border border-[#EDE3D2] min-w-0">
+            <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#FAF8F4] border border-[#E6ECE9] min-w-0">
               {uploadMode === "two-photos" && rightPetImage ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={rightPetImage}
                   alt="Mascota 2"
-                  className="w-4 h-4 rounded-full object-cover shrink-0 border border-[#174B3D]"
+                  className="w-4 h-4 rounded-full object-cover shrink-0 border border-primary"
                 />
               ) : (
-                <span className="w-4 h-4 rounded-full bg-[#174B3D] text-[#f0d59c] text-[9px] font-extrabold flex items-center justify-center shrink-0">
+                <span className="w-4 h-4 rounded-full bg-primary text-[#F5C451] text-[9px] font-extrabold flex items-center justify-center shrink-0">
                   2
                 </span>
               )}
@@ -261,8 +261,8 @@ export function DuoPetUploadCard({
 
       {/* Columna Izquierda Desktop: Referencia visual grande del estilo Dúo con división Izquierda / Derecha */}
       <div className="hidden lg:block lg:col-span-5">
-        <div className="bg-white border border-[#E8DEC8] rounded-3xl p-4 shadow-soft space-y-3">
-          <div className="relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#F5EFE4] border border-[#E8DEC8]">
+        <div className="bg-white border border-[#E6ECE9] rounded-3xl p-4 shadow-soft space-y-3">
+          <div className="relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#F5EFE4] border border-[#E6ECE9]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={displayCharacterImageUrl}
@@ -284,15 +284,15 @@ export function DuoPetUploadCard({
                   <img
                     src={leftPetImage}
                     alt="Mascota izquierda"
-                    className="w-7 h-7 rounded-full object-cover border border-[#f0d59c] shrink-0"
+                    className="w-7 h-7 rounded-full object-cover border border-[#F5C451] shrink-0"
                   />
                 ) : (
-                  <span className="w-6 h-6 rounded-full bg-[#c6a26c] text-[#174B3D] text-[11px] font-extrabold flex items-center justify-center shrink-0">
+                  <span className="w-6 h-6 rounded-full bg-[#D99B26] text-primary text-[11px] font-extrabold flex items-center justify-center shrink-0">
                     1
                   </span>
                 )}
                 <div className="min-w-0 leading-tight">
-                  <span className="block text-[9px] uppercase tracking-wider text-[#f0d59c] font-bold">
+                  <span className="block text-[9px] uppercase tracking-wider text-[#F5C451] font-bold">
                     Posición 1
                   </span>
                   <span className="block text-[11px] font-bold truncate">
@@ -307,15 +307,15 @@ export function DuoPetUploadCard({
                   <img
                     src={rightPetImage}
                     alt="Mascota derecha"
-                    className="w-7 h-7 rounded-full object-cover border border-[#f0d59c] shrink-0"
+                    className="w-7 h-7 rounded-full object-cover border border-[#F5C451] shrink-0"
                   />
                 ) : (
-                  <span className="w-6 h-6 rounded-full bg-[#c6a26c] text-[#174B3D] text-[11px] font-extrabold flex items-center justify-center shrink-0">
+                  <span className="w-6 h-6 rounded-full bg-[#D99B26] text-primary text-[11px] font-extrabold flex items-center justify-center shrink-0">
                     2
                   </span>
                 )}
                 <div className="min-w-0 leading-tight">
-                  <span className="block text-[9px] uppercase tracking-wider text-[#f0d59c] font-bold">
+                  <span className="block text-[9px] uppercase tracking-wider text-[#F5C451] font-bold">
                     Posición 2
                   </span>
                   <span className="block text-[11px] font-bold truncate">
@@ -327,10 +327,10 @@ export function DuoPetUploadCard({
           </div>
 
           <div className="px-1 flex items-center justify-between gap-2 text-xs">
-            <span className="font-serif font-bold text-[#174B3D] text-base">
+            <span className="font-serif font-bold text-primary text-base">
               {character.name}
             </span>
-            <span className="px-2.5 py-0.5 rounded-full bg-[#FAF5EB] border border-[#E6D7BE] text-[10px] font-bold text-[#94713F]">
+            <span className="px-2.5 py-0.5 rounded-full bg-[#F6F8F7] border border-[#E6ECE9] text-[10px] font-bold text-[#B87D14]">
               2 Mascotas · Vertical
             </span>
           </div>
@@ -339,15 +339,15 @@ export function DuoPetUploadCard({
 
       {/* Columna Derecha: Subida (2 fotos separadas o 1 foto grupal) + Asignación de lados */}
       <div className="lg:col-span-7 space-y-4">
-        <div className="bg-white border border-[#E8DEC8] rounded-3xl p-5 sm:p-6 shadow-soft space-y-4">
+        <div className="bg-white border border-[#E6ECE9] rounded-3xl p-5 sm:p-6 shadow-soft space-y-4">
           {/* Switch de modo de carga */}
-          <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#FAF4E8] border border-[#E8DEC8]">
+          <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#F6F8F7] border border-[#E6ECE9]">
             <button
               type="button"
               onClick={() => onChangeUploadMode("two-photos")}
               className={`py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                 uploadMode === "two-photos"
-                  ? "bg-[#174B3D] text-white shadow-xs"
+                  ? "bg-primary text-white shadow-xs"
                   : "text-stone-600 hover:text-stone-900"
               }`}
             >
@@ -359,7 +359,7 @@ export function DuoPetUploadCard({
               onClick={() => onChangeUploadMode("single-group-photo")}
               className={`py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                 uploadMode === "single-group-photo"
-                  ? "bg-[#174B3D] text-white shadow-xs"
+                  ? "bg-primary text-white shadow-xs"
                   : "text-stone-600 hover:text-stone-900"
               }`}
             >
@@ -369,18 +369,18 @@ export function DuoPetUploadCard({
           </div>
 
           {/* Tip breve */}
-          <div className="rounded-2xl bg-[#FAF5EB] border border-[#E6D5B8] px-3.5 py-2.5 flex items-start gap-2 text-xs text-stone-700">
-            <Info className="w-4 h-4 text-[#174B3D] shrink-0 mt-0.5" />
+          <div className="rounded-2xl bg-[#F6F8F7] border border-[#E6D5B8] px-3.5 py-2.5 flex items-start gap-2 text-xs text-stone-700">
+            <Info className="w-4 h-4 text-primary shrink-0 mt-0.5" />
             <p className="leading-snug">
               {uploadMode === "two-photos" ? (
                 <>
-                  <strong className="text-[#174B3D]">Asigna cada lado:</strong>{" "}
+                  <strong className="text-primary">Asigna cada lado:</strong>{" "}
                   sube la foto de cada mascota en su posición (izquierda o
                   derecha) o intercámbialas con 1 clic.
                 </>
               ) : (
                 <>
-                  <strong className="text-[#174B3D]">Foto grupal:</strong> sube
+                  <strong className="text-primary">Foto grupal:</strong> sube
                   una foto donde se vean bien ambos rostros. Puedes mantener su
                   orden o invertir qué mascota va en cada lado.
                 </>
@@ -397,13 +397,13 @@ export function DuoPetUploadCard({
                   ref={leftSlotRef}
                   className={`rounded-2xl border bg-[#FAF8F4] p-3.5 space-y-3 transition-all ${
                     highlightedSlot === "left"
-                      ? "border-[#174B3D] ring-2 ring-[#174B3D]/25 shadow-sm"
-                      : "border-[#E8DEC8]"
+                      ? "border-primary ring-2 ring-primary/25 shadow-sm"
+                      : "border-[#E6ECE9]"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#174B3D]">
-                      <span className="w-5 h-5 rounded-full bg-[#174B3D] text-[#f0d59c] text-[10px] font-extrabold flex items-center justify-center">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-primary">
+                      <span className="w-5 h-5 rounded-full bg-primary text-[#F5C451] text-[10px] font-extrabold flex items-center justify-center">
                         1
                       </span>
                       <span className="truncate">{leftLabel}</span>
@@ -417,12 +417,12 @@ export function DuoPetUploadCard({
                     <button
                       type="button"
                       onClick={() => leftInputRef.current?.click()}
-                      className="w-full h-36 rounded-xl border-2 border-dashed border-[#D9C7AE] hover:border-[#174B3D] bg-white flex flex-col items-center justify-center gap-2 text-center p-3 transition-colors cursor-pointer"
+                      className="w-full h-36 rounded-xl border-2 border-dashed border-[#D1DBD6] hover:border-primary bg-white flex flex-col items-center justify-center gap-2 text-center p-3 transition-colors cursor-pointer"
                     >
                       {validatingSlot === "left" ? (
-                        <Loader2 className="w-6 h-6 animate-spin text-[#174B3D]" />
+                        <Loader2 className="w-6 h-6 animate-spin text-primary" />
                       ) : (
-                        <Upload className="w-5 h-5 text-[#174B3D]" />
+                        <Upload className="w-5 h-5 text-primary" />
                       )}
                       <span className="text-xs font-bold text-stone-800">
                         Subir Mascota 1
@@ -433,7 +433,7 @@ export function DuoPetUploadCard({
                     </button>
                   ) : (
                     <div className="space-y-2.5">
-                      <div className="relative h-36 rounded-xl overflow-hidden border border-[#E8DEC8] bg-white">
+                      <div className="relative h-36 rounded-xl overflow-hidden border border-[#E6ECE9] bg-white">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={leftPetImage}
@@ -445,7 +445,7 @@ export function DuoPetUploadCard({
                         <button
                           type="button"
                           onClick={() => setCropTarget("left")}
-                          className="flex-1 py-1.5 px-2.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+                          className="flex-1 py-1.5 px-2.5 rounded-full bg-primary/10 text-primary text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <Crop className="w-3 h-3" />
                           <span>Recortar</span>
@@ -453,9 +453,9 @@ export function DuoPetUploadCard({
                         <button
                           type="button"
                           onClick={() => leftInputRef.current?.click()}
-                          className="py-1.5 px-2.5 rounded-full bg-white border border-[#D9C7AE] text-stone-700 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          className="py-1.5 px-2.5 rounded-full bg-white border border-[#D1DBD6] text-stone-700 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                         >
-                          <RefreshCw className="w-3 h-3 text-[#94713F]" />
+                          <RefreshCw className="w-3 h-3 text-[#B87D14]" />
                           <span>Cambiar</span>
                         </button>
                       </div>
@@ -479,13 +479,13 @@ export function DuoPetUploadCard({
                   ref={rightSlotRef}
                   className={`rounded-2xl border bg-[#FAF8F4] p-3.5 space-y-3 transition-all ${
                     highlightedSlot === "right"
-                      ? "border-[#174B3D] ring-2 ring-[#174B3D]/25 shadow-sm"
-                      : "border-[#E8DEC8]"
+                      ? "border-primary ring-2 ring-primary/25 shadow-sm"
+                      : "border-[#E6ECE9]"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#174B3D]">
-                      <span className="w-5 h-5 rounded-full bg-[#174B3D] text-[#f0d59c] text-[10px] font-extrabold flex items-center justify-center">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-primary">
+                      <span className="w-5 h-5 rounded-full bg-primary text-[#F5C451] text-[10px] font-extrabold flex items-center justify-center">
                         2
                       </span>
                       <span className="truncate">{rightLabel}</span>
@@ -499,12 +499,12 @@ export function DuoPetUploadCard({
                     <button
                       type="button"
                       onClick={() => rightInputRef.current?.click()}
-                      className="w-full h-36 rounded-xl border-2 border-dashed border-[#D9C7AE] hover:border-[#174B3D] bg-white flex flex-col items-center justify-center gap-2 text-center p-3 transition-colors cursor-pointer"
+                      className="w-full h-36 rounded-xl border-2 border-dashed border-[#D1DBD6] hover:border-primary bg-white flex flex-col items-center justify-center gap-2 text-center p-3 transition-colors cursor-pointer"
                     >
                       {validatingSlot === "right" ? (
-                        <Loader2 className="w-6 h-6 animate-spin text-[#174B3D]" />
+                        <Loader2 className="w-6 h-6 animate-spin text-primary" />
                       ) : (
-                        <Upload className="w-5 h-5 text-[#174B3D]" />
+                        <Upload className="w-5 h-5 text-primary" />
                       )}
                       <span className="text-xs font-bold text-stone-800">
                         Subir Mascota 2
@@ -515,7 +515,7 @@ export function DuoPetUploadCard({
                     </button>
                   ) : (
                     <div className="space-y-2.5">
-                      <div className="relative h-36 rounded-xl overflow-hidden border border-[#E8DEC8] bg-white">
+                      <div className="relative h-36 rounded-xl overflow-hidden border border-[#E6ECE9] bg-white">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={rightPetImage}
@@ -527,7 +527,7 @@ export function DuoPetUploadCard({
                         <button
                           type="button"
                           onClick={() => setCropTarget("right")}
-                          className="flex-1 py-1.5 px-2.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+                          className="flex-1 py-1.5 px-2.5 rounded-full bg-primary/10 text-primary text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <Crop className="w-3 h-3" />
                           <span>Recortar</span>
@@ -535,9 +535,9 @@ export function DuoPetUploadCard({
                         <button
                           type="button"
                           onClick={() => rightInputRef.current?.click()}
-                          className="py-1.5 px-2.5 rounded-full bg-white border border-[#D9C7AE] text-stone-700 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          className="py-1.5 px-2.5 rounded-full bg-white border border-[#D1DBD6] text-stone-700 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                         >
-                          <RefreshCw className="w-3 h-3 text-[#94713F]" />
+                          <RefreshCw className="w-3 h-3 text-[#B87D14]" />
                           <span>Cambiar</span>
                         </button>
                       </div>
@@ -568,9 +568,9 @@ export function DuoPetUploadCard({
                       setRawRightImage(prevRawLeft);
                       onSwapTwoPhotos();
                     }}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#FAF5EB] hover:bg-[#F2E6D2] border border-[#D9C7AE] text-xs font-bold text-[#174B3D] transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#F6F8F7] hover:bg-[#EDF2F0] border border-[#D1DBD6] text-xs font-bold text-primary transition-colors cursor-pointer"
                   >
-                    <ArrowLeftRight className="w-3.5 h-3.5 text-[#94713F]" />
+                    <ArrowLeftRight className="w-3.5 h-3.5 text-[#B87D14]" />
                     <span>Intercambiar lados (Izquierda ⇄ Derecha)</span>
                   </button>
                 </div>
@@ -583,9 +583,9 @@ export function DuoPetUploadCard({
                 <button
                   type="button"
                   onClick={() => groupInputRef.current?.click()}
-                  className="w-full py-10 px-6 rounded-2xl border-2 border-dashed border-[#D9C7AE] hover:border-[#174B3D] bg-[#FAF8F4] hover:bg-[#FAF5EB] flex flex-col items-center justify-center gap-2.5 text-center transition-all cursor-pointer"
+                  className="w-full py-10 px-6 rounded-2xl border-2 border-dashed border-[#D1DBD6] hover:border-primary bg-[#FAF8F4] hover:bg-[#F6F8F7] flex flex-col items-center justify-center gap-2.5 text-center transition-all cursor-pointer"
                 >
-                  <div className="w-12 h-12 rounded-2xl bg-[#174B3D] text-[#f4dcab] flex items-center justify-center shadow-sm">
+                  <div className="w-12 h-12 rounded-2xl bg-primary text-[#F5C451] flex items-center justify-center shadow-sm">
                     {validatingSlot === "group" ? (
                       <Loader2 className="w-6 h-6 animate-spin" />
                     ) : (
@@ -601,8 +601,8 @@ export function DuoPetUploadCard({
                 </button>
               ) : (
                 <div className="space-y-3">
-                  <div className="flex flex-col sm:flex-row items-center gap-4 p-3.5 rounded-2xl bg-[#FAF8F4] border border-[#E8DEC8]">
-                    <div className="relative w-36 h-28 rounded-xl overflow-hidden border border-[#E8DEC8] bg-white shrink-0">
+                  <div className="flex flex-col sm:flex-row items-center gap-4 p-3.5 rounded-2xl bg-[#FAF8F4] border border-[#E6ECE9]">
+                    <div className="relative w-36 h-28 rounded-xl overflow-hidden border border-[#E6ECE9] bg-white shrink-0">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={groupPetImage}
@@ -619,15 +619,15 @@ export function DuoPetUploadCard({
                         <button
                           type="button"
                           onClick={() => groupInputRef.current?.click()}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-[#D9C7AE] text-xs font-semibold text-[#174B3D] cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-[#D1DBD6] text-xs font-semibold text-primary cursor-pointer"
                         >
-                          <RefreshCw className="w-3.5 h-3.5 text-[#94713F]" />
+                          <RefreshCw className="w-3.5 h-3.5 text-[#B87D14]" />
                           <span>Cambiar foto</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => setCropTarget("group-left")}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] text-xs font-bold cursor-pointer"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-bold cursor-pointer"
                         >
                           <Crop className="w-3.5 h-3.5" />
                           <span>Separar y recortar por lado</span>
@@ -637,8 +637,8 @@ export function DuoPetUploadCard({
                   </div>
 
                   {/* Selector rápido de posición para foto grupal */}
-                  <div className="rounded-2xl bg-[#FAF5EB] border border-[#E8DEC8] p-3.5 space-y-2">
-                    <p className="text-xs font-bold text-[#174B3D]">
+                  <div className="rounded-2xl bg-[#F6F8F7] border border-[#E6ECE9] p-3.5 space-y-2">
+                    <p className="text-xs font-bold text-primary">
                       ¿En qué lado del personaje quieres cada mascota?
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -647,14 +647,14 @@ export function DuoPetUploadCard({
                         onClick={() => onToggleSwapGroupSides(false)}
                         className={`p-2.5 rounded-xl border text-left text-xs transition-all cursor-pointer ${
                           !swapGroupSides
-                            ? "bg-[#174B3D] text-white border-[#174B3D] font-bold shadow-xs"
-                            : "bg-white text-stone-700 border-[#E5D7C0] hover:border-[#174B3D]/40"
+                            ? "bg-primary text-white border-primary font-bold shadow-xs"
+                            : "bg-white text-stone-700 border-[#E6ECE9] hover:border-primary/40"
                         }`}
                       >
                         <span className="block">Mantener orden de tu foto</span>
                         <span
                           className={`block text-[10.5px] mt-0.5 ${
-                            !swapGroupSides ? "text-[#f0d59c]" : "text-stone-500"
+                            !swapGroupSides ? "text-[#F5C451]" : "text-stone-500"
                           }`}
                         >
                           Izq → {leftLabel} · Der → {rightLabel}
@@ -665,14 +665,14 @@ export function DuoPetUploadCard({
                         onClick={() => onToggleSwapGroupSides(true)}
                         className={`p-2.5 rounded-xl border text-left text-xs transition-all cursor-pointer ${
                           swapGroupSides
-                            ? "bg-[#174B3D] text-white border-[#174B3D] font-bold shadow-xs"
-                            : "bg-white text-stone-700 border-[#E5D7C0] hover:border-[#174B3D]/40"
+                            ? "bg-primary text-white border-primary font-bold shadow-xs"
+                            : "bg-white text-stone-700 border-[#E6ECE9] hover:border-primary/40"
                         }`}
                       >
                         <span className="block">⇄ Invertir lados</span>
                         <span
                           className={`block text-[10.5px] mt-0.5 ${
-                            swapGroupSides ? "text-[#f0d59c]" : "text-stone-500"
+                            swapGroupSides ? "text-[#F5C451]" : "text-stone-500"
                           }`}
                         >
                           Der → {leftLabel} · Izq → {rightLabel}

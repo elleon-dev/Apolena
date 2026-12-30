@@ -11,6 +11,7 @@ import {
   getAllOrderItems,
   getOrderProductType,
   getOrderItemOrientationLabel,
+  resolveOrderFulfillmentMode,
   type OrderPackageItem,
 } from "@/components/admin/orders/types";
 import {
@@ -260,14 +261,14 @@ export default function TrackingDetailPage({
   const item = order?.packages?.[0]?.items?.[0];
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FFFBF2] text-[#141414]">
+    <div className="min-h-screen flex flex-col bg-white text-[#111816]">
       <Header />
 
       <main className="flex-1 max-w-5xl mx-auto px-4 sm:px-8 py-10 w-full space-y-6">
         <div className="flex items-center justify-between">
           <Link
             href="/track"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white border border-[#E8DEC8] text-xs font-semibold text-[#174B3D] hover:bg-[#174B3D] hover:text-white shadow-xs transition-all"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white border border-[#E6ECE9] text-xs font-semibold text-primary hover:bg-primary hover:text-white shadow-xs transition-all"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Buscar otro Tracking ID</span>
@@ -275,23 +276,23 @@ export default function TrackingDetailPage({
         </div>
 
         {isLoading ? (
-          <div className="bg-white border border-[#E8DEC8] rounded-3xl p-12 text-center space-y-3 shadow-soft">
-            <Loader2 className="w-7 h-7 animate-spin text-[#174B3D] mx-auto" />
+          <div className="bg-white border border-[#E6ECE9] rounded-3xl p-12 text-center space-y-3 shadow-soft">
+            <Loader2 className="w-7 h-7 animate-spin text-primary mx-auto" />
             <p className="text-xs text-stone-500">
               Consultando estado en tiempo real para{" "}
-              <strong className="font-mono text-[#174B3D]">
+              <strong className="font-mono text-primary">
                 {params.trackingId}
               </strong>
               ...
             </p>
           </div>
         ) : error || !order ? (
-          <div className="bg-white border border-[#E8DEC8] rounded-3xl p-8 sm:p-12 text-center space-y-5 shadow-soft max-w-xl mx-auto">
-            <div className="w-12 h-12 rounded-2xl bg-[#174B3D]/10 text-[#174B3D] flex items-center justify-center mx-auto">
+          <div className="bg-white border border-[#E6ECE9] rounded-3xl p-8 sm:p-12 text-center space-y-5 shadow-soft max-w-xl mx-auto">
+            <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto">
               <AlertCircle className="w-6 h-6" />
             </div>
             <div className="space-y-1.5">
-              <h2 className="font-serif text-2xl font-bold text-[#174B3D]">
+              <h2 className="font-serif text-2xl font-bold text-[#111816]">
                 No encontramos el pedido
               </h2>
               <p className="text-xs sm:text-sm text-stone-600">
@@ -302,9 +303,9 @@ export default function TrackingDetailPage({
             <div className="pt-2">
               <Link
                 href="/track"
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white font-bold text-xs shadow-md transition-all"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-primary hover:bg-primary-600 text-white font-bold text-xs shadow-md transition-all"
               >
-                <Search className="w-4 h-4 text-[#c6a26c]" />
+                <Search className="w-4 h-4 text-[#D99B26]" />
                 <span>Ingresar otro Tracking ID</span>
               </Link>
             </div>
@@ -312,10 +313,10 @@ export default function TrackingDetailPage({
         ) : (
           <div className="space-y-6">
             {/* Header Card */}
-            <div className="bg-white border border-[#E8DEC8] rounded-3xl p-6 sm:p-8 shadow-soft space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E8DEC8]">
+            <div className="bg-white border border-[#E6ECE9] rounded-3xl p-6 sm:p-8 shadow-soft space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E6ECE9]">
                 <div className="space-y-1">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#c6a26c]/20 text-[#174B3D] text-[10px] font-bold tracking-widest uppercase border border-[#c6a26c]/40">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D99B26]/20 text-primary text-[10px] font-bold tracking-widest uppercase border border-[#D99B26]/40">
                     <PackageCheck className="w-3.5 h-3.5" />
                     <span>
                       {order.status === "in_transit" ||
@@ -325,7 +326,7 @@ export default function TrackingDetailPage({
                         : "Seguimiento Oficial Apolena · Código de Orden"}
                     </span>
                   </div>
-                  <h1 className="font-mono text-2xl sm:text-3xl font-extrabold text-[#174B3D]">
+                  <h1 className="font-mono text-2xl sm:text-3xl font-extrabold text-[#111816]">
                     {order.status === "in_transit" ||
                     order.status === "delivered" ||
                     order.status === "completed"
@@ -342,7 +343,7 @@ export default function TrackingDetailPage({
 
                 <div className="text-left sm:text-right text-xs">
                   <span className="text-stone-500 block">Destinatario:</span>
-                  <strong className="text-[#174B3D] text-sm">
+                  <strong className="text-primary text-sm">
                     {order.shipping?.name}
                   </strong>
                   <p className="text-stone-500">
@@ -365,6 +366,7 @@ export default function TrackingDetailPage({
                 shippedAt={order.shipped_at}
                 deliveredAt={order.delivered_at}
                 completedAt={order.completed_at}
+                productFulfillmentMode={resolveOrderFulfillmentMode(order)}
               />
 
               <OrderItemsProgressList
@@ -384,16 +386,16 @@ export default function TrackingDetailPage({
               order.status === "delivered" ||
               order.status === "completed" ? (
                 order.packages?.[0]?.courier && (
-                  <div className="pt-4 border-t border-[#E8DEC8] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div className="pt-4 border-t border-[#E6ECE9] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                     <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-xl bg-[#174B3D]/10 text-[#174B3D] flex items-center justify-center shrink-0">
-                        <Truck className="w-4 h-4 text-[#174B3D]" />
+                      <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                        <Truck className="w-4 h-4 text-primary" />
                       </div>
                       <div>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#94713F] block">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#B87D14] block">
                           Operador de Despacho
                         </span>
-                        <strong className="text-sm text-[#174B3D]">
+                        <strong className="text-sm text-primary">
                           {order.packages[0].courier}
                         </strong>
                         {order.packages[0].tracking_number && (
@@ -411,19 +413,19 @@ export default function TrackingDetailPage({
                           href={order.packages[0].tracking_url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white text-[11px] font-bold shadow-xs transition-all"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-primary hover:bg-primary-600 text-white text-[11px] font-bold shadow-xs transition-all"
                         >
                           <span>Rastrear en Courier</span>
-                          <ExternalLink className="w-3 h-3 text-[#c6a26c]" />
+                          <ExternalLink className="w-3 h-3 text-[#D99B26]" />
                         </a>
                       )}
                       {order.packages[0].carrier_phone && (
-                        <span className="text-[11px] text-stone-600 bg-white px-3 py-1.5 rounded-full border border-[#E8DEC8]">
+                        <span className="text-[11px] text-stone-600 bg-white px-3 py-1.5 rounded-full border border-[#E6ECE9]">
                           Contacto: {order.packages[0].carrier_phone}
                         </span>
                       )}
                       {order.packages[0].estimated_delivery && (
-                        <span className="text-[11px] text-[#174B3D] bg-white px-3 py-1.5 rounded-full border border-[#E8DEC8] font-medium">
+                        <span className="text-[11px] text-primary bg-white px-3 py-1.5 rounded-full border border-[#E6ECE9] font-medium">
                           Entrega estimada:{" "}
                           {new Date(
                             order.packages[0].estimated_delivery,
@@ -438,7 +440,7 @@ export default function TrackingDetailPage({
                 )
               ) : (
                 order.status !== "cancelled" && (
-                  <div className="pt-4 border-t border-[#E8DEC8] flex items-center gap-3 text-xs">
+                  <div className="pt-4 border-t border-[#E6ECE9] flex items-center gap-3 text-xs">
                     <div className="w-9 h-9 rounded-xl bg-stone-100 text-stone-400 flex items-center justify-center shrink-0">
                       <Truck className="w-4 h-4" />
                     </div>
@@ -459,9 +461,9 @@ export default function TrackingDetailPage({
 
             {/* Payment & Delivery Details (Product cards live in OrderItemsProgressList above) */}
             <div className="grid grid-cols-1 gap-6">
-              <div className="bg-white border border-[#E8DEC8] rounded-3xl p-6 shadow-soft space-y-3 text-xs">
-                <div className="flex items-center gap-2 font-bold text-[#174B3D]">
-                  <CreditCard className="w-4 h-4 text-[#c6a26c]" />
+              <div className="bg-white border border-[#E6ECE9] rounded-3xl p-6 shadow-soft space-y-3 text-xs">
+                <div className="flex items-center gap-2 font-bold text-primary">
+                  <CreditCard className="w-4 h-4 text-[#D99B26]" />
                   <span>
                     {order.remaining_amount > 0
                       ? "Estado de Pagos (Modalidad 50% / 50%)"
@@ -472,14 +474,14 @@ export default function TrackingDetailPage({
                   <>
                     <div className="flex justify-between text-stone-600">
                       <span>1er 50% (Adelanto de Inicio):</span>
-                      <span className="font-semibold text-[#174B3D]">
+                      <span className="font-semibold text-primary">
                         S/ {order.advance_amount.toFixed(2)} (
                         {getPaymentMethodDisplayLabel(order.payment_method)})
                       </span>
                     </div>
                     <div className="flex justify-between text-stone-600">
                       <span>2do 50% (Contraentrega al recibir):</span>
-                      <span className="font-semibold text-[#141414]">
+                      <span className="font-semibold text-[#111816]">
                         S/ {order.remaining_amount.toFixed(2)} ·{" "}
                         {order.payment_status === "paid_full"
                           ? "Pagado (Exitoso)"
@@ -500,7 +502,7 @@ export default function TrackingDetailPage({
                           Pago Total (
                           {getPaymentMethodDisplayLabel(order.payment_method)}):
                         </span>
-                        <span className="font-semibold text-[#174B3D]">
+                        <span className="font-semibold text-primary">
                           {formatMoney(displayAmount, txCurrency)} ·{" "}
                           {order.payment_status === "paid_full"
                             ? "Verificado (100%)"
@@ -519,10 +521,10 @@ export default function TrackingDetailPage({
                     order.shipping,
                   );
                   return (
-                    <div className="pt-2 border-t border-[#E8DEC8] space-y-1.5 text-stone-500">
+                    <div className="pt-2 border-t border-[#E6ECE9] space-y-1.5 text-stone-500">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
-                          <MapPin className="w-3.5 h-3.5 flex-shrink-0 text-[#174B3D]" />
+                          <MapPin className="w-3.5 h-3.5 flex-shrink-0 text-primary" />
                           <span className="truncate">
                             Entrega en: {order.shipping?.address},{" "}
                             {order.shipping?.district}
@@ -533,9 +535,9 @@ export default function TrackingDetailPage({
                             href={parsedLoc.pin.googleMapsUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#174B3D]/10 hover:bg-[#174B3D]/20 text-[#174B3D] font-bold text-[10px] shrink-0 transition-colors"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-primary/10 hover:bg-primary/20 text-primary font-bold text-[10px] shrink-0 transition-colors"
                           >
-                            <MapPin className="w-3 h-3 text-[#c6a26c]" />
+                            <MapPin className="w-3 h-3 text-[#D99B26]" />
                             <span>Ver Pin GPS</span>
                             <ExternalLink className="w-2.5 h-2.5" />
                           </a>
@@ -553,7 +555,7 @@ export default function TrackingDetailPage({
             </div>
 
             {/* Assistance Banner */}
-            <div className="p-4 rounded-2xl bg-white border border-[#E8DEC8] shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs text-stone-600">
+            <div className="p-4 rounded-2xl bg-white border border-[#E6ECE9] shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs text-stone-600">
               <p>
                 ¿Deseas coordinar un cambio en tu entrega o consultar el horario
                 del repartidor?
@@ -562,9 +564,9 @@ export default function TrackingDetailPage({
                 href="https://wa.me/51993920853?text=Hola%20Apolena%2C%20tengo%20una%20consulta%20sobre%20mi%20orden"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 font-bold text-[#174B3D] hover:underline"
+                className="inline-flex items-center gap-1.5 font-bold text-primary hover:underline"
               >
-                <MessageCircle className="w-4 h-4 text-[#c6a26c]" />
+                <MessageCircle className="w-4 h-4 text-[#D99B26]" />
                 <span>Atención por WhatsApp</span>
               </a>
             </div>
@@ -580,15 +582,15 @@ export default function TrackingDetailPage({
             aria-modal="true"
           >
             <div
-              className="relative w-full max-w-lg rounded-3xl bg-[#FFFBF2] border border-[#E8DEC8] shadow-2xl p-4 sm:p-5 space-y-4"
+              className="relative w-full max-w-lg rounded-3xl bg-white border border-[#E6ECE9] shadow-2xl p-4 sm:p-5 space-y-4"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#94713F] block">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#B87D14] block">
                     Muestra protegida con marca de agua
                   </span>
-                  <h4 className="font-serif text-base sm:text-lg font-bold text-[#174B3D] truncate">
+                  <h4 className="font-serif text-base sm:text-lg font-bold text-[#111816] truncate">
                     {previewModalItem.customizations?.theme_name ||
                       "Retrato Personalizado"}{" "}
                     · {order.order_code}
@@ -598,13 +600,13 @@ export default function TrackingDetailPage({
                   type="button"
                   onClick={() => setPreviewModalItem(null)}
                   aria-label="Cerrar vista previa"
-                  className="p-2 rounded-full bg-white border border-[#E8DEC8] text-stone-500 hover:text-stone-900 transition-colors shrink-0"
+                  className="p-2 rounded-full bg-white border border-[#E6ECE9] text-stone-500 hover:text-stone-900 transition-colors shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="rounded-2xl overflow-hidden bg-stone-900 border border-[#E8DEC8] max-h-[65vh] flex items-center justify-center">
+              <div className="rounded-2xl overflow-hidden bg-stone-900 border border-[#E6ECE9] max-h-[65vh] flex items-center justify-center">
                 <div className="relative inline-block max-w-full">
                   <img
                     src={
@@ -636,12 +638,12 @@ export default function TrackingDetailPage({
                     handleDownloadWatermarkedPreview(order, previewModalItem)
                   }
                   disabled={downloadingPreview}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#174B3D] hover:bg-[#134034] disabled:opacity-60 text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-60 text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
                 >
                   {downloadingPreview ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#c6a26c]" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#D99B26]" />
                   ) : (
-                    <Download className="w-3.5 h-3.5 text-[#c6a26c]" />
+                    <Download className="w-3.5 h-3.5 text-[#D99B26]" />
                   )}
                   <span>
                     {downloadingPreview
@@ -652,7 +654,7 @@ export default function TrackingDetailPage({
                 <button
                   type="button"
                   onClick={() => setPreviewModalItem(null)}
-                  className="px-4 py-2 rounded-full bg-white hover:bg-cream-100 border border-[#E8DEC8] text-stone-700 text-xs font-semibold transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-full bg-white hover:bg-cream-100 border border-[#E6ECE9] text-stone-700 text-xs font-semibold transition-colors cursor-pointer"
                 >
                   Cerrar
                 </button>

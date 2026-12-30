@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
 import { getSessionUser, isAdminRole } from "@/lib/auth";
 import {
   getCatalogCategories,
   updateCatalogCategoryMeta,
 } from "@/lib/db-service";
+import { revalidateStorefrontCatalog } from "@/lib/revalidate-storefront";
 
 export const dynamic = "force-dynamic";
 
@@ -58,10 +58,7 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    try {
-      revalidatePath("/");
-      revalidatePath("/products");
-    } catch {}
+    revalidateStorefrontCatalog();
 
     return NextResponse.json({ success: true, category: updated });
   } catch (err: any) {

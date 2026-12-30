@@ -106,11 +106,11 @@ function buildLeadWhatsappRecoveryUrl(lead: LeadJourneyItem): string | null {
   const subject =
     lead.productType === "fotolienzo"
       ? "tu Fotolienzo personalizado"
-      : lead.productType === "retrato_lapiz"
-        ? `tu Retrato a Lápiz${lead.petName ? ` de ${lead.petName}` : ""}`
-        : lead.productType === "cuadros_duo"
-          ? `tu Cuadro Dúo "${lead.styleName}"${lead.petName ? ` de ${lead.petName}` : ""}`
-          : `tu retrato "${lead.styleName}"${lead.petName ? ` de ${lead.petName}` : ""}`;
+      : lead.productType === "retratos_artisticos"
+        ? `tu retrato "${lead.styleName}"${lead.petName ? ` de ${lead.petName}` : ""}`
+        : lead.productType === "mixto"
+          ? "tu carrito personalizado"
+          : `tu ${lead.productLabel || "producto"} "${lead.styleName}"${lead.petName ? ` de ${lead.petName}` : ""}`;
 
   const stagePrompt =
     lead.stage === "in_checkout"
@@ -159,7 +159,7 @@ function LeadPreviewThumb({
   const activeSrc = candidates[urlIndex] || null;
 
   return (
-    <div className="w-14 h-16 rounded-xl overflow-hidden bg-[#FAF5EB] border border-[#E8DEC8] shrink-0 flex items-center justify-center">
+    <div className="w-14 h-16 rounded-xl overflow-hidden bg-[#F6F8F7] border border-[#E6ECE9] shrink-0 flex items-center justify-center">
       {activeSrc ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -190,6 +190,7 @@ export function AdminAbandonedCartsPanel({
   const [stageFilter, setStageFilter] = useState<"all" | LeadJourneyStage>(
     "all",
   );
+  const [productFilter, setProductFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [sendingId, setSendingId] = useState<string | null>(null);
@@ -234,11 +235,44 @@ export function AdminAbandonedCartsPanel({
     void loadData(range, includeAdmins);
   }, [range, includeAdmins, loadData]);
 
+  const productFilterOptions = useMemo(() => {
+    const leads = data?.leads || [];
+    const counts = new Map<string, { label: string; count: number }>();
+    counts.set("retratos_artisticos", {
+      label: "Retratos Artísticos",
+      count: 0,
+    });
+    counts.set("fotolienzo", { label: "Fotolienzo", count: 0 });
+    for (const lead of leads) {
+      const key = lead.productType || "retratos_artisticos";
+      const existing = counts.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        counts.set(key, {
+          label: lead.productLabel || key,
+          count: 1,
+        });
+      }
+    }
+    return [
+      { id: "all", label: "Todos los productos", count: leads.length },
+      ...Array.from(counts.entries()).map(([id, info]) => ({
+        id,
+        label: info.label,
+        count: info.count,
+      })),
+    ];
+  }, [data]);
+
   const filteredLeads = useMemo(() => {
     const leads = data?.leads || [];
     const q = searchQuery.trim().toLowerCase();
     return leads.filter((lead) => {
       if (stageFilter !== "all" && lead.stage !== stageFilter) return false;
+      if (productFilter !== "all" && lead.productType !== productFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         lead.email.toLowerCase().includes(q) ||
@@ -246,10 +280,12 @@ export function AdminAbandonedCartsPanel({
         (lead.name || "").toLowerCase().includes(q) ||
         (lead.phone || "").toLowerCase().includes(q) ||
         (lead.petName || "").toLowerCase().includes(q) ||
+        (lead.productLabel || "").toLowerCase().includes(q) ||
+        (lead.variantSummary || "").toLowerCase().includes(q) ||
         lead.styleName.toLowerCase().includes(q)
       );
     });
-  }, [data, stageFilter, searchQuery]);
+  }, [data, stageFilter, productFilter, searchQuery]);
 
   const handleCopyResumeUrl = (lead: LeadJourneyItem) => {
     try {
@@ -325,7 +361,7 @@ export function AdminAbandonedCartsPanel({
     <div className="space-y-6">
       {/* Barra superior: periodo + actualizar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 p-1 rounded-full bg-white border border-[#E8DEC8] shadow-2xs">
+        <div className="inline-flex items-center gap-1 p-1 rounded-full bg-white border border-[#E6ECE9] shadow-2xs">
           {RANGE_OPTIONS.map((opt) => (
             <button
               key={opt.key}
@@ -333,7 +369,7 @@ export function AdminAbandonedCartsPanel({
               onClick={() => setRange(opt.key)}
               className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
                 range === opt.key
-                  ? "bg-[#174B3D] text-white shadow-xs"
+                  ? "bg-primary text-white shadow-xs"
                   : "text-stone-600 hover:text-stone-900"
               }`}
             >
@@ -343,12 +379,12 @@ export function AdminAbandonedCartsPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-[#E8DEC8] text-[11px] font-semibold text-stone-700 cursor-pointer select-none">
+          <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-[#E6ECE9] text-[11px] font-semibold text-stone-700 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={includeAdmins}
               onChange={(e) => setIncludeAdmins(e.target.checked)}
-              className="rounded border-stone-300 text-[#174B3D] focus:ring-[#174B3D]"
+              className="rounded border-stone-300 text-primary focus:ring-primary"
             />
             <span>Incluir pruebas admin</span>
           </label>
@@ -360,7 +396,7 @@ export function AdminAbandonedCartsPanel({
               setCronRefreshKey((k) => k + 1);
             }}
             disabled={isLoading}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white border border-[#E8DEC8] text-xs font-semibold text-stone-700 hover:bg-stone-50 transition-colors cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white border border-[#E6ECE9] text-xs font-semibold text-stone-700 hover:bg-stone-50 transition-colors cursor-pointer disabled:opacity-60"
           >
             <RefreshCw
               className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`}
@@ -398,10 +434,10 @@ export function AdminAbandonedCartsPanel({
 
       {/* KPIs del Embudo */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#E8DEC8] rounded-3xl p-5 shadow-2xs">
+        <div className="bg-white border border-[#E6ECE9] rounded-3xl p-5 shadow-2xs">
           <div className="flex items-center justify-between text-stone-500 text-xs font-semibold">
-            <span>Retratos Generados</span>
-            <Sparkles className="w-4 h-4 text-[#174B3D]" />
+            <span>Vistas Previas IA</span>
+            <Sparkles className="w-4 h-4 text-primary" />
           </div>
           <p className="mt-2 font-serif text-3xl font-bold text-stone-900">
             {isLoading && !funnel ? "—" : funnel?.totalPortraitsGenerated ?? 0}
@@ -413,7 +449,7 @@ export function AdminAbandonedCartsPanel({
           </p>
         </div>
 
-        <div className="bg-white border border-[#E8DEC8] rounded-3xl p-5 shadow-2xs">
+        <div className="bg-white border border-[#E6ECE9] rounded-3xl p-5 shadow-2xs">
           <div className="flex items-center justify-between text-amber-700 text-xs font-semibold">
             <span>En Carrito (pendientes)</span>
             <ShoppingCart className="w-4 h-4 text-amber-600" />
@@ -448,7 +484,7 @@ export function AdminAbandonedCartsPanel({
             <span>Compraron</span>
             <TrendingUp className="w-4 h-4 text-emerald-700" />
           </div>
-          <p className="mt-2 font-serif text-3xl font-bold text-[#174B3D]">
+          <p className="mt-2 font-serif text-3xl font-bold text-primary">
             {isLoading && !funnel ? "—" : funnel?.convertedCount ?? 0}
           </p>
           <p className="mt-1.5 text-[11px] text-emerald-700 font-medium">
@@ -460,7 +496,7 @@ export function AdminAbandonedCartsPanel({
       </div>
 
       {/* Filtros y búsqueda */}
-      <div className="bg-white border border-[#E8DEC8] rounded-3xl p-4 sm:p-5 shadow-2xs space-y-4">
+      <div className="bg-white border border-[#E6ECE9] rounded-3xl p-4 sm:p-5 shadow-2xs space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-md">
             <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -468,8 +504,8 @@ export function AdminAbandonedCartsPanel({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar por #ref, correo, WhatsApp, nombre, mascota o estilo..."
-              className="w-full pl-10 pr-4 py-2 rounded-full bg-[#FAF5EB]/70 border border-[#E8DEC8] text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-[#174B3D]"
+              placeholder="Buscar por #ref, correo, WhatsApp, nombre, mascota o producto..."
+              className="w-full pl-10 pr-4 py-2 rounded-full bg-[#F6F8F7]/70 border border-[#E6ECE9] text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-primary"
             />
           </div>
 
@@ -508,8 +544,8 @@ export function AdminAbandonedCartsPanel({
                 onClick={() => setStageFilter(chip.id)}
                 className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition-all cursor-pointer border ${
                   stageFilter === chip.id
-                    ? "bg-[#174B3D] text-white border-[#174B3D]"
-                    : "bg-white text-stone-600 border-[#E8DEC8] hover:border-stone-400"
+                    ? "bg-primary text-white border-primary"
+                    : "bg-white text-stone-600 border-[#E6ECE9] hover:border-stone-400"
                 }`}
               >
                 {chip.label}
@@ -518,11 +554,44 @@ export function AdminAbandonedCartsPanel({
           </div>
         </div>
 
+        {/* Filtro dinámico por tipo de producto (actuales y futuros) */}
+        <div className="pt-3 border-t border-[#E6ECE9] flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-stone-400 mr-1">
+            Producto:
+          </span>
+          {productFilterOptions.map((opt) => {
+            const isSelected = productFilter === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setProductFilter(opt.id)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer border ${
+                  isSelected
+                    ? "bg-[#111816] text-white border-[#111816]"
+                    : "bg-[#F6F8F7] text-stone-600 border-[#E6ECE9] hover:border-stone-300"
+                }`}
+              >
+                <span>{opt.label}</span>
+                <span
+                  className={`px-1.5 rounded-full text-[10px] font-bold ${
+                    isSelected
+                      ? "bg-white/20 text-white"
+                      : "bg-white text-stone-600 border border-[#E6ECE9]"
+                  }`}
+                >
+                  {opt.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
         {/* Lista de recorridos de usuarios */}
         {isLoading && !data ? (
           <div className="py-12 flex flex-col items-center justify-center gap-2 text-stone-500 text-xs">
-            <Loader2 className="w-5 h-5 animate-spin text-[#174B3D]" />
-            <span>Analizando carritos y retratos generados...</span>
+            <Loader2 className="w-5 h-5 animate-spin text-primary" />
+            <span>Analizando carritos y actividad del embudo...</span>
           </div>
         ) : filteredLeads.length === 0 ? (
           <div className="py-12 text-center text-xs text-stone-500">
@@ -565,16 +634,8 @@ export function AdminAbandonedCartsPanel({
                             #{lead.cartId.slice(0, 8).toUpperCase()}
                           </span>
                         )}
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#FAF5EB] border border-[#E8DEC8] text-[10px] font-semibold text-stone-700">
-                          {lead.productType === "fotolienzo"
-                            ? "Fotolienzo"
-                            : lead.productType === "cuadros_duo"
-                              ? "Cuadros Dúo"
-                              : lead.productType === "retrato_lapiz"
-                                ? "Retrato a Lápiz"
-                                : lead.productType === "mixto"
-                                  ? "Mixto"
-                                  : "Cuadros"}
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#F6F8F7] border border-[#E6ECE9] text-[10px] font-semibold text-stone-700">
+                          {lead.productLabel || "Retratos Artísticos"}
                         </span>
                         {lead.isGuest && (
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-stone-100 border border-stone-200 text-[10px] font-semibold text-stone-600">
@@ -618,6 +679,9 @@ export function AdminAbandonedCartsPanel({
                         )}
                         {lead.sizeLabel && <span>· {lead.sizeLabel}</span>}
                         {lead.frameLabel && <span>· {lead.frameLabel}</span>}
+                        {!lead.sizeLabel && lead.variantSummary && (
+                          <span>· {lead.variantSummary}</span>
+                        )}
                         {lead.portraitsGeneratedCount > 0 && (
                           <span className="text-stone-500">
                             · {lead.portraitsGeneratedCount}{" "}
@@ -627,7 +691,7 @@ export function AdminAbandonedCartsPanel({
                           </span>
                         )}
                         {lead.itemCount > 0 && (
-                          <span className="font-bold text-[#174B3D]">
+                          <span className="font-bold text-primary">
                             · S/ {lead.estimatedTotalPen.toFixed(0)} (
                             {lead.itemCount}{" "}
                             {lead.itemCount === 1 ? "ítem" : "ítems"})
@@ -692,7 +756,7 @@ export function AdminAbandonedCartsPanel({
                         <button
                           type="button"
                           onClick={() => handleCopyResumeUrl(lead)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-[#D9C7AE] text-stone-700 hover:bg-[#FAF5EB] text-[11px] font-bold transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-[#D1DBD6] text-stone-700 hover:bg-[#F6F8F7] text-[11px] font-bold transition-colors cursor-pointer"
                         >
                           {copiedId === lead.id ? (
                             <>
@@ -711,7 +775,7 @@ export function AdminAbandonedCartsPanel({
                           href={lead.resumeUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white border border-[#E8DEC8] text-stone-600 hover:text-stone-900 text-[11px] font-semibold transition-colors"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white border border-[#E6ECE9] text-stone-600 hover:text-stone-900 text-[11px] font-semibold transition-colors"
                           title="Abrir enlace de recuperación"
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
@@ -751,7 +815,7 @@ export function AdminAbandonedCartsPanel({
                             type="button"
                             onClick={() => void handleSendRecoveryEmail(lead)}
                             disabled={sendingId === lead.id}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] text-white text-[11px] font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-primary hover:bg-primary-600 text-white text-[11px] font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-60"
                           >
                             {sendingId === lead.id ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />

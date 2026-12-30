@@ -77,8 +77,9 @@ export const SEO_PRODUCT_SPECS: Record<SeoProductSlug, ProductSeoStaticSpec> = {
       "Convierte la fotografía de tu perro o gato en un cuadro personalizado con más de 30 estilos artísticos exclusivos (Realeza, Culturas Peruanas, Profesiones, Personajes y colecciones de temporada). Antes de pagar puedes ver y aprobar gratis tus propuestas reales en lienzo de algodón 100% a 300 DPI, tensado a mano en bastidor 3D o con marco de galería listo para colgar.",
     highlights: [
       "Vista previa gratuita antes de pagar: apruebas tu retrato antes de confirmar el pedido.",
+      "Sube de 1 hasta 4 fotografías claras desde tu celular para obtener el máximo parecido y detalle.",
       "Impresión Fine Art a 300 DPI sobre lienzo 100% algodón con bastidor de madera maciza (+5 cm de remangado artesanal).",
-      "Nombre opcional de tu mascota integrado con tipografía elegante en 4 tonos curados.",
+      "Nombre opcional en color blanco integrado sobre el lienzo sin costo adicional.",
       "Delivery incluido en Lima Metropolitana (3 a 5 días hábiles) y envíos seguros a todo el Perú (5 a 7 días hábiles).",
     ],
     images: [
@@ -91,12 +92,12 @@ export const SEO_PRODUCT_SPECS: Record<SeoProductSlug, ProductSeoStaticSpec> = {
         question:
           "¿Puedo ver cómo quedará el cuadro personalizado de mi mascota antes de pagar?",
         answer:
-          "Sí. En Apolena subes la foto de tu perro o gato, eliges el estilo que más te guste y recibes tu vista previa gratuita antes de realizar cualquier pago.",
+          "Sí. En Apolena subes tus fotos favoritas, eliges el estilo que más te guste y recibes tu vista previa gratuita antes de realizar cualquier pago.",
       },
       {
         question: "¿En qué material y medidas imprimen los cuadros personalizados?",
         answer:
-          "Imprimimos en lienzo canvas 100% algodón calidad Fine Art a 300 DPI, montado sobre bastidor 3D incluido o en marcos de galería opcionales (Negro, Blanco, Natural y Gold). Disponible en medidas desde 20 × 30 cm hasta 60 × 90 cm.",
+          "Imprimimos en lienzo canvas 100% algodón calidad Fine Art a 300 DPI, montado sobre bastidor 3D incluido o con marco de galería minimalista opcional. Disponible en medidas desde 20 × 30 cm hasta 60 × 90 cm.",
       },
       {
         question: "¿Cuánto demora el envío en Lima y a provincias del Perú?",
@@ -106,7 +107,7 @@ export const SEO_PRODUCT_SPECS: Record<SeoProductSlug, ProductSeoStaticSpec> = {
       {
         question: "¿Qué medios de pago aceptan para pedir mi cuadro?",
         answer:
-          "Puedes pagar online con tarjetas de crédito o débito (incluyendo cuotas sin intereses) y Yape mediante Culqi, o coordinar Plin y transferencia bancaria directamente por WhatsApp.",
+          "Puedes pagar online con tarjetas Visa, Mastercard, American Express, Diners Club o Yape, o coordinar Plin y transferencia bancaria directamente por WhatsApp.",
       },
     ],
   },
@@ -124,9 +125,9 @@ export const SEO_PRODUCT_SPECS: Record<SeoProductSlug, ProductSeoStaticSpec> = {
     intro:
       "Diseñado especialmente para hogares con dos perros, dos gatos o perro y gato juntos. Puedes subir dos fotografías separadas o una sola foto grupal, elegir qué mascota va a la izquierda y cuál a la derecha, ajustar el encuadre y ver gratis tus propuestas antes de ordenar tu cuadro impreso en lienzo Fine Art a 300 DPI en Perú.",
     highlights: [
-      "Admite 2 fotos por separado (con intercambio Izquierda ↔ Derecha) o 1 foto grupal donde salgan ambas mascotas.",
-      "Colecciones exclusivas pensadas para dúos: Dinastía Inca, Coraje Andino, Policía Halcones, Universitario, Alianza, Magos, Dúo Galáctico y más.",
-      "Lienzo 100% algodón 300 DPI con bastidor 3D incluido o marcos de galería (Negro, Blanco, Natural y Gold).",
+      "Sube de 1 hasta 4 fotos (individuales o grupales) para retratar a tus mascotas juntas en una sola composición.",
+      "Colecciones exclusivas pensadas para dúos: Dinastía Inca, Coraje Andino, Policía Halcones, Universitario, Alianza, Magos y más.",
+      "Lienzo 100% algodón 300 DPI con bastidor 3D incluido o marco de galería minimalista opcional.",
       "Delivery incluido en Lima Metropolitana y envíos protegidos a todas las provincias del Perú.",
     ],
     images: [
@@ -201,7 +202,7 @@ export const SEO_PRODUCT_SPECS: Record<SeoProductSlug, ProductSeoStaticSpec> = {
       {
         question: "¿En qué acabados viene el Retrato a Lápiz?",
         answer:
-          "Puedes pedirlo en Bastidor 3D incluido (listo para colgar) o elevar su presentación con Marcos de Galería en madera Negro, Blanco, Natural o Gold.",
+          "Puedes pedirlo en Bastidor 3D incluido (listo para colgar) o elevar su presentación con marco de galería minimalista opcional.",
       },
     ],
   },
@@ -217,16 +218,17 @@ export const SEO_PRODUCT_SPECS: Record<SeoProductSlug, ProductSeoStaticSpec> = {
     shortTitle: "Fotolienzo Personalizado",
     eyebrow: "Detalles del producto · Tu foto real en calidad Fine Art",
     intro:
-      "Imprime tu fotografía real favorita —de tu mascota sola o contigo y tu familia— directamente en lienzo 100% algodón calidad Fine Art a 300 DPI. Nuestro estudio detecta automáticamente si tu foto es vertical, horizontal o cuadrada, te permite ajustar el encuadre exacto y ver cómo luce a escala real en pared antes de ordenar.",
+      "Imprime tu fotografía real favorita —de tu mascota sola, contigo, en pareja o con tu familia— directamente en lienzo 100% algodón calidad Fine Art a 300 DPI. Detectamos automáticamente si tu foto es vertical, horizontal o cuadrada, te permitimos ajustar el encuadre exacto y ver cómo luce a escala real en sala antes de ordenar.",
     highlights: [
-      "Conserva tu fotografía original intacta en alta definición (hasta 4096 px) sobre lienzo Fine Art 300 DPI.",
-      "Adaptación automática vertical, horizontal o cuadrada con control interactivo de encuadre y semáforo de resolución.",
-      "Bastidor de madera maciza estilo 3D incluido (sin bordes blancos) o marcos de galería Negro, Blanco, Natural y Gold.",
+      "Conserva tu fotografía original intacta en alta definición (hasta 4800 px) sobre lienzo Fine Art 300 DPI.",
+      "Adaptación automática vertical, horizontal o cuadrada con control interactivo de encuadre y Vista en Sala a escala real.",
+      "Bastidor de madera maciza estilo 3D incluido (sin bordes blancos) o marco de galería minimalista opcional.",
+      "Nombre opcional en color blanco integrado sobre el lienzo sin costo adicional.",
       "Delivery incluido en Lima Metropolitana (3 a 5 días hábiles) y envíos nacionales a todo el Perú.",
     ],
     images: [
+      "/images/fotolienzo/fotolienzo-home.webp",
       "/images/fotolienzo/bastidor-3d.jpg",
-      "/images/fotolienzo/marco-gold.jpg",
       "/images/services/fotolienzo.jpg",
     ],
     fallbackSizes: pickDefaultActiveSizes(PRINT_PRESETS),
@@ -235,18 +237,18 @@ export const SEO_PRODUCT_SPECS: Record<SeoProductSlug, ProductSeoStaticSpec> = {
         question:
           "¿Mi foto pierde calidad o se recorta mal al imprimirla en Fotolienzo?",
         answer:
-          "No. Al subir tu foto verificamos la resolución para cada medida y te mostramos el encuadre exacto WYSIWYG (vertical, horizontal o cuadrado) para que veas exactamente qué saldrá impreso antes de pagar.",
+          "No. Al subir tu foto validamos automáticamente que cuente con alta nitidez para impresión a 300 DPI y te mostramos el encuadre exacto (vertical, horizontal o cuadrado) y la Vista en Sala antes de ordenar.",
       },
       {
         question:
           "¿Puedo imprimir en Fotolienzo una foto donde salga yo junto a mi mascota o mi familia?",
         answer:
-          "Sí. Fotolienzo imprime tal cual tu fotografía favorita, ya sea solo de tu mascota o un recuerdo especial junto a ti, tu pareja o tu familia.",
+          "Sí. Fotolienzo imprime tal cual tu fotografía favorita sin alterarla, ya sea solo de tu mascota o un recuerdo especial junto a ti, tu pareja o tu familia.",
       },
       {
         question: "¿Qué diferencia hay entre Bastidor 3D y Marco de Galería?",
         answer:
-          "El Bastidor 3D (incluido en el precio) tensa el lienzo sobre madera maciza con continuidad en los bordes listo para colgar. Los Marcos de Galería (Negro, Blanco, Natural o Gold) añaden un marco exterior elegante de acabado artesanal.",
+          "El Bastidor 3D (incluido en el precio) tensa el lienzo sobre madera maciza con continuidad en los bordes listo para colgar. El Marco de Galería añade un borde exterior minimalista de acabado artesanal.",
       },
       {
         question: "¿Cuál es el tiempo de entrega del Fotolienzo en Perú?",
@@ -362,7 +364,10 @@ export function buildResolvedProductSeoData(
 ): ResolvedProductSeoData {
   const spec = SEO_PRODUCT_SPECS[slug];
   const baseUrl = resolveAppUrl();
-  const canonicalUrl = `${baseUrl}/products/${slug}`;
+  const canonicalUrl =
+    slug === "fotolienzo"
+      ? `${baseUrl}/productos/fotolienzo`
+      : `${baseUrl}/products/${slug}`;
 
   const cfg = product?.customization_config;
   const rawSizes =

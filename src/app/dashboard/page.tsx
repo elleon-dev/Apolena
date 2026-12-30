@@ -16,6 +16,10 @@ import { AdminDesignMetaFields } from "@/components/admin/AdminDesignMetaFields"
 import { AdminDesignTestModal } from "@/components/admin/AdminDesignTestModal";
 import { AdminOptionGroupsPanel } from "@/components/admin/catalog/AdminOptionGroupsPanel";
 import {
+  AdminPortraitCategoriesSection,
+  type PortraitCategoryItem,
+} from "@/components/AdminPortraitCategoriesSection";
+import {
   getArtTechniqueOption,
   getSubjectModeOption,
   resolveTemplateMeta,
@@ -58,9 +62,11 @@ import { resolveOrderProductEntry } from "@/components/admin/orders/orderProduct
 import {
   getAllOrderItems,
   getOrderConsolidationProgress,
+  getOrderProductGroupKeys,
+  getOrderProductGroupLabel,
+  getOrderProductMeta,
   getOrderProductType,
-  getOrderProductTypes,
-  ORDER_PRODUCT_META,
+  resolveOrderFulfillmentMode,
   type OrderPackageItem,
 } from "@/components/admin/orders/types";
 import { OrderProductBadge } from "@/components/admin/orders/shared/OrderProductBadge";
@@ -311,26 +317,29 @@ export default function AdminDashboardPage() {
   const [isRetryingEmails, setIsRetryingEmails] = useState(false);
   const [retryingEmailId, setRetryingEmailId] = useState<string | null>(null);
   const [products, setProducts] = useState<ProductRecord[]>([]);
+  const [portraitCategories, setPortraitCategories] = useState<
+    PortraitCategoryItem[]
+  >([]);
   const [settings, setSettings] = useState<PlatformSettingsMap | null>(null);
 
   // Dynamic Cuadros Personalizados Configurator State
   const [cuadrosSection, setCuadrosSection] = useState<
-    "characters" | "categories" | "frames" | "sizes" | "finishes"
+    | "characters"
+    | "portrait_categories"
+    | "categories"
+    | "frames"
+    | "sizes"
+    | "finishes"
   >("characters");
   const [couponsSubTab, setCouponsSubTab] = useState<"coupons" | "discounts">(
     "coupons",
   );
   const [adminCharCategoryFilter, setAdminCharCategoryFilter] =
     useState<string>("Todos");
-  const [adminCharSubjectFilter, setAdminCharSubjectFilter] = useState<
-    | "all"
-    | "dogs"
-    | "cats"
-    | "multi_pets"
-    | "man_pet"
-    | "woman_pet"
-    | "couple_pet"
-  >("all");
+  const [adminCharSubjectFilter, setAdminCharSubjectFilter] =
+    useState<string>("all");
+  const [adminCharSubcategoryFilter, setAdminCharSubcategoryFilter] =
+    useState<string>("all");
   const [adminCharStatusFilter, setAdminCharStatusFilter] = useState<
     "all" | "active" | "hidden"
   >("all");
@@ -440,9 +449,8 @@ export default function AdminDashboardPage() {
   const [orderSearch, setOrderSearch] = useState("");
   const [orderStatusFilter, setOrderStatusFilter] =
     useState<OrderDashboardStatusFilter>("priority_all");
-  const [orderProductTypeFilter, setOrderProductTypeFilter] = useState<
-    "all" | ProductType
-  >("all");
+  const [orderProductTypeFilter, setOrderProductTypeFilter] =
+    useState<string>("all");
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [supplierModalOrder, setSupplierModalOrder] =
     useState<OrderRecord | null>(null);
@@ -802,7 +810,7 @@ export default function AdminDashboardPage() {
     onNewOrders: (added) => {
       if (added.length === 1) {
         const o = added[0];
-        const ptLabel = ORDER_PRODUCT_META[getOrderProductType(o)].shortLabel;
+        const ptLabel = getOrderProductMeta(getOrderProductType(o)).shortLabel;
         showToast(
           "success",
           `Nueva orden recibida: ${o.order_code} (${ptLabel}) · S/ ${o.total_amount.toFixed(2)}`,
@@ -939,9 +947,16 @@ export default function AdminDashboardPage() {
     if (!force && loadedModules.products) return;
     setLoadingModule("products");
     try {
-      const res = await fetch("/api/admin/orders?scope=products", {
-        cache: "no-store",
-      });
+      const [res, catRes] = await Promise.all([
+        fetch("/api/admin/orders?scope=products", { cache: "no-store" }),
+        fetch("/api/admin/portrait-categories", { cache: "no-store" }),
+      ]);
+      if (catRes.ok) {
+        const catData = await catRes.json();
+        if (Array.isArray(catData.categories)) {
+          setPortraitCategories(catData.categories);
+        }
+      }
       if (!res.ok) return;
       const data = await res.json();
       const nextProducts = Array.isArray(data.products) ? data.products : [];
@@ -1155,6 +1170,8 @@ export default function AdminDashboardPage() {
       void loadUsersModule();
     } else if (
       activeTab === "cuadros" ||
+      activeTab === "categories" ||
+      activeTab === "collections" ||
       activeTab === "cuadros_duo" ||
       activeTab === "fotolienzo" ||
       activeTab === "retrato_lapiz" ||
@@ -1316,33 +1333,69 @@ export default function AdminDashboardPage() {
     });
   }, [orders]);
 
-  const orderProductCounts = useMemo(() => {
-    let cuadros_personalizados = 0;
-    let cuadros_duo = 0;
-    let retrato_lapiz = 0;
-    let fotolienzo = 0;
-    for (const order of orders) {
-      const types = getOrderProductTypes(order);
-      if (types.includes("fotolienzo")) fotolienzo += 1;
-      if (types.includes("cuadros_duo")) cuadros_duo += 1;
-      if (types.includes("retrato_lapiz")) retrato_lapiz += 1;
-      if (types.includes("cuadros_personalizados")) cuadros_personalizados += 1;
+  const matchesOrderProductGroup = useCallback(
+    (order: OrderRecord, filter: string): boolean => {
+      if (filter === "all") return true;
+      const groupKeys = getOrderProductGroupKeys(order);
+      return groupKeys.includes(filter);
+    },
+    [],
+  );
+
+  const orderProductFilterOptions = useMemo(() => {
+    const counts = new Map<string, { label: string; count: number }>();
+    counts.set("retratos_artisticos", {
+      label: "Retratos Artísticos",
+      count: 0,
+    });
+    counts.set("fotolienzo", { label: "Fotolienzo", count: 0 });
+
+    // Incluir dinámicamente cualquier producto futuro activo distinto a wall_art_canvas
+    for (const prod of products) {
+      if (isWallArtCanvasProduct(prod)) continue;
+      const key = String(prod.product_type || prod.category || prod.slug)
+        .trim()
+        .toLowerCase()
+        .replace(/-/g, "_");
+      if (key && !counts.has(key)) {
+        counts.set(key, {
+          label: prod.title || getOrderProductGroupLabel(key),
+          count: 0,
+        });
+      }
     }
-    return {
-      all: orders.length,
-      cuadros_personalizados,
-      cuadros_duo,
-      retrato_lapiz,
-      fotolienzo,
-    };
-  }, [orders]);
+
+    for (const order of orders) {
+      const groupKeys = getOrderProductGroupKeys(order);
+      for (const gk of groupKeys) {
+        const existing = counts.get(gk);
+        if (existing) {
+          existing.count += 1;
+        } else {
+          counts.set(gk, {
+            label: getOrderProductGroupLabel(gk),
+            count: 1,
+          });
+        }
+      }
+    }
+
+    return [
+      { id: "all", label: "Todos los productos", count: orders.length },
+      ...Array.from(counts.entries()).map(([id, info]) => ({
+        id,
+        label: info.label,
+        count: info.count,
+      })),
+    ];
+  }, [orders, products]);
 
   const scopedStatusCounts = useMemo(() => {
     const scoped =
       orderProductTypeFilter === "all"
         ? orders
         : orders.filter((o) =>
-            getOrderProductTypes(o).includes(orderProductTypeFilter),
+            matchesOrderProductGroup(o, orderProductTypeFilter),
           );
     const scopedMetrics = computeOrderDashboardMetrics(scoped);
     return {
@@ -1353,14 +1406,11 @@ export default function AdminDashboardPage() {
       delivered: scopedMetrics.delivered,
       cancelled: scopedMetrics.cancelled,
     };
-  }, [orders, orderProductTypeFilter]);
+  }, [orders, orderProductTypeFilter, matchesOrderProductGroup]);
 
   const filteredOrders = useMemo(() => {
     return prioritizedOrders.filter((order) => {
-      if (
-        orderProductTypeFilter !== "all" &&
-        !getOrderProductTypes(order).includes(orderProductTypeFilter)
-      ) {
+      if (!matchesOrderProductGroup(order, orderProductTypeFilter)) {
         return false;
       }
 
@@ -1372,7 +1422,7 @@ export default function AdminDashboardPage() {
       if (!q) return true;
 
       const item = order.packages?.[0]?.items?.[0];
-      const productLabel = ORDER_PRODUCT_META[getOrderProductType(order)].label;
+      const productLabel = getOrderProductMeta(getOrderProductType(order)).label;
 
       return (
         order.tracking_id.toLowerCase().includes(q) ||
@@ -1628,11 +1678,16 @@ export default function AdminDashboardPage() {
           ...(wallArtProduct?.customization_config?.characters || []),
           ...(duoProduct?.customization_config?.characters || []),
         ];
-    const uniqueChars = rawMergedChars.filter((c) => {
-      if (!c.id || seenCharIds.has(c.id)) return false;
-      seenCharIds.add(c.id);
-      return true;
-    });
+    const uniqueChars = rawMergedChars
+      .filter((c) => {
+        if (!c.id || seenCharIds.has(c.id)) return false;
+        seenCharIds.add(c.id);
+        return true;
+      })
+      .sort(
+        (a, b) =>
+          (a.catalogPosition ?? 9999) - (b.catalogPosition ?? 9999),
+      );
 
     const seenFrameIds = new Set<string>();
     const uniqueFrames = (raw.frames || []).filter((f) => {
@@ -2090,37 +2145,6 @@ export default function AdminDashboardPage() {
       status: charForm.isAvailable === false ? "draft" : "published",
     };
 
-    const isDuoTarget =
-      isDuoCatalogCharacter(characterRecord) ||
-      (existingEditingChar ? isDuoCatalogCharacter(existingEditingChar) : false);
-
-    if (isDuoTarget && duoProduct) {
-      const existingDuoChars =
-        duoProduct.customization_config?.characters || [];
-      const nextDuoChars = editingCharacterId
-        ? existingDuoChars.map((c) =>
-            c.id === editingCharacterId ? characterRecord : c,
-          )
-        : [
-            characterRecord,
-            ...existingDuoChars.filter((c) => c.id !== characterRecord.id),
-          ];
-      const ok = await persistWallArtConfig(
-        {
-          ...duoProduct.customization_config,
-          characters: nextDuoChars,
-        },
-        editingCharacterId
-          ? `Diseño "${characterRecord.name}" actualizado.`
-          : `Diseño "${characterRecord.name}" agregado al catálogo.`,
-        duoProduct,
-      );
-      if (ok) {
-        setShowCharacterModal(false);
-      }
-      return;
-    }
-
     setIsSavingCuadros(true);
     try {
       const res = await fetch("/api/admin/settings", {
@@ -2138,7 +2162,9 @@ export default function AdminDashboardPage() {
         if (Array.isArray(data.products) && data.products.length > 0) {
           setProducts(data.products);
         } else {
-          const targetId = wallArtProduct?.id;
+          const targetId = isDuoCatalogCharacter(savedChar)
+            ? duoProduct?.id || wallArtProduct?.id
+            : wallArtProduct?.id;
           setProducts((prev) =>
             prev.map((p) => {
               if (p.id !== targetId) return p;
@@ -2168,11 +2194,11 @@ export default function AdminDashboardPage() {
       } else {
         showToast(
           "error",
-          data.error || "No se pudo guardar el personaje.",
+          data.error || "No se pudo guardar el diseño.",
         );
       }
     } catch {
-      showToast("error", "Error de conexión al guardar el personaje.");
+      showToast("error", "Error de conexión al guardar el diseño.");
     } finally {
       setIsSavingCuadros(false);
     }
@@ -2199,19 +2225,30 @@ export default function AdminDashboardPage() {
   }, [activeTab]);
 
   const applyServerOrderedIds = (orderedIds: string[]) => {
-    if (!wallArtProduct || orderedIds.length === 0) return;
+    if (orderedIds.length === 0) return;
     const rankMap = new Map(orderedIds.map((id, idx) => [id, idx]));
     setProducts((prev) =>
       prev.map((p) => {
-        if (p.id !== wallArtProduct.id && p.slug !== wallArtProduct.slug) {
+        const isWallArtBucket =
+          (wallArtProduct &&
+            (p.id === wallArtProduct.id || p.slug === wallArtProduct.slug)) ||
+          (duoProduct &&
+            (p.id === duoProduct.id || p.slug === duoProduct.slug));
+        if (!isWallArtBucket) {
           return p;
         }
         const chars = p.customization_config?.characters || [];
-        const sorted = [...chars].sort((a, b) => {
-          const ra = rankMap.has(a.id) ? (rankMap.get(a.id) as number) : 9999;
-          const rb = rankMap.has(b.id) ? (rankMap.get(b.id) as number) : 9999;
-          return ra - rb;
-        });
+        const sorted = [...chars]
+          .map((c) => ({
+            ...c,
+            catalogPosition: rankMap.has(c.id)
+              ? (rankMap.get(c.id) as number)
+              : 9999,
+          }))
+          .sort(
+            (a, b) =>
+              (a.catalogPosition ?? 9999) - (b.catalogPosition ?? 9999),
+          );
         return {
           ...p,
           customization_config: {
@@ -2273,9 +2310,7 @@ export default function AdminDashboardPage() {
     const nextPinned = pinnedCharIds.filter((id) => id !== charId);
     setPinnedCharIds(nextPinned);
     const nextRevision = ++reorderRevisionRef.current;
-    const currentIds = (
-      wallArtProduct?.customization_config?.characters || []
-    ).map((c) => c.id);
+    const currentIds = (wallArtConfig.characters || []).map((c) => c.id);
     void flushCharacterReorder(
       currentIds,
       nextPinned,
@@ -2287,9 +2322,7 @@ export default function AdminDashboardPage() {
   const handleResetAutomaticOrder = () => {
     setPinnedCharIds([]);
     const nextRevision = ++reorderRevisionRef.current;
-    const currentIds = (
-      wallArtProduct?.customization_config?.characters || []
-    ).map((c) => c.id);
+    const currentIds = (wallArtConfig.characters || []).map((c) => c.id);
     void flushCharacterReorder(
       currentIds,
       [],
@@ -2306,47 +2339,11 @@ export default function AdminDashboardPage() {
     setDraggedCharId(null);
     setDragOverCharId(null);
 
-    if (!sourceCharId || sourceCharId === targetCharId || !wallArtProduct) {
+    if (!sourceCharId || sourceCharId === targetCharId) {
       return;
     }
 
-    const allChars = wallArtConfig.characters || [];
-    const sourceChar = allChars.find((c) => c.id === sourceCharId);
-    const targetChar = allChars.find((c) => c.id === targetCharId);
-    if (!sourceChar || !targetChar) return;
-
-    const sourceIsDuo = isDuoCatalogCharacter(sourceChar);
-    const targetIsDuo = isDuoCatalogCharacter(targetChar);
-
-    if (sourceIsDuo && targetIsDuo && duoProduct) {
-      const duoChars = [...(duoProduct.customization_config?.characters || [])];
-      const fromIdx = duoChars.findIndex((c) => c.id === sourceCharId);
-      const toIdx = duoChars.findIndex((c) => c.id === targetCharId);
-      if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return;
-      const [moved] = duoChars.splice(fromIdx, 1);
-      duoChars.splice(toIdx, 0, moved);
-      void persistWallArtConfig(
-        {
-          ...duoProduct.customization_config,
-          characters: duoChars,
-        },
-        "Orden de diseños Varias Mascotas actualizado.",
-        duoProduct,
-      );
-      return;
-    }
-
-    if (sourceIsDuo !== targetIsDuo) {
-      showToast(
-        "error",
-        "Para reordenar diseños de Varias Mascotas (Dúo), arrástralos entre sí o filtra por 'Varias mascotas'.",
-      );
-      return;
-    }
-
-    const currentChars = [
-      ...(wallArtProduct.customization_config?.characters || []),
-    ];
+    const currentChars = [...(wallArtConfig.characters || [])];
     const fromIdx = currentChars.findIndex((c) => c.id === sourceCharId);
     const toIdx = currentChars.findIndex((c) => c.id === targetCharId);
     if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) {
@@ -2356,23 +2353,13 @@ export default function AdminDashboardPage() {
     const [moved] = currentChars.splice(fromIdx, 1);
     currentChars.splice(toIdx, 0, moved);
 
-    // 1. Actualización optimista instantánea (0 ms) para permitir múltiples movimientos seguidos sin demora
-    setProducts((prev) =>
-      prev.map((p) =>
-        p.id === wallArtProduct.id || p.slug === wallArtProduct.slug
-          ? {
-              ...p,
-              customization_config: {
-                ...p.customization_config,
-                characters: currentChars,
-              },
-            }
-          : p,
-      ),
-    );
+    const nextOrderedIds = currentChars.map((c) => c.id);
+
+    // 1. Actualización optimista instantánea (0 ms) sobre todo el catálogo unificado
+    applyServerOrderedIds(nextOrderedIds);
 
     // 2. Calcular prefijo con orden manual prioritario (0..toIdx + pines previos existentes)
-    //    manteniendo el resto de personajes en orden dinámico por Likes DESC -> Recién agregados DESC
+    //    manteniendo el resto de diseños en orden dinámico por Likes DESC -> Recién agregados DESC
     const existingPinSet = new Set(pinnedCharIds);
     let maxManualIdx = toIdx;
     currentChars.forEach((c, idx) => {
@@ -2386,7 +2373,6 @@ export default function AdminDashboardPage() {
     setPinnedCharIds(nextPinnedIds);
 
     // 3. Persistencia rápida en transacción única (debounce 250ms para agrupar arrastres consecutivos)
-    const nextOrderedIds = currentChars.map((c) => c.id);
     const nextRevision = ++reorderRevisionRef.current;
     if (reorderTimerRef.current) {
       clearTimeout(reorderTimerRef.current);
@@ -2401,42 +2387,46 @@ export default function AdminDashboardPage() {
       (c) => c.id === charId,
     );
     if (!targetChar) return;
+    const nextAvailable = targetChar.isAvailable === false;
 
-    if (isDuoCatalogCharacter(targetChar) && duoProduct) {
-      const nextDuoChars = (
-        duoProduct.customization_config?.characters || []
-      ).map((c) =>
-        c.id === charId ? { ...c, isAvailable: c.isAvailable === false } : c,
-      );
-      await persistWallArtConfig(
-        {
-          ...duoProduct.customization_config,
-          characters: nextDuoChars,
-        },
-        "Visibilidad del diseño actualizada.",
-        duoProduct,
-      );
-      return;
+    setIsSavingCuadros(true);
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          characterToggle: {
+            id: charId,
+            isAvailable: nextAvailable,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.character) {
+        if (Array.isArray(data.products) && data.products.length > 0) {
+          setProducts(data.products);
+        }
+        showToast(
+          "success",
+          nextAvailable
+            ? `Diseño "${targetChar.name}" visible en la tienda.`
+            : `Diseño "${targetChar.name}" ocultado de la tienda.`,
+        );
+      } else {
+        showToast(
+          "error",
+          data.error || "No se pudo actualizar la visibilidad del diseño.",
+        );
+      }
+    } catch {
+      showToast("error", "Error de conexión al actualizar visibilidad.");
+    } finally {
+      setIsSavingCuadros(false);
     }
-
-    const nextCharacters = (
-      wallArtProduct?.customization_config?.characters || []
-    ).map((c) =>
-      c.id === charId ? { ...c, isAvailable: c.isAvailable === false } : c,
-    );
-    await persistWallArtConfig(
-      {
-        ...wallArtConfig,
-        characters: nextCharacters,
-      },
-      "Visibilidad del diseño actualizada.",
-      wallArtProduct,
-    );
   };
 
   const handleDeleteCharacter = (charId: string, charName: string) => {
     const currentChars = wallArtConfig.characters || [];
-    const targetChar = currentChars.find((c) => c.id === charId);
     if (currentChars.length <= 1) {
       showToast(
         "error",
@@ -2452,31 +2442,35 @@ export default function AdminDashboardPage() {
       description: `¿Estás seguro de que deseas eliminar el diseño "${charName}" del catálogo? Esta acción no se puede deshacer.`,
       variant: "destructive",
       action: async () => {
-        if (targetChar && isDuoCatalogCharacter(targetChar) && duoProduct) {
-          const nextDuoChars = (
-            duoProduct.customization_config?.characters || []
-          ).filter((c) => c.id !== charId);
-          await persistWallArtConfig(
-            {
-              ...duoProduct.customization_config,
-              characters: nextDuoChars,
-            },
-            `Diseño "${charName}" eliminado del catálogo.`,
-            duoProduct,
-          );
-          return;
+        setIsSavingCuadros(true);
+        try {
+          const res = await fetch("/api/admin/settings", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              characterDelete: {
+                id: charId,
+              },
+            }),
+          });
+          const data = await res.json();
+          if (res.ok && data.deleted) {
+            if (Array.isArray(data.products) && data.products.length > 0) {
+              setProducts(data.products);
+            }
+            setPinnedCharIds((prev) => prev.filter((id) => id !== charId));
+            showToast("success", `Diseño "${charName}" eliminado del catálogo.`);
+          } else {
+            showToast(
+              "error",
+              data.error || "No se pudo eliminar el diseño.",
+            );
+          }
+        } catch {
+          showToast("error", "Error de conexión al eliminar el diseño.");
+        } finally {
+          setIsSavingCuadros(false);
         }
-        const nextCharacters = (
-          wallArtProduct?.customization_config?.characters || []
-        ).filter((c) => c.id !== charId);
-        await persistWallArtConfig(
-          {
-            ...wallArtConfig,
-            characters: nextCharacters,
-          },
-          `Diseño "${charName}" eliminado del catálogo.`,
-          wallArtProduct,
-        );
       },
     });
   };
@@ -3122,7 +3116,7 @@ export default function AdminDashboardPage() {
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-cream-100 border border-cream-200 text-stone-700 text-[11px] font-semibold shadow-2xs transition-colors cursor-pointer disabled:opacity-60"
                 >
                   <RefreshCw
-                    className={`w-3.5 h-3.5 text-[#174B3D] ${
+                    className={`w-3.5 h-3.5 text-primary ${
                       isRealtimeSyncing ? "animate-spin" : ""
                     }`}
                   />
@@ -3315,7 +3309,7 @@ export default function AdminDashboardPage() {
                 type="button"
                 disabled={isResolvingAiAlert}
                 onClick={handleResolveAiAlert}
-                className="px-4 py-2 rounded-full bg-[#174B3D] hover:bg-[#123B30] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors disabled:opacity-60 cursor-pointer"
+                className="px-4 py-2 rounded-full bg-primary hover:bg-primary-600 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors disabled:opacity-60 cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>Marcar resuelto</span>
@@ -3379,7 +3373,7 @@ export default function AdminDashboardPage() {
                             alert.budget.currency,
                           )}
                           ). Recarga pronto para evitar interrupciones en
-                          Estilos Personalizados.
+                          Retratos Artísticos.
                         </p>
                       </div>
                     </div>
@@ -3403,7 +3397,7 @@ export default function AdminDashboardPage() {
                         <button
                           type="button"
                           onClick={() => setActiveTab("integrations")}
-                          className="px-4 py-2 rounded-full bg-[#174B3D] hover:bg-[#123B30] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                          className="px-4 py-2 rounded-full bg-primary hover:bg-primary-600 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                         >
                           <span>Registrar recarga</span>
                         </button>
@@ -3534,40 +3528,12 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
 
-              {/* Filtro por Tipo de Producto (order_items.product_type) */}
+              {/* Filtro dinámico por Producto (actuales y futuros multi-familia) */}
               <div className="pt-3 border-t border-cream-200/80 flex flex-wrap items-center gap-2 text-xs">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-stone-400 mr-1">
                   Producto:
                 </span>
-                {(
-                  [
-                    {
-                      id: "all" as const,
-                      label: "Todos los productos",
-                      count: orderProductCounts.all,
-                    },
-                    {
-                      id: "cuadros_personalizados" as const,
-                      label: ORDER_PRODUCT_META.cuadros_personalizados.label,
-                      count: orderProductCounts.cuadros_personalizados,
-                    },
-                    {
-                      id: "cuadros_duo" as const,
-                      label: ORDER_PRODUCT_META.cuadros_duo.label,
-                      count: orderProductCounts.cuadros_duo,
-                    },
-                    {
-                      id: "retrato_lapiz" as const,
-                      label: ORDER_PRODUCT_META.retrato_lapiz.label,
-                      count: orderProductCounts.retrato_lapiz,
-                    },
-                    {
-                      id: "fotolienzo" as const,
-                      label: ORDER_PRODUCT_META.fotolienzo.label,
-                      count: orderProductCounts.fotolienzo,
-                    },
-                  ]
-                ).map((pt) => {
+                {orderProductFilterOptions.map((pt) => {
                   const isActive = orderProductTypeFilter === pt.id;
                   return (
                     <button
@@ -3576,7 +3542,7 @@ export default function AdminDashboardPage() {
                       onClick={() => setOrderProductTypeFilter(pt.id)}
                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
                         isActive
-                          ? "bg-[#174B3D] text-white shadow-2xs"
+                          ? "bg-primary text-white shadow-2xs"
                           : "bg-cream-50 text-stone-600 hover:bg-cream-100 border border-cream-200"
                       }`}
                     >
@@ -3716,7 +3682,7 @@ export default function AdminDashboardPage() {
                               )}
                               <OrderProductBadge order={order} compact />
                               {consolidation.isMultiItem && (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] border border-[#174B3D]/25 text-[10px] font-bold">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/25 text-[10px] font-bold">
                                   {consolidation.totalUnits} productos
                                 </span>
                               )}
@@ -3736,7 +3702,7 @@ export default function AdminDashboardPage() {
                                 )}
                               {item?.customizations?.dedication_note && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 text-[10px] font-semibold">
-                                  <Gift className="w-3 h-3 text-[#c6a26c]" />
+                                  <Gift className="w-3 h-3 text-[#D99B26]" />
                                   <span>Regalo</span>
                                 </span>
                               )}
@@ -3761,7 +3727,7 @@ export default function AdminDashboardPage() {
                                 item?.customizations?.delivery_location,
                                 order.shipping,
                               ).pin && (
-                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#174B3D]/10 text-[#174B3D] text-[10px] font-bold">
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-primary/10 text-primary text-[10px] font-bold">
                                   Pin GPS
                                 </span>
                               )}
@@ -3843,8 +3809,8 @@ export default function AdminDashboardPage() {
                         {order.packages?.[0]?.courier && (
                           <div className="col-span-2 sm:col-span-3 pt-1.5 mt-0.5 border-t border-cream-200/70 flex flex-wrap items-center justify-between gap-1 text-[11px]">
                             <div className="flex items-center gap-1.5 text-stone-700 min-w-0">
-                              <Truck className="w-3.5 h-3.5 text-[#174B3D] shrink-0" />
-                              <span className="font-semibold text-[#174B3D] truncate">
+                              <Truck className="w-3.5 h-3.5 text-primary shrink-0" />
+                              <span className="font-semibold text-primary truncate">
                                 {order.packages[0].courier}
                               </span>
                               {order.packages[0].tracking_number && (
@@ -3866,10 +3832,10 @@ export default function AdminDashboardPage() {
                       {item?.customizations?.dedication_note && (
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className="px-3.5 py-2.5 rounded-2xl bg-[#FFFBF2] border border-[#E8DEC8] text-xs flex items-center justify-between gap-2.5 shadow-2xs"
+                          className="px-3.5 py-2.5 rounded-2xl bg-white border border-[#E6ECE9] text-xs flex items-center justify-between gap-2.5 shadow-2xs"
                         >
                           <div className="flex items-center gap-2 min-w-0">
-                            <Gift className="w-3.5 h-3.5 text-[#c6a26c] shrink-0" />
+                            <Gift className="w-3.5 h-3.5 text-[#D99B26] shrink-0" />
                             <p className="truncate text-stone-700 italic font-serif text-[11px]">
                               &ldquo;{item.customizations.dedication_note}&rdquo;
                             </p>
@@ -3936,27 +3902,47 @@ export default function AdminDashboardPage() {
                                   e.stopPropagation();
                                   setSupplierModalOrder(order);
                                 }}
-                                className="px-3 py-1.5 rounded-full bg-[#174B3D] hover:bg-[#123B30] text-white text-[11px] font-bold flex items-center gap-1 shadow-soft transition-all cursor-pointer"
+                                className="px-3 py-1.5 rounded-full bg-primary hover:bg-primary-600 text-white text-[11px] font-bold flex items-center gap-1 shadow-soft transition-all cursor-pointer"
                               >
-                                <Mail className="w-3 h-3 text-[#c6a26c]" />
+                                <Mail className="w-3 h-3 text-[#D99B26]" />
                                 <span>Enviar a Proveedor</span>
                               </button>
                             )}
 
-                          {order.status === "manufacturing" && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setEditingTrackingOrder(order);
-                              }}
-                              className="px-3 py-1.5 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-[11px] font-semibold flex items-center gap-1 transition-all cursor-pointer"
-                            >
-                              <Truck className="w-3 h-3 text-terracotta-400" />
-                              <span>Despachar (En Camino)</span>
-                            </button>
-                          )}
+                          {order.status === "manufacturing" &&
+                            !consolidation.allReadyAtHub && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedOrderId(order.id);
+                                }}
+                                className="px-3 py-1.5 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer"
+                              >
+                                <CheckCircle2 className="w-3 h-3 text-amber-700" />
+                                <span>
+                                  Recibir en Oficina ({consolidation.readyAtHubCount}/
+                                  {consolidation.totalItems})
+                                </span>
+                              </button>
+                            )}
+
+                          {order.status === "manufacturing" &&
+                            consolidation.allReadyAtHub && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setEditingTrackingOrder(order);
+                                }}
+                                className="px-3 py-1.5 rounded-full bg-primary hover:bg-primary-600 text-white text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer"
+                              >
+                                <Truck className="w-3 h-3 text-[#D99B26]" />
+                                <span>Despachar (Courier)</span>
+                              </button>
+                            )}
 
                           {order.status === "in_transit" && (
                             <button
@@ -3969,7 +3955,7 @@ export default function AdminDashboardPage() {
                                   e,
                                 )
                               }
-                              className="px-3 py-1.5 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-[11px] font-semibold flex items-center gap-1 transition-all"
+                              className="px-3 py-1.5 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-[11px] font-semibold flex items-center gap-1 transition-all cursor-pointer"
                             >
                               <PackageCheck className="w-3 h-3 text-terracotta-400" />
                               <span>Marcar Entregado</span>
@@ -4005,14 +3991,16 @@ export default function AdminDashboardPage() {
                               e.stopPropagation();
                               setEditingOrder(order);
                             }}
-                            className="px-3 py-1.5 rounded-full bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold flex items-center gap-1 shadow-soft transition-all"
+                            className="px-3 py-1.5 rounded-full bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold flex items-center gap-1 shadow-soft transition-all cursor-pointer"
                           >
                             <Pencil className="w-3 h-3" />
                             <span>Editar Orden</span>
                           </button>
 
-                          {/* Botón Editar Tracking & Courier (habilitado desde En Fabricación en adelante) */}
-                          {order.status !== "pending" &&
+                          {/* Botón Editar Courier (solo visible cuando ya fue despachada) */}
+                          {(order.status === "in_transit" ||
+                            order.status === "delivered" ||
+                            order.status === "completed") &&
                             !isCancelledOrRefunded && (
                               <button
                                 type="button"
@@ -4020,11 +4008,11 @@ export default function AdminDashboardPage() {
                                   e.stopPropagation();
                                   setEditingTrackingOrder(order);
                                 }}
-                                className="px-3 py-1.5 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white text-[11px] font-bold flex items-center gap-1 shadow-soft transition-all cursor-pointer"
+                                className="px-3 py-1.5 rounded-full bg-primary hover:bg-primary-600 text-white text-[11px] font-bold flex items-center gap-1 shadow-soft transition-all cursor-pointer"
                                 title="Editar Tracking ID y datos del Courier (Shalom, DiDi, inDrive, etc.)"
                               >
-                                <Truck className="w-3 h-3 text-[#c6a26c]" />
-                                <span>Tracking & Courier</span>
+                                <Truck className="w-3 h-3 text-[#D99B26]" />
+                                <span>Courier</span>
                               </button>
                             )}
 
@@ -4202,7 +4190,7 @@ export default function AdminDashboardPage() {
             {/* Users List */}
             {loadingModule === "users" && !loadedModules.users ? (
               <div className="bg-white border border-cream-200 rounded-3xl p-10 text-center space-y-2 shadow-soft">
-                <Loader2 className="w-5 h-5 animate-spin text-[#174B3D] mx-auto" />
+                <Loader2 className="w-5 h-5 animate-spin text-primary mx-auto" />
                 <p className="text-xs text-stone-500">Cargando directorio de usuarios...</p>
               </div>
             ) : (
@@ -4565,13 +4553,85 @@ export default function AdminDashboardPage() {
               </div>
             )}
           </div>
+        ) : activeTab === "categories" ? (
+          <div className="space-y-6">
+            <AdminPortraitCategoriesSection
+              categories={portraitCategories}
+              onCategoriesChange={setPortraitCategories}
+              showToast={showToast}
+            />
+          </div>
+        ) : activeTab === "collections" ? (
+          <div className="space-y-6">
+            <AdminCategoriesSection
+              categories={dynamicCategories}
+              characters={wallArtConfig.characters || []}
+              isSaving={isSavingCuadros}
+              showToast={showToast}
+              onSaveCategories={async (
+                nextCategories,
+                nextCharacters,
+                successMessage,
+              ) => {
+                const nextNonDuo = nextCharacters
+                  ? nextCharacters.filter((c) => !isDuoCatalogCharacter(c))
+                  : undefined;
+                const nextDuo = nextCharacters
+                  ? nextCharacters.filter((c) => isDuoCatalogCharacter(c))
+                  : undefined;
+
+                const prevDuoCats = new Map(
+                  (duoProduct?.customization_config?.characters || []).map(
+                    (c) => [c.id, c.category],
+                  ),
+                );
+                const duoCategoryChanged = Boolean(
+                  nextDuo &&
+                    duoProduct &&
+                    nextDuo.some((c) => prevDuoCats.get(c.id) !== c.category),
+                );
+
+                await persistWallArtConfig(
+                  {
+                    ...wallArtConfig,
+                    categories: nextCategories,
+                    ...(nextNonDuo ? { characters: nextNonDuo } : {}),
+                  },
+                  duoCategoryChanged ? "" : successMessage,
+                  wallArtProduct,
+                );
+
+                if (duoCategoryChanged && duoProduct && nextDuo) {
+                  await persistWallArtConfig(
+                    {
+                      ...duoProduct.customization_config,
+                      characters: nextDuo,
+                    },
+                    successMessage,
+                    duoProduct,
+                  );
+                }
+
+                if (
+                  adminCharCategoryFilter !== "Todos" &&
+                  !nextCategories.some(
+                    (c) =>
+                      c.toLowerCase() ===
+                      adminCharCategoryFilter.toLowerCase(),
+                  )
+                ) {
+                  setAdminCharCategoryFilter("Todos");
+                }
+              }}
+            />
+          </div>
         ) : activeTab === "cuadros" ||
           activeTab === "cuadros_duo" ||
           activeTab === "fotolienzo" ||
           activeTab === "retrato_lapiz" ? (
           loadingModule === "products" && !loadedModules.products ? (
             <div className="bg-white border border-cream-200 rounded-3xl p-12 text-center space-y-2 shadow-soft">
-              <Loader2 className="w-6 h-6 animate-spin text-[#174B3D] mx-auto" />
+              <Loader2 className="w-6 h-6 animate-spin text-primary mx-auto" />
               <p className="text-xs text-stone-500">
                 Cargando catálogo de{" "}
                 {isFotolienzoTab ? "Fotolienzo" : "Retratos Artísticos"}...
@@ -4615,7 +4675,9 @@ export default function AdminDashboardPage() {
                           setAdminCharSubjectFilter("all");
                           if (prodTab.id === "fotolienzo") {
                             setCuadrosSection((prev) =>
-                              prev === "characters" || prev === "categories"
+                              prev === "characters" ||
+                              prev === "portrait_categories" ||
+                              prev === "categories"
                                 ? "sizes"
                                 : prev,
                             );
@@ -4623,7 +4685,7 @@ export default function AdminDashboardPage() {
                         }}
                         className={`px-3.5 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer border ${
                           isSelected
-                            ? "bg-[#174B3D] text-[#f4dcab] border-[#174B3D] shadow-xs"
+                            ? "bg-primary text-[#F5C451] border-primary shadow-xs"
                             : "bg-cream-50 text-stone-700 border-cream-200 hover:bg-cream-100"
                         }`}
                       >
@@ -4632,7 +4694,7 @@ export default function AdminDashboardPage() {
                           <span
                             className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${
                               isSelected
-                                ? "bg-white/15 text-[#f4dcab]"
+                                ? "bg-white/15 text-[#F5C451]"
                                 : "bg-stone-200/70 text-stone-600"
                             }`}
                           >
@@ -4645,40 +4707,19 @@ export default function AdminDashboardPage() {
                 </div>
 
                 <Link
-                  href={isFotolienzoTab ? "/products/fotolienzo" : "/products"}
+                  href={isFotolienzoTab ? "/productos/fotolienzo" : "/productos"}
                   target="_blank"
-                  className="text-[11px] font-bold text-[#174B3D] hover:underline inline-flex items-center gap-1 shrink-0"
+                  className="text-[11px] font-bold text-primary hover:underline inline-flex items-center gap-1 shrink-0"
                 >
                   <span>Ver en tienda</span>
                   <ExternalLink className="w-3 h-3" />
                 </Link>
               </div>
 
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <div className="space-y-1 max-w-2xl">
-                  <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-terracotta-600 uppercase tracking-wider">
-                    {isFotolienzoTab ? (
-                      <ImageIcon className="w-3.5 h-3.5" />
-                    ) : (
-                      <Frame className="w-3.5 h-3.5" />
-                    )}
-                    <span>
-                      {isFotolienzoTab
-                        ? "Producto directo · /products/fotolienzo"
-                        : "Catálogo unificado · /products"}
-                    </span>
-                  </div>
-                  <h2 className="font-serif text-2xl font-semibold text-stone-900">
-                    {isFotolienzoTab
-                      ? "Fotolienzo Personalizado"
-                      : "Retratos Artísticos (Catálogo Unificado)"}
-                  </h2>
-                  <p className="text-xs text-stone-500 leading-relaxed">
-                    {isFotolienzoTab
-                      ? "Tu foto directa impresa en lienzo HD sin plantillas IA. Comparte las tablas maestras 300 DPI de Cuadros con ajuste propio (-S/ 30)."
-                      : "Un solo catálogo para todos tus diseños IA (Universal, Perros, Gatos, Varias mascotas, Dueño o Pareja + Mascota y Fine Art), categorías con portada y tabla maestra 300 DPI."}
-                  </p>
-                </div>
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <h2 className="font-serif text-xl sm:text-2xl font-semibold text-[#111816]">
+                  {isFotolienzoTab ? "Fotolienzo" : "Retratos Artísticos"}
+                </h2>
 
                 <div className="flex flex-wrap items-center gap-1.5 text-xs">
                 {!isFotolienzoTab && (
@@ -4696,19 +4737,6 @@ export default function AdminDashboardPage() {
                       <span>
                         Diseños ({wallArtConfig.characters?.length || 0})
                       </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setCuadrosSection("categories")}
-                      className={`px-4 py-2.5 rounded-full font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
-                        cuadrosSection === "categories"
-                          ? "bg-stone-900 text-white shadow-soft"
-                          : "bg-cream-50 text-stone-700 hover:bg-cream-100 border border-cream-200"
-                      }`}
-                    >
-                      <Tag className="w-3.5 h-3.5 text-terracotta-400" />
-                      <span>Categorías ({dynamicCategories.length})</span>
                     </button>
                   </>
                 )}
@@ -4756,7 +4784,7 @@ export default function AdminDashboardPage() {
                 <button
                   type="button"
                   onClick={() => setShowCatalogInsightsModal(true)}
-                  className="px-3.5 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all bg-[#174B3D]/10 text-[#174B3D] hover:bg-[#174B3D] hover:text-white border border-[#174B3D]/25 cursor-pointer"
+                  className="px-3.5 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all bg-primary/10 text-primary hover:bg-primary hover:text-white border border-primary/25 cursor-pointer"
                 >
                   <BarChart3 className="w-3.5 h-3.5" />
                   <span>Insights</span>
@@ -4770,82 +4798,14 @@ export default function AdminDashboardPage() {
               onClose={() => setShowCatalogInsightsModal(false)}
             />
 
-            {/* SUB-SECTION 1B: GESTOR DINÁMICO DE CATEGORÍAS (solo en Cuadros Personalizados) */}
-            {!isFotolienzoTab && cuadrosSection === "categories" && (
-              <AdminCategoriesSection
-                categories={dynamicCategories}
-                characters={wallArtConfig.characters || []}
-                isSaving={isSavingCuadros}
-                showToast={showToast}
-                onSaveCategories={async (
-                  nextCategories,
-                  nextCharacters,
-                  successMessage,
-                ) => {
-                  const nextNonDuo = nextCharacters
-                    ? nextCharacters.filter((c) => !isDuoCatalogCharacter(c))
-                    : undefined;
-                  const nextDuo = nextCharacters
-                    ? nextCharacters.filter((c) => isDuoCatalogCharacter(c))
-                    : undefined;
-
-                  const prevDuoCats = new Map(
-                    (duoProduct?.customization_config?.characters || []).map(
-                      (c) => [c.id, c.category],
-                    ),
-                  );
-                  const duoCategoryChanged = Boolean(
-                    nextDuo &&
-                      duoProduct &&
-                      nextDuo.some((c) => prevDuoCats.get(c.id) !== c.category),
-                  );
-
-                  await persistWallArtConfig(
-                    {
-                      ...wallArtConfig,
-                      categories: nextCategories,
-                      ...(nextNonDuo ? { characters: nextNonDuo } : {}),
-                    },
-                    duoCategoryChanged ? "" : successMessage,
-                    wallArtProduct,
-                  );
-
-                  if (duoCategoryChanged && duoProduct && nextDuo) {
-                    await persistWallArtConfig(
-                      {
-                        ...duoProduct.customization_config,
-                        characters: nextDuo,
-                      },
-                      successMessage,
-                      duoProduct,
-                    );
-                  }
-
-                  if (
-                    adminCharCategoryFilter !== "Todos" &&
-                    !nextCategories.some(
-                      (c) =>
-                        c.toLowerCase() ===
-                        adminCharCategoryFilter.toLowerCase(),
-                    )
-                  ) {
-                    setAdminCharCategoryFilter("Todos");
-                  }
-                }}
-              />
-            )}
-
             {/* SUB-SECTION 1: PERSONAJES Y ESCENAS IA (solo en Cuadros Personalizados) */}
             {!isFotolienzoTab && cuadrosSection === "characters" && (
               <div className="space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
                   <div>
-                    <h3 className="font-serif text-xl font-semibold text-stone-900">
-                      Personajes y Escenas de la Colección IA
+                    <h3 className="font-serif text-lg sm:text-xl font-semibold text-[#111816]">
+                      Diseños
                     </h3>
-                    <p className="text-xs text-stone-500">
-                      Prioridad de orden: 1) Orden manual (arrastrar y soltar), 2) Mayor cantidad de Likes, 3) Recién agregados.
-                    </p>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
@@ -4892,68 +4852,56 @@ export default function AdminDashboardPage() {
 
                   const matchesAudienceFilter = (
                     char: FamousCharacter,
-                    filter: typeof adminCharSubjectFilter,
+                    filter: string,
                   ): boolean => {
                     if (filter === "all") return true;
                     const m = resolveTemplateMeta(char);
                     if (filter === "multi_pets") {
                       return (
-                        m.subjectMode === "adaptive" ||
-                        m.subjectMode === "duo_pets" ||
-                        m.subjectMode === "multi_pets" ||
                         m.audienceTags.includes("multi_pets") ||
                         m.audienceTags.includes("duo_pets")
                       );
                     }
                     if (filter === "man_pet") {
                       return (
-                        m.subjectMode === "adaptive" ||
-                        m.subjectMode === "owner_pet" ||
                         m.audienceTags.includes("man_pet") ||
                         m.audienceTags.includes("owner_pet")
                       );
                     }
                     if (filter === "woman_pet") {
                       return (
-                        m.subjectMode === "adaptive" ||
-                        m.subjectMode === "owner_pet" ||
                         m.audienceTags.includes("woman_pet") ||
                         m.audienceTags.includes("owner_pet")
                       );
                     }
-                    if (filter === "couple_pet") {
-                      return (
-                        m.subjectMode === "adaptive" ||
-                        m.subjectMode === "couple_pet" ||
-                        m.audienceTags.includes("couple_pet")
-                      );
-                    }
-                    if (filter === "dogs") {
-                      return (
-                        m.subjectMode === "adaptive" ||
-                        m.subjectMode === "single_pet" ||
-                        m.audienceTags.includes("dogs")
-                      );
-                    }
-                    if (filter === "cats") {
-                      return (
-                        m.subjectMode === "adaptive" ||
-                        m.subjectMode === "single_pet" ||
-                        m.audienceTags.includes("cats")
-                      );
-                    }
-                    return true;
+                    return m.audienceTags.includes(filter as any);
                   };
 
-                  const audienceFilterPills = [
-                    { id: "all" as const, label: "Todos" },
-                    { id: "dogs" as const, label: "Perros" },
-                    { id: "cats" as const, label: "Gatos" },
-                    { id: "multi_pets" as const, label: "Varias mascotas" },
-                    { id: "man_pet" as const, label: "Hombre y mascota" },
-                    { id: "woman_pet" as const, label: "Mujer y mascota" },
-                    { id: "couple_pet" as const, label: "Pareja y mascota" },
-                  ];
+                  const activeParentCategories = portraitCategories.filter(
+                    (c) => !c.parent_id && c.is_active !== false,
+                  );
+                  const audienceFilterPills: Array<{
+                    id: string;
+                    label: string;
+                  }> =
+                    activeParentCategories.length > 0
+                      ? [
+                          { id: "all", label: "Todos" },
+                          ...activeParentCategories.map((c) => ({
+                            id: c.id,
+                            label: c.name,
+                          })),
+                        ]
+                      : [
+                          { id: "all", label: "Todos" },
+                          { id: "dogs", label: "Perros" },
+                          { id: "cats", label: "Gatos" },
+                          { id: "multi_pets", label: "Múltiples mascotas" },
+                          { id: "man_pet", label: "Hombre y mascota" },
+                          { id: "woman_pet", label: "Mujer y mascota" },
+                          { id: "couple_pet", label: "Pareja y mascota" },
+                          { id: "other_pets", label: "Otras mascotas" },
+                        ];
 
                   const audienceCounts: Record<string, number> = {};
                   for (const pill of audienceFilterPills) {
@@ -4962,12 +4910,19 @@ export default function AdminDashboardPage() {
                     ).length;
                   }
 
-                  const catCounts: Record<string, number> = {
-                    Todos: allChars.length,
-                  };
-                  for (const c of allChars) {
-                    const cat = getCat(c);
-                    catCounts[cat] = (catCounts[cat] || 0) + 1;
+                  const activeSubcategoryPills =
+                    adminCharSubjectFilter !== "all"
+                      ? portraitCategories.filter(
+                          (c) => c.parent_id === adminCharSubjectFilter,
+                        )
+                      : [];
+
+                  const subCounts: Record<string, number> = {};
+                  for (const sub of activeSubcategoryPills) {
+                    subCounts[sub.id] = allChars.filter((c) => {
+                      const m = resolveTemplateMeta(c);
+                      return m.audienceTags.includes(sub.id);
+                    }).length;
                   }
 
                   const cleanQuery = adminCharSearch.trim().toLowerCase();
@@ -4975,15 +4930,17 @@ export default function AdminDashboardPage() {
                     .map((char, globalIdx) => ({ char, globalIdx }))
                     .filter(({ char }) => {
                       if (
-                        adminCharCategoryFilter !== "Todos" &&
-                        getCat(char) !== adminCharCategoryFilter
-                      ) {
-                        return false;
-                      }
-                      if (
                         !matchesAudienceFilter(char, adminCharSubjectFilter)
                       ) {
                         return false;
+                      }
+                      if (adminCharSubcategoryFilter !== "all") {
+                        const m = resolveTemplateMeta(char);
+                        if (
+                          !m.audienceTags.includes(adminCharSubcategoryFilter)
+                        ) {
+                          return false;
+                        }
                       }
                       const isActive = char.isAvailable !== false;
                       if (adminCharStatusFilter === "active" && !isActive) {
@@ -5016,7 +4973,7 @@ export default function AdminDashboardPage() {
                       <div className="bg-white border border-cream-200 rounded-2xl p-3.5 sm:p-4 shadow-2xs space-y-3">
                         <div className="flex flex-wrap items-center gap-1.5 pb-2.5 border-b border-cream-100">
                           <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 mr-1">
-                            ¿Quién sale?:
+                            Categoría:
                           </span>
                           {audienceFilterPills.map((sf) => {
                             const count = audienceCounts[sf.id] || 0;
@@ -5026,7 +4983,10 @@ export default function AdminDashboardPage() {
                               <button
                                 key={sf.id}
                                 type="button"
-                                onClick={() => setAdminCharSubjectFilter(sf.id)}
+                                onClick={() => {
+                                  setAdminCharSubjectFilter(sf.id);
+                                  setAdminCharSubcategoryFilter("all");
+                                }}
                                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors cursor-pointer ${
                                   isSelected
                                     ? "bg-stone-900 text-white border-stone-900"
@@ -5048,42 +5008,63 @@ export default function AdminDashboardPage() {
                           })}
                         </div>
                         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                          {/* Píldoras de Colección */}
+                          {/* Píldoras de Subcategoría (cuando la categoría activa tiene subcategorías) */}
                           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 mr-1 shrink-0">
-                              Colección:
-                            </span>
-                            {["Todos", ...dynamicCategories].map((cat) => {
-                              const count = catCounts[cat] || 0;
-                              if (cat !== "Todos" && count === 0) return null;
-                              const isSelected =
-                                adminCharCategoryFilter === cat;
-                              return (
+                            {activeSubcategoryPills.length > 0 ? (
+                              <>
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 mr-1 shrink-0">
+                                  Subcategoría:
+                                </span>
                                 <button
-                                  key={cat}
                                   type="button"
                                   onClick={() =>
-                                    setAdminCharCategoryFilter(cat)
+                                    setAdminCharSubcategoryFilter("all")
                                   }
                                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer border ${
-                                    isSelected
-                                      ? "bg-[#174B3D] text-white border-[#174B3D] shadow-2xs"
+                                    adminCharSubcategoryFilter === "all"
+                                      ? "bg-primary text-white border-primary shadow-2xs"
                                       : "bg-cream-50 text-stone-700 border-cream-200 hover:bg-cream-100"
                                   }`}
                                 >
-                                  <span>{cat}</span>
-                                  <span
-                                    className={`px-1.5 py-0.5 rounded-full text-[9px] font-extrabold leading-none ${
-                                      isSelected
-                                        ? "bg-[#c6a26c]/25 text-[#f0d59c]"
-                                        : "bg-stone-200/70 text-stone-600"
-                                    }`}
-                                  >
-                                    {count}
-                                  </span>
+                                  <span>Todos</span>
                                 </button>
-                              );
-                            })}
+                                {activeSubcategoryPills.map((sub) => {
+                                  const count = subCounts[sub.id] || 0;
+                                  const isSelected =
+                                    adminCharSubcategoryFilter === sub.id;
+                                  return (
+                                    <button
+                                      key={sub.id}
+                                      type="button"
+                                      onClick={() =>
+                                        setAdminCharSubcategoryFilter(sub.id)
+                                      }
+                                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer border ${
+                                        isSelected
+                                          ? "bg-primary text-white border-primary shadow-2xs"
+                                          : "bg-cream-50 text-stone-700 border-cream-200 hover:bg-cream-100"
+                                      }`}
+                                    >
+                                      <span>{sub.name}</span>
+                                      <span
+                                        className={`px-1.5 py-0.5 rounded-full text-[9px] font-extrabold leading-none ${
+                                          isSelected
+                                            ? "bg-[#D99B26]/25 text-[#F5C451]"
+                                            : "bg-stone-200/70 text-stone-600"
+                                        }`}
+                                      >
+                                        {count}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </>
+                            ) : (
+                              <span className="text-[11px] text-stone-400">
+                                {filteredChars.length} de {allChars.length}{" "}
+                                diseños
+                              </span>
+                            )}
                           </div>
 
                           {/* Búsqueda + Estado + Conmutador Vista Tarjetas / Lista */}
@@ -5096,8 +5077,8 @@ export default function AdminDashboardPage() {
                                 onChange={(e) =>
                                   setAdminCharSearch(e.target.value)
                                 }
-                                placeholder="Buscar personaje..."
-                                className="w-full pl-8 pr-7 py-1.5 rounded-full bg-cream-50 border border-cream-200 text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-[#174B3D]"
+                                placeholder="Buscar diseño..."
+                                className="w-full pl-8 pr-7 py-1.5 rounded-full bg-cream-50 border border-cream-200 text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-primary"
                               />
                               {adminCharSearch && (
                                 <button
@@ -5122,7 +5103,7 @@ export default function AdminDashboardPage() {
                                 )
                               }
                               aria-label="Filtrar por estado"
-                              className="px-3 py-1.5 rounded-full bg-cream-50 border border-cream-200 text-xs font-semibold text-stone-700 focus:outline-none focus:border-[#174B3D] cursor-pointer"
+                              className="px-3 py-1.5 rounded-full bg-cream-50 border border-cream-200 text-xs font-semibold text-stone-700 focus:outline-none focus:border-primary cursor-pointer"
                             >
                               <option value="all">Todos</option>
                               <option value="active">Activos</option>
@@ -5178,7 +5159,7 @@ export default function AdminDashboardPage() {
                                 setAdminCharStatusFilter("all");
                                 setAdminCharSearch("");
                               }}
-                              className="font-semibold text-[#174B3D] hover:underline cursor-pointer"
+                              className="font-semibold text-primary hover:underline cursor-pointer"
                             >
                               Limpiar filtros
                             </button>
@@ -5252,7 +5233,7 @@ export default function AdminDashboardPage() {
                                 }}
                                 className={`px-3.5 sm:px-5 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 transition-all cursor-grab active:cursor-grabbing ${
                                   isDragOver
-                                    ? "bg-emerald-50/70 ring-2 ring-inset ring-[#174B3D]/35"
+                                    ? "bg-emerald-50/70 ring-2 ring-inset ring-primary/35"
                                     : isDragging
                                       ? "opacity-45 bg-cream-50"
                                       : isActive
@@ -5296,7 +5277,7 @@ export default function AdminDashboardPage() {
                                       <span className="font-serif text-sm font-bold text-stone-900 truncate">
                                         {char.name}
                                       </span>
-                                      <span className="px-2 py-0.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] border border-[#174B3D]/20 text-[10px] font-bold">
+                                      <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 text-[10px] font-bold">
                                         {charCat}
                                       </span>
                                       {(() => {
@@ -5361,7 +5342,7 @@ export default function AdminDashboardPage() {
                                       }
                                       title="Subir una posición"
                                       aria-label={`Subir ${char.name}`}
-                                      className="p-1 rounded-full text-stone-600 hover:bg-white hover:text-[#174B3D] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                                      className="p-1 rounded-full text-stone-600 hover:bg-white hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                                     >
                                       <ArrowUp className="w-3.5 h-3.5" />
                                     </button>
@@ -5376,18 +5357,28 @@ export default function AdminDashboardPage() {
                                       }
                                       title="Bajar una posición"
                                       aria-label={`Bajar ${char.name}`}
-                                      className="p-1 rounded-full text-stone-600 hover:bg-white hover:text-[#174B3D] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                                      className="p-1 rounded-full text-stone-600 hover:bg-white hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                                     >
                                       <ArrowDown className="w-3.5 h-3.5" />
                                     </button>
                                   </div>
+
+                                  <Link
+                                    href={`/producto/${char.id}`}
+                                    target="_blank"
+                                    title="Ver diseño en tienda"
+                                    aria-label={`Ver ${char.name} en tienda`}
+                                    className="p-1.5 rounded-full text-stone-500 hover:bg-cream-100 hover:text-primary transition-colors"
+                                  >
+                                    <ExternalLink className="w-3.5 h-3.5" />
+                                  </Link>
 
                                   <button
                                     type="button"
                                     disabled={isSavingCuadros}
                                     onClick={() => setTestingCharacter(char)}
                                     title="Probar diseño con foto de muestra"
-                                    className="px-2.5 py-1.5 rounded-full bg-[#174B3D] hover:bg-[#11392E] text-[#f4dcab] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                    className="px-2.5 py-1.5 rounded-full bg-primary hover:bg-primary-600 text-[#F5C451] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
                                   >
                                     <FlaskConical className="w-3 h-3" />
                                     <span>Probar</span>
@@ -5492,7 +5483,7 @@ export default function AdminDashboardPage() {
                         }}
                         className={`bg-white border rounded-3xl p-5 shadow-soft flex flex-col justify-between gap-4 transition-all cursor-grab active:cursor-grabbing ${
                           isDragOver
-                            ? "border-[#174B3D] ring-2 ring-[#174B3D]/25 scale-[1.01] bg-emerald-50/30"
+                            ? "border-primary ring-2 ring-primary/25 scale-[1.01] bg-emerald-50/30"
                             : isDragging
                               ? "opacity-45 border-dashed border-stone-400"
                               : isActive
@@ -5573,7 +5564,7 @@ export default function AdminDashboardPage() {
                               {char.name}
                             </h4>
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="px-2 py-0.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] border border-[#174B3D]/20 text-[10px] font-bold">
+                              <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 text-[10px] font-bold">
                                 {inferCharacterCategory({
                                   category: char.category,
                                   slug: char.id,
@@ -5604,11 +5595,21 @@ export default function AdminDashboardPage() {
 
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
                           <div className="flex items-center gap-2">
+                            <Link
+                              href={`/producto/${char.id}`}
+                              target="_blank"
+                              title="Ver diseño en tienda"
+                              aria-label={`Ver ${char.name} en tienda`}
+                              className="p-1.5 rounded-full bg-cream-50 border border-cream-200 text-stone-600 hover:bg-cream-100 hover:text-primary transition-colors"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </Link>
+
                             <button
                               type="button"
                               disabled={isSavingCuadros}
                               onClick={() => setTestingCharacter(char)}
-                              className="px-3 py-1.5 rounded-full bg-[#174B3D] hover:bg-[#11392E] text-[#f4dcab] font-bold flex items-center gap-1 cursor-pointer"
+                              className="px-3 py-1.5 rounded-full bg-primary hover:bg-primary-600 text-[#F5C451] font-bold flex items-center gap-1 cursor-pointer"
                             >
                               <FlaskConical className="w-3 h-3" />
                               <span>Probar</span>
@@ -5967,7 +5968,7 @@ export default function AdminDashboardPage() {
                 {/* Acceso rápido al módulo centralizado de Cupones y Descuentos Promocionales */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 py-3 rounded-2xl bg-white border border-cream-200 shadow-2xs text-xs">
                   <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <Tag className="w-3.5 h-3.5 text-[#174B3D] shrink-0" />
+                    <Tag className="w-3.5 h-3.5 text-primary shrink-0" />
                     {isPricingDiscountActive(wallArtConfig.pricingDiscount) ? (
                       <>
                         <span className="font-semibold text-stone-800">
@@ -5994,7 +5995,7 @@ export default function AdminDashboardPage() {
                       setActiveTab("coupons");
                       setCouponsSubTab("discounts");
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-cream-100 hover:bg-[#174B3D] text-[#174B3D] hover:text-white text-[11px] font-bold transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-cream-100 hover:bg-primary text-primary hover:text-white text-[11px] font-bold transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
                   >
                     <span>Gestionar en Cupones y Promos</span>
                     <ExternalLink className="w-3 h-3" />
@@ -6479,7 +6480,7 @@ export default function AdminDashboardPage() {
                                     return (
                                       <span
                                         title="La imagen de referencia ya está incluida en variantes"
-                                        className="px-3 py-1.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] font-semibold text-[11px] inline-flex items-center gap-1.5 border border-[#174B3D]/20 select-none"
+                                        className="px-3 py-1.5 rounded-full bg-primary/10 text-primary font-semibold text-[11px] inline-flex items-center gap-1.5 border border-primary/20 select-none"
                                       >
                                         <CheckCircle2 className="w-3.5 h-3.5" />
                                         <span>En variantes</span>
@@ -6520,9 +6521,9 @@ export default function AdminDashboardPage() {
                                           ? `Límite de ${MAX_CHARACTER_VARIANTS} variantes alcanzado`
                                           : "Agregar la imagen guía del personaje a las variantes visibles"
                                       }
-                                      className="px-3 py-1.5 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] disabled:opacity-45 text-white font-semibold text-[11px] inline-flex items-center gap-1.5 border border-[#174B3D] shadow-2xs transition-colors cursor-pointer disabled:cursor-not-allowed"
+                                      className="px-3 py-1.5 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-45 text-white font-semibold text-[11px] inline-flex items-center gap-1.5 border border-primary shadow-2xs transition-colors cursor-pointer disabled:cursor-not-allowed"
                                     >
-                                      <Plus className="w-3.5 h-3.5 text-[#f0d59c]" />
+                                      <Plus className="w-3.5 h-3.5 text-[#F5C451]" />
                                       <span>Agregar a variantes</span>
                                     </button>
                                   );
@@ -6691,7 +6692,7 @@ export default function AdminDashboardPage() {
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <label className="text-xs font-bold text-stone-800 flex flex-wrap items-center gap-1.5">
                               <span>2. Mejores Variantes del Personaje</span>
-                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] border border-[#174B3D]/20">
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
                                 1:1 Cuadrado (1120×1120) · #1 Principal · Drag & Drop
                               </span>
                             </label>
@@ -6710,8 +6711,8 @@ export default function AdminDashboardPage() {
                           </div>
 
                           {currentVariants.length === 0 ? (
-                            <label className="flex items-center gap-3.5 p-3.5 rounded-2xl border border-dashed border-cream-300 bg-cream-50/40 hover:bg-cream-50 hover:border-[#174B3D]/50 transition-all cursor-pointer">
-                              <div className="w-11 h-11 rounded-xl bg-white border border-cream-200 flex items-center justify-center shrink-0 text-[#174B3D]">
+                            <label className="flex items-center gap-3.5 p-3.5 rounded-2xl border border-dashed border-cream-300 bg-cream-50/40 hover:bg-cream-50 hover:border-primary/50 transition-all cursor-pointer">
+                              <div className="w-11 h-11 rounded-xl bg-white border border-cream-200 flex items-center justify-center shrink-0 text-primary">
                                 <ImagePlus className="w-5 h-5" />
                               </div>
                               <div className="flex-1 min-w-0">
@@ -6742,11 +6743,11 @@ export default function AdminDashboardPage() {
                             <div className="p-3 rounded-2xl border border-cream-200 bg-cream-50/50 space-y-2.5">
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <p className="text-[11px] text-stone-500">
-                                  Arrastra para ordenar, recorta en formato cuadrado (<strong className="text-stone-700">1:1 · 1120×1120</strong>) o haz clic en una foto para ver su preview. La <strong className="text-[#174B3D]">#1 Principal</strong> aparece primero en la Home page.
+                                  Arrastra para ordenar, recorta en formato cuadrado (<strong className="text-stone-700">1:1 · 1120×1120</strong>) o haz clic en una foto para ver su preview. La <strong className="text-primary">#1 Principal</strong> aparece primero en la Home page.
                                 </p>
                                 <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                                   {remainingSlots > 0 && (
-                                    <label className="px-2.5 py-1 rounded-full bg-white hover:bg-cream-100 text-[#174B3D] font-semibold text-[11px] inline-flex items-center gap-1.5 border border-[#174B3D]/25 cursor-pointer shrink-0">
+                                    <label className="px-2.5 py-1 rounded-full bg-white hover:bg-cream-100 text-primary font-semibold text-[11px] inline-flex items-center gap-1.5 border border-primary/25 cursor-pointer shrink-0">
                                       <ImagePlus className="w-3.5 h-3.5" />
                                       <span>Agregar ({remainingSlots} disp.)</span>
                                       <input
@@ -6840,7 +6841,7 @@ export default function AdminDashboardPage() {
                                           : isDraggingVar
                                             ? "opacity-45 scale-95 border-dashed border-stone-400"
                                             : isPrimary
-                                              ? "border-[#174B3D] ring-2 ring-[#174B3D]/20"
+                                              ? "border-primary ring-2 ring-primary/20"
                                               : "border-cream-200 hover:border-cream-300"
                                       }`}
                                     >
@@ -6868,7 +6869,7 @@ export default function AdminDashboardPage() {
                                         <span
                                           className={`pointer-events-none absolute top-1 left-1 px-1.5 py-0.5 rounded-full text-[8.5px] font-bold leading-none inline-flex items-center gap-0.5 shadow-xs ${
                                             isPrimary
-                                              ? "bg-[#174B3D] text-[#f4dcab] border border-[#e6c88e]/60"
+                                              ? "bg-primary text-[#F5C451] border border-[#F5C451]/60"
                                               : "bg-black/65 text-white"
                                           }`}
                                         >
@@ -6916,7 +6917,7 @@ export default function AdminDashboardPage() {
                                                 });
                                               }}
                                               title="Recortar en 1:1 (1120×1120)"
-                                              className="w-5 h-5 rounded-full bg-white/95 hover:bg-amber-50 text-[#174B3D] flex items-center justify-center shadow-xs cursor-pointer"
+                                              className="w-5 h-5 rounded-full bg-white/95 hover:bg-amber-50 text-primary flex items-center justify-center shadow-xs cursor-pointer"
                                             >
                                               <Crop className="w-2.5 h-2.5" />
                                             </button>
@@ -6978,7 +6979,7 @@ export default function AdminDashboardPage() {
                                         </div>
 
                                         {isPrimary ? (
-                                          <span className="text-[8.5px] font-bold text-[#174B3D] truncate">
+                                          <span className="text-[8.5px] font-bold text-primary truncate">
                                             #1 Home
                                           </span>
                                         ) : (
@@ -6988,7 +6989,7 @@ export default function AdminDashboardPage() {
                                               handlePromoteVariant(idx)
                                             }
                                             title="Hacer imagen principal (#1)"
-                                            className="px-1.5 py-0.5 rounded-full bg-cream-100 hover:bg-[#174B3D] text-stone-700 hover:text-white text-[8.5px] font-bold transition-colors cursor-pointer truncate"
+                                            className="px-1.5 py-0.5 rounded-full bg-cream-100 hover:bg-primary text-stone-700 hover:text-white text-[8.5px] font-bold transition-colors cursor-pointer truncate"
                                           >
                                             Principal
                                           </button>
@@ -6999,7 +7000,7 @@ export default function AdminDashboardPage() {
                                 })}
 
                                 {remainingSlots > 0 && (
-                                  <label className="w-[116px] sm:w-[126px] min-h-[146px] shrink-0 rounded-xl border border-dashed border-cream-300 bg-white/70 hover:bg-white hover:border-[#174B3D]/50 flex flex-col items-center justify-center gap-1 text-[#174B3D] cursor-pointer transition-all">
+                                  <label className="w-[116px] sm:w-[126px] min-h-[146px] shrink-0 rounded-xl border border-dashed border-cream-300 bg-white/70 hover:bg-white hover:border-primary/50 flex flex-col items-center justify-center gap-1 text-primary cursor-pointer transition-all">
                                     <ImagePlus className="w-4 h-4" />
                                     <span className="text-[10px] font-semibold">
                                       Añadir 1:1
@@ -7102,6 +7103,7 @@ export default function AdminDashboardPage() {
                       value={charForm}
                       onChange={setCharForm}
                       onOpenTestModal={() => setTestingCharacter(charForm)}
+                      portraitCategories={portraitCategories}
                     />
 
                     <div className="flex items-center justify-end gap-2 pt-3 border-t border-cream-200">
@@ -7196,7 +7198,7 @@ export default function AdminDashboardPage() {
                             <span
                               className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                                 activeIdx === 0
-                                  ? "bg-[#174B3D] text-[#f4dcab]"
+                                  ? "bg-primary text-[#F5C451]"
                                   : "bg-stone-200 text-stone-700"
                               }`}
                             >
@@ -7276,7 +7278,7 @@ export default function AdminDashboardPage() {
                               onClick={() => goToGalleryIndex(thumbIdx)}
                               className={`relative w-12 h-12 rounded-lg overflow-hidden shrink-0 border-2 transition-all cursor-pointer ${
                                 isCurrent
-                                  ? "border-[#174B3D] ring-2 ring-[#174B3D]/25 scale-105"
+                                  ? "border-primary ring-2 ring-primary/25 scale-105"
                                   : "border-cream-200 opacity-70 hover:opacity-100"
                               }`}
                               title={item.label || `Imagen #${thumbIdx + 1}`}
@@ -7289,7 +7291,7 @@ export default function AdminDashboardPage() {
                               <span
                                 className={`absolute bottom-0.5 inset-x-0.5 text-center rounded text-[8px] font-bold leading-tight ${
                                   thumbIdx === 0
-                                    ? "bg-[#174B3D]/90 text-[#f4dcab]"
+                                    ? "bg-primary/90 text-[#F5C451]"
                                     : "bg-black/65 text-white"
                                 }`}
                               >
@@ -8061,7 +8063,7 @@ export default function AdminDashboardPage() {
         ) : activeTab.startsWith("family:") ? (
           loadingModule === "products" && !loadedModules.products ? (
             <div className="bg-white border border-cream-200 rounded-3xl p-12 text-center space-y-2 shadow-soft">
-              <Loader2 className="w-6 h-6 animate-spin text-[#174B3D] mx-auto" />
+              <Loader2 className="w-6 h-6 animate-spin text-primary mx-auto" />
               <p className="text-xs text-stone-500">Cargando categoría...</p>
             </div>
           ) : (
@@ -8136,7 +8138,7 @@ export default function AdminDashboardPage() {
               />
             ) : loadingModule === "coupons" && !loadedModules.coupons ? (
               <div className="bg-white border border-cream-200 rounded-3xl p-12 text-center space-y-2 shadow-soft">
-                <Loader2 className="w-6 h-6 animate-spin text-[#174B3D] mx-auto" />
+                <Loader2 className="w-6 h-6 animate-spin text-primary mx-auto" />
                 <p className="text-xs text-stone-500">
                   Cargando cupones y reportes...
                 </p>
@@ -8159,7 +8161,7 @@ export default function AdminDashboardPage() {
         ) : activeTab === "subscribers" ? (
           loadingModule === "subscribers" && !loadedModules.subscribers ? (
             <div className="bg-white border border-cream-200 rounded-3xl p-12 text-center space-y-2 shadow-soft">
-              <Loader2 className="w-6 h-6 animate-spin text-[#174B3D] mx-auto" />
+              <Loader2 className="w-6 h-6 animate-spin text-primary mx-auto" />
               <p className="text-xs text-stone-500">Cargando suscriptores...</p>
             </div>
           ) : (
@@ -8193,7 +8195,7 @@ export default function AdminDashboardPage() {
               </h2>
               {loadingModule === "products" && !loadedModules.products ? (
                 <div className="py-6 text-center space-y-2">
-                  <Loader2 className="w-5 h-5 animate-spin text-[#174B3D] mx-auto" />
+                  <Loader2 className="w-5 h-5 animate-spin text-primary mx-auto" />
                   <p className="text-xs text-stone-500">Cargando resumen de catálogo...</p>
                 </div>
               ) : (
@@ -8499,7 +8501,7 @@ export default function AdminDashboardPage() {
                                 className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
                                   ok
                                     ? idx === 0
-                                      ? "bg-emerald-50 text-[#174B3D] border-emerald-200"
+                                      ? "bg-emerald-50 text-primary border-emerald-200"
                                       : "bg-cream-100 text-stone-700 border-cream-300"
                                     : "bg-red-50 text-red-700 border-red-200"
                                 }`}
@@ -8538,7 +8540,7 @@ export default function AdminDashboardPage() {
                   {/* Operación y Expansión: Países activos + Retención de retratos no comprados */}
                   <div className="sm:col-span-2 pt-4 mt-2 border-t border-cream-200 space-y-3">
                     <div>
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#174B3D] block">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-primary block">
                         Operación y Expansión Internacional
                       </span>
                       <p className="text-[11px] text-stone-500 mt-0.5">
@@ -8674,7 +8676,7 @@ export default function AdminDashboardPage() {
                   type="button"
                   disabled={isRetryingEmails}
                   onClick={() => handleRetryPendingEmails()}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#174B3D] hover:bg-[#123b30] text-white text-xs font-semibold shadow-soft transition-all active:scale-95 disabled:opacity-60 cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-primary hover:bg-primary-600 text-white text-xs font-semibold shadow-soft transition-all active:scale-95 disabled:opacity-60 cursor-pointer"
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${
@@ -8702,7 +8704,7 @@ export default function AdminDashboardPage() {
                     setEmailPage(1);
                   }}
                   placeholder="Buscar por destinatario, asunto o plantilla..."
-                  className="w-full pl-10 pr-9 py-2 rounded-2xl bg-cream-50 border border-cream-200 text-xs text-stone-900 focus:outline-none focus:border-[#174B3D]"
+                  className="w-full pl-10 pr-9 py-2 rounded-2xl bg-cream-50 border border-cream-200 text-xs text-stone-900 focus:outline-none focus:border-primary"
                 />
                 {emailSearch && (
                   <button
@@ -8734,7 +8736,7 @@ export default function AdminDashboardPage() {
                     }}
                     className={`px-3 py-1.5 rounded-full font-semibold transition-colors cursor-pointer ${
                       emailStatusFilter === st.id
-                        ? "bg-[#174B3D] text-white"
+                        ? "bg-primary text-white"
                         : "bg-cream-50 hover:bg-cream-100 text-stone-700 border border-cream-200"
                     }`}
                   >
@@ -8750,7 +8752,7 @@ export default function AdminDashboardPage() {
                       setEmailTemplateFilter(e.target.value);
                       setEmailPage(1);
                     }}
-                    className="px-3 py-1.5 rounded-full bg-white border border-cream-200 text-xs font-medium text-stone-700 focus:outline-none focus:border-[#174B3D]"
+                    className="px-3 py-1.5 rounded-full bg-white border border-cream-200 text-xs font-medium text-stone-700 focus:outline-none focus:border-primary"
                   >
                     <option value="all">Todas las plantillas</option>
                     {emailTemplates.map((tpl) => (
@@ -8793,7 +8795,7 @@ export default function AdminDashboardPage() {
 
             {isLoadingEmails && emailQueue.length === 0 ? (
               <div className="py-10 text-center space-y-2">
-                <Loader2 className="w-5 h-5 animate-spin text-[#174B3D] mx-auto" />
+                <Loader2 className="w-5 h-5 animate-spin text-primary mx-auto" />
                 <p className="text-xs text-stone-500">Cargando notificaciones...</p>
               </div>
             ) : emailQueue.length === 0 ? (
@@ -8809,7 +8811,7 @@ export default function AdminDashboardPage() {
                 {emailQueue.map((mail) => (
                   <div
                     key={mail.id}
-                    className="p-4 sm:p-5 rounded-2xl bg-[#FAF8F5] border border-cream-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs transition-colors hover:border-terracotta-200"
+                    className="p-4 sm:p-5 rounded-2xl bg-[#F6F8F7] border border-cream-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs transition-colors hover:border-terracotta-200"
                   >
                     <div className="space-y-1.5 flex-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -8933,15 +8935,6 @@ export default function AdminDashboardPage() {
                       <span>Vista Pública</span>
                       <ExternalLink className="w-3 h-3" />
                     </Link>
-                    <button
-                      type="button"
-                      onClick={() => setEditingTrackingOrder(selectedOrder)}
-                      className="text-xs font-semibold px-3 py-1 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white border border-[#174B3D] inline-flex items-center gap-1 shadow-2xs transition-colors cursor-pointer"
-                      title="Editar Tracking ID y datos del Courier"
-                    >
-                      <Truck className="w-3 h-3 text-[#c6a26c]" />
-                      <span>Editar Courier & Tracking</span>
-                    </button>
                   </div>
                   <p className="text-xs text-stone-500">
                     Registrada el{" "}
@@ -8962,148 +8955,199 @@ export default function AdminDashboardPage() {
                 <button
                   type="button"
                   onClick={() => setSelectedOrderId(null)}
-                  className="w-9 h-9 rounded-full bg-cream-100 hover:bg-cream-200 text-stone-700 flex items-center justify-center self-end sm:self-auto flex-shrink-0"
+                  className="w-9 h-9 rounded-full bg-cream-100 hover:bg-cream-200 text-stone-700 flex items-center justify-center self-end sm:self-auto flex-shrink-0 cursor-pointer"
                   aria-label="Cerrar detalle de orden"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              {/* Control de Steps Logísticos y Cierre Financiero dentro del Modal */}
-              <div className="p-4 sm:p-5 rounded-2xl bg-cream-50 border border-cream-200 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-terracotta-600 block">
-                      Gestión de Estados y Entrega (Pendiente → Fabricación → En Camino → Entregado)
-                    </span>
-                    <p className="text-xs text-stone-600">
-                      Flujo guiado: 1) Verifica pago · 2) Envía correo al proveedor (Fabricación) · 3) Completa Courier y Despacho (En Camino) · 4) Confirma Entregado.
-                    </p>
-                  </div>
+              {/* Control Guiado Paso a Paso (1 único siguiente paso claro) */}
+              {(() => {
+                const isCancelled = isOrderCancelledOrRefunded(selectedOrder);
+                const isPaid = selectedOrder.payment_status === "paid_full";
+                const orderItems = getAllOrderItems(selectedOrder);
+                const hubProgress =
+                  getOrderConsolidationProgress(selectedOrder);
+                const firstPendingHubItem = orderItems.find(
+                  (it) => it.status !== "ready_at_hub",
+                );
 
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    {isOrderCancelledOrRefunded(selectedOrder) && (
-                      <span className="px-3.5 py-2 rounded-full border bg-rose-50 text-rose-700 border-rose-200 font-semibold flex items-center gap-1.5 shadow-soft select-none cursor-default">
-                        <XCircle className="w-3.5 h-3.5" />
-                        <span>
-                          {selectedOrder.payment_status === "refunded"
-                            ? "Cancelada · Reembolsada"
-                            : "Cancelada"}
-                        </span>
-                      </span>
-                    )}
+                let nextStepLabel = "";
+                let nextStepHint = "";
+                let actionNode: React.ReactNode = null;
 
-                    {selectedOrder.status === "pending" &&
-                      !isOrderCancelledOrRefunded(selectedOrder) && (
-                      <span
-                        title="Se completa automáticamente al verificar el pago 100%"
-                        className="px-3.5 py-2 rounded-full border bg-amber-100 text-amber-900 border-amber-300 font-semibold flex items-center gap-1.5 shadow-soft select-none cursor-default"
-                      >
-                        <Clock className="w-3.5 h-3.5" />
-                        <span>Pendiente</span>
-                      </span>
-                    )}
-
-                    <span
-                      title="Se activa automáticamente al enviar el correo al proveedor/fabricador"
-                      className={`px-3.5 py-2 rounded-full border font-semibold flex items-center gap-1.5 select-none cursor-default ${
-                        selectedOrder.status === "manufacturing"
-                          ? "bg-stone-900 text-white border-stone-900 shadow-soft"
-                          : "bg-white text-stone-500 border-cream-200"
-                      }`}
-                    >
-                      <Hammer className="w-3.5 h-3.5" />
-                      <span>En Fabricación</span>
-                    </span>
-
-                    <span
-                      title="Se activa al completar los datos de Empresa Courier y Despacho"
-                      className={`px-3.5 py-2 rounded-full border font-semibold flex items-center gap-1.5 select-none cursor-default ${
-                        selectedOrder.status === "in_transit"
-                          ? "bg-stone-900 text-white border-stone-900 shadow-soft"
-                          : "bg-white text-stone-500 border-cream-200"
-                      }`}
-                    >
-                      <Truck className="w-3.5 h-3.5" />
-                      <span>En Camino</span>
-                    </span>
-
+                if (isCancelled) {
+                  nextStepLabel =
+                    selectedOrder.payment_status === "refunded"
+                      ? "Orden Cancelada y Reembolsada"
+                      : "Orden Cancelada";
+                  nextStepHint =
+                    "Esta orden fue anulada y no requiere acciones logísticas.";
+                } else if (
+                  selectedOrder.status === "delivered" ||
+                  selectedOrder.status === "completed"
+                ) {
+                  nextStepLabel = "Flujo completado · Orden entregada";
+                  nextStepHint =
+                    "El pedido fue entregado al cliente con pago 100% verificado.";
+                } else if (selectedOrder.status === "pending" && !isPaid) {
+                  nextStepLabel = "Paso 1 de 4 · Verificar pago del cliente";
+                  nextStepHint =
+                    "Confirma el comprobante de pago abajo antes de enviar a fabricación.";
+                  actionNode = (
                     <button
                       type="button"
-                      disabled={
-                        updatingOrderId === selectedOrder.id ||
-                        selectedOrder.status !== "in_transit"
+                      disabled={updatingOrderId === selectedOrder.id}
+                      onClick={() =>
+                        handleOrderLifecycleAction(
+                          selectedOrder.id,
+                          "verify_advance_50",
+                        )
                       }
+                      className="px-4 py-2 rounded-full bg-primary hover:bg-primary-600 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[#D99B26]" />
+                      <span>Verificar pago 100%</span>
+                    </button>
+                  );
+                } else if (selectedOrder.status === "pending" && isPaid) {
+                  nextStepLabel =
+                    "Paso 2 de 4 · Enviar orden a fabricación (Taller)";
+                  nextStepHint =
+                    "Pago verificado. Envía la ficha técnica y archivo HD al taller para pasar a En Fabricación.";
+                  actionNode = (
+                    <button
+                      type="button"
                       onClick={() => {
-                        if (selectedOrder.status === "in_transit") {
+                        setSupplierModalItem(
+                          orderItems.length === 1 ? orderItems[0] : null,
+                        );
+                        setSupplierModalOrder(selectedOrder);
+                      }}
+                      className="px-4 py-2 rounded-full bg-primary hover:bg-primary-600 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                    >
+                      <Hammer className="w-3.5 h-3.5 text-[#D99B26]" />
+                      <span>Enviar a Taller (Fabricación)</span>
+                    </button>
+                  );
+                } else if (
+                  selectedOrder.status === "manufacturing" &&
+                  !hubProgress.allReadyAtHub
+                ) {
+                  nextStepLabel = `Paso 3 de 4 · Confirmar recepción en oficina (${hubProgress.readyAtHubCount}/${hubProgress.totalItems})`;
+                  nextStepHint =
+                    "Cuando el taller entregue el pedido en oficina Apolena, márcalo como recibido para habilitar el despacho.";
+                  actionNode =
+                    orderItems.length === 1 && firstPendingHubItem ? (
+                      <button
+                        type="button"
+                        disabled={updatingItemId === firstPendingHubItem.id}
+                        onClick={() =>
+                          handleUpdateItemStatus(
+                            selectedOrder.id,
+                            firstPendingHubItem.id,
+                            "ready_at_hub",
+                          )
+                        }
+                        className="px-4 py-2 rounded-full bg-primary hover:bg-primary-600 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5 text-[#D99B26]" />
+                        <span>Marcar recibido en oficina</span>
+                      </button>
+                    ) : (
+                      <span className="px-3.5 py-2 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold">
+                        Marca cada ítem recibido abajo (
+                        {hubProgress.readyAtHubCount}/{hubProgress.totalItems})
+                      </span>
+                    );
+                } else if (
+                  selectedOrder.status === "manufacturing" &&
+                  hubProgress.allReadyAtHub
+                ) {
+                  nextStepLabel =
+                    "Paso 3 de 4 · Registrar Courier y despachar";
+                  nextStepHint =
+                    "Todos los productos están en oficina. Completa los datos de envío para pasar a En Camino.";
+                  actionNode = (
+                    <button
+                      type="button"
+                      onClick={() => setEditingTrackingOrder(selectedOrder)}
+                      className="px-4 py-2 rounded-full bg-primary hover:bg-primary-600 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                    >
+                      <Truck className="w-3.5 h-3.5 text-[#D99B26]" />
+                      <span>Registrar Courier y Despachar</span>
+                    </button>
+                  );
+                } else if (selectedOrder.status === "in_transit") {
+                  nextStepLabel = "Paso 4 de 4 · Confirmar entrega al cliente";
+                  nextStepHint =
+                    "El pedido está en camino. Cuando el cliente lo reciba, confirma la entrega para cerrar la orden.";
+                  actionNode = (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingTrackingOrder(selectedOrder)}
+                        className="px-3.5 py-2 rounded-full bg-white hover:bg-cream-100 text-stone-700 border border-cream-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <Truck className="w-3.5 h-3.5 text-primary" />
+                        <span>Editar Courier</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={updatingOrderId === selectedOrder.id}
+                        onClick={() =>
                           handleOrderLifecycleAction(
                             selectedOrder.id,
                             "set_step_delivered",
-                          );
+                          )
                         }
-                      }}
-                      title={
-                        selectedOrder.status === "in_transit"
-                          ? "Clic para confirmar entrega al cliente"
-                          : selectedOrder.status === "delivered" ||
-                              selectedOrder.status === "completed"
-                            ? "Orden ya entregada"
-                            : "Disponible cuando la orden esté En Camino"
-                      }
-                      className={`px-3.5 py-2 rounded-full border font-semibold flex items-center gap-1.5 transition-all ${
-                        selectedOrder.status === "delivered" ||
-                        selectedOrder.status === "completed"
-                          ? "bg-sage-600 text-white border-sage-600 shadow-soft cursor-default"
-                          : selectedOrder.status === "in_transit"
-                            ? "bg-white text-[#174B3D] border-[#174B3D] hover:bg-[#174B3D] hover:text-white shadow-xs cursor-pointer"
-                            : "bg-white text-stone-400 border-cream-200 opacity-60 cursor-not-allowed"
-                      }`}
-                    >
-                      <PackageCheck className="w-3.5 h-3.5" />
-                      <span>Entregado</span>
-                    </button>
+                        className="px-4 py-2 rounded-full bg-primary hover:bg-primary-600 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <PackageCheck className="w-3.5 h-3.5 text-[#D99B26]" />
+                        <span>Confirmar Entrega</span>
+                      </button>
+                    </div>
+                  );
+                }
 
-                    {selectedOrder.status !== "completed" &&
-                      selectedOrder.remaining_amount > 0 &&
-                      selectedOrder.payment_status !== "paid_full" && (
-                        <button
-                          type="button"
-                          disabled={updatingOrderId === selectedOrder.id}
-                          onClick={() =>
-                            handleOrderLifecycleAction(
-                              selectedOrder.id,
-                              "complete_final_50_payment",
-                            )
-                          }
-                          className="px-4 py-2 rounded-full bg-sage-600 hover:bg-sage-700 text-white font-semibold flex items-center gap-1.5 shadow-soft transition-all"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>
-                            {`Confirmar Saldo (S/ ${selectedOrder.remaining_amount.toFixed(2)})`}
-                          </span>
-                        </button>
+                return (
+                  <div className="p-4 sm:p-5 rounded-2xl bg-[#F6F8F7] border border-[#E6ECE9] space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="space-y-0.5">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-primary block">
+                          {nextStepLabel}
+                        </span>
+                        <p className="text-xs text-stone-600">{nextStepHint}</p>
+                      </div>
+                      {actionNode && (
+                        <div className="shrink-0">{actionNode}</div>
                       )}
-                  </div>
-                </div>
+                    </div>
 
-                {/* Full Visual Stepper inside Modal */}
-                <OrderTrackingStepper
-                  status={selectedOrder.status}
-                  paymentStatus={selectedOrder.payment_status}
-                  createdAt={selectedOrder.created_at}
-                  paymentVerifiedAt={
-                    selectedOrder.paymentTransactions?.find(
-                      (t) => t.verified_at,
-                    )?.verified_at || null
-                  }
-                  manufacturingStartedAt={
-                    selectedOrder.manufacturing_started_at
-                  }
-                  shippedAt={selectedOrder.shipped_at}
-                  deliveredAt={selectedOrder.delivered_at}
-                  completedAt={selectedOrder.completed_at}
-                />
-              </div>
+                    {/* Full Visual Stepper inside Modal */}
+                    <OrderTrackingStepper
+                      status={selectedOrder.status}
+                      paymentStatus={selectedOrder.payment_status}
+                      createdAt={selectedOrder.created_at}
+                      paymentVerifiedAt={
+                        selectedOrder.paymentTransactions?.find(
+                          (t) => t.verified_at,
+                        )?.verified_at || null
+                      }
+                      manufacturingStartedAt={
+                        selectedOrder.manufacturing_started_at
+                      }
+                      shippedAt={selectedOrder.shipped_at}
+                      deliveredAt={selectedOrder.delivered_at}
+                      completedAt={selectedOrder.completed_at}
+                      productFulfillmentMode={resolveOrderFulfillmentMode(
+                        selectedOrder,
+                      )}
+                    />
+                  </div>
+                );
+              })()}
 
               {/* Complete Details Grid: Unified Order Layout (1 or N items) */}
               {(() => {
@@ -9370,7 +9414,7 @@ export default function AdminDashboardPage() {
             aria-modal="true"
           >
             <div
-              className="relative w-full max-w-md rounded-3xl bg-[#FFFBF2] border border-red-200 shadow-2xl p-6 space-y-5"
+              className="relative w-full max-w-md rounded-3xl bg-white border border-red-200 shadow-2xl p-6 space-y-5"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-start gap-3">

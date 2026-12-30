@@ -149,14 +149,14 @@ export default function HomePromoBannerSection({
   return (
     <section
       aria-label="Promoción activa de descuento Apolena"
-      className="cv-auto w-full py-10 sm:py-14 px-4 sm:px-6 lg:px-8 bg-[#FFFBF2]"
+      className="cv-auto w-full py-10 sm:py-14 px-4 sm:px-6 lg:px-8 bg-white"
     >
       <div className="max-w-5xl mx-auto">
-        <div className="overflow-hidden rounded-3xl border border-[#E8DEC8] shadow-card bg-white">
+        <div className="overflow-hidden rounded-3xl border border-[#E6ECE9] shadow-card bg-white">
           {/* Franja superior compacta con cuenta regresiva */}
-          <div className="bg-[#174B3D] text-[#FFFBF2] px-4 sm:px-8 py-3.5 sm:py-4 flex flex-col sm:flex-row items-center justify-between gap-2.5">
+          <div className="bg-primary text-white px-4 sm:px-8 py-3.5 sm:py-4 flex flex-col sm:flex-row items-center justify-between gap-2.5">
             <div className="inline-flex items-center gap-2">
-              <Sparkles className="w-3.5 h-3.5 text-[#f0d59c] shrink-0" />
+              <Sparkles className="w-3.5 h-3.5 text-[#F5C451] shrink-0" />
               <h2 className="font-serif text-lg sm:text-2xl font-extrabold tracking-[0.05em] text-white leading-none">
                 {campaignTitle}
               </h2>
@@ -169,7 +169,7 @@ export default function HomePromoBannerSection({
                 className="flex items-center gap-2"
               >
                 <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#E8D2A6]">
-                  <Clock className="w-3.5 h-3.5 text-[#c6a26c]" />
+                  <Clock className="w-3.5 h-3.5 text-[#D99B26]" />
                   <span>
                     {earliestEndRaw
                       ? `Hasta el ${formatPeruEndDate(earliestEndRaw)}`
@@ -185,14 +185,14 @@ export default function HomePromoBannerSection({
                     { value: countdown.seconds, label: "s" },
                   ].map((unit, idx) => (
                     <React.Fragment key={unit.label}>
-                      <span className="inline-flex items-baseline gap-0.5 px-2 py-1 rounded-lg bg-[#FFFBF2] text-[#174B3D] border border-[#c6a26c] font-mono text-xs sm:text-sm font-black tabular-nums">
+                      <span className="inline-flex items-baseline gap-0.5 px-2 py-1 rounded-lg bg-white text-primary border border-[#D99B26] font-mono text-xs sm:text-sm font-black tabular-nums">
                         {pad2(unit.value)}
-                        <span className="text-[9px] font-bold text-[#94713F] uppercase">
+                        <span className="text-[9px] font-bold text-[#B87D14] uppercase">
                           {unit.label}
                         </span>
                       </span>
                       {idx < 3 && (
-                        <span className="text-[#c6a26c] font-bold text-xs select-none">
+                        <span className="text-[#D99B26] font-bold text-xs select-none">
                           :
                         </span>
                       )}
@@ -210,7 +210,7 @@ export default function HomePromoBannerSection({
           {/* Cuerpo editorial: Foto realista protagonista + Oferta clara sin relleno */}
           <div className="grid grid-cols-1 md:grid-cols-12 items-stretch bg-white">
             {/* Fotografía realista estilo editorial (arriba en móvil, derecha en desktop) */}
-            <div className="md:col-span-6 md:order-2 relative w-full aspect-[16/10] md:aspect-auto md:min-h-[300px] bg-[#EFE6D5] overflow-hidden">
+            <div className="md:col-span-6 md:order-2 relative w-full aspect-[16/10] md:aspect-auto md:min-h-[300px] bg-[#F2F5F3] overflow-hidden">
               <Image
                 src="/banners/promo-lifestyle.webp"
                 alt="Cuadro canvas personalizado de perrito en sala cálida junto a la mascota real"
@@ -252,7 +252,7 @@ export default function HomePromoBannerSection({
 
                 {cheapestPromo.originalFromPricePen >
                   cheapestPromo.fromPricePen && (
-                  <div className="mt-3 inline-flex items-baseline gap-2 px-3 py-1 rounded-full bg-[#FAF5EB] border border-[#E8DEC8] text-xs sm:text-sm font-bold text-[#174B3D]">
+                  <div className="mt-3 inline-flex items-baseline gap-2 px-3 py-1 rounded-full bg-[#F6F8F7] border border-[#E6ECE9] text-xs sm:text-sm font-bold text-primary">
                     <span className="text-stone-500 font-semibold">Desde</span>
                     <span className="line-through text-stone-400 tabular-nums">
                       S/ {formatBigValue(cheapestPromo.originalFromPricePen)}
@@ -285,18 +285,18 @@ export default function HomePromoBannerSection({
                 {hasMultiplePromos ? (
                   <Link
                     href="/products?promo=1"
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#174B3D] hover:underline underline-offset-4 decoration-[#c6a26c]"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline underline-offset-4 decoration-[#D99B26]"
                   >
                     <span>
                       Ver los {visiblePromos.length} formatos en promoción (
                       {headlinePromo.badgeLabel})
                     </span>
-                    <ArrowRight className="w-3.5 h-3.5 text-[#c6a26c]" />
+                    <ArrowRight className="w-3.5 h-3.5 text-[#D99B26]" />
                   </Link>
                 ) : secondaryPromo ? (
                   <Link
                     href={secondaryPromo.href}
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#174B3D] hover:underline underline-offset-4 decoration-[#c6a26c]"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline underline-offset-4 decoration-[#D99B26]"
                   >
                     <span>
                       También en {secondaryPromo.shortTitle} (
@@ -307,7 +307,7 @@ export default function HomePromoBannerSection({
                         : secondaryPromo.badgeLabel}
                       )
                     </span>
-                    <ArrowRight className="w-3.5 h-3.5 text-[#c6a26c]" />
+                    <ArrowRight className="w-3.5 h-3.5 text-[#D99B26]" />
                   </Link>
                 ) : null}
               </div>

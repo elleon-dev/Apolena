@@ -5,7 +5,6 @@ import { HomeAudienceCategoryStrip } from "@/components/HomeAudienceCategoryStri
 import {
   HomeCollectionsGrid,
   HomeCuratedPortraitRow,
-  HomeEmotionalGiftSection,
   type HomeCollectionTile,
 } from "@/components/HomeEditorialShelves";
 import StyleSelectionSection from "@/components/StyleSelectionSection";
@@ -14,13 +13,13 @@ import HomePaymentMethodsSection from "@/components/HomePaymentMethodsSection";
 import Footer from "@/components/Footer";
 import MobileStickyHomeCta from "@/components/MobileStickyHomeCta";
 import FloatingWhatsappSupport from "@/components/FloatingWhatsappSupport";
-import CommunityGallerySection from "@/components/CommunityGallerySection";
 import RealDeliveriesGallerySection from "@/components/RealDeliveriesGallerySection";
 import type { HomeActivePromoProduct } from "@/components/HomePromoBannerSection";
 import type { FaqSizePriceItem } from "@/components/FaqSection";
 import {
   getCatalogCategories,
   getPlatformSettings,
+  getPortraitCategories,
   getProducts,
   type ProductRecord,
 } from "@/lib/db-service";
@@ -31,10 +30,9 @@ import {
 } from "@/lib/character-categories";
 import { buildCombinedHomeCatalogItems } from "@/lib/home-catalog-mix";
 import { getCharacterPrimaryVariantUrl } from "@/lib/character-variants";
-import { getFlattenedShowcaseGallery } from "@/lib/character-showcase";
-import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
 import { DEFAULT_DUO_CHARACTERS } from "@/lib/duo-wall-art";
 import { PORTRAIT_AUDIENCE_NAV_ITEMS } from "@/lib/studio-templates";
+import { buildCatalogCategoryHref } from "@/lib/catalog-routes";
 import { resolveAppUrl } from "@/lib/app-url";
 import type { FamousCharacter } from "@/data/characters";
 
@@ -46,12 +44,6 @@ const GoogleReviewsSection = dynamic(
   () => import("@/components/GoogleReviewsSection"),
 );
 const StepsSection = dynamic(() => import("@/components/StepsSection"));
-const HomePromoBannerSection = dynamic(
-  () => import("@/components/HomePromoBannerSection"),
-);
-const HolidayCampaignBanner = dynamic(
-  () => import("@/components/HolidayCampaignBanner"),
-);
 const FaqSection = dynamic(() => import("@/components/FaqSection"));
 
 // ISR cada 60s: sirve el Home desde el Edge CDN en ~50 ms (mejora directa en tasa de carga Meta Ads)
@@ -166,7 +158,7 @@ function extractHomeActivePromos(
     },
     {
       slug: "fotolienzo",
-      href: "/products/fotolienzo",
+      href: "/productos/fotolienzo",
       title: "Fotolienzo Personalizado",
       shortTitle: "Fotolienzo",
       subtitle:
@@ -296,13 +288,17 @@ function toLeanHomeCharacter(char: FamousCharacter): FamousCharacter {
 
 export default async function Home() {
   // Una sola carga deduplicada: getProducts(true) ya incluye personajes ordenados y categorías en caché
-  const [products, settings, communityGallery, dbCatalogCategories] =
-    await Promise.all([
-      getProducts(true),
-      getPlatformSettings(),
-      getFlattenedShowcaseGallery(16),
-      getCatalogCategories(),
-    ]);
+  const [
+    products,
+    settings,
+    dbCatalogCategories,
+    dbPortraitCategories,
+  ] = await Promise.all([
+    getProducts(true),
+    getPlatformSettings(),
+    getCatalogCategories(),
+    getPortraitCategories(true),
+  ]);
 
   const wallArtProduct = products.find(
     (p) =>
@@ -420,6 +416,9 @@ export default async function Home() {
   const headerPromoBannerText = heroPromo
     ? `${heroPromo.campaignLabel || "Oferta"} (${heroPromo.badgeLabel}) · Delivery incluido Lima`
     : null;
+  const heroDiscountText = heroPromo?.badgeLabel
+    ? `${heroPromo.badgeLabel.replace(/^-/, "").replace(/\s*OFF$/i, "")} de descuento`
+    : null;
 
   // Curación editorial de estantes (estilo Frame & Tail): "Más vendidos" + 6 "Colecciones" reales desde BD
   const { combinedAll: homeCatalogAll } = buildCombinedHomeCatalogItems({
@@ -447,6 +446,32 @@ export default async function Home() {
   const bestSellersShelfItems = homeCatalogAll
     .filter((item) => item.isPopular)
     .slice(0, 4);
+
+  const heroDefaultDesign =
+    bestSellersShelfItems.find((item) => item.kind !== "fotolienzo") ||
+    homeCatalogAll.find((item) => item.kind !== "fotolienzo") ||
+    null;
+  const heroDefaultCharacterSlug = heroDefaultDesign
+    ? heroDefaultDesign.id.replace(/^(wallart:|duo:|product:)/, "")
+    : "retrato-a-lapiz";
+  const heroDefaultCharacterName =
+    heroDefaultDesign?.title || "Retrato Personalizado";
+
+  const bestSellerIds = new Set(bestSellersShelfItems.map((i) => i.id));
+  const explicitNewItems = homeCatalogAll.filter(
+    (item) => item.isNew && !bestSellerIds.has(item.id),
+  );
+  const explicitNewIds = new Set(explicitNewItems.map((i) => i.id));
+  const fallbackNewItems = homeCatalogAll.filter(
+    (item) =>
+      !bestSellerIds.has(item.id) &&
+      !explicitNewIds.has(item.id) &&
+      item.kind !== "fotolienzo",
+  );
+  const newlyAddedShelfItems = [
+    ...explicitNewItems,
+    ...fallbackNewItems,
+  ].slice(0, 4);
 
   const COLLECTION_SUBTITLE_MAP: Record<string, string> = {
     realeza: "Reyes, reinas y retratos nobles de galería",
@@ -513,7 +538,7 @@ export default async function Home() {
           COLLECTION_SUBTITLE_MAP[entry.label.toLowerCase()] ||
           `Explora ${entry.count} diseños listos para personalizar`,
         tag: `${entry.count} estilos`,
-        href: `/products?category=${encodeURIComponent(entry.label)}`,
+        href: `/productos/coleccion/${encodeURIComponent(entry.label.toLowerCase())}`,
         imageSrc: dbMeta?.cover_image_url?.trim() || entry.imageSrc,
         imageAlt: `Colección ${entry.label} de cuadros personalizados Apolena`,
         imagePosition: "object-top",
@@ -527,7 +552,7 @@ export default async function Home() {
       title: "Varias mascotas",
       subtitle: "Dos o más mascotas juntas en una sola obra de galería",
       tag: "2+ Mascotas",
-      href: "/products?audience=multi_pets",
+      href: "/productos/multiples-mascotas",
       imageSrc: "/images/services/cuadros-duo.webp",
       imageAlt: "Cuadros personalizados para varias mascotas juntas en Apolena",
       imagePosition: "object-top",
@@ -537,7 +562,7 @@ export default async function Home() {
       title: "Retrato a Lápiz",
       subtitle: "Grafito hiperrealista fiel a su foto + dedicatoria gratis",
       tag: "Fine Art",
-      href: "/products/retrato-a-lapiz",
+      href: "/producto/retrato-a-lapiz",
       imageSrc: "/images/services/retrato-a-lapiz.webp",
       imageAlt: "Retrato a lápiz grafito con dedicatoria en Apolena",
       imagePosition: "object-center",
@@ -547,7 +572,7 @@ export default async function Home() {
       title: "Fotolienzo Real",
       subtitle: "Tu fotografía original impresa en lienzo canvas 300 DPI",
       tag: `Desde S/ ${fotolienzoEffectiveFromPrice}`,
-      href: "/products/fotolienzo",
+      href: "/productos/fotolienzo",
       imageSrc: "/images/fotolienzo/fotolienzo-home.webp",
       imageAlt: "Fotolienzo personalizado con tu foto real en lienzo",
       imagePosition: "object-top",
@@ -555,7 +580,7 @@ export default async function Home() {
   ];
 
   return (
-    <main className="min-h-screen bg-[#FFFBF2] text-[#141414] pb-16 lg:pb-0">
+    <main className="min-h-screen bg-white text-[#111816] pb-16 lg:pb-0">
       <Header promoBannerText={headerPromoBannerText} />
 
       {/* 1. Hero de Conversión Inmediata Upload-First (1 H1, 1 <picture> móvil, 5.0★) */}
@@ -563,6 +588,8 @@ export default async function Home() {
         baseFromPricePen={lowestEntryPrice.effective}
         lowestFromPricePen={lowestEntryPrice.effective}
         lowestOriginalFromPricePen={lowestEntryPrice.original}
+        defaultCharacterSlug={heroDefaultCharacterSlug}
+        defaultCharacterName={heroDefaultCharacterName}
         heroPromo={
           heroPromo
             ? {
@@ -576,41 +603,23 @@ export default async function Home() {
         }
       />
 
-      {/* 1B. Barra circular "¿Quién sale en el cuadro?" (6 audiencias limpias estilo Frame & Tail) */}
-      <HomeAudienceCategoryStrip
-        compact
-        showSeeAllLink
-        items={PORTRAIT_AUDIENCE_NAV_ITEMS.map((item) => ({
-          id: item.id,
-          label: item.label,
-          imageSrc: item.imageSrc,
-          imageAlt: item.imageAlt,
-          imagePosition: item.imagePosition,
-          href: item.href,
-        }))}
-      />
-
-      {/* 2A. Estante Curado "Más vendidos" (4 tarjetas enmarcadas de galería) */}
+      {/* 1. Los más vendidos */}
       <HomeCuratedPortraitRow
         sectionId="mas-vendidos"
-        eyebrow="Favoritos de la comunidad"
         title="Los más"
         titleHighlight="vendidos"
-        subtitle="Retratos enmarcados listos para personalizar con la foto de tu mascota en segundos."
         items={bestSellersShelfItems}
-        ctaLabel="Ver los más vendidos"
-        ctaHref="/products?collection=bestsellers"
+        ctaLabel="Ver todos los más vendidos"
+        ctaHref="/productos/mas-vendidos"
+        variant="minimal"
+        fallbackDiscountText={heroDiscountText}
       />
 
-      {/* 2B. Grilla Editorial 3×2 de Colecciones y Formatos */}
-      <HomeCollectionsGrid tiles={homeCollectionTiles} />
-
-      {/* 2C. Explorador Interactivo Enmarcado por Categorías y Formatos */}
+      {/* 2. Explora por estilo y formato */}
       <StyleSelectionSection
         initialCharacters={leanHomeCharacters}
         initialDuoCharacters={leanDuoCharacters}
         initialCategories={catalogCategories}
-        kickerText="Catálogo Interactivo"
         titlePrefix="Explora por"
         titleHighlight="estilo y formato"
         fromPricePen={wallArtEffectiveFromPrice}
@@ -621,43 +630,70 @@ export default async function Home() {
         pencilOriginalFromPricePen={pencilOriginalFromPrice}
         fotolienzoFromPricePen={fotolienzoEffectiveFromPrice}
         fotolienzoOriginalFromPricePen={fotolienzoOriginalFromPrice}
-        subtitleText="Filtra por temática, 2 mascotas, lápiz o fotolienzo y aprueba tu vista previa gratis antes de pagar."
+        fallbackDiscountText={heroDiscountText}
       />
 
-      {/* 2D. Bloque Emocional 50/50 ("Un regalo que nunca esperarán — y jamás olvidarán") */}
-      <HomeEmotionalGiftSection
-        fromPricePen={lowestEntryPrice.effective}
-        originalFromPricePen={lowestEntryPrice.original}
+      {/* 3. Colecciones */}
+      <HomeCollectionsGrid tiles={homeCollectionTiles} />
+
+      {/* 4. Recién añadido */}
+      <HomeCuratedPortraitRow
+        sectionId="recien-anadido"
+        title="Recién"
+        titleHighlight="añadido"
+        items={newlyAddedShelfItems}
+        ctaLabel="Ver todo el catálogo"
+        ctaHref="/productos"
+        surface="cream"
+        variant="minimal"
+        fallbackDiscountText={heroDiscountText}
       />
 
-      {/* 3. Prueba Social Física Inmediata: Videos Reales de Entregas (sube de #4 a #3) */}
+      {/* 5. Elegir por categoría (alimentada desde portrait_categories en BD) */}
+      <HomeAudienceCategoryStrip
+        title="Elegir por categoría"
+        centered
+        items={
+          dbPortraitCategories.filter((c) => c.show_on_home !== false).length >
+          0
+            ? dbPortraitCategories
+                .filter((c) => c.show_on_home !== false)
+                .map((cat) => ({
+                  id: cat.id,
+                  label: cat.name,
+                  imageSrc:
+                    cat.image_url ||
+                    PORTRAIT_AUDIENCE_NAV_ITEMS.find((p) => p.id === cat.id)
+                      ?.imageSrc ||
+                    "/samples/dog-sample.jpg",
+                  imageAlt: `Retratos personalizados de ${cat.name.toLowerCase()}`,
+                  imagePosition: cat.image_position || "object-top",
+                  href: buildCatalogCategoryHref(cat.id),
+                }))
+            : PORTRAIT_AUDIENCE_NAV_ITEMS.map((item) => ({
+                id: item.id,
+                label: item.label,
+                imageSrc: item.imageSrc,
+                imageAlt: item.imageAlt,
+                imagePosition: item.imagePosition,
+                href: item.href,
+              }))
+        }
+      />
+
+      {/* 6. Reacciones reales que enamoran */}
       <TestimonialsSection />
 
-      {/* 4. Confianza Racional Verificada en Google 5.0★ con Fotos Reales */}
+      {/* 8. Lo que opinan nuestros clientes */}
       <GoogleReviewsSection />
 
-      {/* 5. Cómo Funciona en 3 Pasos (100% Español) + Calidad Física Real de Galería */}
+      {/* 9. Cómo funciona en 3 pasos */}
       <StepsSection />
 
-      {/* 5A. Galería de Entregas Reales ("Ya están en sus hogares.") — 0 KB JS cliente */}
+      {/* 10. Ya están en sus hogares. */}
       <RealDeliveriesGallerySection />
 
-      {/* 5B. Galería Real "Hechos en Apolena" (se activa automáticamente al tener >= 8 creaciones curadas, máx. 16) */}
-      {communityGallery.length >= 8 && (
-        <CommunityGallerySection items={communityGallery} />
-      )}
-
-      {/* 6. Oferta Activa con Countdown y Precios Tachados (máxima urgencia tras enamorar y demostrar calidad) */}
-      {activePromos.length > 0 && (
-        <HomePromoBannerSection promos={activePromos} />
-      )}
-
-      {/* Banner Editorial Navideño solo si no hay promoción activa */}
-      {ENABLE_HOLIDAY_THEME && activePromos.length === 0 && (
-        <HolidayCampaignBanner />
-      )}
-
-      {/* 7. Preguntas Frecuentes Orientadas a Objeciones (con precios reales por medida y WA dinámico) */}
+      {/* 11. Preguntas frecuentes */}
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{

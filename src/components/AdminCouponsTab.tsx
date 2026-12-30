@@ -547,9 +547,9 @@ export function AdminCouponsTab({
         <button
           type="button"
           onClick={openCreateModal}
-          className="px-4 py-2.5 rounded-full bg-[#174B3D] hover:bg-[#123B30] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-soft self-start sm:self-auto cursor-pointer transition-colors"
+          className="px-4 py-2.5 rounded-full bg-primary hover:bg-primary-600 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-soft self-start sm:self-auto cursor-pointer transition-colors"
         >
-          <Plus className="w-4 h-4 text-[#c6a26c]" />
+          <Plus className="w-4 h-4 text-[#D99B26]" />
           <span>Nuevo Cupón</span>
         </button>
       </div>
@@ -578,7 +578,7 @@ export function AdminCouponsTab({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Buscar por código, descripción o socio..."
-                className="w-full pl-9 pr-3 py-2 rounded-xl border border-cream-200 bg-cream-50/60 text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-[#174B3D] focus:bg-white transition-colors"
+                className="w-full pl-9 pr-3 py-2 rounded-xl border border-cream-200 bg-cream-50/60 text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-primary focus:bg-white transition-colors"
               />
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -596,7 +596,7 @@ export function AdminCouponsTab({
                   onClick={() => setStatusFilter(tab.id)}
                   className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                     statusFilter === tab.id
-                      ? "bg-[#174B3D] text-white"
+                      ? "bg-primary text-white"
                       : "bg-cream-50 text-stone-600 hover:bg-cream-100 border border-cream-200"
                   }`}
                 >
@@ -677,13 +677,13 @@ export function AdminCouponsTab({
                         type="button"
                         onClick={() => handleCopyCode(coupon)}
                         title="Copiar código"
-                        className="px-3 py-1.5 rounded-xl bg-[#174B3D]/10 hover:bg-[#174B3D]/15 border border-[#174B3D]/25 font-mono text-sm font-bold text-[#174B3D] inline-flex items-center gap-1.5 cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl bg-primary/10 hover:bg-primary/15 border border-primary/25 font-mono text-sm font-bold text-primary inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <span>{coupon.code}</span>
                         {copiedId === coupon.id ? (
                           <Check className="w-3.5 h-3.5 text-emerald-600" />
                         ) : (
-                          <Copy className="w-3 h-3 text-[#94713F]" />
+                          <Copy className="w-3 h-3 text-[#B87D14]" />
                         )}
                       </button>
                       <span className="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold">
@@ -727,14 +727,14 @@ export function AdminCouponsTab({
 
                   {/* Resumen de Socio / Influencer y Saldo por Pagar */}
                   {(coupon.partnerName || hasCommission) && (
-                    <div className="p-3 rounded-2xl bg-[#FFFBF2] border border-[#E8DEC8] space-y-1.5 text-[11px]">
+                    <div className="p-3 rounded-2xl bg-white border border-[#E6ECE9] space-y-1.5 text-[11px]">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-bold text-[#174B3D] inline-flex items-center gap-1.5">
-                          <UserCheck className="w-3.5 h-3.5 text-[#94713F]" />
+                        <span className="font-bold text-primary inline-flex items-center gap-1.5">
+                          <UserCheck className="w-3.5 h-3.5 text-[#B87D14]" />
                           <span>{coupon.partnerName || "Socio / Influencer"}</span>
                         </span>
                         {hasCommission && (
-                          <span className="px-2 py-0.5 rounded-full bg-white border border-[#E8DEC8] font-mono font-bold text-[#174B3D] text-[10px]">
+                          <span className="px-2 py-0.5 rounded-full bg-white border border-[#E6ECE9] font-mono font-bold text-primary text-[10px]">
                             Comisión:{" "}
                             {coupon.commissionType === "percentage"
                               ? `${coupon.commissionValue}%`
@@ -776,7 +776,7 @@ export function AdminCouponsTab({
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cream-50 hover:bg-cream-100 border border-cream-200 text-stone-700 font-semibold cursor-pointer transition-colors"
                       title={`Copiar enlace /?coupon=${coupon.code}`}
                     >
-                      <Link2 className="w-3 h-3 text-[#174B3D]" />
+                      <Link2 className="w-3 h-3 text-primary" />
                       <span>Copiar link campaña</span>
                     </button>
                     {coupon.partnerToken && (
@@ -784,10 +784,10 @@ export function AdminCouponsTab({
                         <button
                           type="button"
                           onClick={() => handleCopyPartnerPortalLink(coupon)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cream-50 hover:bg-cream-100 border border-cream-200 text-[#174B3D] font-semibold cursor-pointer transition-colors"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cream-50 hover:bg-cream-100 border border-cream-200 text-primary font-semibold cursor-pointer transition-colors"
                           title="Copiar enlace privado de solo lectura para el influencer"
                         >
-                          <Copy className="w-3 h-3 text-[#94713F]" />
+                          <Copy className="w-3 h-3 text-[#B87D14]" />
                           <span>Copiar portal socio</span>
                         </button>
                         <a
@@ -797,7 +797,7 @@ export function AdminCouponsTab({
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white hover:bg-cream-50 border border-cream-200 text-stone-600 font-semibold transition-colors"
                           title="Abrir vista de solo lectura del socio"
                         >
-                          <ExternalLink className="w-3 h-3 text-[#94713F]" />
+                          <ExternalLink className="w-3 h-3 text-[#B87D14]" />
                           <span>Abrir</span>
                         </a>
                       </>
@@ -839,9 +839,9 @@ export function AdminCouponsTab({
                     <button
                       type="button"
                       onClick={() => setConversionsCoupon(coupon)}
-                      className="px-3.5 py-1.5 rounded-full bg-[#174B3D] hover:bg-[#123B30] text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      className="px-3.5 py-1.5 rounded-full bg-primary hover:bg-primary-600 text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                     >
-                      <TrendingUp className="w-3 h-3 text-[#c6a26c]" />
+                      <TrendingUp className="w-3 h-3 text-[#D99B26]" />
                       <span>Conversiones y Pagos</span>
                       {convReport.balanceDuePen > 0 && (
                         <span className="px-1.5 py-0.2 rounded-full bg-amber-400 text-stone-950 text-[10px] font-bold">
@@ -927,9 +927,9 @@ export function AdminCouponsTab({
             className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-cream-200 overflow-hidden max-h-[92vh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-6 py-4 bg-[#174B3D] text-white flex items-center justify-between shrink-0">
+            <div className="px-6 py-4 bg-primary text-white flex items-center justify-between shrink-0">
               <div>
-                <p className="text-[10px] uppercase tracking-widest text-[#c6a26c] font-bold">
+                <p className="text-[10px] uppercase tracking-widest text-[#D99B26] font-bold">
                   Gestión de Campañas
                 </p>
                 <h3 className="font-serif text-lg font-bold">
@@ -981,7 +981,7 @@ export function AdminCouponsTab({
                       }
                       className={`py-2.5 px-2.5 rounded-xl border font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
                         watchedType === "percentage"
-                          ? "bg-[#174B3D] text-white border-[#174B3D]"
+                          ? "bg-primary text-white border-primary"
                           : "bg-cream-50 text-stone-700 border-cream-300 hover:bg-cream-100"
                       }`}
                     >
@@ -995,7 +995,7 @@ export function AdminCouponsTab({
                       }
                       className={`py-2.5 px-2.5 rounded-xl border font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
                         watchedType === "fixed"
-                          ? "bg-[#174B3D] text-white border-[#174B3D]"
+                          ? "bg-primary text-white border-primary"
                           : "bg-cream-50 text-stone-700 border-cream-300 hover:bg-cream-100"
                       }`}
                     >
@@ -1066,9 +1066,9 @@ export function AdminCouponsTab({
               />
 
               {/* Comisión para Influencer / Empresa (opcional, 100% validado con RHF + Zod) */}
-              <div className="p-4 rounded-2xl bg-[#FFFBF2] border border-[#E8DEC8] space-y-3">
-                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#174B3D]">
-                  <Wallet className="w-3.5 h-3.5 text-[#94713F]" />
+              <div className="p-4 rounded-2xl bg-white border border-[#E6ECE9] space-y-3">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-primary">
+                  <Wallet className="w-3.5 h-3.5 text-[#B87D14]" />
                   <span>Comisión para Influencer / Empresa (opcional)</span>
                 </div>
 
@@ -1118,7 +1118,7 @@ export function AdminCouponsTab({
                           }}
                           className={`py-2 px-2 rounded-xl border text-[11px] font-bold cursor-pointer transition-colors ${
                             watchedCommissionType === opt.id
-                              ? "bg-[#174B3D] text-white border-[#174B3D]"
+                              ? "bg-primary text-white border-primary"
                               : "bg-white text-stone-700 border-cream-300 hover:bg-cream-100"
                           }`}
                         >
@@ -1191,7 +1191,7 @@ export function AdminCouponsTab({
                           onClick={() => fileInputRef.current?.click()}
                           className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white hover:bg-cream-100 border border-cream-300 text-[11px] font-semibold text-stone-700 cursor-pointer"
                         >
-                          <Upload className="w-3 h-3 text-[#174B3D]" />
+                          <Upload className="w-3 h-3 text-primary" />
                           <span>Cambiar</span>
                         </button>
                         <button
@@ -1218,10 +1218,10 @@ export function AdminCouponsTab({
                     className={`w-full p-4 rounded-2xl border-2 border-dashed transition-colors flex flex-col items-center justify-center gap-1.5 text-center cursor-pointer ${
                       errors.imageUrl
                         ? "border-red-400 bg-red-50/40"
-                        : "border-cream-300 hover:border-[#174B3D]/50 bg-cream-50/70 hover:bg-cream-100/60"
+                        : "border-cream-300 hover:border-primary/50 bg-cream-50/70 hover:bg-cream-100/60"
                     }`}
                   >
-                    <span className="w-9 h-9 rounded-xl bg-white border border-cream-200 flex items-center justify-center text-[#174B3D] shadow-2xs">
+                    <span className="w-9 h-9 rounded-xl bg-white border border-cream-200 flex items-center justify-center text-primary shadow-2xs">
                       <ImagePlus className="w-4 h-4" />
                     </span>
                     <span className="text-xs font-bold text-stone-800">
@@ -1282,7 +1282,7 @@ export function AdminCouponsTab({
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-5 py-2 rounded-full bg-[#174B3D] hover:bg-[#123B30] disabled:opacity-50 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-5 py-2 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-50 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   {isSubmitting && (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1322,7 +1322,7 @@ export function AdminCouponsTab({
             className="relative max-w-xl w-full bg-white rounded-3xl overflow-hidden border border-cream-200 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-3 bg-[#174B3D] text-white flex items-center justify-between">
+            <div className="px-5 py-3 bg-primary text-white flex items-center justify-between">
               <span className="font-mono text-xs font-bold tracking-wider">
                 Cupón {previewLightbox.code}
               </span>

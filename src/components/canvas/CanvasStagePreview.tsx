@@ -219,7 +219,7 @@ export function CanvasStagePreview({
               onClick={() => setViewMode("canvas")}
               className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
                 viewMode === "canvas"
-                  ? "bg-[#174B3D] text-white shadow-xs"
+                  ? "bg-primary text-white shadow-xs"
                   : "text-stone-600 hover:text-stone-900"
               }`}
             >
@@ -231,7 +231,7 @@ export function CanvasStagePreview({
               onClick={() => setViewMode("room")}
               className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
                 viewMode === "room"
-                  ? "bg-[#174B3D] text-white shadow-xs"
+                  ? "bg-primary text-white shadow-xs"
                   : "text-stone-600 hover:text-stone-900"
               }`}
             >
@@ -243,7 +243,7 @@ export function CanvasStagePreview({
           <div className="flex items-center gap-2">
             <StudioActionButton
               variant="soft"
-              icon={<Maximize2 className="w-3.5 h-3.5 text-[#174B3D]" />}
+              icon={<Maximize2 className="w-3.5 h-3.5 text-primary" />}
               label="Ampliar"
               onClick={() => setIsZoomOpen(true)}
             />
@@ -414,7 +414,7 @@ export function CanvasStagePreview({
             {/* Barra de Proporción Real y Control de Encuadre */}
             <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
               <div className="inline-flex items-center gap-1.5 text-stone-600 font-medium">
-                <Ruler className="w-3.5 h-3.5 text-[#174B3D]" />
+                <Ruler className="w-3.5 h-3.5 text-primary" />
                 <span>
                   Proporción real:{" "}
                   <strong className="text-stone-900">
@@ -425,8 +425,8 @@ export function CanvasStagePreview({
 
               {canInteractivePan ? (
                 <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#174B3D] bg-[#174B3D]/8 border border-[#174B3D]/15 px-2.5 py-1 rounded-full">
-                    <Move className="w-3 h-3 text-[#94713F]" />
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-primary bg-primary/8 border border-primary/15 px-2.5 py-1 rounded-full">
+                    <Move className="w-3 h-3 text-[#B87D14]" />
                     <span>
                       {overflow.canPanY
                         ? "Arrastra arriba o abajo para encuadrar"
@@ -439,7 +439,7 @@ export function CanvasStagePreview({
                       onClick={() =>
                         onChangeCropPosition({ ...DEFAULT_CROP_POSITION })
                       }
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-stone-600 hover:text-[#174B3D] px-2.5 py-1 rounded-full bg-cream-100 hover:bg-cream-200 border border-cream-200 transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-stone-600 hover:text-primary px-2.5 py-1 rounded-full bg-cream-100 hover:bg-cream-200 border border-cream-200 transition-colors cursor-pointer"
                     >
                       <RotateCcw className="w-3 h-3" />
                       <span>Centrar</span>
@@ -563,7 +563,7 @@ export function CanvasStagePreview({
                       onClick={() => onSelectSize(preset)}
                       className={`px-2.5 py-1 rounded-xl text-[11px] font-bold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
                         isCurrent
-                          ? "bg-[#c6a26c] text-[#174B3D]"
+                          ? "bg-[#D99B26] text-primary"
                           : "bg-white/10 text-white hover:bg-white/20"
                       }`}
                     >

@@ -27,7 +27,7 @@ const TESTIMONIAL_VIDEOS: TestimonialVideoItem[] = [
     id: 7,
     src: "/videos/testimonials/testimonial-7.mp4",
     poster: "/videos/testimonials/poster-7.webp",
-    label: "Unboxing real · Navidad Apolena",
+    label: "Unboxing real · Entrega Apolena",
   },
   {
     id: 2,
@@ -250,50 +250,21 @@ export default function TestimonialsSection() {
     <section
       id="reacciones"
       ref={sectionRef}
-      className="cv-auto w-full py-12 sm:py-16 lg:py-20 bg-[#FAF5EB] text-[#141414] border-y border-[#c6a26c]/25 relative overflow-hidden scroll-mt-20"
+      className="cv-auto w-full py-12 sm:py-16 lg:py-20 bg-[#F6F8F7] text-[#111816] border-y border-[#E6ECE9] relative overflow-hidden scroll-mt-20"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Encabezado Mobile-First con prueba física inmediata */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between mb-6 sm:mb-9 gap-3 text-left">
-          <div className="space-y-1.5 sm:space-y-2 max-w-xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-[#E8DEC8] shadow-2xs">
-              <span
-                className="inline-flex items-center gap-0.5 text-[#D99B26]"
-                aria-label="5 de 5 estrellas"
-              >
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <Star
-                    key={i}
-                    className="w-3 h-3 fill-[#D99B26] text-[#D99B26]"
-                  />
-                ))}
-              </span>
-              <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-[#174B3D]">
-                Entregas reales en todo el Perú
-              </span>
-            </div>
+        {/* Encabezado centrado limpio */}
+        <div className="relative flex items-center justify-center mb-6 sm:mb-8">
+          <h2 className="font-serif text-[28px] sm:text-4xl font-bold tracking-tight text-[#111816] leading-tight text-center sm:px-24">
+            Reacciones reales que{" "}
+            <span className="text-primary">enamoran</span>
+          </h2>
 
-            <h2 className="font-serif text-[26px] sm:text-4xl font-extrabold tracking-tight text-[#174B3D] leading-[1.12]">
-              {ENABLE_HOLIDAY_THEME ? (
-                <>
-                  Reacciones reales que{" "}
-                  <span className="text-[#9B1C24]">enamoran</span>
-                </>
-              ) : (
-                "Reacciones reales que enamoran"
-              )}
-            </h2>
-            <p className="text-[13px] sm:text-base text-[#141414]/75 leading-snug">
-              Mira cómo llegan nuestros cuadros en físico. Toca cualquier video
-              para activar el sonido.
-            </p>
-          </div>
-
-          <div className="hidden sm:flex items-center justify-center gap-2.5 shrink-0">
+          <div className="hidden sm:flex items-center justify-center gap-2 shrink-0 absolute right-0 top-1/2 -translate-y-1/2">
             <button
               type="button"
               onClick={() => scrollToVideo(activeIndex - 1)}
-              className="w-10 h-10 rounded-full bg-white border border-[#D9C7AE] text-[#174B3D] hover:bg-[#174B3D] hover:text-white flex items-center justify-center transition-all shadow-xs active:scale-95 cursor-pointer"
+              className="w-9 h-9 rounded-full bg-white border border-[#D1DBD6] text-[#111816] hover:bg-[#111816] hover:text-white flex items-center justify-center transition-all active:scale-95 cursor-pointer"
               aria-label="Video anterior"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -301,7 +272,7 @@ export default function TestimonialsSection() {
             <button
               type="button"
               onClick={() => scrollToVideo(activeIndex + 1)}
-              className="w-10 h-10 rounded-full bg-white border border-[#D9C7AE] text-[#174B3D] hover:bg-[#174B3D] hover:text-white flex items-center justify-center transition-all shadow-xs active:scale-95 cursor-pointer"
+              className="w-9 h-9 rounded-full bg-white border border-[#D1DBD6] text-[#111816] hover:bg-[#111816] hover:text-white flex items-center justify-center transition-all active:scale-95 cursor-pointer"
               aria-label="Siguiente video"
             >
               <ChevronRight className="w-4 h-4" />
@@ -340,7 +311,7 @@ export default function TestimonialsSection() {
               >
                 <div
                   onClick={() => handleCardTap(item.id, idx)}
-                  className="group relative w-full aspect-[9/16] rounded-2xl overflow-hidden bg-[#123B30] border border-[#E8DEC8] shadow-md cursor-pointer select-none"
+                  className="group relative w-full aspect-[9/16] rounded-2xl overflow-hidden bg-primary-600 border border-[#E6ECE9] shadow-md cursor-pointer select-none"
                 >
                   {/* Poster WebP ligero siempre instantáneo */}
                   <Image
@@ -387,13 +358,13 @@ export default function TestimonialsSection() {
                     }
                     className={`absolute top-2.5 right-2.5 z-10 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full backdrop-blur-sm border text-[11px] font-bold transition-all cursor-pointer active:scale-95 ${
                       isUnmuted
-                        ? "bg-[#174B3D]/92 text-white border-[#c6a26c]/75 shadow-sm"
+                        ? "bg-primary/92 text-white border-[#D99B26]/75 shadow-sm"
                         : "bg-black/55 hover:bg-black/75 text-white border-white/25"
                     }`}
                   >
                     {isUnmuted ? (
                       <>
-                        <Volume2 className="w-3.5 h-3.5 text-[#f0d59c]" />
+                        <Volume2 className="w-3.5 h-3.5 text-[#F5C451]" />
                         <span>Sonido</span>
                       </>
                     ) : (
@@ -407,8 +378,8 @@ export default function TestimonialsSection() {
                   {/* Indicador Play cuando está pausado o aún no enfocado */}
                   {(isUserPaused || !isFocused) && (
                     <div className="absolute inset-0 flex items-center justify-center bg-black/15 pointer-events-none">
-                      <span className="w-11 h-11 rounded-full bg-white/90 text-[#174B3D] flex items-center justify-center shadow-lg">
-                        <Play className="w-5 h-5 fill-[#174B3D] ml-0.5" />
+                      <span className="w-11 h-11 rounded-full bg-white/90 text-primary flex items-center justify-center shadow-lg">
+                        <Play className="w-5 h-5 fill-primary ml-0.5" />
                       </span>
                     </div>
                   )}
@@ -416,7 +387,7 @@ export default function TestimonialsSection() {
                   {/* Sello contextual de entrega real */}
                   <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 pointer-events-none">
                     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/50 backdrop-blur-xs text-white text-[10px] font-semibold border border-white/15">
-                      <Star className="w-3 h-3 fill-[#f0d59c] text-[#f0d59c] shrink-0" />
+                      <Star className="w-3 h-3 fill-[#F5C451] text-[#F5C451] shrink-0" />
                       <span className="truncate">{item.label}</span>
                     </span>
                   </div>
@@ -427,7 +398,7 @@ export default function TestimonialsSection() {
         </div>
 
         {/* Indicadores de progreso compactos en móvil */}
-        <div className="flex sm:hidden items-center justify-center gap-1.5 mt-2">
+        <div className="flex sm:hidden items-center justify-center gap-1.5 mt-3">
           {TESTIMONIAL_VIDEOS.map((item, idx) => (
             <button
               key={item.id}
@@ -436,26 +407,11 @@ export default function TestimonialsSection() {
               aria-label={`Ir al video ${idx + 1} de ${TESTIMONIAL_VIDEOS.length}`}
               className={`h-1.5 rounded-full transition-all cursor-pointer ${
                 idx === activeIndex
-                  ? "w-5 bg-[#174B3D]"
-                  : "w-1.5 bg-[#174B3D]/25"
+                  ? "w-5 bg-[#111816]"
+                  : "w-1.5 bg-stone-300"
               }`}
             />
           ))}
-        </div>
-
-        {/* Puente emocional directo al Estudio IA */}
-        <div className="mt-6 sm:mt-8 flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-4 text-center">
-          <p className="font-serif text-base sm:text-lg font-bold text-[#174B3D]">
-            ¿Te imaginas su reacción al abrirlo?
-          </p>
-          <Link
-            href="/products/cuadros-personalizados?step=1"
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] active:scale-[0.98] text-white text-xs sm:text-sm font-bold shadow-md transition-all"
-          >
-            <Sparkles className="w-4 h-4 text-[#f0d59c] shrink-0" />
-            <span>Crear vista previa GRATIS</span>
-            <ArrowRight className="w-4 h-4 shrink-0" />
-          </Link>
         </div>
       </div>
     </section>

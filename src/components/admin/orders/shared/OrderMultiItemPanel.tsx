@@ -30,7 +30,8 @@ import {
   getOrderItemOrientationLabel,
   getOrderItemSourceDimensions,
   getOrderItemStatusMeta,
-  ORDER_PRODUCT_META,
+  getOrderProductMeta,
+  isWallArtProductType,
   type ImagePreviewPayload,
   type OrderPackageItem,
 } from "../types";
@@ -151,10 +152,10 @@ export function OrderMultiItemPanel({
   return (
     <div className="space-y-3.5">
       {/* Cabecera compacta de Consolidación en Oficina Apolena */}
-      <div className="px-4 py-3 rounded-2xl bg-[#FAF8F5] border border-cream-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div className="px-4 py-3 rounded-2xl bg-[#F6F8F7] border border-cream-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#174B3D]">
-            <Package className="w-4 h-4 text-[#94713F]" />
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-primary">
+            <Package className="w-4 h-4 text-[#B87D14]" />
             <span>
               Productos de la Orden ({progress.totalItems}{" "}
               {progress.totalItems === 1 ? "ítem" : "ítems"} ·{" "}
@@ -173,7 +174,7 @@ export function OrderMultiItemPanel({
         <div className="flex flex-wrap items-center gap-2 shrink-0 text-[11px]">
           <span className="px-2.5 py-1 rounded-full bg-white border border-cream-200 font-semibold text-stone-700">
             En oficina Apolena:{" "}
-            <strong className="text-[#174B3D]">
+            <strong className="text-primary">
               {progress.readyAtHubCount}/{progress.totalItems}
             </strong>
           </span>
@@ -182,9 +183,9 @@ export function OrderMultiItemPanel({
               type="button"
               disabled={!isPaidFull}
               onClick={() => onOpenSupplierModalForItem(order, null)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#174B3D] hover:bg-[#123b30] text-white text-[11px] font-bold shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-primary hover:bg-primary-600 text-white text-[11px] font-bold shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
             >
-              <Mail className="w-3.5 h-3.5 text-[#c6a26c]" />
+              <Mail className="w-3.5 h-3.5 text-[#D99B26]" />
               <span>Enviar varios a Taller</span>
             </button>
           )}
@@ -196,10 +197,21 @@ export function OrderMultiItemPanel({
         {allItems.map((item, idx) => {
           const itemType = getItemProductType(item);
           const isFotolienzo = itemType === "fotolienzo";
-          const productMeta = ORDER_PRODUCT_META[itemType];
+          const isWallArt = isWallArtProductType(itemType);
+          const productMeta = getOrderProductMeta(itemType);
           const statusMeta = getOrderItemStatusMeta(item.status);
           const cust = item.customizations || {};
           const itemCust = cust as unknown as Record<string, unknown>;
+          const isDigitalOnly =
+            itemCust?.fulfillment_type === "digital_only" ||
+            itemType === "digital" ||
+            itemType.includes("digital");
+          const selectedOptions = Array.isArray(itemCust?.selected_options)
+            ? (itemCust.selected_options as Array<{
+                group_name?: string;
+                value_label?: string;
+              }>)
+            : [];
           const prevDispatch = itemCust?.production_dispatch as
             | { sent_at?: string; supplier_email?: string }
             | undefined;
@@ -221,6 +233,15 @@ export function OrderMultiItemPanel({
             item.generated_art_url ||
             item.pet_photo_url ||
             "/samples/cat-suit.jpg";
+          const hasCustomArtImage = Boolean(
+            cust.master_art_url || item.generated_art_url || item.pet_photo_url,
+          );
+          const previewSubtitle = isWallArt
+            ? `${bleedSpec.faceCmLabel} · ${cust.frame_name || "Canvas 3D"}`
+            : selectedOptions
+                .map((o) => o.value_label)
+                .filter(Boolean)
+                .join(" · ") || productMeta.label;
           const hasPetInscription = Boolean(
             cust.pet_inscription?.enabled &&
               cust.pet_inscription?.pet_name?.trim(),
@@ -240,7 +261,7 @@ export function OrderMultiItemPanel({
               {/* Header del ítem */}
               <div className="px-3.5 py-2.5 bg-cream-50/90 border-b border-cream-200 flex items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                  <span className="w-5 h-5 rounded-full bg-[#174B3D] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                  <span className="w-5 h-5 rounded-full bg-primary text-white text-[10px] font-bold flex items-center justify-center shrink-0">
                     {idx + 1}
                   </span>
                   <span
@@ -272,9 +293,9 @@ export function OrderMultiItemPanel({
                           title: `Ítem #${idx + 1} · ${
                             isFotolienzo
                               ? "Fotolienzo HD"
-                              : cust.theme_name || "Retrato IA"
+                              : cust.theme_name || productMeta.label
                           }`,
-                          subtitle: `${bleedSpec.faceCmLabel} · ${cust.frame_name || "Canvas 3D"}`,
+                          subtitle: previewSubtitle,
                           petInscriptionName: hasPetInscription
                             ? cust.pet_inscription?.pet_name
                             : null,
@@ -330,45 +351,69 @@ export function OrderMultiItemPanel({
                       <span className="font-bold text-stone-900 text-xs truncate">
                         {isFotolienzo
                           ? `Fotolienzo${orientLabel ? ` · ${orientLabel}` : ""}`
-                          : cust.theme_name || "Estilo Personalizado"}
+                          : cust.theme_name || productMeta.label}
                       </span>
                       {isFotolienzo && sourceDims && (
                         <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 font-mono text-[10px] font-semibold">
                           {sourceDims.width}×{sourceDims.height} px
                         </span>
                       )}
+                      {isDigitalOnly && (
+                        <span className="px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-800 text-[10px] font-semibold">
+                          Entrega digital
+                        </span>
+                      )}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-x-2.5 gap-y-1 text-[11px]">
-                      <div>
-                        <span className="text-stone-400 block text-[10px]">
-                          Medida visible
-                        </span>
-                        <strong className="text-stone-900">
-                          {bleedSpec.faceCmLabel}
-                        </strong>
+                    {isWallArt ? (
+                      <div className="grid grid-cols-2 gap-x-2.5 gap-y-1 text-[11px]">
+                        <div>
+                          <span className="text-stone-400 block text-[10px]">
+                            Medida visible
+                          </span>
+                          <strong className="text-stone-900">
+                            {bleedSpec.faceCmLabel}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="text-stone-400 block text-[10px]">
+                            Impresión (+{CANVAS_WRAP_BLEED_CM} cm)
+                          </span>
+                          <strong className="text-primary">
+                            {bleedSpec.totalCmLabel}
+                          </strong>
+                        </div>
+                        <div className="col-span-2">
+                          <span className="text-stone-400 text-[10px]">
+                            Marco:{" "}
+                          </span>
+                          <strong className="text-stone-800">
+                            {cust.frame_name || "Canvas - Estilo 3D"}
+                          </strong>
+                        </div>
                       </div>
-                      <div>
-                        <span className="text-stone-400 block text-[10px]">
-                          Impresión (+{CANVAS_WRAP_BLEED_CM} cm)
-                        </span>
-                        <strong className="text-[#174B3D]">
-                          {bleedSpec.totalCmLabel}
-                        </strong>
+                    ) : selectedOptions.length > 0 ? (
+                      <div className="grid grid-cols-2 gap-x-2.5 gap-y-1 text-[11px]">
+                        {selectedOptions.map((opt, optIdx) => (
+                          <div key={`${opt.group_name || "opt"}-${optIdx}`}>
+                            <span className="text-stone-400 block text-[10px]">
+                              {opt.group_name || "Opción"}
+                            </span>
+                            <strong className="text-stone-900">
+                              {opt.value_label || "Estándar"}
+                            </strong>
+                          </div>
+                        ))}
                       </div>
-                      <div className="col-span-2">
-                        <span className="text-stone-400 text-[10px]">
-                          Marco:{" "}
-                        </span>
-                        <strong className="text-stone-800">
-                          {cust.frame_name || "Canvas - Estilo 3D"}
-                        </strong>
-                      </div>
-                    </div>
+                    ) : (
+                      <p className="text-[11px] text-stone-600">
+                        {productMeta.supplierProductLabel}
+                      </p>
+                    )}
 
                     {hasPetInscription && (
                       <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 text-[10px] font-semibold">
-                        <PenTool className="w-3 h-3 text-[#94713F] shrink-0" />
+                        <PenTool className="w-3 h-3 text-[#B87D14] shrink-0" />
                         <span>
                           Nombre: &ldquo;{cust.pet_inscription?.pet_name}&rdquo; (
                           {inscriptionColorPreset?.label})
@@ -379,7 +424,7 @@ export function OrderMultiItemPanel({
                     {cust.dedication_note && (
                       <div className="flex items-start justify-between gap-1.5 px-2 py-1 rounded-lg bg-cream-50 border border-cream-200 text-[10px] text-stone-700">
                         <span className="flex items-start gap-1 min-w-0">
-                          <Gift className="w-3 h-3 text-[#c6a26c] shrink-0 mt-0.5" />
+                          <Gift className="w-3 h-3 text-[#D99B26] shrink-0 mt-0.5" />
                           <span className="truncate italic">
                             &ldquo;{cust.dedication_note}&rdquo;
                           </span>
@@ -393,7 +438,7 @@ export function OrderMultiItemPanel({
                               e,
                             )
                           }
-                          className="text-[#174B3D] font-bold shrink-0 cursor-pointer"
+                          className="text-primary font-bold shrink-0 cursor-pointer"
                           title="Copiar dedicatoria"
                         >
                           {copiedDedicationId === dedicationKey ? (
@@ -429,22 +474,35 @@ export function OrderMultiItemPanel({
 
               {/* Barra inferior compacta de acciones operativas */}
               <div className="px-3.5 py-2.5 bg-cream-50/60 border-t border-cream-200 flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={downloadingMasterOrderId === order.id}
-                  onClick={() => onDownloadMasterWithBleed(order, item)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-[10px] font-bold transition-colors disabled:opacity-50 cursor-pointer"
-                >
-                  {downloadingMasterOrderId === order.id ? (
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                  ) : (
+                {isWallArt ? (
+                  <button
+                    type="button"
+                    disabled={downloadingMasterOrderId === order.id}
+                    onClick={() => onDownloadMasterWithBleed(order, item)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-[10px] font-bold transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    {downloadingMasterOrderId === order.id ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Download className="w-3 h-3" />
+                    )}
+                    <span>HD ({bleedSpec.totalCmLabel})</span>
+                  </button>
+                ) : hasCustomArtImage ? (
+                  <a
+                    href={artPreviewUrl}
+                    download={`apolena-${order.order_code}-item-${idx + 1}.jpg`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-[10px] font-bold transition-colors"
+                  >
                     <Download className="w-3 h-3" />
-                  )}
-                  <span>HD ({bleedSpec.totalCmLabel})</span>
-                </button>
+                    <span>Arte HD</span>
+                  </a>
+                ) : null}
 
                 {!isFotolienzo &&
-                  itemType !== "retrato_lapiz" &&
+                  isWallArt &&
                   order.status !== "cancelled" &&
                   (() => {
                     const characterSlug = (cust.theme_id || "")
@@ -490,7 +548,7 @@ export function OrderMultiItemPanel({
                         className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[10px] font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
                           isFeatured
                             ? "bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-800"
-                            : "bg-white hover:bg-[#FAF5EB] border-[#D9C7AE] text-[#174B3D]"
+                            : "bg-white hover:bg-[#F6F8F7] border-[#D1DBD6] text-primary"
                         }`}
                       >
                         {isToggling ? (
@@ -498,7 +556,7 @@ export function OrderMultiItemPanel({
                         ) : isFeatured ? (
                           <Check className="w-3 h-3 text-emerald-700" />
                         ) : (
-                          <Sparkles className="w-3 h-3 text-[#c6a26c]" />
+                          <Sparkles className="w-3 h-3 text-[#D99B26]" />
                         )}
                         <span>
                           {isFeatured ? "En galería ✓" : "Mostrar en galería"}
@@ -507,7 +565,7 @@ export function OrderMultiItemPanel({
                     );
                   })()}
 
-                {!isLockedForHub && (
+                {!isLockedForHub && !isDigitalOnly && (
                   <>
                     <button
                       type="button"
@@ -515,7 +573,7 @@ export function OrderMultiItemPanel({
                       onClick={() => onOpenSupplierModalForItem(order, item)}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white hover:bg-cream-100 border border-cream-300 text-stone-800 text-[10px] font-semibold transition-colors disabled:opacity-50 cursor-pointer"
                     >
-                      <Mail className="w-3 h-3 text-[#94713F]" />
+                      <Mail className="w-3 h-3 text-[#B87D14]" />
                       <span>
                         {prevDispatch?.sent_at ? "Reenviar" : "Enviar a Taller"}
                       </span>
@@ -544,12 +602,12 @@ export function OrderMultiItemPanel({
                         onClick={() =>
                           onUpdateItemStatus(order.id, item.id, "ready_at_hub")
                         }
-                        className="ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#174B3D] hover:bg-[#123b30] text-white text-[10px] font-bold transition-colors disabled:opacity-50 cursor-pointer"
+                        className="ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-primary hover:bg-primary-600 text-white text-[10px] font-bold transition-colors disabled:opacity-50 cursor-pointer"
                       >
                         {isUpdatingThis ? (
                           <Loader2 className="w-3 h-3 animate-spin" />
                         ) : (
-                          <Building2 className="w-3 h-3 text-[#c6a26c]" />
+                          <Building2 className="w-3 h-3 text-[#D99B26]" />
                         )}
                         <span>Recibido en Oficina</span>
                       </button>

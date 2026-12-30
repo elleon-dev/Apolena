@@ -47,6 +47,13 @@ export function saveKnownLeadCartId(cartId?: string | null): string | null {
   return clean;
 }
 
+export function clearKnownLeadCartId(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(LEAD_CART_ID_STORAGE_KEY);
+  } catch {}
+}
+
 const SIMPLE_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function normalizeLeadEmail(raw?: string | null): string | null {

@@ -48,16 +48,16 @@ export function injectUnsubscribeFooter(
   }
 
   const footerBlock = `
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#FFFBF2;padding:12px 16px 28px 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#F6F8F7;padding:8px 16px 28px 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
   <tr>
     <td align="center">
-      <div style="max-width:560px;margin:0 auto;border-top:1px solid #E8DEC8;padding-top:14px;text-align:center;font-size:11px;line-height:1.6;color:#78716c;">
+      <div style="max-width:560px;margin:0 auto;border-top:1px solid #E6ECE9;padding-top:14px;text-align:center;font-size:11px;line-height:1.6;color:#7E8B86;">
         <p style="margin:0 0 4px 0;">
           Recibes este correo de <strong>Apolena Studio</strong> (Lima, Perú).
         </p>
         <p style="margin:0;">
           ¿No deseas seguir recibiendo correos de Apolena?
-          <a href="${unsubscribeUrl}" target="_blank" rel="noopener noreferrer" style="color:#174B3D;font-weight:600;text-decoration:underline;">
+          <a href="${unsubscribeUrl}" target="_blank" rel="noopener noreferrer" style="color:#174634;font-weight:600;text-decoration:underline;">
             Haz clic aquí para darte de baja
           </a>.
         </p>

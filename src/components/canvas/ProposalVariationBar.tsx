@@ -78,8 +78,8 @@ export function ProposalVariationBar({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <Sparkles className="w-3.5 h-3.5 text-[#94713F]" />
-          <span className="text-[11px] sm:text-xs font-bold text-[#174B3D]">
+          <Sparkles className="w-3.5 h-3.5 text-[#B87D14]" />
+          <span className="text-[11px] sm:text-xs font-bold text-primary">
             {proposals.length > 1
               ? `Tus propuestas (${proposals.length})`
               : "Tu vista previa"}
@@ -92,7 +92,7 @@ export function ProposalVariationBar({
               type="button"
               disabled={isGeneratingVariation}
               onClick={handleRequestVariation}
-              className="px-3 py-1.5 rounded-full bg-[#174B3D] hover:bg-[#11392E] disabled:opacity-60 text-[#f4dcab] text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed shadow-2xs"
+              className="px-3 py-1.5 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-60 text-[#F5C451] text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed shadow-2xs"
             >
               {isGeneratingVariation ? (
                 <>
@@ -131,8 +131,8 @@ export function ProposalVariationBar({
                 onClick={() => onSelectProposal(idx)}
                 className={`relative shrink-0 flex items-center gap-2 p-1.5 pr-3 rounded-xl border transition-all cursor-pointer ${
                   isSelected
-                    ? "bg-[#174B3D]/5 border-[#174B3D] ring-1 ring-[#174B3D]/25"
-                    : "bg-cream-50/60 border-cream-200 hover:border-[#c6a26c]"
+                    ? "bg-primary/5 border-primary ring-1 ring-primary/25"
+                    : "bg-cream-50/60 border-cream-200 hover:border-[#D99B26]"
                 }`}
               >
                 <div className="relative w-10 h-12 rounded-lg overflow-hidden bg-stone-100 shrink-0">
@@ -143,7 +143,7 @@ export function ProposalVariationBar({
                     className="w-full h-full object-cover"
                   />
                   {isSelected && (
-                    <span className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-[#174B3D] text-white flex items-center justify-center shadow-xs">
+                    <span className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-primary text-white flex items-center justify-center shadow-xs">
                       <Check className="w-2.5 h-2.5" />
                     </span>
                   )}

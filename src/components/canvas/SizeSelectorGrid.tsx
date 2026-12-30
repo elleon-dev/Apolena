@@ -69,7 +69,7 @@ export function SizeSelectorGrid({
                 isLastOdd ? "sm:col-span-2" : ""
               } ${
                 isSelected
-                  ? "border-[#174B3D] bg-[#174B3D]/5 ring-1 ring-[#174B3D]/25 shadow-xs"
+                  ? "border-primary bg-primary/5 ring-1 ring-primary/25 shadow-xs"
                   : "border-cream-200 bg-cream-50/50 hover:border-stone-300 hover:bg-white"
               }`}
             >
@@ -78,7 +78,7 @@ export function SizeSelectorGrid({
                   <div className="flex items-center gap-1.5 min-w-0">
                     <Frame
                       className={`w-3.5 h-3.5 shrink-0 ${
-                        isSelected ? "text-[#174B3D]" : "text-stone-400"
+                        isSelected ? "text-primary" : "text-stone-400"
                       }`}
                     />
                     <span className="text-xs font-bold text-stone-900 truncate">
@@ -86,7 +86,7 @@ export function SizeSelectorGrid({
                     </span>
                   </div>
                   <div className="text-right shrink-0">
-                    <span className="text-xs font-bold text-[#174B3D] block">
+                    <span className="text-xs font-bold text-primary block">
                       S/ {(preset.pricePen + frameModifierPen).toFixed(2)}
                     </span>
                     {hasDiscount && (
@@ -139,7 +139,7 @@ export function SizeSelectorGrid({
           <button
             type="button"
             onClick={onActionClick}
-            className="text-xs font-semibold text-[#174B3D] underline underline-offset-2 hover:text-[#123B30] shrink-0 cursor-pointer"
+            className="text-xs font-semibold text-primary underline underline-offset-2 hover:text-primary-600 shrink-0 cursor-pointer"
           >
             {actionLabel}
           </button>
@@ -178,19 +178,19 @@ export function SizeSelectorGrid({
               onClick={() => onSelect(preset)}
               className={`${spanCls} relative flex flex-col items-center justify-center px-2 py-3 rounded-xl text-center transition-all cursor-pointer ${
                 isSelected
-                  ? "border-2 border-[#174B3D] bg-[#174B3D]/[0.05] shadow-2xs"
+                  ? "border-2 border-primary bg-primary/[0.05] shadow-2xs"
                   : "border border-cream-200 bg-white hover:border-stone-300 hover:bg-cream-50/40"
               }`}
             >
               {isPopularSize && (
-                <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#174B3D] text-[#f4dcab] text-[8.5px] font-extrabold uppercase tracking-wider whitespace-nowrap shadow-2xs">
+                <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-primary text-[#F5C451] text-[8.5px] font-extrabold uppercase tracking-wider whitespace-nowrap shadow-2xs">
                   Más elegido
                 </span>
               )}
 
               <span
                 className={`text-xs font-bold leading-tight whitespace-nowrap ${
-                  isSelected ? "text-[#174B3D]" : "text-stone-900"
+                  isSelected ? "text-primary" : "text-stone-900"
                 }`}
               >
                 {oriented.cmDimensions}
@@ -204,7 +204,7 @@ export function SizeSelectorGrid({
                 <span
                   className={`text-xs font-extrabold tabular-nums whitespace-nowrap ${
                     isSelected
-                      ? "text-[#174B3D]"
+                      ? "text-primary"
                       : compareDisplayPrice
                         ? "text-[#DC2626]"
                         : "text-stone-600"

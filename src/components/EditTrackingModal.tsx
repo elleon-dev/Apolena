@@ -1,6 +1,9 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import {
   X,
   Save,
@@ -15,10 +18,11 @@ import {
   Building2,
   MapPin,
   FileText,
-  BadgeInfo,
+  Lock,
 } from "lucide-react";
 import type { OrderRecord } from "@/lib/db-service";
 import { getOrderConsolidationProgress } from "@/components/admin/orders/types";
+import { FormInput, FormFieldError } from "@/components/ui/FormFields";
 
 interface EditTrackingModalProps {
   order: OrderRecord | null;
@@ -92,101 +96,168 @@ function isInternalApolenaUrl(url?: string | null) {
   return url.startsWith("/track") || url.includes("apolena");
 }
 
+const trackingFormSchema = z
+  .object({
+    trackingId: z
+      .string()
+      .trim()
+      .min(4, "Ingresa el Tracking ID oficial de la orden (mín. 4 caracteres)."),
+    transportMode: z.enum(["apolena", "courier"]),
+    courierName: z.string().trim(),
+    trackingNumber: z.string().trim(),
+    trackingUrl: z
+      .string()
+      .trim()
+      .refine(
+        (val) => {
+          if (!val) return true;
+          try {
+            const parsed = new URL(val);
+            return parsed.protocol === "http:" || parsed.protocol === "https:";
+          } catch {
+            return false;
+          }
+        },
+        { message: "Ingresa un enlace válido (ej. https://shalom.pe/rastreo)." },
+      ),
+    carrierPhone: z.string().trim(),
+    estimatedDelivery: z
+      .string()
+      .trim()
+      .min(8, "Selecciona la fecha estimada de entrega al cliente."),
+    notes: z.string().trim().max(300, "Máximo 300 caracteres."),
+    changeStatusToInTransit: z.boolean(),
+  })
+  .superRefine((vals, ctx) => {
+    const phoneDigits = (vals.carrierPhone || "").replace(/\D/g, "");
+    if (vals.transportMode === "apolena") {
+      if (phoneDigits.length < 7) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["carrierPhone"],
+          message: "Ingresa el celular del repartidor / chofer de Apolena.",
+        });
+      }
+    } else {
+      if ((vals.courierName || "").trim().length < 2) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["courierName"],
+          message: "Ingresa el nombre de la empresa courier.",
+        });
+      }
+      const hasGuide = (vals.trackingNumber || "").trim().length >= 3;
+      const hasPhone = phoneDigits.length >= 7;
+      if (!hasGuide && !hasPhone) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["trackingNumber"],
+          message:
+            "Ingresa el Nro. de guía / código de envío o el teléfono del motorizado.",
+        });
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["carrierPhone"],
+          message:
+            "Ingresa el teléfono del chofer o completa el Nro. de guía.",
+        });
+      }
+    }
+  });
+
+type TrackingFormValues = z.infer<typeof trackingFormSchema>;
+
+function buildDefaultValues(order: OrderRecord): TrackingFormValues {
+  const pkg = order.packages?.[0];
+  const isApo = Boolean(
+    !pkg?.courier ||
+      pkg.courier.toLowerCase().includes("apolena") ||
+      pkg.courier.toLowerCase().includes("propio"),
+  );
+  return {
+    trackingId: order.tracking_id || "",
+    transportMode: isApo ? "apolena" : "courier",
+    courierName: pkg?.courier && !isApo ? pkg.courier : "Shalom",
+    trackingNumber: isInternalApolenaCode(pkg?.tracking_number, order.tracking_id)
+      ? ""
+      : pkg?.tracking_number || "",
+    trackingUrl: isInternalApolenaUrl(pkg?.tracking_url)
+      ? ""
+      : pkg?.tracking_url || "",
+    carrierPhone: pkg?.carrier_phone || "",
+    estimatedDelivery: pkg?.estimated_delivery
+      ? pkg.estimated_delivery.split("T")[0]
+      : "",
+    notes: order.notes || "",
+    changeStatusToInTransit: order.status === "manufacturing",
+  };
+}
+
 export function EditTrackingModal({
   order,
   open,
   onClose,
   onOrderUpdated,
 }: EditTrackingModalProps) {
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  const {
+    register,
+    handleSubmit,
+    watch,
+    setValue,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm<TrackingFormValues>({
+    resolver: zodResolver(trackingFormSchema),
+    defaultValues: order
+      ? buildDefaultValues(order)
+      : {
+          trackingId: "",
+          transportMode: "apolena",
+          courierName: "Shalom",
+          trackingNumber: "",
+          trackingUrl: "",
+          carrierPhone: "",
+          estimatedDelivery: "",
+          notes: "",
+          changeStatusToInTransit: true,
+        },
+  });
+
+  useEffect(() => {
+    if (order && open) {
+      reset(buildDefaultValues(order));
+      setServerError(null);
+    }
+  }, [order, open, reset]);
+
   if (!open || !order) return null;
 
-  const pkg = order.packages?.[0];
-  const initialIsApolena = Boolean(
-    !pkg?.courier ||
-      pkg.courier.toLowerCase().includes("apolena") ||
-      pkg.courier.toLowerCase().includes("propio"),
-  );
+  const transportMode = watch("transportMode");
+  const courierName = watch("courierName") || "";
+  const changeStatusToInTransit = watch("changeStatusToInTransit");
 
-  const initialCourierName =
-    pkg?.courier && !initialIsApolena ? pkg.courier : "Shalom";
-
-  const [trackingId, setTrackingId] = useState(order.tracking_id);
-  const [transportMode, setTransportMode] = useState<"apolena" | "courier">(
-    initialIsApolena ? "apolena" : "courier",
-  );
-  const [courierName, setCourierName] = useState(initialCourierName);
-
-  // Si el valor guardado es el código interno de Apolena, iniciamos vacío para mostrar el placeholder del courier
-  const [trackingNumber, setTrackingNumber] = useState(
-    isInternalApolenaCode(pkg?.tracking_number, order.tracking_id)
-      ? ""
-      : pkg?.tracking_number || "",
-  );
-  const [trackingUrl, setTrackingUrl] = useState(
-    isInternalApolenaUrl(pkg?.tracking_url) ? "" : pkg?.tracking_url || "",
-  );
-  const [carrierPhone, setCarrierPhone] = useState(pkg?.carrier_phone || "");
-  const [estimatedDelivery, setEstimatedDelivery] = useState(
-    pkg?.estimated_delivery ? pkg.estimated_delivery.split("T")[0] : "",
-  );
-  const [notes, setNotes] = useState(order.notes || "");
-  const [changeStatusToInTransit, setChangeStatusToInTransit] = useState(
-    order.status === "manufacturing",
-  );
-
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  // Sincronizar estado cuando cambia la orden
-  useEffect(() => {
-    if (order) {
-      const p = order.packages?.[0];
-      const isApo = Boolean(
-        !p?.courier ||
-          p.courier.toLowerCase().includes("apolena") ||
-          p.courier.toLowerCase().includes("propio"),
-      );
-      setTrackingId(order.tracking_id);
-      setTransportMode(isApo ? "apolena" : "courier");
-      setCourierName(p?.courier && !isApo ? p.courier : "Shalom");
-      setTrackingNumber(
-        isInternalApolenaCode(p?.tracking_number, order.tracking_id)
-          ? ""
-          : p?.tracking_number || "",
-      );
-      setTrackingUrl(
-        isInternalApolenaUrl(p?.tracking_url) ? "" : p?.tracking_url || "",
-      );
-      setCarrierPhone(p?.carrier_phone || "");
-      setEstimatedDelivery(
-        p?.estimated_delivery ? p.estimated_delivery.split("T")[0] : "",
-      );
-      setNotes(order.notes || "");
-      setChangeStatusToInTransit(order.status === "manufacturing");
-      setErrorMessage(null);
-    }
-  }, [order]);
-
-  // Obtener presets y placeholders dinámicos del courier seleccionado
   const currentPreset =
     COURIER_PRESETS.find(
       (c) => c.name.toLowerCase() === courierName.trim().toLowerCase(),
     ) || COURIER_PRESETS[COURIER_PRESETS.length - 1];
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!trackingId.trim()) {
-      setErrorMessage("El Tracking ID de la orden no puede estar vacío.");
-      return;
-    }
+  const isPendingBlocked = order.status === "pending";
+  const isStepAdvanceable = order.status === "manufacturing";
+  const consolidation = getOrderConsolidationProgress(order);
+  const needsHubReceptionFirst =
+    isStepAdvanceable && !consolidation.allReadyAtHub;
+  const isFormBlocked = isPendingBlocked || needsHubReceptionFirst;
 
-    setIsSubmitting(true);
-    setErrorMessage(null);
+  const onSubmit = async (vals: TrackingFormValues) => {
+    if (isFormBlocked) return;
+    setServerError(null);
 
     const effectiveCourier =
-      transportMode === "apolena"
+      vals.transportMode === "apolena"
         ? "Apolena (Transporte Propio)"
-        : courierName.trim() || "Courier Externo";
+        : vals.courierName.trim() || "Courier Externo";
 
     try {
       const res = await fetch(`/api/admin/orders/${order.id}`, {
@@ -194,15 +265,15 @@ export function EditTrackingModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "edit_tracking_courier",
-          tracking_id: trackingId.trim().toUpperCase(),
+          tracking_id: vals.trackingId.trim().toUpperCase(),
           courier: effectiveCourier,
-          tracking_number: trackingNumber.trim() || null,
-          tracking_url: trackingUrl.trim() || null,
-          carrierPhone: carrierPhone.trim() || null,
-          estimated_delivery: estimatedDelivery ? estimatedDelivery : null,
-          notes: notes.trim() || null,
+          tracking_number: vals.trackingNumber.trim() || null,
+          tracking_url: vals.trackingUrl.trim() || null,
+          carrierPhone: vals.carrierPhone.trim() || null,
+          estimated_delivery: vals.estimatedDelivery || null,
+          notes: vals.notes.trim() || null,
           changeStatusToInTransit:
-            order.status === "manufacturing" && changeStatusToInTransit,
+            isStepAdvanceable && Boolean(vals.changeStatusToInTransit),
         }),
       });
 
@@ -216,20 +287,11 @@ export function EditTrackingModal({
       onOrderUpdated(data.order);
       onClose();
     } catch (err: any) {
-      setErrorMessage(
+      setServerError(
         err?.message || "Ocurrió un error al guardar los cambios.",
       );
-    } finally {
-      setIsSubmitting(false);
     }
   };
-
-  const isStepAdvanceable = order.status === "manufacturing";
-  const consolidation = getOrderConsolidationProgress(order);
-  const hasPendingHubItems =
-    consolidation.isMultiItem &&
-    isStepAdvanceable &&
-    !consolidation.allReadyAtHub;
 
   return (
     <div
@@ -237,18 +299,18 @@ export function EditTrackingModal({
       onClick={onClose}
     >
       <div
-        className="bg-white border border-[#E8DEC8] rounded-3xl max-w-2xl w-full p-5 sm:p-8 shadow-hover space-y-6 my-auto max-h-[92vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-150"
+        className="bg-white border border-[#E6ECE9] rounded-3xl max-w-2xl w-full p-5 sm:p-8 shadow-2xl space-y-5 my-auto max-h-[92vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Cabecera del Modal */}
-        <div className="flex items-start justify-between pb-4 border-b border-[#E8DEC8] gap-4">
+        {/* Cabecera */}
+        <div className="flex items-start justify-between pb-4 border-b border-[#E6ECE9] gap-4">
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#174B3D]/10 text-[#174B3D] text-[10px] font-bold tracking-wider uppercase border border-[#174B3D]/20">
-              <Truck className="w-3.5 h-3.5 text-[#c6a26c]" />
-              <span>Logística y Despacho · {order.order_code}</span>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 text-primary text-[10px] font-bold tracking-wider uppercase border border-primary/20">
+              <Truck className="w-3.5 h-3.5 text-[#D99B26]" />
+              <span>Paso 3 · Despacho y Courier · {order.order_code}</span>
             </div>
-            <h2 className="text-xl sm:text-2xl font-serif font-bold text-[#174B3D]">
-              Tracking y Empresa Courier
+            <h2 className="text-xl sm:text-2xl font-serif font-bold text-[#111816]">
+              Registrar Envío y Courier
             </h2>
             <p className="text-xs text-stone-600 flex items-center gap-1.5">
               <MapPin className="w-3.5 h-3.5 text-stone-400 shrink-0" />
@@ -270,127 +332,139 @@ export function EditTrackingModal({
           </button>
         </div>
 
-        {/* Alerta de consolidación pendiente en oficina Apolena */}
-        {hasPendingHubItems && (
-          <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-900 leading-relaxed">
-            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-            <span>
-              <strong>Consolidación incompleta en oficina Apolena:</strong>{" "}
-              actualmente hay{" "}
-              <strong>
-                {consolidation.readyAtHubCount} de {consolidation.totalItems}
-              </strong>{" "}
-              productos marcados como recibidos en oficina. Verifica que todos
-              estén consolidados antes de pasar la orden a{" "}
-              <strong>En Camino</strong>.
-            </span>
+        {/* Bloqueo secuencial si falta completar el paso anterior */}
+        {isPendingBlocked && (
+          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-950 leading-relaxed">
+            <Lock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">Completa primero el paso anterior</p>
+              <p className="mt-0.5 text-amber-900">
+                Esta orden aún está en <strong>Pendiente</strong>. Envía primero
+                la orden a fabricación (Taller) antes de registrar el courier y
+                despacho.
+              </p>
+            </div>
           </div>
         )}
 
-        {/* Formulario */}
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {/* SECCIÓN 1: TRACKING ID DE APOLENA */}
-          <div className="p-4 rounded-2xl bg-[#FFFBF2] border border-[#E8DEC8] space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="block text-xs font-bold text-[#174B3D] uppercase tracking-wider">
-                Tracking ID Oficial (Apolena)
-              </label>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] font-bold">
-                PÚBLICO
-              </span>
+        {needsHubReceptionFirst && (
+          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-950 leading-relaxed">
+            <Lock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">
+                Confirma recepción en oficina Apolena ({consolidation.readyAtHubCount}/
+                {consolidation.totalItems})
+              </p>
+              <p className="mt-0.5 text-amber-900">
+                Antes de despachar al cliente, marca todos los productos como{" "}
+                <strong>Recibido en Oficina</strong> en la sección Productos de
+                la Orden.
+              </p>
             </div>
-            <p className="text-[11px] text-stone-600">
-              Código público con el que el cliente consulta su pedido en la
-              página de rastreo. Puedes personalizarlo si lo requieres.
-            </p>
-            <input
-              type="text"
+          </div>
+        )}
+
+        {/* Formulario validado con react-hook-form + zod */}
+        <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
+          {/* SECCIÓN 1: TRACKING ID */}
+          <div className="p-4 rounded-2xl bg-[#F6F8F7]/70 border border-[#E6ECE9] space-y-2">
+            <FormInput
+              label="Tracking ID Oficial (Apolena)"
               required
-              value={trackingId}
-              onChange={(e) => setTrackingId(e.target.value.toUpperCase())}
               placeholder="Ej. APO-2026-123456"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8DEC8] bg-white font-mono font-bold text-sm text-[#174B3D] placeholder:text-stone-400 placeholder:font-normal focus:ring-2 focus:ring-[#174B3D] focus:border-transparent outline-none uppercase shadow-2xs"
+              helperText="Código público con el que el cliente consulta su pedido en la página de rastreo."
+              className="font-mono font-bold uppercase text-primary bg-white"
+              error={errors.trackingId?.message}
+              disabled={isFormBlocked}
+              {...register("trackingId", {
+                onChange: (e) => {
+                  e.target.value = e.target.value.toUpperCase();
+                },
+              })}
             />
           </div>
 
-          {/* SECCIÓN 2: SELECCIÓN DE MODALIDAD DE TRANSPORTE */}
-          <div className="space-y-3">
-            <label className="block text-xs font-bold text-[#174B3D] uppercase tracking-wider">
-              Modalidad de Transporte y Entrega
+          {/* SECCIÓN 2: MODALIDAD DE TRANSPORTE */}
+          <div className="space-y-2.5">
+            <label className="block text-xs font-bold text-primary uppercase tracking-wider">
+              Modalidad de Transporte y Entrega *
             </label>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {/* Tarjeta Apolena */}
               <button
                 type="button"
-                onClick={() => setTransportMode("apolena")}
-                className={`p-4 rounded-2xl border text-left transition-all flex items-start gap-3.5 cursor-pointer ${
+                disabled={isFormBlocked}
+                onClick={() =>
+                  setValue("transportMode", "apolena", { shouldValidate: true })
+                }
+                className={`p-4 rounded-2xl border text-left transition-all flex items-start gap-3 cursor-pointer disabled:opacity-50 ${
                   transportMode === "apolena"
-                    ? "bg-[#174B3D] text-white border-[#174B3D] shadow-sm"
-                    : "bg-white text-stone-800 border-[#E8DEC8] hover:bg-[#FFFBF2]"
+                    ? "bg-primary text-white border-primary shadow-sm"
+                    : "bg-white text-stone-800 border-[#E6ECE9] hover:border-primary/40"
                 }`}
               >
                 <div
                   className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                     transportMode === "apolena"
-                      ? "bg-white/15 text-[#c6a26c]"
-                      : "bg-[#174B3D]/10 text-[#174B3D]"
+                      ? "bg-white/15 text-[#D99B26]"
+                      : "bg-primary/10 text-primary"
                   }`}
                 >
                   <Truck className="w-5 h-5" />
                 </div>
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
+                <div className="space-y-0.5">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="font-bold text-xs">
                       Transporte Propio Apolena
                     </span>
                     {transportMode === "apolena" && (
-                      <CheckCircle2 className="w-4 h-4 text-[#c6a26c]" />
+                      <CheckCircle2 className="w-4 h-4 text-[#D99B26] shrink-0" />
                     )}
                   </div>
                   <p
-                    className={`text-[11px] leading-relaxed ${
+                    className={`text-[11px] leading-snug ${
                       transportMode === "apolena"
                         ? "text-white/80"
                         : "text-stone-500"
                     }`}
                   >
-                    Entrega directa a cargo del equipo o chofer interno de
-                    Apolena.
+                    Entrega directa a cargo del equipo o chofer interno.
                   </p>
                 </div>
               </button>
 
-              {/* Tarjeta Courier Externo */}
               <button
                 type="button"
-                onClick={() => setTransportMode("courier")}
-                className={`p-4 rounded-2xl border text-left transition-all flex items-start gap-3.5 cursor-pointer ${
+                disabled={isFormBlocked}
+                onClick={() =>
+                  setValue("transportMode", "courier", { shouldValidate: true })
+                }
+                className={`p-4 rounded-2xl border text-left transition-all flex items-start gap-3 cursor-pointer disabled:opacity-50 ${
                   transportMode === "courier"
-                    ? "bg-[#174B3D] text-white border-[#174B3D] shadow-sm"
-                    : "bg-white text-stone-800 border-[#E8DEC8] hover:bg-[#FFFBF2]"
+                    ? "bg-primary text-white border-primary shadow-sm"
+                    : "bg-white text-stone-800 border-[#E6ECE9] hover:border-primary/40"
                 }`}
               >
                 <div
                   className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                     transportMode === "courier"
-                      ? "bg-white/15 text-[#c6a26c]"
-                      : "bg-[#174B3D]/10 text-[#174B3D]"
+                      ? "bg-white/15 text-[#D99B26]"
+                      : "bg-primary/10 text-primary"
                   }`}
                 >
                   <Building2 className="w-5 h-5" />
                 </div>
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
+                <div className="space-y-0.5">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="font-bold text-xs">
                       Empresa Courier Externa
                     </span>
                     {transportMode === "courier" && (
-                      <CheckCircle2 className="w-4 h-4 text-[#c6a26c]" />
+                      <CheckCircle2 className="w-4 h-4 text-[#D99B26] shrink-0" />
                     )}
                   </div>
                   <p
-                    className={`text-[11px] leading-relaxed ${
+                    className={`text-[11px] leading-snug ${
                       transportMode === "courier"
                         ? "text-white/80"
                         : "text-stone-500"
@@ -403,10 +477,9 @@ export function EditTrackingModal({
             </div>
           </div>
 
-          {/* SECCIÓN 3: CAMPOS SEGÚN MODALIDAD */}
+          {/* SECCIÓN 3: CAMPOS OBLIGATORIOS SEGÚN MODALIDAD */}
           {transportMode === "courier" ? (
-            <div className="space-y-4 p-4 rounded-2xl bg-[#FFFBF2] border border-[#E8DEC8]">
-              {/* Presets rápidos de Courier */}
+            <div className="space-y-4 p-4 rounded-2xl bg-white border border-[#E6ECE9]">
               <div className="space-y-2">
                 <label className="block text-[11px] font-bold text-stone-700 uppercase tracking-wider">
                   Seleccionar Empresa Courier
@@ -425,17 +498,18 @@ export function EditTrackingModal({
                       <button
                         key={item.name}
                         type="button"
-                        onClick={() => {
-                          if (item.name === "Otro Courier") {
-                            setCourierName("");
-                          } else {
-                            setCourierName(item.name);
-                          }
-                        }}
-                        className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
+                        disabled={isFormBlocked}
+                        onClick={() =>
+                          setValue(
+                            "courierName",
+                            item.name === "Otro Courier" ? "" : item.name,
+                            { shouldValidate: true },
+                          )
+                        }
+                        className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer disabled:opacity-50 ${
                           isSelected
-                            ? "bg-[#174B3D] text-white border-[#174B3D] shadow-2xs"
-                            : "bg-white text-stone-700 border-[#E8DEC8] hover:bg-stone-50"
+                            ? "bg-primary text-white border-primary shadow-2xs"
+                            : "bg-white text-stone-700 border-[#E6ECE9] hover:bg-stone-50"
                         }`}
                       >
                         {item.name}
@@ -445,170 +519,136 @@ export function EditTrackingModal({
                 </div>
               </div>
 
-              {/* Nombre de Courier y Nro de Guía */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div className="space-y-1">
-                  <label className="block text-[11px] font-bold text-stone-700">
-                    Nombre del Operador Courier *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={courierName}
-                    onChange={(e) => setCourierName(e.target.value)}
-                    placeholder="Ej. Shalom, DiDi Entrega, Olva..."
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8DEC8] bg-white text-xs text-stone-900 placeholder:text-stone-400 focus:ring-2 focus:ring-[#174B3D] outline-none shadow-2xs"
-                  />
-                </div>
+                <FormInput
+                  label="Nombre del Operador Courier"
+                  required
+                  placeholder="Ej. Shalom, DiDi Entrega, Olva..."
+                  className="bg-white"
+                  disabled={isFormBlocked}
+                  error={errors.courierName?.message}
+                  {...register("courierName")}
+                />
 
-                <div className="space-y-1">
-                  <label className="flex items-center gap-1.5 text-[11px] font-bold text-stone-700">
-                    <Hash className="w-3.5 h-3.5 text-[#174B3D]" />
-                    <span>Nro. de Guía / Código de Envío</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={trackingNumber}
-                    onChange={(e) => setTrackingNumber(e.target.value)}
-                    placeholder={currentPreset.guidePlaceholder}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8DEC8] bg-white text-xs font-mono text-stone-900 placeholder:text-stone-400 placeholder:font-sans focus:ring-2 focus:ring-[#174B3D] outline-none shadow-2xs"
-                  />
-                </div>
+                <FormInput
+                  label="Nro. de Guía / Código de Envío"
+                  icon={<Hash className="w-3.5 h-3.5 text-primary" />}
+                  placeholder={currentPreset.guidePlaceholder}
+                  helperText="Obligatorio si no ingresas teléfono del motorizado."
+                  className="font-mono bg-white"
+                  disabled={isFormBlocked}
+                  error={errors.trackingNumber?.message}
+                  {...register("trackingNumber")}
+                />
               </div>
 
-              {/* URL de Rastreo y Teléfono de Contacto */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div className="space-y-1">
-                  <label className="flex items-center gap-1.5 text-[11px] font-bold text-stone-700">
-                    <ExternalLink className="w-3.5 h-3.5 text-[#174B3D]" />
-                    <span>Enlace de Seguimiento Courier (URL)</span>
-                  </label>
-                  <input
-                    type="url"
-                    value={trackingUrl}
-                    onChange={(e) => setTrackingUrl(e.target.value)}
-                    placeholder={currentPreset.urlPlaceholder}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8DEC8] bg-white text-xs text-stone-900 placeholder:text-stone-400 focus:ring-2 focus:ring-[#174B3D] outline-none shadow-2xs"
-                  />
-                </div>
+                <FormInput
+                  label="Teléfono del Motorizado / Agencia"
+                  type="tel"
+                  icon={<Phone className="w-3.5 h-3.5 text-primary" />}
+                  placeholder={currentPreset.phonePlaceholder}
+                  className="bg-white"
+                  disabled={isFormBlocked}
+                  error={errors.carrierPhone?.message}
+                  {...register("carrierPhone")}
+                />
 
-                <div className="space-y-1">
-                  <label className="flex items-center gap-1.5 text-[11px] font-bold text-stone-700">
-                    <Phone className="w-3.5 h-3.5 text-[#174B3D]" />
-                    <span>Teléfono del Motorizado / Chofer</span>
-                  </label>
-                  <input
-                    type="tel"
-                    value={carrierPhone}
-                    onChange={(e) => setCarrierPhone(e.target.value)}
-                    placeholder={currentPreset.phonePlaceholder}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8DEC8] bg-white text-xs text-stone-900 placeholder:text-stone-400 focus:ring-2 focus:ring-[#174B3D] outline-none shadow-2xs"
-                  />
-                </div>
+                <FormInput
+                  label="Fecha Estimada de Entrega"
+                  type="date"
+                  required
+                  icon={<Calendar className="w-3.5 h-3.5 text-primary" />}
+                  className="bg-white"
+                  disabled={isFormBlocked}
+                  error={errors.estimatedDelivery?.message}
+                  {...register("estimatedDelivery")}
+                />
               </div>
 
-              {/* Fecha Estimada */}
-              <div className="space-y-1">
-                <label className="flex items-center gap-1.5 text-[11px] font-bold text-stone-700">
-                  <Calendar className="w-3.5 h-3.5 text-[#174B3D]" />
-                  <span>Fecha Estimada de Entrega al Cliente</span>
-                </label>
-                <div className="max-w-xs">
-                  <input
-                    type="date"
-                    value={estimatedDelivery}
-                    onChange={(e) => setEstimatedDelivery(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8DEC8] bg-white text-xs text-stone-900 focus:ring-2 focus:ring-[#174B3D] outline-none shadow-2xs"
-                  />
-                </div>
-              </div>
+              <FormInput
+                label="Enlace de Seguimiento Courier (URL opcional)"
+                type="url"
+                icon={<ExternalLink className="w-3.5 h-3.5 text-primary" />}
+                placeholder={currentPreset.urlPlaceholder}
+                className="bg-white"
+                disabled={isFormBlocked}
+                error={errors.trackingUrl?.message}
+                {...register("trackingUrl")}
+              />
             </div>
           ) : (
-            /* Campos cuando es Transporte Propio Apolena */
-            <div className="space-y-4 p-4 rounded-2xl bg-[#FFFBF2] border border-[#E8DEC8]">
-              <div className="flex items-center gap-2 text-xs font-bold text-[#174B3D]">
-                <Truck className="w-4 h-4 text-[#c6a26c]" />
+            <div className="space-y-4 p-4 rounded-2xl bg-white border border-[#E6ECE9]">
+              <div className="flex items-center gap-2 text-xs font-bold text-primary">
+                <Truck className="w-4 h-4 text-[#D99B26]" />
                 <span>Despacho Directo por Apolena</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div className="space-y-1">
-                  <label className="flex items-center gap-1.5 text-[11px] font-bold text-stone-700">
-                    <Phone className="w-3.5 h-3.5 text-[#174B3D]" />
-                    <span>Celular del Repartidor / Chofer Apolena</span>
-                  </label>
-                  <input
-                    type="tel"
-                    value={carrierPhone}
-                    onChange={(e) => setCarrierPhone(e.target.value)}
-                    placeholder="Ej. 987 654 321 - Juan Carlos"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8DEC8] bg-white text-xs text-stone-900 placeholder:text-stone-400 focus:ring-2 focus:ring-[#174B3D] outline-none shadow-2xs"
-                  />
-                </div>
+                <FormInput
+                  label="Celular del Repartidor / Chofer"
+                  type="tel"
+                  required
+                  icon={<Phone className="w-3.5 h-3.5 text-primary" />}
+                  placeholder="Ej. 987 654 321 - Juan Carlos"
+                  className="bg-white"
+                  disabled={isFormBlocked}
+                  error={errors.carrierPhone?.message}
+                  {...register("carrierPhone")}
+                />
 
-                <div className="space-y-1">
-                  <label className="flex items-center gap-1.5 text-[11px] font-bold text-stone-700">
-                    <Calendar className="w-3.5 h-3.5 text-[#174B3D]" />
-                    <span>Fecha Estimada de Entrega</span>
-                  </label>
-                  <input
-                    type="date"
-                    value={estimatedDelivery}
-                    onChange={(e) => setEstimatedDelivery(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8DEC8] bg-white text-xs text-stone-900 focus:ring-2 focus:ring-[#174B3D] outline-none shadow-2xs"
-                  />
-                </div>
+                <FormInput
+                  label="Fecha Estimada de Entrega"
+                  type="date"
+                  required
+                  icon={<Calendar className="w-3.5 h-3.5 text-primary" />}
+                  className="bg-white"
+                  disabled={isFormBlocked}
+                  error={errors.estimatedDelivery?.message}
+                  {...register("estimatedDelivery")}
+                />
               </div>
             </div>
           )}
 
-          {/* SECCIÓN 4: NOTAS INTERNAS DE DESPACHO */}
-          <div className="space-y-1">
-            <label className="flex items-center gap-1.5 text-xs font-bold text-stone-700">
-              <FileText className="w-3.5 h-3.5 text-[#174B3D]" />
-              <span>Instrucciones / Notas de Entrega (Opcional)</span>
-            </label>
-            <input
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Ej. Dejar en recepción de conserjería, llamar 10 min antes..."
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8DEC8] bg-white text-xs text-stone-900 placeholder:text-stone-400 focus:ring-2 focus:ring-[#174B3D] outline-none shadow-2xs"
-            />
-          </div>
+          {/* NOTAS OPCIONALES */}
+          <FormInput
+            label="Instrucciones / Notas de Entrega (Opcional)"
+            icon={<FileText className="w-3.5 h-3.5 text-primary" />}
+            placeholder="Ej. Dejar en recepción de conserjería, llamar 10 min antes..."
+            className="bg-white"
+            disabled={isFormBlocked}
+            error={errors.notes?.message}
+            {...register("notes")}
+          />
 
-          {/* SECCIÓN 5: AVANCE DE PASO INMEDIATO (SI APLICA) */}
-          {isStepAdvanceable && (
+          {/* AVANCE DE PASO */}
+          {isStepAdvanceable && !isFormBlocked && (
             <label className="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200/80 flex items-start gap-3 cursor-pointer">
               <input
                 type="checkbox"
                 checked={changeStatusToInTransit}
-                onChange={(e) => setChangeStatusToInTransit(e.target.checked)}
-                className="mt-0.5 w-4 h-4 text-[#174B3D] rounded border-[#E8DEC8] focus:ring-[#174B3D]"
+                onChange={(e) =>
+                  setValue("changeStatusToInTransit", e.target.checked)
+                }
+                className="mt-0.5 w-4 h-4 text-primary rounded border-[#E6ECE9] focus:ring-primary"
               />
               <div className="text-xs">
                 <span className="font-bold text-stone-900 block">
-                  Marcar orden automáticamente como &quot;En Camino&quot; (Paso
-                  2)
+                  Pasar orden a &quot;En Camino&quot; y notificar al cliente
                 </span>
                 <p className="text-stone-600 text-[11px]">
-                  Si está marcado, la orden avanzará a estado en reparto y se
-                  notificará al cliente con los datos del envío.
+                  Al guardar, la orden avanzará al Paso 3 (En Camino) y el
+                  cliente recibirá un correo con los datos de despacho.
                 </p>
               </div>
             </label>
           )}
 
-          {/* Error Alert */}
-          {errorMessage && (
-            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{errorMessage}</span>
-            </div>
-          )}
+          {serverError && <FormFieldError message={serverError} />}
 
-          {/* Botones de Acción */}
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#E8DEC8]">
+          {/* Botones */}
+          <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#E6ECE9]">
             <button
               type="button"
               disabled={isSubmitting}
@@ -620,8 +660,8 @@ export function EditTrackingModal({
 
             <button
               type="submit"
-              disabled={isSubmitting}
-              className="px-6 py-2.5 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white text-xs font-bold shadow-md hover:shadow-lg transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              disabled={isSubmitting || isFormBlocked}
+              className="px-6 py-2.5 rounded-full bg-primary hover:bg-primary-600 text-white text-xs font-bold shadow-md transition-all flex items-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               {isSubmitting ? (
                 <>
@@ -630,8 +670,12 @@ export function EditTrackingModal({
                 </>
               ) : (
                 <>
-                  <Save className="w-4 h-4 text-[#c6a26c]" />
-                  <span>Guardar Tracking y Courier</span>
+                  <Save className="w-4 h-4 text-[#D99B26]" />
+                  <span>
+                    {isStepAdvanceable && changeStatusToInTransit
+                      ? "Guardar y Pasar a En Camino"
+                      : "Guardar Datos de Envío"}
+                  </span>
                 </>
               )}
             </button>

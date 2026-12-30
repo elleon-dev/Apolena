@@ -48,7 +48,8 @@ export async function processGenerationJob(jobId: string): Promise<void> {
     !isPencilPortrait &&
     (Boolean(job.customThemeImageUrl) || job.templateId === "custom-reference");
   const character: FamousCharacter = isPencilPortrait
-    ? PENCIL_PORTRAIT_VIRTUAL_CHARACTER
+    ? (await getWallArtCharacterById(job.templateId)) ||
+      PENCIL_PORTRAIT_VIRTUAL_CHARACTER
     : isCustomReference
       ? {
           id: "custom-reference",
@@ -214,7 +215,7 @@ export async function enqueueJob(
     jobApiKeysMap.set(params.jobId, params.apiKeys);
   }
   if (params.extraPetImageUrls && params.extraPetImageUrls.length > 0) {
-    jobExtraPetImagesMap.set(params.jobId, params.extraPetImageUrls.slice(0, 2));
+    jobExtraPetImagesMap.set(params.jobId, params.extraPetImageUrls.slice(0, 3));
   }
 
   await saveJob(newJob);

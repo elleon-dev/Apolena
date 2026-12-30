@@ -329,7 +329,7 @@ export function OrderFinanceBillingCard({
                         subtitle: `${getPaymentMethodDisplayLabel(tx.payment_method)} · ${formattedTxAmount}${tx.operation_number ? ` · Op: ${tx.operation_number}` : ""}`,
                       })
                     }
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#174B3D] hover:bg-[#123B30] text-white text-[10px] font-semibold transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-primary hover:bg-primary-600 text-white text-[10px] font-semibold transition-colors cursor-pointer"
                   >
                     <Eye className="w-3 h-3" />
                     <span>Ver voucher</span>
@@ -403,7 +403,7 @@ export function OrderFinanceBillingCard({
             type="button"
             disabled={isUpdating}
             onClick={openExtraPaymentForm}
-            className="w-full py-2 px-3 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] text-white font-semibold text-[11px] flex items-center justify-center gap-1.5 shadow-xs transition-all mt-1.5 cursor-pointer"
+            className="w-full py-2 px-3 rounded-full bg-primary hover:bg-primary-600 text-white font-semibold text-[11px] flex items-center justify-center gap-1.5 shadow-xs transition-all mt-1.5 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>
@@ -419,7 +419,7 @@ export function OrderFinanceBillingCard({
             className="p-3 rounded-xl bg-white border border-emerald-200 space-y-2.5 mt-2"
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-[#174B3D]">
+              <span className="text-[11px] font-bold text-primary">
                 Registrar abono adicional
               </span>
               <button
@@ -445,7 +445,7 @@ export function OrderFinanceBillingCard({
                   onClick={() => setValue("method", opt.id)}
                   className={`py-1.5 rounded-lg border text-[10px] font-bold cursor-pointer ${
                     watchedMethod === opt.id
-                      ? "bg-[#174B3D] text-white border-[#174B3D]"
+                      ? "bg-primary text-white border-primary"
                       : "bg-cream-50 text-stone-700 border-cream-300"
                   }`}
                 >
@@ -480,9 +480,9 @@ export function OrderFinanceBillingCard({
               {...register("notes")}
             />
 
-            <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-cream-50 border border-dashed border-[#c6a26c] text-[11px] text-stone-700 cursor-pointer">
+            <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-cream-50 border border-dashed border-[#D99B26] text-[11px] text-stone-700 cursor-pointer">
               <span className="inline-flex items-center gap-1.5 truncate">
-                <Upload className="w-3.5 h-3.5 text-[#174B3D] shrink-0" />
+                <Upload className="w-3.5 h-3.5 text-primary shrink-0" />
                 <span className="truncate">
                   {proofFileName || "Adjuntar voucher (opcional)"}
                 </span>
@@ -514,7 +514,7 @@ export function OrderFinanceBillingCard({
             <button
               type="submit"
               disabled={isSubmitting || isUpdating}
-              className="w-full py-2 px-3 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] disabled:opacity-60 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full py-2 px-3 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-60 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer"
             >
               {isSubmitting ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />

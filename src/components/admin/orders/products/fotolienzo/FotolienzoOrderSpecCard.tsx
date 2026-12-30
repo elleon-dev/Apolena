@@ -67,7 +67,7 @@ export function FotolienzoOrderSpecCard({
   return (
     <div className="p-5 rounded-2xl bg-cream-50 border border-cream-200 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-[#174B3D] flex items-center gap-1.5">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
           <ImageIcon className="w-3.5 h-3.5" />
           <span>Especificación de Fotolienzo (300 DPI)</span>
         </span>
@@ -92,7 +92,7 @@ export function FotolienzoOrderSpecCard({
                   })
                 }
                 title="Clic para inspeccionar la fotografía HD original"
-                className="group relative w-28 h-28 rounded-2xl overflow-hidden border border-cream-200 flex-shrink-0 shadow-soft bg-white cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#174B3D]"
+                className="group relative w-28 h-28 rounded-2xl overflow-hidden border border-cream-200 flex-shrink-0 shadow-soft bg-white cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary"
               >
                 <img
                   src={originalPhotoUrl}
@@ -100,7 +100,7 @@ export function FotolienzoOrderSpecCard({
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                 />
                 <span className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/95 text-[#174B3D] text-[10px] font-bold shadow-xs">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/95 text-primary text-[10px] font-bold shadow-xs">
                     <Eye className="w-3 h-3" />
                     <span>Ver HD</span>
                   </span>
@@ -129,7 +129,7 @@ export function FotolienzoOrderSpecCard({
                 {bleedSpec?.faceCmLabel || item.customizations?.cm_dimensions})
               </p>
               {bleedSpec && (
-                <p className="text-[#174B3D] bg-[#174B3D]/8 px-2.5 py-1.5 rounded-xl border border-[#174B3D]/20 font-medium">
+                <p className="text-primary bg-primary/8 px-2.5 py-1.5 rounded-xl border border-primary/20 font-medium">
                   <strong>
                     Medida de impresión (+{CANVAS_WRAP_BLEED_CM} cm en 4 lados):
                   </strong>{" "}
@@ -154,7 +154,7 @@ export function FotolienzoOrderSpecCard({
 
           {inscriptionName && (
             <p className="text-amber-900 bg-amber-50 p-2.5 rounded-xl border border-amber-200 mt-1 flex items-center gap-2">
-              <PenTool className="w-4 h-4 text-[#c6a26c] shrink-0" />
+              <PenTool className="w-4 h-4 text-[#D99B26] shrink-0" />
               <span>
                 <strong>Nombre opcional en lienzo:</strong> &ldquo;
                 {inscriptionName}&rdquo; (Brush blanco inferior derecha)
@@ -206,7 +206,7 @@ export function FotolienzoOrderSpecCard({
               className="py-2.5 px-4 rounded-full bg-white hover:bg-cream-100 border border-cream-200 text-stone-800 font-semibold flex items-center justify-center gap-1.5 transition-all shrink-0"
               title="Abrir o descargar la foto original HD sin márgenes"
             >
-              <ExternalLink className="w-3.5 h-3.5 text-[#174B3D]" />
+              <ExternalLink className="w-3.5 h-3.5 text-primary" />
               <span>Foto Original HD</span>
             </a>
           </div>

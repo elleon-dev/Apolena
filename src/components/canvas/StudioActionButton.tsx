@@ -16,10 +16,10 @@ interface StudioActionButtonProps
 
 const VARIANT_STYLES: Record<StudioActionVariant, string> = {
   outline:
-    "bg-white hover:bg-[#FAF0E4] border border-[#D9C7AE] text-[#174B3D]",
+    "bg-white hover:bg-[#F6F8F7] border border-[#D1DBD6] text-primary",
   soft: "bg-cream-50 hover:bg-cream-100 border border-cream-200 text-stone-700",
   primary:
-    "bg-[#174B3D] hover:bg-[#11392E] border border-[#174B3D] text-white shadow-xs",
+    "bg-primary hover:bg-primary-600 border border-primary text-white shadow-xs",
 };
 
 const SIZE_STYLES: Record<StudioActionSize, string> = {
@@ -59,7 +59,7 @@ export function ChangePhotoButton({
 }: ChangePhotoButtonProps) {
   return (
     <StudioActionButton
-      icon={<RefreshCw className="w-3.5 h-3.5 text-[#94713F]" />}
+      icon={<RefreshCw className="w-3.5 h-3.5 text-[#B87D14]" />}
       label={label}
       variant="outline"
       {...rest}

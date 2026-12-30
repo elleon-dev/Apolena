@@ -89,7 +89,7 @@ export function HeroHolidayDecor() {
             cx="138"
             cy="48"
             r="7.5"
-            fill="#174B3D"
+            fill="#174634"
             stroke="#d9b574"
             strokeWidth="1.1"
           />

@@ -29,7 +29,7 @@ import {
   getAllOrderItems,
   getItemProductType,
   getOrderItemStatusMeta,
-  ORDER_PRODUCT_META,
+  getOrderProductMeta,
   type OrderPackageItem,
 } from "@/components/admin/orders/types";
 
@@ -747,13 +747,13 @@ export function SendToSupplierModal({
       aria-label="Enviar orden de fabricación al proveedor"
     >
       <div
-        className="w-full max-w-2xl bg-[#FFFBF2] border border-[#E8DEC8] rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+        className="w-full max-w-2xl bg-white border border-[#E6ECE9] rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-5 sm:px-6 py-4 bg-[#174B3D] text-white flex items-center justify-between gap-3">
+        <div className="px-5 sm:px-6 py-4 bg-primary text-white flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-[#e6c88e]">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-[#F5C451]">
               Despacho a Taller / Proveedor
             </p>
             <h3 className="font-serif text-lg sm:text-xl font-bold truncate">
@@ -785,10 +785,10 @@ export function SendToSupplierModal({
 
           {/* Selector de Productos (solo si la orden tiene 2+ ítems) */}
           {isMultiItemOrder && (
-            <div className="p-3.5 rounded-2xl bg-white border border-[#E8DEC8] space-y-2.5">
+            <div className="p-3.5 rounded-2xl bg-white border border-[#E6ECE9] space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-bold text-[#174B3D]">
-                  <Package className="w-3.5 h-3.5 text-[#94713F]" />
+                <span className="inline-flex items-center gap-1.5 font-bold text-primary">
+                  <Package className="w-3.5 h-3.5 text-[#B87D14]" />
                   <span>
                     Productos a incluir en este correo ({selectedItems.length}{" "}
                     de {allItems.length})
@@ -800,7 +800,7 @@ export function SendToSupplierModal({
                     onClick={() =>
                       setSelectedItemIds(allItems.map((it) => it.id))
                     }
-                    className="font-bold text-[#174B3D] hover:underline cursor-pointer"
+                    className="font-bold text-primary hover:underline cursor-pointer"
                   >
                     Seleccionar todos
                   </button>
@@ -824,7 +824,7 @@ export function SendToSupplierModal({
                 {allItems.map((it, idx) => {
                   const isChecked = selectedItemIds.includes(it.id);
                   const pt = getItemProductType(it);
-                  const meta = ORDER_PRODUCT_META[pt];
+                  const meta = getOrderProductMeta(pt);
                   const stMeta = getOrderItemStatusMeta(it.status);
                   return (
                     <button
@@ -833,14 +833,14 @@ export function SendToSupplierModal({
                       onClick={() => toggleItemSelection(it.id)}
                       className={`w-full flex items-center gap-3 p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                         isChecked
-                          ? "bg-[#174B3D]/5 border-[#174B3D] ring-1 ring-[#174B3D]/20"
-                          : "bg-[#FAF8F5] border-[#E8DEC8] hover:border-stone-300"
+                          ? "bg-primary/5 border-primary ring-1 ring-primary/20"
+                          : "bg-[#F6F8F7] border-[#E6ECE9] hover:border-stone-300"
                       }`}
                     >
                       <span
                         className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
                           isChecked
-                            ? "bg-[#174B3D] border-[#174B3D] text-white"
+                            ? "bg-primary border-primary text-white"
                             : "bg-white border-stone-300"
                         }`}
                       >
@@ -853,7 +853,7 @@ export function SendToSupplierModal({
                           "/samples/cat-suit.jpg"
                         }
                         alt=""
-                        className="w-10 h-12 rounded-lg object-cover border border-[#E8DEC8] shrink-0"
+                        className="w-10 h-12 rounded-lg object-cover border border-[#E6ECE9] shrink-0"
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -861,7 +861,7 @@ export function SendToSupplierModal({
                             #{idx + 1} · {it.quantity}x{" "}
                             {pt === "fotolienzo"
                               ? "Fotolienzo"
-                              : it.customizations?.theme_name || "Cuadro Personalizado"}
+                              : it.customizations?.theme_name || meta.label}
                           </span>
                           <span
                             className={`px-2 py-0.5 rounded-full text-[9px] font-bold border ${meta.badgeClassName}`}
@@ -890,7 +890,7 @@ export function SendToSupplierModal({
           {/* Correo destino */}
           <div className="space-y-1.5">
             <label className="font-bold text-stone-800 flex items-center gap-1.5">
-              <Mail className="w-3.5 h-3.5 text-[#94713F]" />
+              <Mail className="w-3.5 h-3.5 text-[#B87D14]" />
               <span>Correo del Proveedor / Fabricador *</span>
             </label>
             <input
@@ -899,7 +899,7 @@ export function SendToSupplierModal({
               value={toEmail}
               onChange={(e) => setToEmail(e.target.value)}
               placeholder="proveedor@taller.com"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#E8DEC8] focus:border-[#174B3D] focus:outline-none text-stone-900 font-medium"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#E6ECE9] focus:border-primary focus:outline-none text-stone-900 font-medium"
             />
           </div>
 
@@ -911,7 +911,7 @@ export function SendToSupplierModal({
               required
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#E8DEC8] focus:border-[#174B3D] focus:outline-none text-stone-900 font-medium"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#E6ECE9] focus:border-primary focus:outline-none text-stone-900 font-medium"
             />
           </div>
 
@@ -930,15 +930,15 @@ export function SendToSupplierModal({
               rows={9}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              className="w-full px-3.5 py-3 rounded-xl bg-white border border-[#E8DEC8] focus:border-[#174B3D] focus:outline-none text-stone-800 font-mono text-[11px] leading-relaxed resize-y"
+              className="w-full px-3.5 py-3 rounded-xl bg-white border border-[#E6ECE9] focus:border-primary focus:outline-none text-stone-800 font-mono text-[11px] leading-relaxed resize-y"
             />
           </div>
 
           {/* Archivos Adjuntos HD (+5 cm) — Sin límite de peso vía Storage */}
-          <div className="p-4 rounded-2xl bg-white border border-[#E8DEC8] space-y-3">
+          <div className="p-4 rounded-2xl bg-white border border-[#E6ECE9] space-y-3">
             <div className="flex items-center justify-between gap-2">
               <span className="font-bold text-stone-800 flex items-center gap-1.5">
-                <Paperclip className="w-3.5 h-3.5 text-[#174B3D]" />
+                <Paperclip className="w-3.5 h-3.5 text-primary" />
                 <span>
                   Archivos Adjuntos para Imprenta HD (+{CANVAS_WRAP_BLEED_CM} cm · sin límite de
                   peso)
@@ -956,7 +956,7 @@ export function SendToSupplierModal({
                 return (
                   <div
                     key={item.id}
-                    className="p-2.5 rounded-xl bg-[#FAF8F5] border border-[#E8DEC8]"
+                    className="p-2.5 rounded-xl bg-[#F6F8F7] border border-[#E6ECE9]"
                   >
                     <input
                       ref={(el) => {
@@ -970,7 +970,7 @@ export function SendToSupplierModal({
 
                     {!att || att.status === "preparing" ? (
                       <div className="flex items-center gap-2.5 text-stone-600 py-1">
-                        <Loader2 className="w-4 h-4 animate-spin text-[#174B3D] shrink-0" />
+                        <Loader2 className="w-4 h-4 animate-spin text-primary shrink-0" />
                         <span>
                           Generando y subiendo arte HD (+{CANVAS_WRAP_BLEED_CM} cm) para Producto #
                           {globalIdx + 1}...
@@ -984,7 +984,7 @@ export function SendToSupplierModal({
                           onClick={() =>
                             fileInputRefs.current[item.id]?.click()
                           }
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-[#174B3D] hover:underline shrink-0 cursor-pointer"
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline shrink-0 cursor-pointer"
                         >
                           <Upload className="w-3 h-3" />
                           <span>Adjuntar archivo</span>
@@ -995,7 +995,7 @@ export function SendToSupplierModal({
                         <img
                           src={att.previewUrl}
                           alt={att.filename}
-                          className="w-12 h-14 object-cover rounded-lg border border-[#E8DEC8] shrink-0"
+                          className="w-12 h-14 object-cover rounded-lg border border-[#E6ECE9] shrink-0"
                         />
                         <div className="min-w-0 flex-1 space-y-0.5">
                           <p className="font-semibold text-stone-900 truncate flex items-center gap-1.5">
@@ -1025,7 +1025,7 @@ export function SendToSupplierModal({
                               void prepareItemRef.current?.(item, globalIdx, true)
                             }
                             title={`Volver a renderizar el archivo maestro 300 DPI (+${CANVAS_WRAP_BLEED_CM} cm)`}
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-stone-500 hover:text-[#174B3D] cursor-pointer"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-stone-500 hover:text-primary cursor-pointer"
                           >
                             <RefreshCw className="w-3 h-3" />
                             <span>Regenerar</span>
@@ -1035,7 +1035,7 @@ export function SendToSupplierModal({
                             onClick={() =>
                               fileInputRefs.current[item.id]?.click()
                             }
-                            className="inline-flex items-center gap-1 text-[11px] font-bold text-[#174B3D] hover:underline cursor-pointer"
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline cursor-pointer"
                           >
                             <FileImage className="w-3.5 h-3.5" />
                             <span>Cambiar</span>
@@ -1055,14 +1055,14 @@ export function SendToSupplierModal({
               type="button"
               disabled={isSending}
               onClick={onClose}
-              className="px-5 py-2.5 rounded-full bg-white hover:bg-stone-50 border border-[#E8DEC8] text-stone-700 font-semibold transition-colors cursor-pointer"
+              className="px-5 py-2.5 rounded-full bg-white hover:bg-stone-50 border border-[#E6ECE9] text-stone-700 font-semibold transition-colors cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={isSending || isAnyPreparing || selectedItems.length === 0}
-              className="px-6 py-2.5 rounded-full bg-[#174B3D] hover:bg-[#123b30] text-white font-bold flex items-center gap-2 shadow-soft transition-all disabled:opacity-60 cursor-pointer"
+              className="px-6 py-2.5 rounded-full bg-primary hover:bg-primary-600 text-white font-bold flex items-center gap-2 shadow-soft transition-all disabled:opacity-60 cursor-pointer"
             >
               {isSending ? (
                 <>
@@ -1071,7 +1071,7 @@ export function SendToSupplierModal({
                 </>
               ) : (
                 <>
-                  <Send className="w-4 h-4 text-[#e6c88e]" />
+                  <Send className="w-4 h-4 text-[#F5C451]" />
                   <span>
                     Enviar{" "}
                     {selectedItems.length > 1

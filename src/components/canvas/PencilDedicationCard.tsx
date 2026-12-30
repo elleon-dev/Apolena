@@ -27,17 +27,17 @@ export function PencilDedicationCard({
   stepNumber = 3,
 }: PencilDedicationCardProps) {
   return (
-    <div className="bg-white border border-[#E8DEC8] rounded-3xl p-4 sm:p-5 shadow-2xs space-y-3.5">
+    <div className="bg-white border border-[#E6ECE9] rounded-3xl p-4 sm:p-5 shadow-2xs space-y-3.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="w-6 h-6 rounded-full bg-[#174B3D]/10 text-[#174B3D] text-xs font-extrabold flex items-center justify-center shrink-0">
+          <span className="w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-extrabold flex items-center justify-center shrink-0">
             {stepNumber}
           </span>
           <h3 className="text-sm font-bold text-stone-900">
             Nombre y dedicatoria
           </h3>
         </div>
-        <span className="text-[10.5px] font-semibold text-stone-500 px-2 py-0.5 rounded-full bg-[#FAF5EB] border border-[#E8DEC8]">
+        <span className="text-[10.5px] font-semibold text-stone-500 px-2 py-0.5 rounded-full bg-[#F6F8F7] border border-[#E6ECE9]">
           Opcional · Gratis
         </span>
       </div>
@@ -49,7 +49,7 @@ export function PencilDedicationCard({
             htmlFor="pencil-pet-name"
             className="text-[11px] font-semibold text-stone-600 flex items-center gap-1"
           >
-            <PenTool className="w-3 h-3 text-[#174B3D]" />
+            <PenTool className="w-3 h-3 text-primary" />
             <span>Nombre de tu mascota</span>
           </label>
           <span className="text-[10px] text-stone-400 tabular-nums">
@@ -64,7 +64,7 @@ export function PencilDedicationCard({
             value={petName}
             onChange={(e) => onChangePetName(e.target.value)}
             placeholder="Ej. Morita, Thiago, Luna..."
-            className="w-full px-3.5 py-2.5 pr-8 rounded-xl bg-[#FAF8F4] border border-[#E8DEC8] focus:border-[#174B3D] focus:bg-white focus:outline-none text-sm font-medium text-stone-900 placeholder:text-stone-400 transition-colors"
+            className="w-full px-3.5 py-2.5 pr-8 rounded-xl bg-[#FAF8F4] border border-[#E6ECE9] focus:border-primary focus:bg-white focus:outline-none text-sm font-medium text-stone-900 placeholder:text-stone-400 transition-colors"
           />
           {petName && (
             <button
@@ -100,7 +100,7 @@ export function PencilDedicationCard({
             value={dedicationQuote}
             onChange={(e) => onChangeDedicationQuote(e.target.value)}
             placeholder="Ej. “Gracias por tantos años de amor, siempre estarás en nuestro corazón”"
-            className="w-full px-3.5 py-2 pr-8 rounded-xl bg-[#FAF8F4] border border-[#E8DEC8] focus:border-[#174B3D] focus:bg-white focus:outline-none text-xs leading-relaxed text-stone-800 placeholder:text-stone-400 resize-none transition-colors"
+            className="w-full px-3.5 py-2 pr-8 rounded-xl bg-[#FAF8F4] border border-[#E6ECE9] focus:border-primary focus:bg-white focus:outline-none text-xs leading-relaxed text-stone-800 placeholder:text-stone-400 resize-none transition-colors"
           />
           {dedicationQuote && (
             <button
@@ -117,7 +117,7 @@ export function PencilDedicationCard({
         {/* Frases sugeridas de 1 clic */}
         <div className="space-y-1 pt-0.5">
           <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-stone-500">
-            <Sparkles className="w-3 h-3 text-[#c6a26c]" />
+            <Sparkles className="w-3 h-3 text-[#D99B26]" />
             <span>Frases listas (1 clic):</span>
           </span>
           <div className="flex flex-wrap gap-1.5">
@@ -132,8 +132,8 @@ export function PencilDedicationCard({
                   }
                   className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold border transition-all cursor-pointer ${
                     isSelected
-                      ? "bg-[#174B3D] text-white border-[#174B3D]"
-                      : "bg-[#FAF5EB] text-stone-700 border-[#E8DEC8] hover:border-[#174B3D]/50"
+                      ? "bg-primary text-white border-primary"
+                      : "bg-[#F6F8F7] text-stone-700 border-[#E6ECE9] hover:border-primary/50"
                   }`}
                 >
                   {preset.label}

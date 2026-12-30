@@ -33,7 +33,7 @@ Toda orden generada en `orders` posee:
 
 ## 2. Máquina de Estados Oficial y Flujo Guiado Obligatorio (`Pendiente` → `En Fabricación` → `En Camino` → `Entregado`)
 
-El seguimiento visual (`OrderTrackingStepper`) y los cards KPI superiores del Dashboard (`/dashboard`: `Pendientes` | `En Fabricación` | `En Camino` | `Entregados` | `Canceladas` | `Volumen Total Órdenes`) operan sobre **4 estados lineales con transiciones estrictamente guiadas** más el estado de excepción `cancelled` (en el encabezado del expediente de orden, los tags `Pendiente`, `En Fabricación` y `En Camino` son solo informativos/no clicables; únicamente el tag `Entregado` es clicable cuando la orden está `En Camino`, abriendo un modal de confirmación). `Volumen Total Órdenes` se calcula mediante `computeOrderDashboardMetrics` (`src/lib/orders-metrics.ts`) con 2 decimales exactos (`formatMoney(totalRevenuePen, "PEN")`) y excluye siempre las órdenes con `status === "cancelled"` o `payment_status === "refunded"`:
+El seguimiento visual (`OrderTrackingStepper`, adaptable automáticamente según `resolveOrderFulfillmentMode`: `wall_art`, `physical_generic` o `digital_only`) y los cards KPI superiores del Dashboard (`/dashboard`: `Pendientes` | `En Fabricación` | `En Camino` | `Entregados` | `Canceladas` | `Volumen Total Órdenes`, con filtro dinámico por producto que cubre **Retratos Artísticos**, **Fotolienzo** y cualquier producto futuro multi-familia) operan sobre **4 estados lineales con transiciones estrictamente guiadas** más el estado de excepción `cancelled` (en el encabezado del expediente de orden, los tags `Pendiente`, `En Fabricación` y `En Camino` son solo informativos/no clicables; únicamente el tag `Entregado` es clicable cuando la orden está `En Camino`, abriendo un modal de confirmación). `Volumen Total Órdenes` se calcula mediante `computeOrderDashboardMetrics` (`src/lib/orders-metrics.ts`) con 2 decimales exactos (`formatMoney(totalRevenuePen, "PEN")`) y excluye siempre las órdenes con `status === "cancelled"` o `payment_status === "refunded"`:
 
 ### Estado 1 — Pendiente (`status = "pending"`) — Estado Inicial Obligatorio
 
@@ -49,7 +49,7 @@ El seguimiento visual (`OrderTrackingStepper`) y los cards KPI superiores del Da
 
 ### Estado 3 — En Camino (`status = "in_transit"`)
 
-- **Disparador único y bloqueo secuencial:** El card **Empresa Courier y Despacho** (`EditTrackingModal`) y el endpoint `edit_tracking_courier` permanecen **bloqueados mientras la orden está en `pending`**. Se habilitan únicamente a partir de **`manufacturing` (En Fabricación)** para que, al terminar la fabricación, el administrador llene los datos del courier (`courier`, `tracking_number`, `carrier_phone`, `estimated_delivery`) y pase la orden a `in_transit`.
+- **Disparador único y bloqueo secuencial estricto:** El modal y tarjeta **Empresa Courier y Despacho** (`EditTrackingModal`, validado con `react-hook-form` + `zod` + `FormInput`, exigiendo Tracking ID, fecha estimada de entrega y celular del chofer en transporte propio o operador + guía/teléfono en courier externo) permanecen **bloqueados mientras la orden está en `pending` o mientras falten ítems por confirmar como `Recibido en Oficina` (`ready_at_hub`)**. Solo cuando todos los ítems están en oficina Apolena se habilita el botón único del paso actual (**`Registrar Courier y Despachar`**) para pasar la orden a `in_transit`.
 - **Descripción para el usuario:** _"En camino — Tu pedido ya salió de nuestro taller hacia tu dirección de entrega."_
 - Timestamps asociados: `shipped_at`.
 

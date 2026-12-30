@@ -127,9 +127,9 @@ function CheckoutFailedContent() {
       <div className="flex flex-col sm:flex-row items-center gap-2.5">
         <Link
           href="/checkout?retry=1"
-          className="w-full sm:flex-1 px-6 py-3.5 rounded-full bg-[#174B3D] hover:bg-[#123B30] text-white text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all"
+          className="w-full sm:flex-1 px-6 py-3.5 rounded-full bg-primary hover:bg-primary-600 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all"
         >
-          <RefreshCw className="w-4 h-4 text-[#f0d59c]" />
+          <RefreshCw className="w-4 h-4 text-[#F5C451]" />
           <span>Reintentar pago ahora</span>
         </Link>
 
@@ -175,7 +175,7 @@ export default function CheckoutFailedPage() {
         <Suspense
           fallback={
             <div className="min-h-[50vh] flex items-center justify-center text-xs text-stone-500">
-              <Loader2 className="w-4 h-4 animate-spin mr-2 text-[#174B3D]" />
+              <Loader2 className="w-4 h-4 animate-spin mr-2 text-primary" />
               <span>Cargando detalle del intento...</span>
             </div>
           }

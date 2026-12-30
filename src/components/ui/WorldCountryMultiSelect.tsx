@@ -77,7 +77,7 @@ export function WorldCountryMultiSelect({
         {selectedCodes.map((code) => (
           <span
             key={code}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#174B3D] text-white text-xs font-semibold"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary text-white text-xs font-semibold"
           >
             <span>
               {getCountryNameEs(code)} ({code})
@@ -115,7 +115,7 @@ export function WorldCountryMultiSelect({
               setDropdownOpen(true);
             }}
             placeholder="Buscar y agregar cualquier país del mundo (ej. Brasil, Japón, Alemania, FR)..."
-            className="w-full pl-8 pr-3 py-2 rounded-xl bg-white border border-cream-300 text-xs text-stone-800 focus:outline-none focus:border-[#174B3D]"
+            className="w-full pl-8 pr-3 py-2 rounded-xl bg-white border border-cream-300 text-xs text-stone-800 focus:outline-none focus:border-primary"
           />
 
           {dropdownOpen && (
@@ -143,7 +143,7 @@ export function WorldCountryMultiSelect({
                     <span className="font-medium text-stone-800">
                       {item.name}
                     </span>
-                    <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#174B3D] font-semibold">
+                    <span className="inline-flex items-center gap-1 font-mono text-[11px] text-primary font-semibold">
                       <span>{item.code}</span>
                       <Plus className="w-3 h-3" />
                     </span>
@@ -168,7 +168,7 @@ export function WorldCountryMultiSelect({
               onClick={() => handleAdd(code)}
               className="px-2.5 py-1 rounded-full bg-cream-50 hover:bg-cream-100 border border-cream-300 text-[11px] font-semibold text-stone-700 inline-flex items-center gap-1 cursor-pointer"
             >
-              <Plus className="w-2.5 h-2.5 text-[#174B3D]" />
+              <Plus className="w-2.5 h-2.5 text-primary" />
               <span>
                 {getCountryNameEs(code)} ({code})
               </span>

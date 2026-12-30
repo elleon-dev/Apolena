@@ -26,20 +26,20 @@ export const metadata: Metadata = {
 
 export default function PrivacidadPage() {
   return (
-    <div className="min-h-screen flex flex-col bg-[#FFFBF2] text-[#141414]">
+    <div className="min-h-screen flex flex-col bg-white text-[#111816]">
       <Header />
 
       <main className="flex-1 max-w-4xl mx-auto px-4 sm:px-8 py-12 w-full space-y-10">
         {/* Encabezado */}
-        <div className="text-center space-y-3 pb-6 border-b border-[#E8DEC8]">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] text-xs font-semibold">
-            <ShieldCheck className="w-4 h-4 text-[#c6a26c]" />
+        <div className="text-center space-y-3 pb-6 border-b border-[#E6ECE9]">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-semibold">
+            <ShieldCheck className="w-4 h-4 text-[#D99B26]" />
             <span>Protección de Datos y Privacidad</span>
           </div>
-          <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#174B3D]">
+          <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#111816]">
             Política de Privacidad de Apolena
           </h1>
-          <p className="text-xs sm:text-sm text-[#141414]/75 max-w-2xl mx-auto leading-relaxed">
+          <p className="text-xs sm:text-sm text-[#111816]/75 max-w-2xl mx-auto leading-relaxed">
             En Apolena (<strong>https://www.apolena.shop</strong>), operado por{" "}
             <strong>Aldo Ticlla Valiente</strong> (RUC{" "}
             <strong>10487276958</strong>, domicilio en{" "}
@@ -55,11 +55,11 @@ export default function PrivacidadPage() {
         </div>
 
         {/* Bloque Principal de Contenido */}
-        <div className="space-y-8 text-xs sm:text-sm text-[#141414]/85 leading-relaxed bg-white border border-[#c6a26c]/30 rounded-3xl p-6 sm:p-10 shadow-soft">
+        <div className="space-y-8 text-xs sm:text-sm text-[#111816]/85 leading-relaxed bg-white border border-[#D99B26]/30 rounded-3xl p-6 sm:p-10 shadow-soft">
           {/* Sección 1: Datos que recopilamos */}
           <section className="space-y-3">
-            <h2 className="font-serif text-base sm:text-lg font-bold text-[#174B3D] flex items-center gap-2">
-              <FileText className="w-4 h-4 text-[#c6a26c] shrink-0" />
+            <h2 className="font-serif text-base sm:text-lg font-bold text-[#111816] flex items-center gap-2">
+              <FileText className="w-4 h-4 text-[#D99B26] shrink-0" />
               <span>1. Información que recopilamos</span>
             </h2>
             <p>
@@ -83,8 +83,8 @@ export default function PrivacidadPage() {
 
           {/* Sección 2: Inicio de sesión con Google (Google OAuth) */}
           <section className="space-y-3">
-            <h2 className="font-serif text-base sm:text-lg font-bold text-[#174B3D] flex items-center gap-2">
-              <UserCheck className="w-4 h-4 text-[#c6a26c] shrink-0" />
+            <h2 className="font-serif text-base sm:text-lg font-bold text-[#111816] flex items-center gap-2">
+              <UserCheck className="w-4 h-4 text-[#D99B26] shrink-0" />
               <span>2. Uso de datos obtenidos mediante Google (Google Sign-In)</span>
             </h2>
             <p>
@@ -103,7 +103,7 @@ export default function PrivacidadPage() {
                   href="https://developers.google.com/terms/api-services-user-data-policy"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#174B3D] font-semibold underline decoration-[#c6a26c] underline-offset-2"
+                  className="text-primary font-semibold underline decoration-[#D99B26] underline-offset-2"
                 >
                   Política de Datos de Usuario de los Servicios de API de Google
                 </a>
@@ -114,8 +114,8 @@ export default function PrivacidadPage() {
 
           {/* Sección 3: Cómo usamos y compartimos tu información */}
           <section className="space-y-3">
-            <h2 className="font-serif text-base sm:text-lg font-bold text-[#174B3D] flex items-center gap-2">
-              <Share2 className="w-4 h-4 text-[#c6a26c] shrink-0" />
+            <h2 className="font-serif text-base sm:text-lg font-bold text-[#111816] flex items-center gap-2">
+              <Share2 className="w-4 h-4 text-[#D99B26] shrink-0" />
               <span>3. Finalidad del tratamiento y proveedores autorizados</span>
             </h2>
             <p>
@@ -142,15 +142,15 @@ export default function PrivacidadPage() {
 
           {/* Sección 4: Seguridad y cookies */}
           <section className="space-y-3">
-            <h2 className="font-serif text-base sm:text-lg font-bold text-[#174B3D] flex items-center gap-2">
-              <Lock className="w-4 h-4 text-[#c6a26c] shrink-0" />
+            <h2 className="font-serif text-base sm:text-lg font-bold text-[#111816] flex items-center gap-2">
+              <Lock className="w-4 h-4 text-[#D99B26] shrink-0" />
               <span>4. Seguridad, almacenamiento y cookies</span>
             </h2>
             <p>
               Implementamos medidas técnicas y organizativas para resguardar tu información: comunicaciones cifradas mediante HTTPS, cookies de sesión seguras (<code>httpOnly</code> y <code>SameSite</code>), control de acceso por roles para administración y acceso restringido a archivos maestros en alta resolución (solo disponibles para el titular autenticado de la orden).
             </p>
             <p className="flex items-start gap-2 text-stone-700">
-              <Cookie className="w-4 h-4 text-[#c6a26c] shrink-0 mt-0.5" />
+              <Cookie className="w-4 h-4 text-[#D99B26] shrink-0 mt-0.5" />
               <span>
                 Utilizamos cookies esenciales para mantener tu sesión activa y herramientas de analítica web (Google Analytics 4) para medir el funcionamiento general del sitio y mejorar la experiencia de compra.
               </span>
@@ -159,8 +159,8 @@ export default function PrivacidadPage() {
 
           {/* Sección 5: Retención y eliminación automática */}
           <section className="space-y-3">
-            <h2 className="font-serif text-base sm:text-lg font-bold text-[#174B3D] flex items-center gap-2">
-              <Clock className="w-4 h-4 text-[#c6a26c] shrink-0" />
+            <h2 className="font-serif text-base sm:text-lg font-bold text-[#111816] flex items-center gap-2">
+              <Clock className="w-4 h-4 text-[#D99B26] shrink-0" />
               <span>5. Conservación y eliminación de datos</span>
             </h2>
             <ul className="list-disc pl-5 space-y-1.5 text-stone-700">
@@ -178,15 +178,15 @@ export default function PrivacidadPage() {
 
           {/* Sección 6: Derechos del usuario y contacto */}
           <section className="space-y-3">
-            <h2 className="font-serif text-base sm:text-lg font-bold text-[#174B3D] flex items-center gap-2">
-              <HelpCircle className="w-4 h-4 text-[#c6a26c] shrink-0" />
+            <h2 className="font-serif text-base sm:text-lg font-bold text-[#111816] flex items-center gap-2">
+              <HelpCircle className="w-4 h-4 text-[#D99B26] shrink-0" />
               <span>6. Tus derechos y canales de contacto</span>
             </h2>
             <p>
               Puedes ejercer tus derechos de acceso, rectificación, cancelación, oposición (derechos ARCO) o solicitar la revocación de permisos y eliminación de tu cuenta escribiéndonos a{" "}
               <a
                 href="mailto:apolenaperu@gmail.com"
-                className="text-[#174B3D] font-semibold underline decoration-[#c6a26c] underline-offset-2 hover:text-[#c6a26c] transition-colors"
+                className="text-primary font-semibold underline decoration-[#D99B26] underline-offset-2 hover:text-[#D99B26] transition-colors"
               >
                 apolenaperu@gmail.com
               </a>{" "}
@@ -195,7 +195,7 @@ export default function PrivacidadPage() {
                 href="https://wa.me/51993920853"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[#174B3D] font-semibold underline decoration-[#c6a26c] underline-offset-2 hover:text-[#c6a26c] transition-colors"
+                className="text-primary font-semibold underline decoration-[#D99B26] underline-offset-2 hover:text-[#D99B26] transition-colors"
               >
                 +51 993 920 853
               </a>
@@ -208,49 +208,49 @@ export default function PrivacidadPage() {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
           <Link
             href="/libro-de-reclamaciones"
-            className="p-5 rounded-2xl bg-white border border-[#c6a26c]/30 hover:border-[#174B3D] flex items-center justify-between group transition-all shadow-xs"
+            className="p-5 rounded-2xl bg-white border border-[#D99B26]/30 hover:border-primary flex items-center justify-between group transition-all shadow-xs"
           >
             <div>
-              <span className="text-xs font-bold text-[#174B3D] flex items-center gap-1.5">
-                <BookOpen className="w-4 h-4 text-[#c6a26c]" />
+              <span className="text-xs font-bold text-primary flex items-center gap-1.5">
+                <BookOpen className="w-4 h-4 text-[#D99B26]" />
                 Libro de Reclamaciones
               </span>
               <p className="text-[11px] text-stone-500 mt-1">
                 Registra un reclamo o queja oficial conforme a INDECOPI.
               </p>
             </div>
-            <ArrowRight className="w-4 h-4 text-[#c6a26c] group-hover:translate-x-1 transition-transform shrink-0 ml-2" />
+            <ArrowRight className="w-4 h-4 text-[#D99B26] group-hover:translate-x-1 transition-transform shrink-0 ml-2" />
           </Link>
           <Link
             href="/terminos"
-            className="p-5 rounded-2xl bg-white border border-[#c6a26c]/30 hover:border-[#174B3D] flex items-center justify-between group transition-all shadow-xs"
+            className="p-5 rounded-2xl bg-white border border-[#D99B26]/30 hover:border-primary flex items-center justify-between group transition-all shadow-xs"
           >
             <div>
-              <span className="text-xs font-bold text-[#174B3D] flex items-center gap-1.5">
-                <Scale className="w-4 h-4 text-[#c6a26c]" />
+              <span className="text-xs font-bold text-primary flex items-center gap-1.5">
+                <Scale className="w-4 h-4 text-[#D99B26]" />
                 Términos y Condiciones
               </span>
               <p className="text-[11px] text-stone-500 mt-1">
                 Conoce el funcionamiento del pedido, envíos, cambios y garantías.
               </p>
             </div>
-            <ArrowRight className="w-4 h-4 text-[#c6a26c] group-hover:translate-x-1 transition-transform shrink-0 ml-2" />
+            <ArrowRight className="w-4 h-4 text-[#D99B26] group-hover:translate-x-1 transition-transform shrink-0 ml-2" />
           </Link>
 
           <Link
-            href="/products/cuadros-personalizados?step=1"
-            className="p-5 rounded-2xl bg-white border border-[#c6a26c]/30 hover:border-[#174B3D] flex items-center justify-between group transition-all shadow-xs"
+            href="/productos"
+            className="p-5 rounded-2xl bg-white border border-[#D99B26]/30 hover:border-primary flex items-center justify-between group transition-all shadow-xs"
           >
             <div>
-              <span className="text-xs font-bold text-[#174B3D] flex items-center gap-1.5">
-                <Palette className="w-4 h-4 text-[#c6a26c]" />
+              <span className="text-xs font-bold text-primary flex items-center gap-1.5">
+                <Palette className="w-4 h-4 text-[#D99B26]" />
                 Catálogo de Retratos
               </span>
               <p className="text-[11px] text-stone-500 mt-1">
                 Explora los estilos, tamaños y acabados para tu mascota.
               </p>
             </div>
-            <ArrowRight className="w-4 h-4 text-[#c6a26c] group-hover:translate-x-1 transition-transform shrink-0 ml-2" />
+            <ArrowRight className="w-4 h-4 text-[#D99B26] group-hover:translate-x-1 transition-transform shrink-0 ml-2" />
           </Link>
         </div>
       </main>

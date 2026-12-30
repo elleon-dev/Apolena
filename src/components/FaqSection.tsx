@@ -4,8 +4,9 @@ import React, { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
-  ChevronDown,
   Maximize2,
+  Minus,
+  Plus,
   X,
   Truck,
   MessageCircle,
@@ -158,47 +159,41 @@ export default function FaqSection({
   return (
     <section
       id="faq"
-      className="cv-auto w-full py-12 sm:py-16 lg:py-20 bg-[#FFFBF2] text-[#141414] scroll-mt-20"
+      className="cv-auto w-full py-12 sm:py-16 lg:py-20 bg-white text-[#111816] scroll-mt-20"
     >
-      <div className="max-w-3xl mx-auto px-4 sm:px-6">
-        {/* Header breve y claro */}
-        <div className="text-left sm:text-center mb-6 sm:mb-10 space-y-1.5">
-          <span className="inline-block px-3 py-1 rounded-full bg-[#174B3D]/10 text-[#174B3D] font-bold text-[10px] sm:text-xs uppercase tracking-widest border border-[#174B3D]/20">
-            Resolvemos tus dudas
-          </span>
-          <h2 className="font-serif text-[26px] sm:text-4xl font-extrabold tracking-tight text-[#174B3D] leading-[1.12]">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        {/* Header minimalista estilo Frame & Tail */}
+        <div className="mb-6 sm:mb-8">
+          <h2 className="font-serif text-[28px] sm:text-4xl font-bold tracking-tight text-[#111816] leading-tight">
             Preguntas frecuentes
           </h2>
         </div>
 
-        {/* Lista de preguntas orientadas a objeciones de compra */}
-        <div className="space-y-2.5 sm:space-y-3">
+        {/* Lista minimalista con líneas divisorias finas y signo + / - */}
+        <div className="divide-y divide-[#E6ECE9] border-y border-[#E6ECE9]">
           {FAQS.map((faq) => {
             const isOpen = openId === faq.id;
 
             return (
-              <div
-                key={faq.id}
-                className="border border-[#E8DEC8] rounded-2xl bg-white overflow-hidden transition-all duration-200 shadow-2xs"
-              >
+              <div key={faq.id}>
                 <button
                   type="button"
                   onClick={() => toggleFaq(faq.id)}
                   aria-expanded={isOpen}
-                  className="w-full text-left px-4 py-3.5 sm:px-5 sm:py-4 flex justify-between items-center gap-3 hover:bg-[#FAF7F2] transition-colors cursor-pointer"
+                  className="w-full text-left py-4 sm:py-5 flex justify-between items-center gap-4 group cursor-pointer"
                 >
-                  <span className="font-bold text-sm sm:text-base text-[#174B3D] leading-snug">
+                  <span className="font-medium text-[15px] sm:text-[17px] text-[#111816] group-hover:text-primary transition-colors leading-snug">
                     {faq.question}
                   </span>
-                  <ChevronDown
-                    className={`w-4 h-4 sm:w-5 sm:h-5 text-[#c6a26c] transition-transform duration-300 shrink-0 ${
-                      isOpen ? "rotate-180" : ""
-                    }`}
-                  />
+                  {isOpen ? (
+                    <Minus className="w-4 h-4 text-[#111816] shrink-0" />
+                  ) : (
+                    <Plus className="w-4 h-4 text-stone-500 group-hover:text-[#111816] transition-colors shrink-0" />
+                  )}
                 </button>
 
                 {isOpen && (
-                  <div className="px-4 pb-4 pt-2.5 sm:px-5 sm:pb-5 text-xs sm:text-sm text-stone-700 border-t border-[#F0E7D8] space-y-3">
+                  <div className="pb-5 pr-8 text-xs sm:text-sm text-stone-600 space-y-3">
                     {faq.textAnswer && (
                       <p className="leading-relaxed">{faq.textAnswer}</p>
                     )}
@@ -223,7 +218,7 @@ export default function FaqSection({
                               key={img.src}
                               type="button"
                               onClick={() => setActiveModalImage(img)}
-                              className="group relative aspect-[3/4] w-full rounded-xl overflow-hidden bg-white border border-[#DECFBE] cursor-pointer"
+                              className="group relative aspect-[3/4] w-full rounded-xl overflow-hidden bg-white border border-[#E6ECE9] cursor-pointer"
                             >
                               <Image
                                 src={img.src}
@@ -234,8 +229,8 @@ export default function FaqSection({
                                 sizes="(max-width: 768px) 45vw, 320px"
                                 className="object-contain"
                               />
-                              <span className="absolute bottom-2 inset-x-2 py-1 px-2 rounded-full bg-white/95 border border-[#DECFBE] text-[#174B3D] text-[10px] font-bold inline-flex items-center justify-center gap-1 shadow-xs">
-                                <ZoomIn className="w-3 h-3 text-[#c6a26c]" />
+                              <span className="absolute bottom-2 inset-x-2 py-1 px-2 rounded-full bg-white/95 border border-[#E6ECE9] text-primary text-[10px] font-bold inline-flex items-center justify-center gap-1 shadow-xs">
+                                <ZoomIn className="w-3 h-3 text-[#D99B26]" />
                                 <span className="truncate">{img.title}</span>
                               </span>
                             </button>
@@ -265,15 +260,15 @@ export default function FaqSection({
                                 key={size.dimension}
                                 className={`p-2.5 sm:p-3 rounded-xl border text-left space-y-1 ${
                                   size.isFavorite
-                                    ? "bg-[#FAF0E4] border-[#174B3D]"
-                                    : "bg-[#FAF8F5] border-[#E8DEC8]"
+                                    ? "bg-[#ECFDF7] border-primary"
+                                    : "bg-[#F6F8F7] border-[#E6ECE9]"
                                 }`}
                               >
                                 <div className="flex items-center justify-between gap-1">
-                                  <span className="font-extrabold text-[#174B3D] text-xs sm:text-sm">
+                                  <span className="font-extrabold text-primary text-xs sm:text-sm">
                                     {size.dimension}
                                   </span>
-                                  <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-white text-[#94713F] border border-[#DECFBE]">
+                                  <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-white text-[#B87D14] border border-[#E6ECE9]">
                                     {size.badge}
                                   </span>
                                 </div>
@@ -287,7 +282,7 @@ export default function FaqSection({
                                     className={`text-xs sm:text-sm font-extrabold tabular-nums ${
                                       hasDisc
                                         ? "text-[#DC2626]"
-                                        : "text-[#174B3D]"
+                                        : "text-primary"
                                     }`}
                                   >
                                     S/ {formatPenShort(size.pricePen)}
@@ -305,7 +300,7 @@ export default function FaqSection({
 
                     {faq.isDeliveryInfo && (
                       <div className="space-y-2 leading-relaxed">
-                        <p className="font-semibold text-[#174B3D] flex items-center gap-2">
+                        <p className="font-semibold text-primary flex items-center gap-2">
                           <Truck className="w-4 h-4 shrink-0" />
                           <span>
                             Sí, el delivery está incluido en Lima Metropolitana.
@@ -346,7 +341,7 @@ export default function FaqSection({
               href={whatsappHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white hover:bg-[#FAF0E4] border border-[#E8DEC8] text-[#174B3D] text-xs sm:text-sm font-bold shadow-2xs transition-colors"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white hover:bg-[#ECFDF7] border border-[#D1DBD6] text-primary text-xs sm:text-sm font-bold shadow-2xs transition-colors"
             >
               <span className="w-5 h-5 rounded-full bg-[#25D366] text-white inline-flex items-center justify-center shrink-0">
                 <svg
@@ -363,9 +358,9 @@ export default function FaqSection({
           ) : (
             <Link
               href="/contacto"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white hover:bg-[#FAF0E4] border border-[#E8DEC8] text-[#174B3D] text-xs sm:text-sm font-bold shadow-2xs transition-colors"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white hover:bg-[#ECFDF7] border border-[#D1DBD6] text-primary text-xs sm:text-sm font-bold shadow-2xs transition-colors"
             >
-              <MessageCircle className="w-4 h-4 text-[#174B3D] shrink-0" />
+              <MessageCircle className="w-4 h-4 text-primary shrink-0" />
               <span>¿Otra duda? Contáctanos aquí</span>
             </Link>
           )}
@@ -384,9 +379,9 @@ export default function FaqSection({
             className="relative max-w-2xl w-full max-h-[92vh] bg-white rounded-3xl overflow-hidden shadow-2xl flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-3.5 bg-[#FAF0E4] border-b border-[#DECFBE] flex items-center justify-between">
-              <h3 className="font-serif text-sm sm:text-base font-bold text-[#174B3D] inline-flex items-center gap-2">
-                <Maximize2 className="w-4 h-4 text-[#c6a26c]" />
+            <div className="px-5 py-3.5 bg-[#F6F8F7] border-b border-[#E6ECE9] flex items-center justify-between">
+              <h3 className="font-serif text-sm sm:text-base font-bold text-[#111816] inline-flex items-center gap-2">
+                <Maximize2 className="w-4 h-4 text-[#D99B26]" />
                 <span>{activeModalImage.title}</span>
               </h3>
               <button
@@ -399,7 +394,7 @@ export default function FaqSection({
               </button>
             </div>
 
-            <div className="relative flex-1 min-h-[360px] sm:min-h-[500px] max-h-[78vh] bg-[#FFFBF2] p-2 flex items-center justify-center overflow-auto">
+            <div className="relative flex-1 min-h-[360px] sm:min-h-[500px] max-h-[78vh] bg-white p-2 flex items-center justify-center overflow-auto">
               <Image
                 src={activeModalImage.src}
                 alt={activeModalImage.alt}

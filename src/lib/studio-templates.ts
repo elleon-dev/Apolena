@@ -42,9 +42,11 @@ export type AudienceCategoryId =
   | "man_pet"
   | "woman_pet"
   | "couple_pet"
+  | "other_pets"
   | "duo_pets"
   | "owner_pet"
-  | "fine_art";
+  | "fine_art"
+  | (string & {});
 
 export type PriceTier = "standard" | "duo" | "owner_pet";
 
@@ -256,10 +258,11 @@ export const AUDIENCE_CATEGORY_CHIPS: ReadonlyArray<{
 }> = [
   { id: "dogs", label: "Perros", shortLabel: "Perros" },
   { id: "cats", label: "Gatos", shortLabel: "Gatos" },
-  { id: "multi_pets", label: "Varias mascotas", shortLabel: "Varias mascotas" },
+  { id: "multi_pets", label: "Múltiples mascotas", shortLabel: "Múltiples mascotas" },
   { id: "man_pet", label: "Hombre y mascota", shortLabel: "Hombre y mascota" },
   { id: "woman_pet", label: "Mujer y mascota", shortLabel: "Mujer y mascota" },
   { id: "couple_pet", label: "Pareja y mascota", shortLabel: "Pareja y mascota" },
+  { id: "other_pets", label: "Otras mascotas", shortLabel: "Otras mascotas" },
 ] as const;
 
 /**
@@ -280,7 +283,7 @@ export const PORTRAIT_AUDIENCE_NAV_ITEMS: readonly PortraitAudienceNavItem[] = [
   {
     id: "dogs",
     label: "Perros",
-    href: "/products?audience=dogs",
+    href: "/productos/perros",
     imageSrc: "/samples/dog-sample.jpg",
     imageAlt: "Retratos personalizados de perros",
     imagePosition: "object-center",
@@ -288,15 +291,15 @@ export const PORTRAIT_AUDIENCE_NAV_ITEMS: readonly PortraitAudienceNavItem[] = [
   {
     id: "cats",
     label: "Gatos",
-    href: "/products?audience=cats",
+    href: "/productos/gatos",
     imageSrc: "/samples/cat-sample.jpg",
     imageAlt: "Retratos personalizados de gatos",
     imagePosition: "object-center",
   },
   {
     id: "multi_pets",
-    label: "Varias mascotas",
-    href: "/products?audience=multi_pets",
+    label: "Múltiples mascotas",
+    href: "/productos/multiples-mascotas",
     imageSrc: "/images/services/cuadros-duo.webp",
     imageAlt: "Cuadros personalizados de 2 o más mascotas juntas",
     imagePosition: "object-top",
@@ -304,7 +307,7 @@ export const PORTRAIT_AUDIENCE_NAV_ITEMS: readonly PortraitAudienceNavItem[] = [
   {
     id: "man_pet",
     label: "Hombre y mascota",
-    href: "/products?audience=man_pet",
+    href: "/productos/hombre-y-mascota",
     imageSrc: "/gallery/entregas/entrega-2.webp",
     imageAlt: "Retratos personalizados de hombre y su mascota",
     imagePosition: "object-top",
@@ -312,7 +315,7 @@ export const PORTRAIT_AUDIENCE_NAV_ITEMS: readonly PortraitAudienceNavItem[] = [
   {
     id: "woman_pet",
     label: "Mujer y mascota",
-    href: "/products?audience=woman_pet",
+    href: "/productos/mujer-y-mascota",
     imageSrc: "/gallery/entregas/entrega-1.webp",
     imageAlt: "Retratos personalizados de mujer y su mascota",
     imagePosition: "object-top",
@@ -320,9 +323,17 @@ export const PORTRAIT_AUDIENCE_NAV_ITEMS: readonly PortraitAudienceNavItem[] = [
   {
     id: "couple_pet",
     label: "Pareja y mascota",
-    href: "/products?audience=couple_pet",
+    href: "/productos/pareja-y-mascota",
     imageSrc: "/gallery/entregas/entrega-6.webp",
     imageAlt: "Retratos personalizados de pareja y mascota",
+    imagePosition: "object-top",
+  },
+  {
+    id: "other_pets",
+    label: "Otras mascotas",
+    href: "/productos/otras-mascotas",
+    imageSrc: "/images/characters/realeza-monarca-real-2.webp",
+    imageAlt: "Retratos personalizados de conejos, aves y otras mascotas",
     imagePosition: "object-top",
   },
 ] as const;
@@ -438,9 +449,11 @@ export function resolveTemplateMeta(
   const artOpt = getArtTechniqueOption(artMode);
 
   const rawTags = Array.isArray(character?.audienceTags)
-    ? character.audienceTags.filter((t): t is AudienceCategoryId =>
-        VALID_AUDIENCE_TAGS.has(t as AudienceCategoryId),
-      )
+    ? character.audienceTags
+        .map((t) => (typeof t === "string" ? t.trim().toLowerCase() : ""))
+        .filter((t): t is AudienceCategoryId =>
+          /^[a-z0-9_-]{2,64}$/.test(t),
+        )
     : [];
 
   const defaultTags = new Set<AudienceCategoryId>(subjectOpt.defaultAudienceTags);
@@ -660,7 +673,7 @@ export function buildPureMediumPrompt(options: {
     : "";
 
   const extraDirection = customPrompt?.trim()
-    ? `\nADDITIONAL ART DIRECTION:\n${customPrompt.trim()}\n`
+    ? `\nUSER EXPLICIT EDIT / CUSTOMIZATION REQUEST (HIGH PRIORITY — MUST BE CLEARLY VISIBLE):\n"${customPrompt.trim()}"\nApply this exact customer edit naturally in the same artistic medium while keeping 100% of the subject(s)' recognizable facial likeness.\n`
     : "";
 
   const commonStrictRules = `

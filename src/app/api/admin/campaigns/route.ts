@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
 import { isAdminRole } from "@/lib/auth";
 import {
   deletePromotionalCampaign,
@@ -10,16 +9,10 @@ import {
   upsertPromotionalCampaign,
   type UpsertPromotionalCampaignInput,
 } from "@/lib/db-service";
+import { revalidateStorefrontCatalog } from "@/lib/revalidate-storefront";
 
 function revalidateStorefrontPricingPaths() {
-  try {
-    revalidatePath("/");
-    revalidatePath("/products");
-    revalidatePath("/products/cuadros-personalizados");
-    revalidatePath("/products/cuadros-duo");
-    revalidatePath("/products/retrato-a-lapiz");
-    revalidatePath("/products/fotolienzo");
-  } catch {}
+  revalidateStorefrontCatalog();
 }
 
 /**

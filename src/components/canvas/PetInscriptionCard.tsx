@@ -58,7 +58,7 @@ export function PetInscriptionCard({
       {/* Encabezado compacto alineado al flujo 1. Medida · 2. Marco · 3. Nombre */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="w-7 h-7 rounded-lg bg-[#FAF5EB] border border-[#E8DEC8] text-[#94713F] flex items-center justify-center shrink-0">
+          <span className="w-7 h-7 rounded-lg bg-[#F6F8F7] border border-[#E6ECE9] text-[#B87D14] flex items-center justify-center shrink-0">
             <PenTool className="w-3.5 h-3.5" />
           </span>
           <span className="text-sm font-bold text-stone-900 truncate">
@@ -91,8 +91,8 @@ export function PetInscriptionCard({
           aria-label="Nombre de tu mascota en el lienzo"
           className={`w-full px-3.5 py-2.5 pr-9 rounded-xl text-xs font-medium text-stone-900 placeholder:text-stone-400 border transition-colors focus:outline-none ${
             isActive
-              ? "bg-[#FAF6EE]/60 border-[#174B3D] focus:ring-1 focus:ring-[#174B3D]/25"
-              : "bg-cream-50/70 border-cream-200 focus:bg-white focus:border-[#174B3D]"
+              ? "bg-[#FAF6EE]/60 border-primary focus:ring-1 focus:ring-primary/25"
+              : "bg-cream-50/70 border-cream-200 focus:bg-white focus:border-primary"
           }`}
         />
         {name.length > 0 && (
@@ -133,7 +133,7 @@ export function PetInscriptionCard({
                   title={preset.label}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold transition-all cursor-pointer ${
                     isSelected
-                      ? "border-[#174B3D] bg-[#174B3D]/8 text-[#174B3D] ring-1 ring-[#174B3D]/20"
+                      ? "border-primary bg-primary/8 text-primary ring-1 ring-primary/20"
                       : "border-cream-200 bg-white hover:border-stone-300 text-stone-700"
                   }`}
                 >
@@ -149,7 +149,7 @@ export function PetInscriptionCard({
                         className={`w-2 h-2 stroke-[3.2] ${
                           preset.id === "dark" || preset.id === "green"
                             ? "text-white"
-                            : "text-[#174B3D]"
+                            : "text-primary"
                         }`}
                       />
                     )}

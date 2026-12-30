@@ -3,7 +3,8 @@
 import React from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { useInfiniteHorizontalTrack } from "@/lib/useInfiniteHorizontalTrack";
 
 export interface AudienceCircleItem {
   id: string;
@@ -16,87 +17,114 @@ export interface AudienceCircleItem {
   badge?: string;
 }
 
-interface HomeAudienceCategoryStripProps {
-  title?: string;
-  subtitle?: string;
+interface AudienceCategoryCarouselTrackProps {
   items: AudienceCircleItem[];
   activeId?: string | null;
   onSelect?: (id: string) => void;
-  showSeeAllLink?: boolean;
-  compact?: boolean;
+  size?: "md" | "lg";
+  fadeFromClass?: string;
+  activeRingStyle?: "emerald" | "dark";
 }
 
 /**
- * Selector visual circular "¿Quién sale en el cuadro?" (inspirado en Frame & Tail).
- * Funciona tanto como tira de navegación en la Home (con `<Link>`) como barra
- * interactiva de filtrado instantáneo en `/products` (con `onSelect`).
+ * Carrusel infinito horizontal (0 KB librerías externas) para categorías circulares.
+ * Reutilizado tanto en la Home ("Elegir por categoría") como en `/productos`
+ * ("¿Quién sale en tu cuadro?"), con swipe táctil infinito + flechas discretas en desktop.
  */
-export function HomeAudienceCategoryStrip({
-  title = "¿Quién sale en el cuadro?",
-  subtitle = "Elige el formato o sube tu foto para ver la vista previa gratis en ~15 segundos.",
+export function AudienceCategoryCarouselTrack({
   items,
   activeId = null,
   onSelect,
-  showSeeAllLink = false,
-  compact = false,
-}: HomeAudienceCategoryStripProps) {
-  return (
-    <section
-      aria-label={title}
-      className={
-        compact
-          ? "bg-[#FFFBF2] border-b border-[#EFE6D6] py-4 sm:py-5"
-          : "bg-[#FFFBF2] border-b border-[#EFE6D6] py-6 sm:py-8"
-      }
-    >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-3.5 sm:space-y-4">
-        <div className="flex items-end justify-between gap-3">
-          <div className="space-y-0.5">
-            <h2
-              className={`font-serif font-bold text-[#174B3D] tracking-tight ${
-                compact ? "text-lg sm:text-xl" : "text-xl sm:text-2xl"
-              }`}
-            >
-              {title}
-            </h2>
-            {subtitle && !compact && (
-              <p className="text-xs sm:text-sm text-stone-600">{subtitle}</p>
-            )}
-          </div>
-          {showSeeAllLink && (
-            <Link
-              href="/products"
-              className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-[#9B1C24] hover:underline underline-offset-4 shrink-0"
-            >
-              <span>Ver todo el catálogo</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          )}
-        </div>
+  size = "lg",
+  fadeFromClass = "from-[#F6F8F7]",
+  activeRingStyle = "emerald",
+}: AudienceCategoryCarouselTrackProps) {
+  const { trackRef, copies, handleInfiniteScroll, scrollByDirection } =
+    useInfiniteHorizontalTrack({
+      itemCount: items.length,
+    });
 
-        <div className="flex items-start justify-start sm:justify-center gap-3.5 sm:gap-6 lg:gap-8 overflow-x-auto no-scrollbar pb-1 pt-0.5">
-          {items.map((item) => {
+  if (items.length === 0) return null;
+
+  const isLarge = size === "lg";
+
+  return (
+    <div className="relative group/carousel">
+      {/* Flecha izquierda (Desktop) */}
+      <button
+        type="button"
+        onClick={() => scrollByDirection(-1, 0.55, 220)}
+        aria-label="Ver categorías anteriores"
+        className="hidden sm:inline-flex absolute left-1 top-[42%] -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/95 hover:bg-[#111816] text-[#111816] hover:text-white border border-[#E2EAE6] shadow-md items-center justify-center transition-all opacity-90 hover:opacity-100 cursor-pointer"
+      >
+        <ChevronLeft className="w-4 h-4" />
+      </button>
+
+      {/* Flecha derecha (Desktop) */}
+      <button
+        type="button"
+        onClick={() => scrollByDirection(1, 0.55, 220)}
+        aria-label="Ver siguientes categorías"
+        className="hidden sm:inline-flex absolute right-1 top-[42%] -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/95 hover:bg-[#111816] text-[#111816] hover:text-white border border-[#E2EAE6] shadow-md items-center justify-center transition-all opacity-90 hover:opacity-100 cursor-pointer"
+      >
+        <ChevronRight className="w-4 h-4" />
+      </button>
+
+      {/* Degradados laterales suaves */}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none hidden sm:block absolute inset-y-0 left-0 w-12 bg-gradient-to-r ${fadeFromClass} to-transparent z-10`}
+      />
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none hidden sm:block absolute inset-y-0 right-0 w-12 bg-gradient-to-l ${fadeFromClass} to-transparent z-10`}
+      />
+
+      {/* Track infinito sin `scroll-smooth` para salto imperceptible */}
+      <div
+        ref={trackRef}
+        onScroll={handleInfiniteScroll}
+        className={`flex items-start overflow-x-auto no-scrollbar pb-1 pt-1 sm:px-10 ${
+          isLarge
+            ? "gap-5 sm:gap-7 lg:gap-9"
+            : "gap-4 sm:gap-6 lg:gap-8"
+        }`}
+      >
+        {copies.flatMap((copyIdx) =>
+          items.map((item) => {
             const isActive = activeId === item.id;
+            const ringClass = isActive
+              ? activeRingStyle === "dark"
+                ? "bg-[#111816] shadow-md scale-[1.03]"
+                : "bg-primary shadow-md scale-[1.03]"
+              : "bg-transparent group-hover:bg-[#D99B26] group-hover:scale-[1.03]";
+
             const inner = (
-              <div className="group flex flex-col items-center gap-1.5 sm:gap-2 w-[78px] sm:w-[96px] shrink-0 text-center">
+              <div
+                className={`group flex flex-col items-center shrink-0 text-center ${
+                  isLarge
+                    ? "gap-3 sm:gap-3.5 w-[118px] sm:w-[148px] lg:w-[164px]"
+                    : "gap-2.5 w-[96px] sm:w-[124px] lg:w-[136px]"
+                }`}
+              >
                 <div
-                  className={`relative w-[68px] h-[68px] sm:w-[86px] sm:h-[86px] rounded-full p-[3px] transition-all duration-200 ${
-                    isActive
-                      ? "bg-[#174B3D] shadow-md scale-[1.03]"
-                      : "bg-[#E8DEC8] group-hover:bg-[#174B3D]/70"
-                  }`}
+                  className={`relative rounded-full transition-all duration-200 p-[3px] ${
+                    isLarge
+                      ? "w-[110px] h-[110px] sm:w-[140px] sm:h-[140px] lg:w-[156px] lg:h-[156px]"
+                      : "w-[88px] h-[88px] sm:w-[116px] sm:h-[116px] lg:w-[128px] lg:h-[128px]"
+                  } ${ringClass}`}
                 >
-                  <div className="relative w-full h-full rounded-full overflow-hidden bg-white ring-2 ring-[#FFFBF2]">
+                  <div className="relative w-full h-full rounded-full overflow-hidden bg-[#F6F8F7] ring-2 ring-white shadow-xs">
                     <Image
                       src={item.imageSrc}
                       alt={item.imageAlt}
                       fill
-                      sizes="96px"
+                      sizes={isLarge ? "160px" : "132px"}
                       className={`object-cover ${item.imagePosition || "object-top"} transition-transform duration-300 group-hover:scale-105`}
                     />
                   </div>
                   {item.badge && (
-                    <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap px-1.5 py-[1px] rounded-full bg-[#174B3D] text-[#f4dcab] text-[8.5px] sm:text-[9px] font-extrabold tracking-wide shadow-xs border border-white">
+                    <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap px-1.5 py-[1px] rounded-full bg-primary text-[#F5C451] text-[8.5px] sm:text-[9px] font-extrabold tracking-wide shadow-xs border border-white">
                       {item.badge}
                     </span>
                   )}
@@ -104,10 +132,16 @@ export function HomeAudienceCategoryStrip({
 
                 <div className="space-y-0.5">
                   <span
-                    className={`block text-[11.5px] sm:text-xs font-bold leading-tight transition-colors ${
+                    className={`block leading-tight transition-colors ${
+                      isLarge
+                        ? "text-[12.5px] sm:text-sm"
+                        : "text-[12px] sm:text-[13px]"
+                    } ${
                       isActive
-                        ? "text-[#174B3D]"
-                        : "text-stone-800 group-hover:text-[#174B3D]"
+                        ? activeRingStyle === "dark"
+                          ? "text-[#111816] font-bold"
+                          : "text-primary font-bold"
+                        : "text-[#111816] font-semibold group-hover:text-primary"
                     }`}
                   >
                     {item.label}
@@ -121,14 +155,16 @@ export function HomeAudienceCategoryStrip({
               </div>
             );
 
+            const key = `${copyIdx}-${item.id}`;
+
             if (onSelect) {
               return (
                 <button
-                  key={item.id}
+                  key={key}
                   type="button"
                   onClick={() => onSelect(item.id)}
                   aria-pressed={isActive}
-                  className="cursor-pointer focus:outline-none"
+                  className="cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-2xl shrink-0"
                 >
                   {inner}
                 </button>
@@ -137,15 +173,106 @@ export function HomeAudienceCategoryStrip({
 
             return (
               <Link
-                key={item.id}
-                href={item.href || "/products"}
-                className="focus:outline-none"
+                key={key}
+                href={item.href || "/productos"}
+                className="focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-2xl shrink-0"
               >
                 {inner}
               </Link>
             );
-          })}
-        </div>
+          }),
+        )}
+      </div>
+    </div>
+  );
+}
+
+interface HomeAudienceCategoryStripProps {
+  title?: string;
+  subtitle?: string;
+  items: AudienceCircleItem[];
+  activeId?: string | null;
+  onSelect?: (id: string) => void;
+  showSeeAllLink?: boolean;
+  compact?: boolean;
+  centered?: boolean;
+}
+
+/**
+ * Sección completa "Elegir por categoría" con carrusel infinito.
+ */
+export function HomeAudienceCategoryStrip({
+  title = "Elegir por categoría",
+  subtitle = "Elige el formato o sube tu foto para ver la vista previa gratis en ~15 segundos.",
+  items,
+  activeId = null,
+  onSelect,
+  showSeeAllLink = false,
+  compact = false,
+  centered = false,
+}: HomeAudienceCategoryStripProps) {
+  return (
+    <section
+      aria-label={title}
+      className={
+        centered
+          ? "bg-[#F6F8F7] border-y border-[#E6ECE9] py-14 sm:py-20"
+          : compact
+            ? "bg-white border-b border-[#E6ECE9] py-4 sm:py-5"
+            : "bg-white border-b border-[#E6ECE9] py-6 sm:py-8"
+      }
+    >
+      <div
+        className={`max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 ${
+          centered ? "space-y-8 sm:space-y-11" : "space-y-3.5 sm:space-y-4"
+        }`}
+      >
+        {centered ? (
+          <div className="text-center space-y-1">
+            <h2 className="font-serif font-bold text-[#111816] text-[28px] sm:text-4xl tracking-tight leading-tight">
+              {title === "Elegir por categoría" ? (
+                <>
+                  Elegir por <span className="text-primary">categoría</span>
+                </>
+              ) : (
+                title
+              )}
+            </h2>
+          </div>
+        ) : (
+          <div className="flex items-end justify-between gap-3">
+            <div className="space-y-0.5">
+              <h2
+                className={`font-serif font-bold text-[#111816] tracking-tight ${
+                  compact ? "text-lg sm:text-xl" : "text-xl sm:text-2xl"
+                }`}
+              >
+                {title}
+              </h2>
+              {subtitle && !compact && (
+                <p className="text-xs sm:text-sm text-stone-600">{subtitle}</p>
+              )}
+            </div>
+            {showSeeAllLink && (
+              <Link
+                href="/productos"
+                className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-primary hover:text-[#B87D14] hover:underline underline-offset-4 shrink-0"
+              >
+                <span>Ver todo el catálogo</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            )}
+          </div>
+        )}
+
+        <AudienceCategoryCarouselTrack
+          items={items}
+          activeId={activeId}
+          onSelect={onSelect}
+          size={centered ? "lg" : "md"}
+          fadeFromClass={centered ? "from-[#F6F8F7]" : "from-white"}
+          activeRingStyle="emerald"
+        />
       </div>
     </section>
   );

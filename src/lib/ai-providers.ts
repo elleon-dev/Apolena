@@ -200,6 +200,7 @@ function computeFingerprintCacheKey(
   pet1Data: ResolvedImageData,
   pet2Data: ResolvedImageData | null,
   subjectMode: SubjectMode,
+  extraPetImages: ResolvedImageData[] = [],
 ): string {
   const hash = createHash("sha256")
     .update(subjectMode)
@@ -213,6 +214,12 @@ function computeFingerprintCacheKey(
         pet2Data.buffer.subarray(0, Math.min(pet2Data.buffer.length, 65536)),
       )
       .update(`:${pet2Data.buffer.length}`);
+  }
+  for (const extra of extraPetImages.slice(0, 3)) {
+    hash
+      .update("|e|")
+      .update(extra.buffer.subarray(0, Math.min(extra.buffer.length, 32768)))
+      .update(`:${extra.buffer.length}`);
   }
   return hash.digest("hex").slice(0, 32);
 }
@@ -255,8 +262,16 @@ async function extractPetIdentityFingerprint(
   openaiKey?: string,
   geminiKey?: string,
   subjectMode: SubjectMode = "single_pet",
+  extraPetImages: ResolvedImageData[] = [],
 ): Promise<string | null> {
-  const cacheKey = computeFingerprintCacheKey(pet1Data, pet2Data, subjectMode);
+  const cleanExtras = pet2Data ? [] : extraPetImages.slice(0, 3);
+  const totalPhotos = 1 + (pet2Data ? 1 : 0) + cleanExtras.length;
+  const cacheKey = computeFingerprintCacheKey(
+    pet1Data,
+    pet2Data,
+    subjectMode,
+    cleanExtras,
+  );
   const cached = identityFingerprintCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.value;
@@ -264,23 +279,33 @@ async function extractPetIdentityFingerprint(
 
   const isAdaptive = isAdaptiveSubjectMode(subjectMode);
   const allowsHumans = subjectModeAllowsHumans(subjectMode);
+  const photoRangeDesc =
+    totalPhotos > 1
+      ? `ALL ${totalPhotos} uploaded customer photos (Image 1 through Image ${totalPhotos})`
+      : "Image 1";
+  const multiAngleSynthesisNote =
+    cleanExtras.length > 0
+      ? ` IMPORTANT: The customer uploaded ${totalPhotos} photos. First determine whether multiple photos show DIFFERENT ANGLES of the SAME individual pet/person (do NOT double-count them — instead synthesize facial markings, fur texture, ears, eyes, and hair across ALL angles for higher accuracy!) OR distinct pets/people (include EVERY unique pet and featured person in the count and description).`
+      : "";
+
   const promptText = isAdaptive
-    ? `Inspect the uploaded photo(s) at high visual detail. Start on line 1 with the exact count: "SUBJECT COUNT: <H> human(s), <P> pet(s)." (if 0 humans, add "NO HUMANS IN PHOTO"). Then write a concise forensic identity sheet (max 100 words) describing EVERY pet (exact species, breed/mix, fur colors, facial markings, eyes, ears, texture) and — ONLY if humans are actually present — EVERY human (approximate age/gender presentation, skin tone, hair color/style, glasses/facial hair, expression) visible in ${pet2Data ? "Image 1 and Image 2" : "Image 1"}. Output ONLY the factual physical count and description.`
+    ? `Inspect ${photoRangeDesc} at high visual detail.${multiAngleSynthesisNote} Start on line 1 with the exact UNIQUE subject count: "SUBJECT COUNT: <H> human(s), <P> pet(s)." (if 0 humans, add "NO HUMANS IN PHOTO"). Then write a concise forensic identity sheet (max 110 words) describing EVERY unique pet (exact species, breed/mix, fur colors, facial markings, eyes, ears, texture) and — ONLY if humans are actually present — EVERY unique featured human (approximate age/gender presentation, skin tone, hair color/style, glasses/facial hair, expression) synthesized across ${photoRangeDesc}. Output ONLY the factual physical count and description.`
     : allowsHumans
-      ? `Inspect the uploaded photo(s) at high visual detail. Write a concise forensic identity sheet (max 95 words) describing BOTH the human(s) AND the pet(s) visible in ${pet2Data ? "Image 1 and Image 2" : "Image 1"} so a master portrait artist preserves EVERY subject's exact recognizable identity:
+      ? `Inspect ${photoRangeDesc} at high visual detail.${multiAngleSynthesisNote} Write a concise forensic identity sheet (max 105 words) describing BOTH the unique human(s) AND the unique pet(s) visible across ${photoRangeDesc} so a master portrait artist preserves EVERY subject's exact recognizable identity:
 1. HUMAN(S): Approximate age/gender presentation, exact skin tone, face shape, eye color, hair color/length/style, glasses or facial hair if present, natural expression.
 2. PET(S): Exact species (DOG/CAT/other), breed/mix, exact fur base colors and facial markings, eye color, nose color, ear shape/posture, fur texture.
 Output ONLY the factual physical description, nothing else.`
-      : `Inspect the uploaded pet photo(s) at high visual detail. Write a concise, forensic physical identity sheet (max 85 words) of ${pet2Data ? "Pet #1 (first image) and Pet #2 (second image)" : "the pet(s) in the image"} so a master portrait painter reproduces this EXACT individual animal without changing a single marking.
+      : `Inspect ${photoRangeDesc} at high visual detail.${multiAngleSynthesisNote} Write a concise, forensic physical identity sheet (max 95 words) of ${pet2Data ? "Pet #1 (first image) and Pet #2 (second image)" : "the unique pet(s) across the uploaded photo(s)"} so a master portrait painter reproduces every EXACT individual animal without changing a single marking.
 Explicitly state:
 1. Exact animal species (DOG, CAT, or other) and specific breed/mix.
 2. Exact fur/coat base colors, EVERY distinctive facial marking (stripes, tabby M, white blaze, eye patches, cheek fur, muzzle spots, chin/chest fur), exact fur length/texture (short sleek, smooth, silky, curly, fluffy, wiry), and matching coat color/texture on neck, chest, and paws.
 3. Exact eye color (precise iris hue), exact nose color/shape, exact muzzle/snout length & width, exact ear shape/size/posture (upright, half-folded, floppy), and natural gaze/expression.
 Output ONLY the factual physical description, nothing else.`;
 
-  const [img1Small, img2Small] = await Promise.all([
+  const [img1Small, img2Small, ...extraSmallImgs] = await Promise.all([
     downscaleForFastVision(pet1Data, 512),
     pet2Data ? downscaleForFastVision(pet2Data, 512) : Promise.resolve(null),
+    ...cleanExtras.map((extra) => downscaleForFastVision(extra, 512)),
   ]);
 
   const remember = (text: string) => {
@@ -305,6 +330,16 @@ Output ONLY the factual physical description, nothing else.`;
         parts.push({
           inlineData: { mimeType: img2Small.mimeType, data: img2Small.base64 },
         });
+      }
+      for (const extraSmall of extraSmallImgs) {
+        if (extraSmall) {
+          parts.push({
+            inlineData: {
+              mimeType: extraSmall.mimeType,
+              data: extraSmall.base64,
+            },
+          });
+        }
       }
       parts.push({ text: promptText });
 
@@ -371,6 +406,17 @@ Output ONLY the factual physical description, nothing else.`;
           },
         });
       }
+      for (const extraSmall of extraSmallImgs) {
+        if (extraSmall) {
+          content.push({
+            type: "image_url",
+            image_url: {
+              url: `data:${extraSmall.mimeType};base64,${extraSmall.base64}`,
+              detail: "low",
+            },
+          });
+        }
+      }
       const res = await fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
         headers: {
@@ -425,6 +471,7 @@ function buildFusionPrompt(
   hasCustomReferenceImage: boolean = false,
   hasThemeRefImage: boolean = false,
   species?: "dog" | "cat" | "both" | "other",
+  extraPhotosCount: number = 0,
 ): string {
   const templateMeta = resolveTemplateMeta(character);
   const { subjectMode, artMode, styleBlueprint } = templateMeta;
@@ -460,20 +507,27 @@ function buildFusionPrompt(
   const detectedCounts = parseDetectedSubjectsFromFingerprint(
     petIdentityFingerprint,
   );
-  // Estilo Frame & Tail: si la foto del cliente trae humanos o múltiples mascotas (o 1 sola en diseño dúo),
-  // activamos automáticamente el motor adaptativo universal para incluir SIEMPRE a TODOS los sujetos de la foto.
+  // Estilo Frame & Tail: las etiquetas "FUNCIONA CON" son solo referenciales.
+  // Si la foto trae humanos, múltiples mascotas, varias fotos subidas o el conteo difiere de la plantilla,
+  // activamos SIEMPRE el motor adaptativo universal para incluir a TODOS los sujetos reales sin rechazar ni omitir nadie.
   const shouldUseAdaptiveUniversal =
     isAdaptive ||
-    (detectedCounts !== null &&
-      (detectedCounts.humansCount > 0 ||
-        (detectedCounts.petsCount > 1 && !isDuo) ||
-        (isDuo && !hasSecondPet && detectedCounts.petsCount !== 2)));
+    extraPhotosCount > 0 ||
+    detectedCounts === null ||
+    detectedCounts.humansCount > 0 ||
+    (detectedCounts.petsCount > 1 && !isDuo) ||
+    (isDuo && !hasSecondPet && detectedCounts.petsCount !== 2);
 
   if (shouldUseAdaptiveUniversal) {
     const isCustomRef =
       hasCustomReferenceImage || character.id === "custom-reference";
     const hasVisualRef = isCustomRef || hasThemeRefImage;
-    const refImageIndex = hasSecondPet ? 3 : 2;
+    const totalCustomerPhotos = hasSecondPet ? 2 : 1 + extraPhotosCount;
+    const refImageIndex = totalCustomerPhotos + 1;
+    const customerImagesRange =
+      totalCustomerPhotos > 1
+        ? `IMAGES 1 through ${totalCustomerPhotos}`
+        : "IMAGE 1";
     const adaptiveConcept =
       styleBlueprint ||
       extractedWardrobeDescription ||
@@ -497,12 +551,12 @@ function buildFusionPrompt(
 
     const refRoleBlock = hasVisualRef
       ? `STUDIO ART DIRECTION — UNIVERSAL ADAPTIVE ROLES:
-- IMAGE 1${hasSecondPet ? " & IMAGE 2" : ""}: ALL CUSTOMER SUBJECTS. Render EVERY pet and EVERY human actually present in the customer photo(s) with 100% recognizable facial likeness, markings, hair, and expression.
-- IMAGE ${refImageIndex}: ARTISTIC STYLE, MEDIUM, BRUSHWORK, LIGHTING, COLOR PALETTE & COMPOSITIONAL CONCEPT ONLY ("${character.name}"). STRICTLY DO NOT copy the sample humans, sample pets, or subject count from Image ${refImageIndex}. Adapt the composition cleanly to the EXACT subjects in Image 1${hasSecondPet ? " & Image 2" : ""}.\n\n`
+- ${customerImagesRange}: ALL CUSTOMER SUBJECTS. Render EVERY distinct pet and EVERY featured human actually present across the customer photo(s) with 100% recognizable facial likeness, species/breed anatomy, markings, hair, and expression. If multiple photos show different angles of the same subject, synthesize them for higher accuracy; if they show distinct subjects, compose all of them together harmoniously.
+- IMAGE ${refImageIndex}: ARTISTIC STYLE, MEDIUM, BRUSHWORK, LIGHTING, COLOR PALETTE & COMPOSITIONAL CONCEPT ONLY ("${character.name}"). STRICTLY DO NOT copy the sample humans, sample pets, species, or subject count from Image ${refImageIndex}. Adapt the composition cleanly to the EXACT subjects in ${customerImagesRange}.\n\n`
       : "";
 
     const extraAdaptivePrompt = customPrompt?.trim()
-      ? `\nADDITIONAL STUDIO DIRECTION: ${customPrompt.trim()}`
+      ? `\n\nUSER EXPLICIT EDIT / CUSTOMIZATION REQUEST (HIGH PRIORITY — MUST BE CLEARLY VISIBLE):\n"${customPrompt.trim()}"\nVisibly incorporate this requested change into the portrait (overriding style defaults where needed for the requested edit) while preserving 100% of the customer subject(s)' exact facial likeness and full-bleed framing.`
       : "";
 
     return `${refRoleBlock}${adaptiveDirective}${
@@ -594,7 +648,7 @@ MANDATORY IDENTITY, CONSISTENCY & FULL-BLEED PORTRAIT RULES:
 6. PHOTOGRAPHY SPECS: Medium-wide half-body fine-art portrait (35mm full-frame, 50mm lens), museum-grade lighting matching Image ${refImageIndex}, crisp eye catchlights. Strictly NO watermarks, NO text, NO borders, NO frames.`;
 
   const extraUserPrompt = customPrompt?.trim()
-    ? `\nADDITIONAL STUDIO DIRECTION: ${customPrompt.trim()}`
+    ? `\n\nUSER EXPLICIT EDIT / CUSTOMIZATION REQUEST (HIGH PRIORITY — MUST BE CLEARLY VISIBLE):\n"${customPrompt.trim()}"\nVisibly apply this exact customer request in the portrait (adjusting accessories, props, colors, expression, or background as requested) while preserving 100% of the subject(s)' exact facial likeness and full-bleed framing.`
     : "";
 
   return `${protagonistSection}\n${themeGuideSection}\n${identityRules}${extraUserPrompt}`;
@@ -815,14 +869,14 @@ async function runOpenAIFusion(
         ? (
             await Promise.all(
               input.extraPetImageUrls
-                .slice(0, 2)
+                .slice(0, 3)
                 .map((u) => resolveImageData(u).catch(() => null)),
             )
           ).filter((img): img is ResolvedImageData => Boolean(img))
         : [];
   const multiAnglePromptNote =
     !hasSecondPet && extraPetImages.length > 0
-      ? `\n\nMULTI-ANGLE REFERENCE NOTE (CRITICAL): The first ${1 + extraPetImages.length} attached pet images all show DIFFERENT ANGLES of the EXACT SAME SINGLE PET (NOT multiple animals). Synthesize all ${1 + extraPetImages.length} angles for 100% accurate facial geometry, snout, eye color, ear shape, and fur markings, and paint STRICTLY ONE single animal in the portrait.`
+      ? `\n\nMULTI-PHOTO ADAPTIVE SYNTHESIS (CRITICAL): The customer uploaded ${1 + extraPetImages.length} photos. Inspect ALL ${1 + extraPetImages.length} photos intelligently: if multiple photos show DIFFERENT ANGLES of the SAME pet or person, synthesize those angles for higher facial accuracy; if the photos show DIFFERENT distinct pets and/or featured people, compose ALL distinct subjects together harmoniously in ONE cohesive masterpiece — NEVER drop a distinct pet or featured person.`
       : "";
 
   const fusionPrompt =
@@ -835,6 +889,7 @@ async function runOpenAIFusion(
       isCustomRef,
       Boolean(themeData),
       input.species,
+      extraPetImages.length,
     ) + multiAnglePromptNote;
 
   // Attempt 1: Native Multi-Image Fusion (/v1/images/edits) con auto-descubrimiento dinámico
@@ -1229,6 +1284,13 @@ async function runGeminiFusion(
     }
   }
 
+  const extraPhotosCountHint =
+    precomputedAssets?.extraPetImages !== undefined
+      ? precomputedAssets.extraPetImages.length
+      : !hasSecondPet && Array.isArray(input.extraPetImageUrls)
+        ? Math.min(3, input.extraPetImageUrls.length)
+        : 0;
+
   const fusionPrompt = buildFusionPrompt(
     character,
     hasSecondPet,
@@ -1238,6 +1300,7 @@ async function runGeminiFusion(
     isCustomRef,
     Boolean(themeData),
     input.species,
+    extraPhotosCountHint,
   );
 
   const petParts: any[] = [
@@ -1265,7 +1328,7 @@ async function runGeminiFusion(
         ? (
             await Promise.all(
               input.extraPetImageUrls
-                .slice(0, 2)
+                .slice(0, 3)
                 .map((u) => resolveImageData(u).catch(() => null)),
             )
           ).filter((img): img is ResolvedImageData => Boolean(img))
@@ -1281,19 +1344,24 @@ async function runGeminiFusion(
   );
   const isAdaptivePhotoRender =
     isAdaptiveSubjectMode(templateMeta.subjectMode) ||
-    (detectedInPhoto !== null &&
-      (detectedInPhoto.humansCount > 0 || detectedInPhoto.petsCount > 1));
+    extraPetImages.length > 0 ||
+    detectedInPhoto === null ||
+    detectedInPhoto.humansCount > 0 ||
+    detectedInPhoto.petsCount > 1;
   const allowsHumans =
     subjectModeAllowsHumans(templateMeta.subjectMode) ||
+    extraPetImages.length > 0 ||
+    detectedInPhoto === null ||
     Boolean(detectedInPhoto && detectedInPhoto.humansCount > 0);
   const isDualSlotVertical = subjectModeUsesDualSlots(templateMeta.subjectMode);
 
   const parts: any[] = isPencilPortrait
     ? [
         {
-          text: hasSecondPet
-            ? "IMAGE 1 — CUSTOMER PET 1 (DRAW THIS EXACT PET AND PET 2 BELOW AS A HAND-DRAWN GRAPHITE/CHARCOAL PENCIL PORTRAIT ON PURE WHITE PAPER — IGNORE ANY HUMANS OR BACKGROUND):"
-            : "IMAGE 1 — CUSTOMER PET PHOTO (DRAW EVERY PET SHOWN IN IMAGE 1 — WHETHER 1 PET OR MULTIPLE PETS TOGETHER — AS A HAND-DRAWN HYPER-REALISTIC GRAPHITE & CHARCOAL PENCIL PORTRAIT ON PURE WHITE COTTON PAPER, OMITTING ANY HUMANS, HANDS, OR BACKGROUND SCENERY):",
+          text:
+            hasSecondPet || extraPetImages.length > 0
+              ? "IMAGE 1 — CUSTOMER PHOTO 1 (DRAW EVERY DISTINCT MAIN SUBJECT ACROSS ALL ATTACHED CUSTOMER PHOTOS — PETS AND/OR FEATURED PEOPLE POSING TOGETHER — AS A HAND-DRAWN HYPER-REALISTIC GRAPHITE & CHARCOAL PENCIL PORTRAIT ON PURE WHITE COTTON PAPER, OMITTING ONLY BACKGROUND CLUTTER):"
+              : "IMAGE 1 — CUSTOMER PHOTO (DRAW EVERY MAIN SUBJECT SHOWN IN IMAGE 1 — WHETHER 1 PET, MULTIPLE PETS, OR PERSON(S) POSING WITH THEIR PET(S) — AS A HAND-DRAWN HYPER-REALISTIC GRAPHITE & CHARCOAL PENCIL PORTRAIT ON PURE WHITE COTTON PAPER, OMITTING ONLY MESSY BACKGROUND SCENERY):",
         },
         {
           inlineData: {
@@ -1304,7 +1372,7 @@ async function runGeminiFusion(
         ...(pet2Data
           ? [
               {
-                text: "IMAGE 2 — CUSTOMER PET 2 (DRAW THIS EXACT SECOND PET SIDE-BY-SIDE WITH PET 1 IN THE SAME GRAPHITE PENCIL DRAWING):",
+                text: "IMAGE 2 — CUSTOMER PHOTO 2 (COMPOSE ALL DISTINCT SUBJECTS HARMONIOUSLY WITH IMAGE 1 IN THE SAME GRAPHITE PENCIL DRAWING):",
               },
               {
                 inlineData: {
@@ -1314,16 +1382,27 @@ async function runGeminiFusion(
               },
             ]
           : []),
+        ...(!hasSecondPet && extraPetImages.length > 0
+          ? extraPetImages.flatMap((extraImg, idx) => [
+              {
+                text: `ADDITIONAL CUSTOMER PHOTO #${idx + 2} (IF SAME SUBJECT FROM ANOTHER ANGLE, SYNTHESIZE FOR ACCURACY; IF A DISTINCT PET OR FEATURED PERSON, INCLUDE THEM HARMONIOUSLY IN THE SAME GRAPHITE PENCIL PORTRAIT):`,
+              },
+              {
+                inlineData: {
+                  mimeType: extraImg.mimeType,
+                  data: extraImg.base64,
+                },
+              },
+            ])
+          : []),
         {
-          text: `${fusionPrompt}\n\nSTRICT GRAPHITE PENCIL DRAWING RULES:\n1. Render STRICTLY as a monochrome black-and-white hand-drawn graphite & velvety charcoal pencil illustration on pure bright white textured cotton drawing paper (#FAFAFA). ZERO color anywhere — NEVER output a color photograph.\n2. Draw ONLY the pet${hasSecondPet ? "s" : ""} (completely omit any people, hands, grass, furniture, or background clutter from the original photo).\n3. Preserve 100% of the pet's exact breed, pose, eyes, nose, ears, and fur strokes with rich tonal contrast and fine hair-by-hair pencil hatching.\n4. Leave a clean, completely blank white paper margin (~18% height) at the bottom and clean white paper around the head/ears. Output a ${hasSecondPet ? "HORIZONTAL 3:2" : "VERTICAL 2:3"} full-bleed drawing with NO picture frame, NO pencils on a desk, NO text, NO letters, and NO watermark.`,
+          text: `${fusionPrompt}\n\nSTRICT GRAPHITE PENCIL DRAWING RULES:\n1. Render STRICTLY as a monochrome black-and-white hand-drawn graphite & velvety charcoal pencil illustration on pure bright white textured cotton drawing paper (#FAFAFA). ZERO color anywhere — NEVER output a color photograph.\n2. Faithfully include EVERY main subject starring in the customer photo(s) (pets and any featured person posing with them), omitting ONLY messy background clutter (grass, furniture, walls, frames).\n3. Preserve 100% of every subject's exact face, eyes, fur/hair strokes, and natural expression with rich tonal contrast and fine hand-drawn pencil hatching.\n4. Leave a clean, completely blank white paper margin (~18% height) at the bottom and clean white paper around the head/ears. Output a ${hasSecondPet ? "HORIZONTAL 3:2" : "VERTICAL 2:3"} full-bleed drawing with NO picture frame, NO pencils on a desk, NO text, NO letters, and NO watermark.`,
         },
       ]
     : isPureMediumNoTheme
       ? [
           {
-            text: allowsHumans
-              ? "IMAGE 1 — CUSTOMER PHOTO (PRESERVE THE EXACT PERSON(S) AND PET(S) IN THIS FINE-ART MEDIUM — NO COSTUMES, NO TEXT, NO FRAME):"
-              : "IMAGE 1 — CUSTOMER PET PHOTO (PRESERVE THE EXACT PET(S) IN THIS FINE-ART MEDIUM — NO COSTUMES, NO TEXT, NO FRAME):",
+            text: "IMAGE 1 — CUSTOMER PHOTO (PRESERVE EVERY EXACT MAIN SUBJECT — PET(S) AND ANY FEATURED PERSON(S) — IN THIS FINE-ART MEDIUM — NO UNREQUESTED COSTUMES, NO TEXT, NO FRAME):",
           },
           {
             inlineData: {
@@ -1344,6 +1423,19 @@ async function runGeminiFusion(
                 },
               ]
             : []),
+          ...(!hasSecondPet && extraPetImages.length > 0
+            ? extraPetImages.flatMap((extraImg, idx) => [
+                {
+                  text: `ADDITIONAL CUSTOMER PHOTO #${idx + 2} (SYNTHESIZE ANGLES IF SAME SUBJECT, OR COMPOSE ALL DISTINCT SUBJECTS TOGETHER HARMONIOUSLY IN THE SAME FINE-ART PORTRAIT):`,
+                },
+                {
+                  inlineData: {
+                    mimeType: extraImg.mimeType,
+                    data: extraImg.base64,
+                  },
+                },
+              ])
+            : []),
           {
             text: `${fusionPrompt}\n\nOutput a VERTICAL 2:3 full-bleed fine-art portrait with NO picture frame, NO border, NO text, and NO watermark.`,
           },
@@ -1353,7 +1445,9 @@ async function runGeminiFusion(
       ? [
           {
             text: isAdaptivePhotoRender
-              ? "IMAGE 1 — ARTISTIC STYLE, COSTUME THEME & LIGHTING REFERENCE ONLY (KEEP THIS ARTISTIC MEDIUM, WARDROBE THEME, LIGHTING, AND BACKGROUND STYLE — ADAPT THE COMPOSITION TO INCLUDE EVERY EXACT SUBJECT FROM IMAGE 2 WITHOUT COPYING SAMPLE HUMANS OR PETS):"
+              ? extraPetImages.length > 0
+                ? `IMAGE 1 — ARTISTIC STYLE, COSTUME THEME & LIGHTING REFERENCE ONLY (KEEP THIS ARTISTIC MEDIUM, WARDROBE THEME, LIGHTING, AND BACKGROUND STYLE — ADAPT THE COMPOSITION TO SYNTHESIZE EVERY EXACT SUBJECT ACROSS ALL ${1 + extraPetImages.length} ATTACHED CUSTOMER PHOTOS WITHOUT COPYING SAMPLE HUMANS OR PETS):`
+                : "IMAGE 1 — ARTISTIC STYLE, COSTUME THEME & LIGHTING REFERENCE ONLY (KEEP THIS ARTISTIC MEDIUM, WARDROBE THEME, LIGHTING, AND BACKGROUND STYLE — ADAPT THE COMPOSITION TO INCLUDE EVERY EXACT SUBJECT FROM IMAGE 2 WITHOUT COPYING SAMPLE HUMANS OR PETS):"
               : allowsHumans
                 ? "IMAGE 1 — BASE STYLE TEMPLATE TO EDIT (KEEP THIS EXACT COMPOSITION, OUTFITS, BACKGROUND SCENE, BRIGHTNESS, AND ARTISTIC LIGHTING — REPLACE THE SAMPLE PERSON(S) AND PET(S) WITH THE CUSTOMER'S EXACT SUBJECTS):"
                 : "IMAGE 1 — BASE CHARACTER TEMPLATE TO EDIT (KEEP THIS EXACT COSTUME, ACCESSORIES, POSE, BACKGROUND SCENE, BRIGHTNESS, AND VIBRANT LIGHTING — REPLACE ONLY THE ANIMAL):",
@@ -1368,7 +1462,9 @@ async function runGeminiFusion(
       : []),
     {
       text: isAdaptivePhotoRender
-        ? "IMAGE 2 — CUSTOMER PHOTO (RENDER EVERY SINGLE PET AND EVERY SINGLE PERSON VISIBLE IN THIS PHOTO WITH 100% REAL FACIAL LIKENESS, MARKINGS, AND EXACT SUBJECT COUNT — DO NOT DROP ANY SUBJECT):"
+        ? extraPetImages.length > 0
+          ? `IMAGE 2 — CUSTOMER PHOTO #1 OF ${1 + extraPetImages.length} (SYNTHESIZE ALL ${1 + extraPetImages.length} CUSTOMER PHOTOS BELOW FOR MAXIMUM FACIAL & COAT ACCURACY; IF MULTIPLE PHOTOS SHOW DIFFERENT ANGLES OF THE SAME SUBJECT, MERGE THEIR DETAILS; IF THEY SHOW DISTINCT PETS/PEOPLE, INCLUDE EVERY UNIQUE SUBJECT WITH 100% REAL LIKENESS):`
+          : "IMAGE 2 — CUSTOMER PHOTO (RENDER EVERY SINGLE PET AND EVERY SINGLE PERSON VISIBLE IN THIS PHOTO WITH 100% REAL FACIAL LIKENESS, MARKINGS, AND EXACT SUBJECT COUNT — DO NOT DROP ANY SUBJECT):"
         : allowsHumans
           ? hasSecondPet
             ? "IMAGE 2 — CUSTOMER PERSON PHOTO (REPLACE THE SAMPLE PERSON IN IMAGE 1 WITH THIS EXACT PERSON — PRESERVE 100% OF THEIR REAL FACE, SKIN TONE, HAIR, AND EXPRESSION):"
@@ -1386,7 +1482,7 @@ async function runGeminiFusion(
     ...(!hasSecondPet && extraPetImages.length > 0
       ? extraPetImages.flatMap((extraImg, idx) => [
           {
-            text: `ADDITIONAL REFERENCE ANGLE #${idx + 2} OF THE EXACT SAME SINGLE PET FROM IMAGE 2 (CRITICAL: THIS IS THE SAME PET — DO NOT DRAW A SECOND ANIMAL; USE ONLY TO MAKE THE FACE, EYES, EARS, AND FUR MARKINGS EVEN MORE ACCURATE):`,
+            text: `ADDITIONAL CUSTOMER PHOTO #${idx + 2} (INTELLIGENT MULTI-PHOTO SYNTHESIS: IF THIS PHOTO SHOWS ANOTHER ANGLE OF THE SAME SUBJECT, USE IT TO INCREASE FACIAL ACCURACY; IF IT SHOWS AN ADDITIONAL DISTINCT PET OR FEATURED PERSON, INCLUDE EVERY DISTINCT SUBJECT HARMONIOUSLY TOGETHER IN THE FINAL PORTRAIT):`,
           },
           {
             inlineData: {
@@ -1843,7 +1939,7 @@ export async function runMultiModelFusionPipeline(
         !secondPetImageUrl && Array.isArray(input.extraPetImageUrls)
           ? Promise.all(
               input.extraPetImageUrls
-                .slice(0, 2)
+                .slice(0, 3)
                 .map((u) => resolveImageData(u).catch(() => null)),
             )
           : Promise.resolve([]),
@@ -1865,6 +1961,7 @@ export async function runMultiModelFusionPipeline(
           hasValidOpenAI ? openaiKey : undefined,
           hasValidGemini ? geminiKey : undefined,
           "adaptive",
+          extraPetImages,
         ),
         shouldExtractWardrobe && themeData
           ? extractWardrobeFromThemeImage(

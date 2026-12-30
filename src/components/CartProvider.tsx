@@ -8,7 +8,7 @@ import React, {
   useMemo,
   useState,
 } from "react";
-import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import {
   buildCartItemSignature,
   CART_MAX_ITEM_QUANTITY,
@@ -24,16 +24,12 @@ import {
   type CartItem,
 } from "@/lib/cart";
 import {
+  clearKnownLeadCartId,
   getKnownLeadEmail,
   saveKnownLeadCartId,
   syncLeadActivity,
 } from "@/lib/lead-capture";
 import { hasAuthSessionHint } from "@/lib/client-session";
-
-const CartDrawer = dynamic(
-  () => import("@/components/CartDrawer").then((mod) => mod.CartDrawer),
-  { ssr: false },
-);
 
 interface CartContextValue {
   items: CartItem[];
@@ -63,11 +59,11 @@ interface CartContextValue {
 const CartContext = createContext<CartContextValue | null>(null);
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const [items, setItems] = useState<CartItem[]>([]);
   const [coupon, setCouponState] = useState<CartCouponSnapshot | null>(null);
   const [isHydrated, setIsHydrated] = useState(false);
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [hasOpenedDrawer, setHasOpenedDrawer] = useState(false);
+  const isDrawerOpen = false;
 
   const hydrateFromStorage = useCallback(() => {
     const stored = loadStoredCart();
@@ -267,10 +263,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 
   const openDrawer = useCallback(() => {
-    setHasOpenedDrawer(true);
-    setIsDrawerOpen(true);
-  }, []);
-  const closeDrawer = useCallback(() => setIsDrawerOpen(false), []);
+    router.push("/cart");
+  }, [router]);
+  const closeDrawer = useCallback(() => {}, []);
 
   const addItem = useCallback(
     (
@@ -309,13 +304,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       persist(nextItems, nextCoupon);
 
       if (options?.openDrawer !== false) {
-        setHasOpenedDrawer(true);
-        setIsDrawerOpen(true);
+        router.push("/cart");
       }
 
       return targetItem;
     },
-    [persist],
+    [persist, router],
   );
 
   const updateItem = useCallback(
@@ -353,13 +347,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       persist(nextItems, nextCoupon);
 
       if (options?.openDrawer !== false) {
-        setHasOpenedDrawer(true);
-        setIsDrawerOpen(true);
+        router.push("/cart");
       }
 
       return updatedItem;
     },
-    [addItem, persist],
+    [addItem, persist, router],
   );
 
   const updateQuantity = useCallback(
@@ -396,6 +389,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 
   const clearCart = useCallback(() => {
+    clearKnownLeadCartId();
     persist([], null);
   }, [persist]);
 
@@ -441,10 +435,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <CartContext.Provider value={value}>
-      {children}
-      {hasOpenedDrawer ? <CartDrawer /> : null}
-    </CartContext.Provider>
+    <CartContext.Provider value={value}>{children}</CartContext.Provider>
   );
 }
 

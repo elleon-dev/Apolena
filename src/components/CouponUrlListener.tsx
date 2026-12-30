@@ -59,9 +59,9 @@ export function CouponUrlListener() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] max-w-[92vw] bg-[#174B3D] text-white border border-[#c6a26c]/60 rounded-full pl-4 pr-2.5 py-2.5 shadow-2xl flex items-center gap-2.5 text-xs animate-in fade-in slide-in-from-bottom-3 duration-200"
+      className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] max-w-[92vw] bg-primary text-white border border-[#D99B26]/60 rounded-full pl-4 pr-2.5 py-2.5 shadow-2xl flex items-center gap-2.5 text-xs animate-in fade-in slide-in-from-bottom-3 duration-200"
     >
-      <Ticket className="w-4 h-4 text-[#c6a26c] shrink-0" />
+      <Ticket className="w-4 h-4 text-[#D99B26] shrink-0" />
       <span className="truncate">
         Cupón <strong className="font-mono text-[#f4dfb6]">{activatedCode}</strong>{" "}
         activado — se aplicará automáticamente a tu pedido.

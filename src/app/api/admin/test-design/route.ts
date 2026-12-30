@@ -57,25 +57,51 @@ export async function POST(request: Request) {
     }
 
     const meta = resolveTemplateMeta(character);
+    const usesDual = subjectModeUsesDualSlots(meta.subjectMode);
+
+    // Soporta arreglo flexible de 1 a 4 fotos (igual que el flujo de usuarios)
+    // más retrocompatibilidad con customPetImageUrl / customSecondPetImageUrl / samplePreset
+    const incomingPhotos: string[] = Array.isArray(body.photos)
+      ? body.photos
+          .filter((u: unknown): u is string => typeof u === "string" && u.trim().length > 0)
+          .map((u: string) => u.trim())
+          .slice(0, 4)
+      : [];
+
+    if (
+      incomingPhotos.length === 0 &&
+      typeof body.customPetImageUrl === "string" &&
+      body.customPetImageUrl.trim()
+    ) {
+      incomingPhotos.push(body.customPetImageUrl.trim());
+      if (
+        typeof body.customSecondPetImageUrl === "string" &&
+        body.customSecondPetImageUrl.trim()
+      ) {
+        incomingPhotos.push(body.customSecondPetImageUrl.trim());
+      }
+    }
+
     const samplePreset =
       body.samplePreset === "cat" || body.samplePreset === "duo"
         ? (body.samplePreset as "cat" | "duo")
-        : subjectModeUsesDualSlots(meta.subjectMode)
+        : usesDual
           ? "duo"
           : "dog";
 
     const fallbackSample = BUILTIN_SAMPLE_MAP[samplePreset];
-    const petImageUrl =
-      typeof body.customPetImageUrl === "string" && body.customPetImageUrl.trim()
-        ? body.customPetImageUrl.trim()
-        : fallbackSample.pet1;
+    const resolvedPhotos =
+      incomingPhotos.length > 0
+        ? incomingPhotos
+        : fallbackSample.pet2
+          ? [fallbackSample.pet1, fallbackSample.pet2]
+          : [fallbackSample.pet1];
+
+    const petImageUrl = resolvedPhotos[0];
     const secondPetImageUrl =
-      typeof body.customSecondPetImageUrl === "string" &&
-      body.customSecondPetImageUrl.trim()
-        ? body.customSecondPetImageUrl.trim()
-        : subjectModeUsesDualSlots(meta.subjectMode) && !body.customPetImageUrl
-          ? fallbackSample.pet2
-          : null;
+      usesDual && resolvedPhotos.length === 2 ? resolvedPhotos[1] : null;
+    const extraPetImageUrls =
+      secondPetImageUrl ? [] : resolvedPhotos.slice(1, 4);
 
     let spatialPrompt: string | null = null;
     if (meta.subjectMode === "duo_pets") {
@@ -96,6 +122,14 @@ export async function POST(request: Request) {
       });
     }
 
+    const userTweak =
+      typeof body.customPrompt === "string" && body.customPrompt.trim()
+        ? body.customPrompt.trim()
+        : null;
+    const finalCustomPrompt = [spatialPrompt, userTweak]
+      .filter(Boolean)
+      .join("\n\n") || null;
+
     const preferredProvider =
       body.preferredProvider === "openai" || body.preferredProvider === "gemini"
         ? (body.preferredProvider as "openai" | "gemini")
@@ -104,15 +138,16 @@ export async function POST(request: Request) {
     const result = await runMultiModelFusionPipeline({
       petImageUrl,
       secondPetImageUrl,
+      extraPetImageUrls,
       characterInput: {
         ...character,
         ...meta,
       },
-      customPrompt: spatialPrompt,
+      customPrompt: finalCustomPrompt,
       provider: preferredProvider || "gemini",
       preferredProvider,
       generationMode: "fast_single",
-      species: fallbackSample.species,
+      species: incomingPhotos.length > 0 ? undefined : fallbackSample.species,
     });
 
     const variant = result.variants[0];

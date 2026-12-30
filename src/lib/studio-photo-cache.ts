@@ -9,6 +9,8 @@
 
 const SESSION_PHOTO_KEY = "apolena_session_pet_photo_v1";
 const SESSION_SECOND_PHOTO_KEY = "apolena_session_second_pet_photo_v1";
+const SESSION_PHOTO_LIST_KEY = "apolena_session_pet_photos_v2";
+export const MAX_STUDIO_UPLOAD_PHOTOS = 4;
 export const SESSION_PHOTO_CHANGE_EVENT = "apolena:session-photo-change";
 
 function notifySessionPhotoChange(): void {
@@ -80,10 +82,95 @@ export function clearSessionStudioPhotos(): void {
   try {
     window.sessionStorage.removeItem(SESSION_PHOTO_KEY);
     window.sessionStorage.removeItem(SESSION_SECOND_PHOTO_KEY);
+    window.sessionStorage.removeItem(SESSION_PHOTO_LIST_KEY);
     notifySessionPhotoChange();
   } catch {
     // ignore
   }
+}
+
+export function saveSessionPhotoList(
+  photos: Array<Omit<CachedStudioPhoto, "updatedAt">>,
+): void {
+  if (typeof window === "undefined") return;
+  const now = Date.now();
+  const normalized: CachedStudioPhoto[] = photos
+    .filter((p) => Boolean(p && typeof p.dataUrl === "string" && p.dataUrl))
+    .slice(0, MAX_STUDIO_UPLOAD_PHOTOS)
+    .map((p) => ({
+      ...p,
+      updatedAt: now,
+    }));
+
+  try {
+    if (normalized.length === 0) {
+      window.sessionStorage.removeItem(SESSION_PHOTO_LIST_KEY);
+      window.sessionStorage.removeItem(SESSION_PHOTO_KEY);
+      window.sessionStorage.removeItem(SESSION_SECOND_PHOTO_KEY);
+    } else {
+      window.sessionStorage.setItem(
+        SESSION_PHOTO_LIST_KEY,
+        JSON.stringify(normalized),
+      );
+      window.sessionStorage.setItem(
+        SESSION_PHOTO_KEY,
+        JSON.stringify(normalized[0]),
+      );
+      if (normalized[1]) {
+        window.sessionStorage.setItem(
+          SESSION_SECOND_PHOTO_KEY,
+          JSON.stringify(normalized[1]),
+        );
+      } else {
+        window.sessionStorage.removeItem(SESSION_SECOND_PHOTO_KEY);
+      }
+    }
+    notifySessionPhotoChange();
+  } catch {
+    // Si sessionStorage se llena con 4 fotos grandes, intentar guardar al menos la primera
+    try {
+      if (normalized[0]) {
+        window.sessionStorage.setItem(
+          SESSION_PHOTO_LIST_KEY,
+          JSON.stringify([normalized[0]]),
+        );
+        window.sessionStorage.setItem(
+          SESSION_PHOTO_KEY,
+          JSON.stringify(normalized[0]),
+        );
+      }
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function loadSessionPhotoList(): CachedStudioPhoto[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_PHOTO_LIST_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const now = Date.now();
+        const valid = parsed.filter(
+          (p): p is CachedStudioPhoto =>
+            Boolean(p && typeof p.dataUrl === "string" && p.dataUrl) &&
+            (typeof p.updatedAt !== "number" || now - p.updatedAt <= TTL_MS),
+        );
+        if (valid.length > 0) return valid.slice(0, MAX_STUDIO_UPLOAD_PHOTOS);
+      }
+    }
+  } catch {
+    // fallback below
+  }
+
+  const fallback: CachedStudioPhoto[] = [];
+  const primary = loadSessionStudioPhoto("primary");
+  if (primary) fallback.push(primary);
+  const secondary = loadSessionStudioPhoto("secondary");
+  if (secondary) fallback.push(secondary);
+  return fallback;
 }
 
 /**

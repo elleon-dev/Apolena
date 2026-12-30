@@ -3,17 +3,20 @@
 @tailwind utilities;
 
 :root {
-  /* Paleta Oficial Apolena */
-  --color-primary: #174b3d; /* Primary: Verde Bosque */
-  --color-secondary: #c6a26c; /* Secondary: Dorado */
-  --color-tertiary: #fffbf2; /* Tertiary: Crema Fondo */
+  /* Paleta Oficial Apolena — Galería Clara Moderna + Verde Oficial del Logotipo */
+  --color-primary: #174634; /* Primary: Verde Oficial Logotipo Apolena */
+  --color-primary-hover: #123829; /* Primary Hover: Verde Bosque Profundo */
+  --color-primary-vivid: #d99b26; /* Dorado Luminoso Acento */
+  --color-secondary: #d99b26; /* Secondary: Dorado Ámbar Luminoso */
+  --color-tertiary: #ffffff; /* Tertiary: Blanco Puro de Galería */
+  --color-promo: #e11d48; /* Coral Vivo exclusivo para ofertas y alertas */
 
-  --bg-primary: #fffbf2; /* Tertiary: Fondo general */
-  --bg-secondary: #f6efe0; /* Crema sutil para superficies secundarias */
-  --color-accent: #c6a26c; /* Dorado Accento */
-  --text-main: #141414; /* Negro / Carbón para textos sobre fondos claros */
-  --text-muted: #4a5550; /* Gris verdoso para textos secundarios */
-  --border-color: #e8dec8; /* Borde neutro cálido */
+  --bg-primary: #ffffff; /* Fondo general claro */
+  --bg-secondary: #f6f8f7; /* Superficie secundaria alabastro suave */
+  --color-accent: #d99b26; /* Dorado Ámbar Accento */
+  --text-main: #111816; /* Carbón nítido sobre fondos claros */
+  --text-muted: #52605b; /* Gris neutro moderno para textos secundarios */
+  --border-color: #e6ece9; /* Borde hairline claro y limpio */
 
   --font-sans: var(--font-jakarta), "Plus Jakarta Sans", sans-serif;
   --font-serif: var(--font-playfair), "Playfair Display", Georgia, serif;
@@ -39,14 +42,14 @@ body {
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #fffbf2;
+  background: #f6f8f7;
 }
 ::-webkit-scrollbar-thumb {
-  background: #174b3d;
+  background: var(--color-primary);
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #c6a26c;
+  background: #d99b26;
 }
 
 /* Ocultar barras de scroll en carruseles y tiras horizontales */
@@ -361,5 +364,70 @@ body {
   .ap-particle,
   .ap-snow-particle {
     display: none;
+  }
+}
+
+/* ==========================================================================
+   Franja promocional: nevada fina y densa sobre fondo bosque #122E23 (CSS puro 60fps)
+   ========================================================================== */
+@keyframes ap-promo-snow-fall-1 {
+  0% {
+    background-position: 0px 0px;
+  }
+  50% {
+    background-position: 10px 55px;
+  }
+  100% {
+    background-position: 0px 110px;
+  }
+}
+
+@keyframes ap-promo-snow-fall-2 {
+  0% {
+    background-position: 0px 0px;
+  }
+  50% {
+    background-position: -8px 45px;
+  }
+  100% {
+    background-position: 0px 90px;
+  }
+}
+
+@keyframes ap-promo-snow-fall-3 {
+  0% {
+    background-position: 0px 0px;
+  }
+  50% {
+    background-position: 6px 37.5px;
+  }
+  100% {
+    background-position: 0px 75px;
+  }
+}
+
+.ap-promo-snow-layer-1 {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='110' viewBox='0 0 220 110'%3E%3Cg fill='%23fdfcf8'%3E%3Ccircle cx='12' cy='14' r='1.2' opacity='.9'/%3E%3Ccircle cx='34' cy='52' r='.9' opacity='.75'/%3E%3Ccircle cx='51' cy='21' r='1.3' opacity='.85'/%3E%3Ccircle cx='68' cy='83' r='1.0' opacity='.8'/%3E%3Ccircle cx='86' cy='38' r='1.15' opacity='.9'/%3E%3Ccircle cx='103' cy='9' r='.85' opacity='.7'/%3E%3Ccircle cx='121' cy='67' r='1.25' opacity='.92'/%3E%3Ccircle cx='139' cy='29' r='.95' opacity='.78'/%3E%3Ccircle cx='158' cy='94' r='1.1' opacity='.85'/%3E%3Ccircle cx='174' cy='18' r='1.3' opacity='.88'/%3E%3Ccircle cx='193' cy='58' r='.9' opacity='.76'/%3E%3Ccircle cx='209' cy='86' r='1.15' opacity='.9'/%3E%3Ccircle cx='22' cy='96' r='1.0' opacity='.82'/%3E%3Ccircle cx='94' cy='101' r='1.2' opacity='.86'/%3E%3Ccircle cx='146' cy='76' r='.85' opacity='.72'/%3E%3Ccircle cx='184' cy='41' r='1.05' opacity='.84'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 220px 110px;
+  animation: ap-promo-snow-fall-1 9s linear infinite;
+}
+
+.ap-promo-snow-layer-2 {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='90' viewBox='0 0 180 90'%3E%3Cg fill='%23fdfcf8'%3E%3Ccircle cx='8' cy='26' r='.75' opacity='.65'/%3E%3Ccircle cx='21' cy='7' r='.85' opacity='.7'/%3E%3Ccircle cx='33' cy='64' r='.7' opacity='.58'/%3E%3Ccircle cx='47' cy='35' r='.9' opacity='.72'/%3E%3Ccircle cx='59' cy='82' r='.75' opacity='.6'/%3E%3Ccircle cx='72' cy='16' r='.8' opacity='.68'/%3E%3Ccircle cx='84' cy='51' r='.65' opacity='.55'/%3E%3Ccircle cx='96' cy='73' r='.85' opacity='.66'/%3E%3Ccircle cx='109' cy='24' r='.7' opacity='.62'/%3E%3Ccircle cx='122' cy='46' r='.9' opacity='.74'/%3E%3Ccircle cx='135' cy='9' r='.75' opacity='.6'/%3E%3Ccircle cx='147' cy='68' r='.8' opacity='.68'/%3E%3Ccircle cx='160' cy='31' r='.7' opacity='.58'/%3E%3Ccircle cx='172' cy='79' r='.85' opacity='.7'/%3E%3Ccircle cx='15' cy='53' r='.65' opacity='.52'/%3E%3Ccircle cx='65' cy='42' r='.7' opacity='.58'/%3E%3Ccircle cx='114' cy='85' r='.75' opacity='.64'/%3E%3Ccircle cx='154' cy='13' r='.65' opacity='.55'/%3E%3Ccircle cx='29' cy='84' r='.7' opacity='.6'/%3E%3Ccircle cx='90' cy='6' r='.8' opacity='.65'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 180px 90px;
+  animation: ap-promo-snow-fall-2 13s linear infinite;
+}
+
+.ap-promo-snow-layer-3 {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='75' viewBox='0 0 150 75'%3E%3Cg fill='%23fdfcf8'%3E%3Ccircle cx='5' cy='11' r='.55' opacity='.42'/%3E%3Ccircle cx='16' cy='44' r='.5' opacity='.38'/%3E%3Ccircle cx='26' cy='23' r='.6' opacity='.48'/%3E%3Ccircle cx='35' cy='62' r='.5' opacity='.36'/%3E%3Ccircle cx='44' cy='8' r='.55' opacity='.45'/%3E%3Ccircle cx='54' cy='37' r='.5' opacity='.35'/%3E%3Ccircle cx='63' cy='68' r='.6' opacity='.46'/%3E%3Ccircle cx='73' cy='19' r='.5' opacity='.4'/%3E%3Ccircle cx='82' cy='51' r='.55' opacity='.44'/%3E%3Ccircle cx='91' cy='6' r='.5' opacity='.34'/%3E%3Ccircle cx='101' cy='33' r='.6' opacity='.48'/%3E%3Ccircle cx='110' cy='61' r='.5' opacity='.38'/%3E%3Ccircle cx='119' cy='16' r='.55' opacity='.42'/%3E%3Ccircle cx='128' cy='48' r='.5' opacity='.36'/%3E%3Ccircle cx='138' cy='27' r='.6' opacity='.46'/%3E%3Ccircle cx='145' cy='69' r='.5' opacity='.4'/%3E%3Ccircle cx='11' cy='67' r='.5' opacity='.35'/%3E%3Ccircle cx='49' cy='56' r='.55' opacity='.42'/%3E%3Ccircle cx='77' cy='39' r='.5' opacity='.36'/%3E%3Ccircle cx='105' cy='12' r='.55' opacity='.44'/%3E%3Ccircle cx='133' cy='63' r='.5' opacity='.38'/%3E%3Ccircle cx='21' cy='5' r='.5' opacity='.35'/%3E%3Ccircle cx='68' cy='55' r='.55' opacity='.4'/%3E%3Ccircle cx='123' cy='35' r='.5' opacity='.38'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 150px 75px;
+  animation: ap-promo-snow-fall-3 17s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ap-promo-snow-layer-1,
+  .ap-promo-snow-layer-2,
+  .ap-promo-snow-layer-3 {
+    animation: none;
   }
 }

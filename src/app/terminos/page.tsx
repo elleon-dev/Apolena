@@ -20,17 +20,17 @@ import {
 
 export default function TerminosPage() {
   return (
-    <div className="min-h-screen flex flex-col bg-[#FFFBF2] text-[#141414]">
+    <div className="min-h-screen flex flex-col bg-white text-[#111816]">
       <Header />
 
       <main className="flex-1 max-w-4xl mx-auto px-4 sm:px-8 py-12 w-full space-y-10">
         {/* Encabezado */}
-        <div className="text-center space-y-3 pb-6 border-b border-[#E8DEC8]">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] text-xs font-semibold">
-            <Scale className="w-4 h-4 text-[#c6a26c]" />
+        <div className="text-center space-y-3 pb-6 border-b border-[#E6ECE9]">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-semibold">
+            <Scale className="w-4 h-4 text-[#D99B26]" />
             <span>Condiciones del Servicio</span>
           </div>
-          <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#174B3D]">
+          <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#111816]">
             Términos y Condiciones de APOLENA
           </h1>
           <span className="text-xs text-stone-600 block font-medium">
@@ -39,11 +39,11 @@ export default function TerminosPage() {
         </div>
 
         {/* Contenido de Cláusulas */}
-        <div className="space-y-8 text-xs sm:text-sm text-[#141414]/85 leading-relaxed bg-white border border-[#c6a26c]/30 rounded-3xl p-6 sm:p-10 shadow-soft">
+        <div className="space-y-8 text-xs sm:text-sm text-[#111816]/85 leading-relaxed bg-white border border-[#D99B26]/30 rounded-3xl p-6 sm:p-10 shadow-soft">
           {/* Sección 1: Quiénes somos */}
           <section className="space-y-2">
-            <h2 className="font-serif text-base sm:text-lg font-bold text-[#174B3D] flex items-center gap-2">
-              <Store className="w-4 h-4 text-[#c6a26c] shrink-0" />
+            <h2 className="font-serif text-base sm:text-lg font-bold text-[#111816] flex items-center gap-2">
+              <Store className="w-4 h-4 text-[#D99B26] shrink-0" />
               <span>1. Quiénes somos e identificación del proveedor</span>
             </h2>
             <p>
@@ -55,7 +55,7 @@ export default function TerminosPage() {
               consultas sobre tu pedido puedes escribirnos a{" "}
               <a
                 href="mailto:apolenaperu@gmail.com"
-                className="text-[#174B3D] font-semibold underline decoration-[#c6a26c] underline-offset-2 hover:text-[#c6a26c] transition-colors"
+                className="text-primary font-semibold underline decoration-[#D99B26] underline-offset-2 hover:text-[#D99B26] transition-colors"
               >
                 apolenaperu@gmail.com
               </a>{" "}
@@ -64,7 +64,7 @@ export default function TerminosPage() {
                 href="https://wa.me/51993920853"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[#174B3D] font-semibold underline decoration-[#c6a26c] underline-offset-2 hover:text-[#c6a26c] transition-colors"
+                className="text-primary font-semibold underline decoration-[#D99B26] underline-offset-2 hover:text-[#D99B26] transition-colors"
               >
                 +51 993 920 853
               </a>
@@ -74,8 +74,8 @@ export default function TerminosPage() {
 
           {/* Sección 2: Cómo funciona tu pedido */}
           <section className="space-y-3">
-            <h2 className="font-serif text-base sm:text-lg font-bold text-[#174B3D] flex items-center gap-2">
-              <Palette className="w-4 h-4 text-[#c6a26c] shrink-0" />
+            <h2 className="font-serif text-base sm:text-lg font-bold text-[#111816] flex items-center gap-2">
+              <Palette className="w-4 h-4 text-[#D99B26] shrink-0" />
               <span>2. Cómo funciona tu pedido</span>
             </h2>
             <p>
@@ -91,8 +91,8 @@ export default function TerminosPage() {
 
           {/* Sección 3: Fotos que subes */}
           <section className="space-y-2">
-            <h2 className="font-serif text-base sm:text-lg font-bold text-[#174B3D] flex items-center gap-2">
-              <Camera className="w-4 h-4 text-[#c6a26c] shrink-0" />
+            <h2 className="font-serif text-base sm:text-lg font-bold text-[#111816] flex items-center gap-2">
+              <Camera className="w-4 h-4 text-[#D99B26] shrink-0" />
               <span>3. Fotos que subes</span>
             </h2>
             <p>
@@ -102,8 +102,8 @@ export default function TerminosPage() {
 
           {/* Sección 4: Precios, pago y confirmación */}
           <section className="space-y-2">
-            <h2 className="font-serif text-base sm:text-lg font-bold text-[#174B3D] flex items-center gap-2">
-              <CreditCard className="w-4 h-4 text-[#c6a26c] shrink-0" />
+            <h2 className="font-serif text-base sm:text-lg font-bold text-[#111816] flex items-center gap-2">
+              <CreditCard className="w-4 h-4 text-[#D99B26] shrink-0" />
               <span>4. Precios, pago y confirmación</span>
             </h2>
             <p>
@@ -116,8 +116,8 @@ export default function TerminosPage() {
 
           {/* Sección 5: Producción y entrega */}
           <section className="space-y-2">
-            <h2 className="font-serif text-base sm:text-lg font-bold text-[#174B3D] flex items-center gap-2">
-              <Truck className="w-4 h-4 text-[#c6a26c] shrink-0" />
+            <h2 className="font-serif text-base sm:text-lg font-bold text-[#111816] flex items-center gap-2">
+              <Truck className="w-4 h-4 text-[#D99B26] shrink-0" />
               <span>5. Producción y entrega</span>
             </h2>
             <p>
@@ -133,8 +133,8 @@ export default function TerminosPage() {
             id="cambios-y-devoluciones"
             className="space-y-3 scroll-mt-24"
           >
-            <h2 className="font-serif text-base sm:text-lg font-bold text-[#174B3D] flex items-center gap-2">
-              <RotateCcw className="w-4 h-4 text-[#c6a26c] shrink-0" />
+            <h2 className="font-serif text-base sm:text-lg font-bold text-[#111816] flex items-center gap-2">
+              <RotateCcw className="w-4 h-4 text-[#D99B26] shrink-0" />
               <span>6. Política de Cambios, Cancelaciones y Devoluciones</span>
             </h2>
             <p>
@@ -151,7 +151,7 @@ export default function TerminosPage() {
               para escribirnos a{" "}
               <a
                 href="mailto:apolenaperu@gmail.com"
-                className="text-[#174B3D] font-semibold underline decoration-[#c6a26c] underline-offset-2 hover:text-[#c6a26c] transition-colors"
+                className="text-primary font-semibold underline decoration-[#D99B26] underline-offset-2 hover:text-[#D99B26] transition-colors"
               >
                 apolenaperu@gmail.com
               </a>{" "}
@@ -171,15 +171,15 @@ export default function TerminosPage() {
 
           {/* Sección 7: Atención y Libro de Reclamaciones */}
           <section className="space-y-2">
-            <h2 className="font-serif text-base sm:text-lg font-bold text-[#174B3D] flex items-center gap-2">
-              <MessageCircle className="w-4 h-4 text-[#c6a26c] shrink-0" />
+            <h2 className="font-serif text-base sm:text-lg font-bold text-[#111816] flex items-center gap-2">
+              <MessageCircle className="w-4 h-4 text-[#D99B26] shrink-0" />
               <span>7. Atención y Libro de Reclamaciones</span>
             </h2>
             <p>
               Puedes comunicarte con nosotros en{" "}
               <a
                 href="mailto:apolenaperu@gmail.com"
-                className="text-[#174B3D] font-semibold underline decoration-[#c6a26c] underline-offset-2 hover:text-[#c6a26c] transition-colors"
+                className="text-primary font-semibold underline decoration-[#D99B26] underline-offset-2 hover:text-[#D99B26] transition-colors"
               >
                 apolenaperu@gmail.com
               </a>{" "}
@@ -188,14 +188,14 @@ export default function TerminosPage() {
                 href="https://wa.me/51993920853"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[#174B3D] font-semibold underline decoration-[#c6a26c] underline-offset-2 hover:text-[#c6a26c] transition-colors"
+                className="text-primary font-semibold underline decoration-[#D99B26] underline-offset-2 hover:text-[#D99B26] transition-colors"
               >
                 +51 993 920 853
               </a>
               . Además, ponemos a tu disposición nuestro{" "}
               <Link
                 href="/libro-de-reclamaciones"
-                className="text-[#174B3D] font-bold underline decoration-[#c6a26c] underline-offset-2"
+                className="text-primary font-bold underline decoration-[#D99B26] underline-offset-2"
               >
                 Libro de Reclamaciones Virtual
               </Link>{" "}
@@ -212,49 +212,49 @@ export default function TerminosPage() {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
           <Link
             href="/libro-de-reclamaciones"
-            className="p-5 rounded-2xl bg-white border border-[#c6a26c]/30 hover:border-[#174B3D] flex items-center justify-between group transition-all shadow-xs"
+            className="p-5 rounded-2xl bg-white border border-[#D99B26]/30 hover:border-primary flex items-center justify-between group transition-all shadow-xs"
           >
             <div>
-              <span className="text-xs font-bold text-[#174B3D] flex items-center gap-1.5">
-                <BookOpen className="w-4 h-4 text-[#c6a26c]" />
+              <span className="text-xs font-bold text-primary flex items-center gap-1.5">
+                <BookOpen className="w-4 h-4 text-[#D99B26]" />
                 Libro de Reclamaciones
               </span>
               <p className="text-[11px] text-stone-500 mt-1">
                 Registra un reclamo o queja oficial conforme a INDECOPI.
               </p>
             </div>
-            <ArrowRight className="w-4 h-4 text-[#c6a26c] group-hover:translate-x-1 transition-transform shrink-0 ml-2" />
+            <ArrowRight className="w-4 h-4 text-[#D99B26] group-hover:translate-x-1 transition-transform shrink-0 ml-2" />
           </Link>
           <Link
             href="/privacidad"
-            className="p-5 rounded-2xl bg-white border border-[#c6a26c]/30 hover:border-[#174B3D] flex items-center justify-between group transition-all shadow-xs"
+            className="p-5 rounded-2xl bg-white border border-[#D99B26]/30 hover:border-primary flex items-center justify-between group transition-all shadow-xs"
           >
             <div>
-              <span className="text-xs font-bold text-[#174B3D] flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-[#c6a26c]" />
+              <span className="text-xs font-bold text-primary flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4 text-[#D99B26]" />
                 Política de Privacidad
               </span>
               <p className="text-[11px] text-stone-500 mt-1">
                 Conoce qué información usamos y cómo cuidamos tus datos y fotos.
               </p>
             </div>
-            <ArrowRight className="w-4 h-4 text-[#c6a26c] group-hover:translate-x-1 transition-transform shrink-0 ml-2" />
+            <ArrowRight className="w-4 h-4 text-[#D99B26] group-hover:translate-x-1 transition-transform shrink-0 ml-2" />
           </Link>
 
           <Link
-            href="/products/cuadros-personalizados"
-            className="p-5 rounded-2xl bg-white border border-[#c6a26c]/30 hover:border-[#174B3D] flex items-center justify-between group transition-all shadow-xs"
+            href="/productos"
+            className="p-5 rounded-2xl bg-white border border-[#D99B26]/30 hover:border-primary flex items-center justify-between group transition-all shadow-xs"
           >
             <div>
-              <span className="text-xs font-bold text-[#174B3D] flex items-center gap-1.5">
-                <Palette className="w-4 h-4 text-[#c6a26c]" />
+              <span className="text-xs font-bold text-primary flex items-center gap-1.5">
+                <Palette className="w-4 h-4 text-[#D99B26]" />
                 Catálogo de Retratos
               </span>
               <p className="text-[11px] text-stone-500 mt-1">
                 Explora los estilos, tamaños y acabados para tu mascota.
               </p>
             </div>
-            <ArrowRight className="w-4 h-4 text-[#c6a26c] group-hover:translate-x-1 transition-transform shrink-0 ml-2" />
+            <ArrowRight className="w-4 h-4 text-[#D99B26] group-hover:translate-x-1 transition-transform shrink-0 ml-2" />
           </Link>
         </div>
       </main>

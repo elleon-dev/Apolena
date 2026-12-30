@@ -439,13 +439,13 @@ export function PetPhotoCropModal({
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl bg-[#FFFBF2] border-t sm:border border-[#E8DEC8] shadow-2xl overflow-hidden flex flex-col max-h-[94dvh] sm:max-h-[90vh] animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200"
+        className="w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl bg-white border-t sm:border border-[#E6ECE9] shadow-2xl overflow-hidden flex flex-col max-h-[94dvh] sm:max-h-[90vh] animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Cabecera */}
-        <div className="px-4 sm:px-5 py-3 border-b border-[#E8DEC8] bg-white flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-5 py-3 border-b border-[#E6ECE9] bg-white flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-[#174B3D]/10 text-[#174B3D] flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
               <Crop className="w-4 h-4" />
             </div>
             <div className="min-w-0">
@@ -454,7 +454,7 @@ export function PetPhotoCropModal({
                   {title}
                 </h3>
                 {queueLabel && (
-                  <span className="px-2 py-0.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] text-[10px] font-bold shrink-0">
+                  <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-bold shrink-0">
                     {queueLabel}
                   </span>
                 )}
@@ -475,13 +475,13 @@ export function PetPhotoCropModal({
         </div>
 
         {/* Selector de proporción de enfoque (o etiqueta fija cuando `fixedAspect` está activo) */}
-        <div className="px-4 sm:px-5 py-2 bg-[#FAF5EB] border-b border-[#E8DEC8]/80 flex items-center justify-between gap-2 shrink-0">
+        <div className="px-4 sm:px-5 py-2 bg-[#F6F8F7] border-b border-[#E6ECE9]/80 flex items-center justify-between gap-2 shrink-0">
           {fixedAspect ? (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#174B3D] text-white text-[11px] font-bold shadow-2xs">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary text-white text-[11px] font-bold shadow-2xs">
               {fixedAspect === "square" ? (
-                <Square className="w-3.5 h-3.5 text-[#f0d59c]" />
+                <Square className="w-3.5 h-3.5 text-[#F5C451]" />
               ) : (
-                <RectangleHorizontal className="w-3.5 h-3.5 text-[#f0d59c]" />
+                <RectangleHorizontal className="w-3.5 h-3.5 text-[#F5C451]" />
               )}
               <span>
                 Formato {activeAspect.label} ({activeAspect.outW} ×{" "}
@@ -489,7 +489,7 @@ export function PetPhotoCropModal({
               </span>
             </div>
           ) : (
-            <div className="inline-flex items-center gap-1 bg-white p-1 rounded-full border border-[#E8DEC8]">
+            <div className="inline-flex items-center gap-1 bg-white p-1 rounded-full border border-[#E6ECE9]">
               {(
                 [
                   { id: "portrait", Icon: RectangleVertical, label: "Vertical" },
@@ -505,7 +505,7 @@ export function PetPhotoCropModal({
                     onClick={() => setAspectId(id)}
                     className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
                       active
-                        ? "bg-[#174B3D] text-white shadow-2xs"
+                        ? "bg-primary text-white shadow-2xs"
                         : "text-stone-600 hover:text-stone-900"
                     }`}
                   >
@@ -521,7 +521,7 @@ export function PetPhotoCropModal({
             type="button"
             onClick={handleReset}
             disabled={zoom === 1 && offset.x === 0 && offset.y === 0}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold text-stone-600 hover:text-[#174B3D] hover:bg-white disabled:opacity-40 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold text-stone-600 hover:text-primary hover:bg-white disabled:opacity-40 transition-colors cursor-pointer"
           >
             <RotateCcw className="w-3 h-3" />
             <span>Restablecer</span>
@@ -588,10 +588,10 @@ export function PetPhotoCropModal({
             </div>
 
             {/* Esquinas de encuadre estilo cámara */}
-            <span className="absolute -top-[2px] -left-[2px] w-5 h-5 border-t-[3px] border-l-[3px] border-[#f0d59c] rounded-tl-xl" />
-            <span className="absolute -top-[2px] -right-[2px] w-5 h-5 border-t-[3px] border-r-[3px] border-[#f0d59c] rounded-tr-xl" />
-            <span className="absolute -bottom-[2px] -left-[2px] w-5 h-5 border-b-[3px] border-l-[3px] border-[#f0d59c] rounded-bl-xl" />
-            <span className="absolute -bottom-[2px] -right-[2px] w-5 h-5 border-b-[3px] border-r-[3px] border-[#f0d59c] rounded-br-xl" />
+            <span className="absolute -top-[2px] -left-[2px] w-5 h-5 border-t-[3px] border-l-[3px] border-[#F5C451] rounded-tl-xl" />
+            <span className="absolute -top-[2px] -right-[2px] w-5 h-5 border-t-[3px] border-r-[3px] border-[#F5C451] rounded-tr-xl" />
+            <span className="absolute -bottom-[2px] -left-[2px] w-5 h-5 border-b-[3px] border-l-[3px] border-[#F5C451] rounded-bl-xl" />
+            <span className="absolute -bottom-[2px] -right-[2px] w-5 h-5 border-b-[3px] border-r-[3px] border-[#F5C451] rounded-br-xl" />
           </div>
 
           {/* Indicador de zoom activo */}
@@ -602,14 +602,14 @@ export function PetPhotoCropModal({
           {/* Sugerencia flotante que desaparece al interactuar para no tapar la foto */}
           {!hasInteracted && (
             <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-stone-900/80 text-white text-[11px] font-semibold backdrop-blur-xs border border-white/10 whitespace-nowrap">
-              <Move className="w-3 h-3 text-[#f0d59c]" />
+              <Move className="w-3 h-3 text-[#F5C451]" />
               <span>Arrastra o usa zoom para encuadrar</span>
             </div>
           )}
         </div>
 
         {/* Barra inferior de controles + CTAs (con safe-area en móvil) */}
-        <div className="px-4 sm:px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] bg-white border-t border-[#E8DEC8] space-y-3 shrink-0">
+        <div className="px-4 sm:px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] bg-white border-t border-[#E6ECE9] space-y-3 shrink-0">
           {/* Slider de Zoom */}
           <div className="flex items-center gap-2.5">
             <button
@@ -629,7 +629,7 @@ export function PetPhotoCropModal({
               value={zoom}
               onChange={(e) => handleZoomChange(Number(e.target.value))}
               aria-label="Nivel de zoom"
-              className="flex-1 h-2 accent-[#174B3D] cursor-pointer"
+              className="flex-1 h-2 accent-primary cursor-pointer"
             />
             <button
               type="button"
@@ -653,7 +653,7 @@ export function PetPhotoCropModal({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-3 px-4 rounded-full bg-white hover:bg-cream-100 border border-[#D9C7AE] text-stone-700 text-xs sm:text-sm font-bold cursor-pointer transition-colors"
+              className="flex-1 py-3 px-4 rounded-full bg-white hover:bg-cream-100 border border-[#D1DBD6] text-stone-700 text-xs sm:text-sm font-bold cursor-pointer transition-colors"
             >
               Cancelar
             </button>
@@ -669,9 +669,9 @@ export function PetPhotoCropModal({
             <button
               type="button"
               onClick={handleApply}
-              className="flex-[1.35] py-3 px-5 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 shadow-md active:scale-[0.99] transition-all cursor-pointer"
+              className="flex-[1.35] py-3 px-5 rounded-full bg-primary hover:bg-primary-600 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 shadow-md active:scale-[0.99] transition-all cursor-pointer"
             >
-              <Check className="w-4 h-4 text-[#f0d59c]" />
+              <Check className="w-4 h-4 text-[#F5C451]" />
               <span>{applyLabel}</span>
             </button>
           </div>

@@ -178,7 +178,7 @@ export async function generateSocialShareCard(
   // 1. Fondo editorial verde botella profundo con halo dorado cálido
   const bgGrad = ctx.createLinearGradient(0, 0, width, height);
   bgGrad.addColorStop(0, "#0D2B22");
-  bgGrad.addColorStop(0.5, "#174B3D");
+  bgGrad.addColorStop(0.5, "#174634");
   bgGrad.addColorStop(1, "#0B241D");
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, width, height);
@@ -554,7 +554,7 @@ export async function generateSocialShareCard(
 
     ctx.save();
     drawRoundedRectPath(ctx, pillX, pillY, pillW, pillH, pillH / 2);
-    ctx.fillStyle = "#174B3D";
+    ctx.fillStyle = "#174634";
     ctx.fill();
     ctx.strokeStyle = "#DFC18D";
     ctx.lineWidth = 2.5;
@@ -609,7 +609,7 @@ export async function generateSocialShareCard(
     ctaY + ctaH * 0.32,
   );
 
-  ctx.fillStyle = "#174B3D";
+  ctx.fillStyle = "#174634";
   ctx.font = `700 ${isStory ? 34 : 29}px Georgia, "Times New Roman", serif`;
   ctx.fillText(displayHost, width / 2, ctaY + ctaH * 0.69);
 

@@ -207,7 +207,7 @@ export function CouponInputBox({
   if (disabledReason) {
     return (
       <div className="flex items-start gap-2 px-3.5 py-2.5 rounded-2xl bg-cream-50 border border-cream-200 text-[11px] text-stone-600">
-        <Ticket className="w-3.5 h-3.5 text-[#94713F] shrink-0 mt-0.5" />
+        <Ticket className="w-3.5 h-3.5 text-[#B87D14] shrink-0 mt-0.5" />
         <span>{disabledReason}</span>
       </div>
     );
@@ -272,15 +272,15 @@ export function CouponInputBox({
         onClick={() => setIsOpen(true)}
         className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-cream-50/80 hover:bg-cream-100 border border-dashed border-cream-300 text-xs text-stone-700 transition-colors cursor-pointer"
       >
-        <span className="inline-flex items-center gap-2 font-semibold text-[#174B3D]">
-          <Ticket className="w-3.5 h-3.5 text-[#94713F]" />
+        <span className="inline-flex items-center gap-2 font-semibold text-primary">
+          <Ticket className="w-3.5 h-3.5 text-[#B87D14]" />
           <span>
             {nonStackablePromoSavings > 0
               ? "¿Tienes un cupón con mayor descuento?"
               : "¿Tienes un cupón de descuento?"}
           </span>
         </span>
-        <span className="text-[11px] font-bold text-[#94713F]">Aplicar</span>
+        <span className="text-[11px] font-bold text-[#B87D14]">Aplicar</span>
       </button>
     );
   }
@@ -289,7 +289,7 @@ export function CouponInputBox({
     <div className="space-y-1.5">
       <div className="flex items-center justify-between text-[11px]">
         <span className="font-semibold text-stone-700 inline-flex items-center gap-1.5">
-          <Ticket className="w-3.5 h-3.5 text-[#94713F]" />
+          <Ticket className="w-3.5 h-3.5 text-[#B87D14]" />
           <span>
             {nonStackablePromoSavings > 0
               ? "¿Tienes un cupón con mayor descuento?"
@@ -332,13 +332,13 @@ export function CouponInputBox({
           }}
           placeholder="Ej. APOLENA15"
           maxLength={32}
-          className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white border border-cream-300 text-base sm:text-xs font-mono uppercase tracking-wider text-stone-900 placeholder:normal-case placeholder:font-sans focus:border-[#174B3D] focus:outline-none"
+          className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white border border-cream-300 text-base sm:text-xs font-mono uppercase tracking-wider text-stone-900 placeholder:normal-case placeholder:font-sans focus:border-primary focus:outline-none"
         />
         <button
           type="button"
           disabled={isValidating || !codeInput.trim()}
           onClick={() => void handleValidate()}
-          className="px-4 py-2 rounded-xl bg-[#174B3D] hover:bg-[#123B30] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+          className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-600 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
         >
           {isValidating ? (
             <Loader2 className="w-3.5 h-3.5 animate-spin" />

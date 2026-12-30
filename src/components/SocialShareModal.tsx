@@ -81,10 +81,10 @@ export default function SocialShareModal({
   const fallbackShareUrl =
     typeof window !== "undefined"
       ? isFotolienzo
-        ? `${window.location.origin}/products/fotolienzo`
+        ? `${window.location.origin}/productos/fotolienzo`
         : `${window.location.origin}/products/cuadros-personalizados?character=${encodeURIComponent(characterId)}&step=2`
       : isFotolienzo
-        ? "https://www.apolena.shop/products/fotolienzo"
+        ? "https://www.apolena.shop/productos/fotolienzo"
         : `https://www.apolena.shop/products/cuadros-personalizados?character=${encodeURIComponent(characterId)}&step=2`;
 
   const buildShareText = useCallback(
@@ -299,19 +299,19 @@ export default function SocialShareModal({
       aria-labelledby="social-share-modal-title"
     >
       <div
-        className="relative w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-3xl bg-[#FFFBF2] border border-[#E8DEC8] shadow-2xl p-4 sm:p-6 space-y-4"
+        className="relative w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-3xl bg-white border border-[#E6ECE9] shadow-2xl p-4 sm:p-6 space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Cabecera del Modal */}
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#94713F]">
-              <Sparkles className="w-3.5 h-3.5 text-[#c6a26c]" />
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#B87D14]">
+              <Sparkles className="w-3.5 h-3.5 text-[#D99B26]" />
               <span>Tarjeta lista para redes sociales</span>
             </div>
             <h3
               id="social-share-modal-title"
-              className="font-serif text-xl sm:text-2xl font-semibold text-[#174B3D] leading-tight"
+              className="font-serif text-xl sm:text-2xl font-semibold text-[#111816] leading-tight"
             >
               {isFotolienzo ? "Comparte tu fotolienzo" : "Comparte tu creación"}
             </h3>
@@ -325,7 +325,7 @@ export default function SocialShareModal({
             type="button"
             onClick={onClose}
             aria-label="Cerrar ventana de compartir"
-            className="p-2 rounded-full bg-white border border-[#E8DEC8] text-stone-500 hover:text-stone-900 hover:bg-cream-100 transition-colors shrink-0"
+            className="p-2 rounded-full bg-white border border-[#E6ECE9] text-stone-500 hover:text-stone-900 hover:bg-cream-100 transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -335,11 +335,11 @@ export default function SocialShareModal({
         <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
           {/* Columna de Vista Previa */}
           <div className="md:col-span-6 flex justify-center">
-            <div className="relative w-full max-w-[205px] sm:max-w-[260px] rounded-2xl overflow-hidden bg-[#0E2F26] border border-[#E8DEC8] shadow-lg flex items-center justify-center min-h-[250px] sm:min-h-[340px]">
+            <div className="relative w-full max-w-[205px] sm:max-w-[260px] rounded-2xl overflow-hidden bg-primary-600 border border-[#E6ECE9] shadow-lg flex items-center justify-center min-h-[250px] sm:min-h-[340px]">
               {isGeneratingCard ? (
-                <div className="flex flex-col items-center justify-center gap-2.5 p-8 text-center text-[#FFFBF2]">
-                  <Loader2 className="w-7 h-7 animate-spin text-[#c6a26c]" />
-                  <span className="text-xs font-medium text-[#FFFBF2]/90">
+                <div className="flex flex-col items-center justify-center gap-2.5 p-8 text-center text-white">
+                  <Loader2 className="w-7 h-7 animate-spin text-[#D99B26]" />
+                  <span className="text-xs font-medium text-white/90">
                     Diseñando tu tarjeta editorial...
                   </span>
                 </div>
@@ -349,7 +349,7 @@ export default function SocialShareModal({
                   <button
                     type="button"
                     onClick={buildCard}
-                    className="px-4 py-2 rounded-full bg-[#c6a26c] text-[#0E2F26] text-xs font-bold"
+                    className="px-4 py-2 rounded-full bg-[#D99B26] text-primary-600 text-xs font-bold"
                   >
                     Reintentar
                   </button>
@@ -377,8 +377,8 @@ export default function SocialShareModal({
                   onClick={() => setFormat("story")}
                   className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border text-xs font-semibold transition-all ${
                     format === "story"
-                      ? "bg-[#174B3D] text-white border-[#174B3D] shadow-xs"
-                      : "bg-white text-stone-700 border-[#E8DEC8] hover:border-[#c6a26c]"
+                      ? "bg-primary text-white border-primary shadow-xs"
+                      : "bg-white text-stone-700 border-[#E6ECE9] hover:border-[#D99B26]"
                   }`}
                 >
                   <Smartphone className="w-3.5 h-3.5" />
@@ -389,8 +389,8 @@ export default function SocialShareModal({
                   onClick={() => setFormat("post")}
                   className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border text-xs font-semibold transition-all ${
                     format === "post"
-                      ? "bg-[#174B3D] text-white border-[#174B3D] shadow-xs"
-                      : "bg-white text-stone-700 border-[#E8DEC8] hover:border-[#c6a26c]"
+                      ? "bg-primary text-white border-primary shadow-xs"
+                      : "bg-white text-stone-700 border-[#E6ECE9] hover:border-[#D99B26]"
                   }`}
                 >
                   <Square className="w-3.5 h-3.5" />
@@ -406,7 +406,7 @@ export default function SocialShareModal({
 
             {/* Switch Antes vs Después */}
             {petImageUrl && (
-              <label className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-white border border-[#E8DEC8] cursor-pointer">
+              <label className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-white border border-[#E6ECE9] cursor-pointer">
                 <div className="space-y-0.5">
                   <span className="text-xs font-semibold text-stone-800 block">
                     Incluir foto original ("Antes")
@@ -419,7 +419,7 @@ export default function SocialShareModal({
                   type="checkbox"
                   checked={includeBefore}
                   onChange={(e) => setIncludeBefore(e.target.checked)}
-                  className="w-4 h-4 accent-[#174B3D] rounded cursor-pointer"
+                  className="w-4 h-4 accent-primary rounded cursor-pointer"
                 />
               </label>
             )}
@@ -430,16 +430,16 @@ export default function SocialShareModal({
                 type="button"
                 onClick={handleNativeShare}
                 disabled={isGeneratingCard || !card}
-                className="w-full py-3.5 px-5 rounded-full bg-[#174B3D] hover:bg-[#134034] disabled:opacity-50 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all"
+                className="w-full py-3.5 px-5 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-50 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all"
               >
                 {canNativeShareFiles ? (
                   <>
-                    <Share2 className="w-4 h-4 text-[#c6a26c]" />
+                    <Share2 className="w-4 h-4 text-[#D99B26]" />
                     <span>Compartir en Instagram / Redes</span>
                   </>
                 ) : (
                   <>
-                    <Download className="w-4 h-4 text-[#c6a26c]" />
+                    <Download className="w-4 h-4 text-[#D99B26]" />
                     <span>Descargar Tarjeta Lista para Subir</span>
                   </>
                 )}
@@ -452,9 +452,9 @@ export default function SocialShareModal({
                     type="button"
                     onClick={handleDownloadCard}
                     disabled={isGeneratingCard || !card}
-                    className="col-span-2 py-2.5 px-4 rounded-full bg-white hover:bg-cream-100 border border-[#E8DEC8] text-stone-800 text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+                    className="col-span-2 py-2.5 px-4 rounded-full bg-white hover:bg-cream-100 border border-[#E6ECE9] text-stone-800 text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
                   >
-                    <Download className="w-3.5 h-3.5 text-[#174B3D]" />
+                    <Download className="w-3.5 h-3.5 text-primary" />
                     <span>Guardar imagen en mi galería</span>
                   </button>
                 )}
@@ -463,7 +463,7 @@ export default function SocialShareModal({
                   type="button"
                   onClick={handleWhatsAppShare}
                   disabled={isGeneratingCard || !card}
-                  className="py-2.5 px-3 rounded-full bg-white hover:bg-emerald-50 disabled:opacity-50 border border-[#E8DEC8] text-[#174B3D] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                  className="py-2.5 px-3 rounded-full bg-white hover:bg-emerald-50 disabled:opacity-50 border border-[#E6ECE9] text-primary text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
                 >
                   {isPublishingLink ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -477,7 +477,7 @@ export default function SocialShareModal({
                   type="button"
                   onClick={handleCopyLink}
                   disabled={isGeneratingCard || !card}
-                  className="py-2.5 px-3 rounded-full bg-white hover:bg-cream-100 disabled:opacity-50 border border-[#E8DEC8] text-stone-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                  className="py-2.5 px-3 rounded-full bg-white hover:bg-cream-100 disabled:opacity-50 border border-[#E6ECE9] text-stone-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
                 >
                   {copiedLink ? (
                     <>

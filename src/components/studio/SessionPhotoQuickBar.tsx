@@ -111,22 +111,22 @@ export function SessionPhotoQuickBar({
       />
 
       {activePhoto ? (
-        <div className="rounded-2xl bg-[#174B3D]/[0.06] border border-[#174B3D]/25 px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-2xs flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+        <div className="rounded-2xl bg-primary/[0.06] border border-primary/25 px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-2xs flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0 flex-1">
-            <div className="relative w-11 h-11 rounded-xl overflow-hidden border border-[#174B3D]/35 bg-white shrink-0 shadow-xs">
+            <div className="relative w-11 h-11 rounded-xl overflow-hidden border border-primary/35 bg-white shrink-0 shadow-xs">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={activePhoto}
                 alt="Foto de tu mascota lista"
                 className="w-full h-full object-cover"
               />
-              <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#174B3D] text-[#f4dcab] flex items-center justify-center ring-2 ring-[#FFFBF2]">
+              <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-primary text-[#F5C451] flex items-center justify-center ring-2 ring-white">
                 <CheckCircle2 className="w-3 h-3" />
               </span>
             </div>
 
             <div className="min-w-0">
-              <p className="text-xs sm:text-[13px] font-bold text-[#174B3D] leading-tight flex items-center gap-1.5">
+              <p className="text-xs sm:text-[13px] font-bold text-primary leading-tight flex items-center gap-1.5">
                 <span>{readyTitle}</span>
               </p>
               <p className="text-[11px] sm:text-xs text-stone-600 leading-snug mt-0.5 line-clamp-2">
@@ -140,9 +140,9 @@ export function SessionPhotoQuickBar({
               <button
                 type="button"
                 onClick={onPrimaryAction}
-                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] text-white text-[11.5px] font-bold shadow-xs transition-all cursor-pointer active:scale-95"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full bg-primary hover:bg-primary-600 text-white text-[11.5px] font-bold shadow-xs transition-all cursor-pointer active:scale-95"
               >
-                <Sparkles className="w-3.5 h-3.5 text-[#f0d59c]" />
+                <Sparkles className="w-3.5 h-3.5 text-[#F5C451]" />
                 <span>{primaryActionLabel}</span>
               </button>
             )}
@@ -151,12 +151,12 @@ export function SessionPhotoQuickBar({
               type="button"
               disabled={isProcessing}
               onClick={() => inputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-white hover:bg-[#FAF0E4] border border-[#D9C7AE] text-[#174B3D] text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-white hover:bg-[#F6F8F7] border border-[#D1DBD6] text-primary text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-60"
             >
               {isProcessing ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
-                <RefreshCw className="w-3.5 h-3.5 text-[#94713F]" />
+                <RefreshCw className="w-3.5 h-3.5 text-[#B87D14]" />
               )}
               <span>Cambiar</span>
             </button>
@@ -166,20 +166,20 @@ export function SessionPhotoQuickBar({
               onClick={handleClear}
               aria-label="Quitar foto cargada"
               title="Quitar foto"
-              className="w-8 h-8 rounded-full bg-white hover:bg-red-50 border border-[#E5D7C0] hover:border-red-200 text-stone-500 hover:text-red-700 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              className="w-8 h-8 rounded-full bg-white hover:bg-red-50 border border-[#E6ECE9] hover:border-red-200 text-stone-500 hover:text-red-700 flex items-center justify-center transition-colors cursor-pointer shrink-0"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
       ) : (
-        <div className="rounded-2xl bg-white border border-[#E5D7C0] px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4">
+        <div className="rounded-2xl bg-white border border-[#E6ECE9] px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="w-10 h-10 rounded-xl bg-[#FAF4E8] border border-[#E8DEC8] text-[#174B3D] flex items-center justify-center shrink-0">
-              <Camera className="w-4 h-4 text-[#94713F]" />
+            <span className="w-10 h-10 rounded-xl bg-[#F6F8F7] border border-[#E6ECE9] text-primary flex items-center justify-center shrink-0">
+              <Camera className="w-4 h-4 text-[#B87D14]" />
             </span>
             <div className="min-w-0">
-              <p className="text-xs sm:text-[13px] font-bold text-[#174B3D] leading-tight">
+              <p className="text-xs sm:text-[13px] font-bold text-primary leading-tight">
                 {emptyTitle}
               </p>
               <p className="text-[11px] sm:text-xs text-stone-500 leading-snug mt-0.5">
@@ -192,16 +192,16 @@ export function SessionPhotoQuickBar({
             type="button"
             disabled={isProcessing}
             onClick={() => inputRef.current?.click()}
-            className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] disabled:opacity-60 text-white text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95"
+            className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-60 text-white text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95"
           >
             {isProcessing ? (
               <>
-                <Loader2 className="w-3.5 h-3.5 text-[#f0d59c] animate-spin" />
+                <Loader2 className="w-3.5 h-3.5 text-[#F5C451] animate-spin" />
                 <span>Preparando...</span>
               </>
             ) : (
               <>
-                <Upload className="w-3.5 h-3.5 text-[#f0d59c]" />
+                <Upload className="w-3.5 h-3.5 text-[#F5C451]" />
                 <span>Subir foto</span>
               </>
             )}

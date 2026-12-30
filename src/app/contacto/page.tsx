@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 
 export default function ContactoPage() {
   return (
-    <main className="min-h-screen bg-[#FFFBF2] text-[#141414]">
+    <main className="min-h-screen bg-white text-[#111816]">
       <Header />
       <div className="pt-4 sm:pt-6">
         <ContactSection headingAs="h1" />

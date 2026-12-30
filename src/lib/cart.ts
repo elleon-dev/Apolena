@@ -230,7 +230,7 @@ export function getCartItemDisplayTitle(item: CartItem): string {
 }
 
 const CART_EDIT_ROUTE_BY_PRODUCT_TYPE: Record<string, string> = {
-  fotolienzo: "/products/fotolienzo",
+  fotolienzo: "/productos/fotolienzo",
   retrato_lapiz: "/products/retrato-a-lapiz",
   cuadros_duo: "/products/cuadros-duo",
   cuadros_personalizados: "/products/cuadros-personalizados",

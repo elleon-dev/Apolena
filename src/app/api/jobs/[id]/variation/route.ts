@@ -81,7 +81,8 @@ export async function POST(
       (Boolean(job.customThemeImageUrl) ||
         job.templateId === "custom-reference");
     const character: FamousCharacter = isPencil
-      ? PENCIL_PORTRAIT_VIRTUAL_CHARACTER
+      ? (await getWallArtCharacterById(job.templateId)) ||
+        PENCIL_PORTRAIT_VIRTUAL_CHARACTER
       : isCustomRef
         ? {
             id: "custom-reference",
@@ -101,9 +102,18 @@ export async function POST(
           }
         : (await getWallArtCharacterById(job.templateId)) || FAMOUS_CHARACTERS[0];
 
+    const savedExtraPetUrls = Array.isArray(
+      (job.settings as Record<string, any> | null)?.extra_pet_image_urls,
+    )
+      ? ((job.settings as Record<string, any>).extra_pet_image_urls as unknown[])
+          .filter((u): u is string => typeof u === "string" && u.trim().length > 0)
+          .slice(0, 3)
+      : [];
+
     const variationResult = await runMultiModelFusionPipeline({
       petImageUrl: job.petImageUrl,
       secondPetImageUrl: job.secondPetImageUrl,
+      extraPetImageUrls: savedExtraPetUrls,
       characterInput: character,
       customThemeImageUrl: job.customThemeImageUrl,
       customPrompt: job.customPrompt,

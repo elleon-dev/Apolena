@@ -778,7 +778,7 @@ function CuadrosDuoStudioContent() {
   }, []);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FFFBF2] text-[#141414]">
+    <div className="min-h-screen flex flex-col bg-white text-[#111816]">
       <Header />
       {!isGenerating && <StudioFormatBar active="cuadros-duo" />}
 
@@ -876,7 +876,7 @@ function CuadrosDuoStudioContent() {
         {/* Cabecera limpia por paso */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-0.5">
-            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#174B3D] leading-tight">
+            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#111816] leading-tight">
               {step === 1
                 ? "Cuadros Dúo · 2 Mascotas"
                 : step === 2
@@ -893,7 +893,7 @@ function CuadrosDuoStudioContent() {
 
           {step === 2 && !isGenerating && (
             <StudioActionButton
-              icon={<ArrowLeft className="w-3.5 h-3.5 text-[#94713F]" />}
+              icon={<ArrowLeft className="w-3.5 h-3.5 text-[#B87D14]" />}
               label="Cambiar estilo"
               onClick={() => setStep(1)}
             />
@@ -908,7 +908,7 @@ function CuadrosDuoStudioContent() {
                 }}
               />
               <StudioActionButton
-                icon={<Sparkles className="w-3.5 h-3.5 text-[#94713F]" />}
+                icon={<Sparkles className="w-3.5 h-3.5 text-[#B87D14]" />}
                 label="Probar otro estilo"
                 onClick={() => {
                   setStep(1);
@@ -925,15 +925,15 @@ function CuadrosDuoStudioContent() {
         {step === 1 && (
           <div className="space-y-5">
             {leftPetImage && (
-              <div className="rounded-2xl bg-[#174B3D]/[0.06] border border-[#174B3D]/25 px-3.5 py-2.5 flex items-center gap-3">
+              <div className="rounded-2xl bg-primary/[0.06] border border-primary/25 px-3.5 py-2.5 flex items-center gap-3">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={leftPetImage}
                   alt="Foto precargada de Mascota 1"
-                  className="w-10 h-10 rounded-xl object-cover border border-[#174B3D]/30 shrink-0"
+                  className="w-10 h-10 rounded-xl object-cover border border-primary/30 shrink-0"
                 />
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-[#174B3D] leading-tight">
+                  <p className="text-xs font-bold text-primary leading-tight">
                     Foto de Mascota 1 precargada desde tu sesión
                   </p>
                   <p className="text-[11px] text-stone-600 truncate">
@@ -946,7 +946,7 @@ function CuadrosDuoStudioContent() {
             <HorizontalScrollStrip
               ariaLabel="Categorías de Cuadros Dúo"
               wrapOnDesktop
-              fadeFromClass="from-[#FFFBF2]"
+              fadeFromClass="from-white"
             >
               {categories.map((cat) => {
                 const active = selectedCategory === cat;
@@ -957,8 +957,8 @@ function CuadrosDuoStudioContent() {
                     onClick={() => setSelectedCategory(cat)}
                     className={`shrink-0 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer active:scale-95 ${
                       active
-                        ? "bg-[#174B3D] text-white shadow-xs"
-                        : "bg-white hover:bg-[#FAF0E4] text-stone-700 border border-[#E5D7C0]"
+                        ? "bg-primary text-white shadow-xs"
+                        : "bg-white hover:bg-[#F6F8F7] text-stone-700 border border-[#E6ECE9]"
                     }`}
                   >
                     {cat}
@@ -1032,7 +1032,7 @@ function CuadrosDuoStudioContent() {
                       <GalleryFrameThumbnail
                         isSelected={manualSlideIdx !== null}
                         topLeftSlot={
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#174B3D] text-[#f4dcab] border border-[#e6c88e]/70 text-[10px] font-extrabold uppercase shadow-sm">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary text-[#F5C451] border border-[#F5C451]/70 text-[10px] font-extrabold uppercase shadow-sm">
                             <Users className="w-3 h-3" />
                             <span>2 Mascotas</span>
                           </span>
@@ -1077,7 +1077,7 @@ function CuadrosDuoStudioContent() {
                         onClick={handleChooseCharacter}
                         className="min-w-0 flex-1 text-left cursor-pointer focus:outline-none"
                       >
-                        <h2 className="font-serif text-sm sm:text-base font-bold text-[#174B3D] group-hover:text-[#9B1C24] transition-colors truncate leading-snug">
+                        <h2 className="font-serif text-sm sm:text-base font-bold text-[#111816] group-hover:text-[#111816] transition-colors truncate leading-snug">
                           {char.name}
                         </h2>
                         <p className="text-[11px] sm:text-xs text-stone-500 truncate mt-0.5">
@@ -1088,10 +1088,10 @@ function CuadrosDuoStudioContent() {
                       <button
                         type="button"
                         onClick={handleChooseCharacter}
-                        className="w-full sm:w-auto inline-flex items-center justify-center gap-1 px-3 py-2 sm:py-1.5 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] active:scale-[0.98] text-white text-xs font-bold shadow-xs border border-[#e6c88e]/40 shrink-0 transition-all cursor-pointer"
+                        className="w-full sm:w-auto inline-flex items-center justify-center gap-1 px-3 py-2 sm:py-1.5 rounded-full bg-primary hover:bg-primary-600 active:scale-[0.98] text-white text-xs font-bold shadow-xs border border-[#F5C451]/40 shrink-0 transition-all cursor-pointer"
                       >
                         <span>Elegir</span>
-                        <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#f0d59c] transition-transform group-hover:translate-x-0.5" />
+                        <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#F5C451] transition-transform group-hover:translate-x-0.5" />
                       </button>
                     </div>
                   </article>
@@ -1107,19 +1107,19 @@ function CuadrosDuoStudioContent() {
         {step === 2 && (
           <div className={`space-y-5 ${!isGenerating && canGenerate ? "pb-24 lg:pb-0" : ""}`}>
             {isGenerating ? (
-              <div className="max-w-lg mx-auto bg-white border border-[#E8DEC8] rounded-3xl p-8 sm:p-12 text-center space-y-4 shadow-soft">
-                <div className="w-16 h-16 rounded-full bg-[#174B3D]/10 mx-auto flex items-center justify-center">
-                  <Loader2 className="w-8 h-8 animate-spin text-[#174B3D]" />
+              <div className="max-w-lg mx-auto bg-white border border-[#E6ECE9] rounded-3xl p-8 sm:p-12 text-center space-y-4 shadow-soft">
+                <div className="w-16 h-16 rounded-full bg-primary/10 mx-auto flex items-center justify-center">
+                  <Loader2 className="w-8 h-8 animate-spin text-primary" />
                 </div>
                 <div className="space-y-1">
-                  <h2 className="font-serif text-xl font-bold text-[#174B3D]">
+                  <h2 className="font-serif text-xl font-bold text-[#111816]">
                     Creando tu Cuadro Dúo...
                   </h2>
                   <p className="text-xs text-stone-500">{genStatusText}</p>
                 </div>
                 <div className="w-full max-w-xs mx-auto h-2 rounded-full bg-[#EFE7D8] overflow-hidden">
                   <div
-                    className="h-full bg-[#174B3D] transition-all duration-500"
+                    className="h-full bg-primary transition-all duration-500"
                     style={{ width: `${Math.min(96, Math.max(12, genProgress))}%` }}
                   />
                 </div>
@@ -1161,28 +1161,28 @@ function CuadrosDuoStudioContent() {
                     type="button"
                     disabled={!canGenerate || isGenerating}
                     onClick={() => void handleGenerateDuoPortrait()}
-                    className="w-full py-4 px-6 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] disabled:opacity-50 text-white text-sm font-bold shadow-md flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-[0.99] focus:outline-none focus:ring-4 focus:ring-[#174B3D]/25"
+                    className="w-full py-4 px-6 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-50 text-white text-sm font-bold shadow-md flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-[0.99] focus:outline-none focus:ring-4 focus:ring-primary/25"
                   >
-                    <Sparkles className="w-4 h-4 text-[#f0d59c]" />
+                    <Sparkles className="w-4 h-4 text-[#F5C451]" />
                     <span>Ver mi Cuadro Dúo GRATIS</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                   <div className="flex items-center justify-center gap-1.5 text-[11px] font-medium text-stone-500">
-                    <ShieldCheck className="w-3.5 h-3.5 text-[#174B3D]" />
+                    <ShieldCheck className="w-3.5 h-3.5 text-primary" />
                     <span>Sin tarjeta · Sin registro · Apruebas el resultado antes de pedir</span>
                   </div>
                 </div>
 
                 {/* Barra sticky inferior en mobile cuando ya están listas las fotos */}
                 {canGenerate && (
-                  <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E8DEC8] px-4 py-3 shadow-[0_-10px_28px_rgba(23,75,61,0.12)]">
+                  <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E6ECE9] px-4 py-3 shadow-[0_-10px_28px_rgba(23,75,61,0.12)]">
                     <button
                       type="button"
                       disabled={isGenerating}
                       onClick={() => void handleGenerateDuoPortrait()}
-                      className="w-full py-3.5 px-5 rounded-full bg-[#174B3D] active:scale-[0.98] text-white text-sm font-bold shadow-md flex items-center justify-center gap-2"
+                      className="w-full py-3.5 px-5 rounded-full bg-primary active:scale-[0.98] text-white text-sm font-bold shadow-md flex items-center justify-center gap-2"
                     >
-                      <Sparkles className="w-4 h-4 text-[#f0d59c]" />
+                      <Sparkles className="w-4 h-4 text-[#F5C451]" />
                       <span>Ver mi Cuadro Dúo GRATIS</span>
                       <ArrowRight className="w-4 h-4" />
                     </button>
@@ -1357,8 +1357,8 @@ function CuadrosDuoStudioContent() {
 
                 <div className="bg-white border border-cream-200 rounded-2xl px-4 py-3 shadow-2xs flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-xl bg-[#FAF5EB] border border-[#E8DEC8] flex items-center justify-center shrink-0">
-                      <Share2 className="w-3.5 h-3.5 text-[#94713F]" />
+                    <div className="w-8 h-8 rounded-xl bg-[#F6F8F7] border border-[#E6ECE9] flex items-center justify-center shrink-0">
+                      <Share2 className="w-3.5 h-3.5 text-[#B87D14]" />
                     </div>
                     <div className="min-w-0 leading-tight">
                       <h4 className="text-xs font-bold text-stone-900 truncate">
@@ -1372,9 +1372,9 @@ function CuadrosDuoStudioContent() {
                   <button
                     type="button"
                     onClick={() => setShowSocialShareModal(true)}
-                    className="shrink-0 py-1.5 px-3.5 rounded-full bg-[#FAF5EB] hover:bg-[#F2E7D3] border border-[#D9C7AE] text-[#174B3D] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    className="shrink-0 py-1.5 px-3.5 rounded-full bg-[#F6F8F7] hover:bg-[#F2E7D3] border border-[#D1DBD6] text-primary text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
-                    <Share2 className="w-3.5 h-3.5 text-[#94713F]" />
+                    <Share2 className="w-3.5 h-3.5 text-[#B87D14]" />
                     <span>Compartir</span>
                   </button>
                 </div>
@@ -1443,15 +1443,15 @@ export default function CuadrosDuoPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex flex-col items-center justify-center bg-[#FFFBF2] px-4 text-center space-y-3">
-          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#174B3D] leading-tight">
+        <div className="min-h-screen flex flex-col items-center justify-center bg-white px-4 text-center space-y-3">
+          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#111816] leading-tight">
             Cuadros Dúo · 2 Mascotas Juntas Personalizados
           </h1>
           <p className="text-xs sm:text-sm text-stone-600 max-w-md">
             Sube 2 fotos separadas o 1 foto grupal, elige el lado de cada mascota y mira tu vista previa gratis en lienzo 300 DPI.
           </p>
           <div className="inline-flex items-center text-xs text-stone-500 pt-1">
-            <Loader2 className="w-4 h-4 animate-spin mr-2 text-[#174B3D]" />
+            <Loader2 className="w-4 h-4 animate-spin mr-2 text-primary" />
             <span>Cargando estudio de Cuadros Dúo...</span>
           </div>
         </div>

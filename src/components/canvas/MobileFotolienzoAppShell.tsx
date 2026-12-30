@@ -387,7 +387,7 @@ export function MobileFotolienzoAppShell({
             : "-translate-y-3 opacity-0 pointer-events-none"
         }`}
       >
-        <div className="bg-[#FFFBF2]/95 backdrop-blur-md border-b border-[#E8DEC8] px-3 py-2 shadow-sm">
+        <div className="bg-white/95 backdrop-blur-md border-b border-[#E6ECE9] px-3 py-2 shadow-sm">
           <div className="max-w-lg mx-auto flex items-center justify-between gap-2.5">
             <button
               type="button"
@@ -409,7 +409,7 @@ export function MobileFotolienzoAppShell({
                 />
               </div>
               <div className="min-w-0 leading-tight">
-                <p className="text-[11px] font-bold text-[#174B3D] truncate">
+                <p className="text-[11px] font-bold text-primary truncate">
                   {oriented.cmDimensions} · {getShortFrameName(selectedFrame)}
                 </p>
                 <p className="text-[10px] text-stone-500 truncate mt-0.5">
@@ -427,16 +427,16 @@ export function MobileFotolienzoAppShell({
                   setViewMode(viewMode === "room" ? "canvas" : "room");
                   scrollToStage();
                 }}
-                className="px-2.5 py-1 rounded-full bg-white border border-[#D9C7AE] text-[#174B3D] text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1 rounded-full bg-white border border-[#D1DBD6] text-primary text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
               >
-                <Home className="w-3 h-3 text-[#c6a26c]" />
+                <Home className="w-3 h-3 text-[#D99B26]" />
                 <span>{viewMode === "room" ? "Cuadro" : "En Sala"}</span>
               </button>
               <button
                 type="button"
                 onClick={scrollToStage}
                 aria-label="Volver arriba a ver el fotolienzo"
-                className="w-7 h-7 rounded-full bg-[#174B3D]/10 text-[#174B3D] flex items-center justify-center cursor-pointer"
+                className="w-7 h-7 rounded-full bg-primary/10 text-primary flex items-center justify-center cursor-pointer"
               >
                 <ArrowUp className="w-3.5 h-3.5" />
               </button>
@@ -458,7 +458,7 @@ export function MobileFotolienzoAppShell({
               onClick={() => setViewMode("canvas")}
               className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
                 viewMode === "canvas"
-                  ? "bg-[#174B3D] text-white shadow-2xs"
+                  ? "bg-primary text-white shadow-2xs"
                   : "text-stone-600"
               }`}
             >
@@ -470,11 +470,11 @@ export function MobileFotolienzoAppShell({
               onClick={() => setViewMode("room")}
               className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
                 viewMode === "room"
-                  ? "bg-[#174B3D] text-white shadow-2xs"
+                  ? "bg-primary text-white shadow-2xs"
                   : "text-stone-600"
               }`}
             >
-              <Home className="w-3 h-3 text-[#c6a26c]" />
+              <Home className="w-3 h-3 text-[#D99B26]" />
               <span>En Sala</span>
             </button>
           </div>
@@ -484,19 +484,19 @@ export function MobileFotolienzoAppShell({
               <button
                 type="button"
                 onClick={onOpenShareModal}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white hover:bg-cream-50 border border-[#D9C7AE] text-[11px] font-bold text-[#174B3D] shadow-2xs transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white hover:bg-cream-50 border border-[#D1DBD6] text-[11px] font-bold text-primary shadow-2xs transition-colors cursor-pointer"
                 aria-label="Compartir tu fotolienzo"
               >
-                <Share2 className="w-3 h-3 text-[#94713F]" />
+                <Share2 className="w-3 h-3 text-[#B87D14]" />
                 <span>Compartir</span>
               </button>
             )}
             <button
               type="button"
               onClick={onChangePhoto}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white hover:bg-cream-50 border border-[#D9C7AE] text-[11px] font-bold text-[#174B3D] shadow-2xs transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white hover:bg-cream-50 border border-[#D1DBD6] text-[11px] font-bold text-primary shadow-2xs transition-colors cursor-pointer"
             >
-              <RefreshCw className="w-3 h-3 text-[#94713F]" />
+              <RefreshCw className="w-3 h-3 text-[#B87D14]" />
               <span>Cambiar</span>
             </button>
           </div>
@@ -518,7 +518,7 @@ export function MobileFotolienzoAppShell({
               }}
               className={`relative transition-[width,padding,box-shadow] duration-300 select-none ${
                 isFramingMode
-                  ? "ring-2 ring-[#174B3D] ring-offset-2 ring-offset-[#F8F3EA]"
+                  ? "ring-2 ring-primary ring-offset-2 ring-offset-[#F8F3EA]"
                   : ""
               }`}
             >
@@ -760,9 +760,9 @@ export function MobileFotolienzoAppShell({
                       <button
                         type="button"
                         onClick={() => setIsFramingMode(false)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#174B3D] text-white text-[11px] font-bold shadow-md cursor-pointer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-primary text-white text-[11px] font-bold shadow-md cursor-pointer"
                       >
-                        <Check className="w-3.5 h-3.5 text-[#c6a26c]" />
+                        <Check className="w-3.5 h-3.5 text-[#D99B26]" />
                         <span>Listo</span>
                       </button>
                       {isMovedFromCenter && onChangeCropPosition && (
@@ -771,7 +771,7 @@ export function MobileFotolienzoAppShell({
                           onClick={() =>
                             onChangeCropPosition({ ...DEFAULT_CROP_POSITION })
                           }
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/95 border border-[#D9C7AE] text-stone-700 text-[11px] font-semibold shadow-sm cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/95 border border-[#D1DBD6] text-stone-700 text-[11px] font-semibold shadow-sm cursor-pointer"
                         >
                           <RotateCcw className="w-3 h-3" />
                           <span>Centrar</span>
@@ -786,20 +786,20 @@ export function MobileFotolienzoAppShell({
                       <button
                         type="button"
                         onClick={() => setIsFramingMode(true)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 hover:bg-white border border-[#D9C7AE] text-[#174B3D] text-[11px] font-bold shadow-sm active:scale-95 transition-transform cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 hover:bg-white border border-[#D1DBD6] text-primary text-[11px] font-bold shadow-sm active:scale-95 transition-transform cursor-pointer"
                       >
-                        <Move className="w-3.5 h-3.5 text-[#94713F]" />
+                        <Move className="w-3.5 h-3.5 text-[#B87D14]" />
                         <span>Encuadrar</span>
                       </button>
                       <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white/80 border border-cream-200 text-[10px] font-semibold text-stone-600">
-                        <Ruler className="w-3 h-3 text-[#174B3D]" />
+                        <Ruler className="w-3 h-3 text-primary" />
                         <span>{oriented.cmDimensions}</span>
                       </span>
                     </>
                   )
                 ) : (
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/85 border border-cream-200 text-[10px] font-semibold text-stone-700">
-                    <Ruler className="w-3 h-3 text-[#174B3D]" />
+                    <Ruler className="w-3 h-3 text-primary" />
                     <span>Proporción real · {oriented.cmDimensions}</span>
                   </span>
                 )}
@@ -815,7 +815,7 @@ export function MobileFotolienzoAppShell({
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-900/85 hover:bg-stone-900 text-white text-[11px] font-bold shadow-lg backdrop-blur-sm border border-white/15 active:scale-95 transition-transform cursor-pointer shrink-0"
                   aria-label="Hacer zoom al fotolienzo"
                 >
-                  <ZoomIn className="w-3.5 h-3.5 text-[#c6a26c]" />
+                  <ZoomIn className="w-3.5 h-3.5 text-[#D99B26]" />
                   <span>Zoom</span>
                 </button>
               )}
@@ -830,7 +830,7 @@ export function MobileFotolienzoAppShell({
               className="absolute bottom-3 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-900/85 hover:bg-stone-900 text-white text-[11px] font-bold shadow-lg backdrop-blur-sm border border-white/15 active:scale-95 transition-transform cursor-pointer"
               aria-label="Hacer zoom al fotolienzo"
             >
-              <ZoomIn className="w-3.5 h-3.5 text-[#c6a26c]" />
+              <ZoomIn className="w-3.5 h-3.5 text-[#D99B26]" />
               <span>Zoom</span>
             </button>
           )}
@@ -875,7 +875,7 @@ export function MobileFotolienzoAppShell({
               <button
                 type="button"
                 onClick={() => setActiveSheet("size")}
-                className="text-[11px] font-semibold text-[#174B3D] underline underline-offset-2 shrink-0 cursor-pointer"
+                className="text-[11px] font-semibold text-primary underline underline-offset-2 shrink-0 cursor-pointer"
               >
                 Guía de tamaños
               </button>
@@ -910,18 +910,18 @@ export function MobileFotolienzoAppShell({
                     onClick={() => onSelectSize(preset)}
                     className={`${spanCls} relative flex flex-col items-center justify-center px-1.5 py-2.5 rounded-xl text-center transition-all cursor-pointer active:scale-[0.98] ${
                       isSelected
-                        ? "border-2 border-[#174B3D] bg-[#174B3D]/[0.05] shadow-2xs"
+                        ? "border-2 border-primary bg-primary/[0.05] shadow-2xs"
                         : "border border-cream-200 bg-white hover:border-stone-300"
                     }`}
                   >
                     {isPopularSize && (
-                      <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-[#174B3D] text-[#f4dcab] text-[8px] font-extrabold uppercase tracking-wider whitespace-nowrap shadow-2xs">
+                      <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-primary text-[#F5C451] text-[8px] font-extrabold uppercase tracking-wider whitespace-nowrap shadow-2xs">
                         Más elegido
                       </span>
                     )}
                     <span
                       className={`text-[11px] font-bold leading-tight whitespace-nowrap ${
-                        isSelected ? "text-[#174B3D]" : "text-stone-900"
+                        isSelected ? "text-primary" : "text-stone-900"
                       }`}
                     >
                       {dims.cmDimensions}
@@ -935,7 +935,7 @@ export function MobileFotolienzoAppShell({
                       <span
                         className={`text-[11.5px] font-extrabold tabular-nums whitespace-nowrap ${
                           isSelected
-                            ? "text-[#174B3D]"
+                            ? "text-primary"
                             : compareChipPrice
                               ? "text-[#DC2626]"
                               : "text-stone-600"
@@ -962,7 +962,7 @@ export function MobileFotolienzoAppShell({
               <button
                 type="button"
                 onClick={() => setActiveSheet("frame")}
-                className="text-[11px] font-semibold text-[#174B3D] underline underline-offset-2 shrink-0 cursor-pointer"
+                className="text-[11px] font-semibold text-primary underline underline-offset-2 shrink-0 cursor-pointer"
               >
                 Ver detalles
               </button>
@@ -983,7 +983,7 @@ export function MobileFotolienzoAppShell({
                     onClick={() => onSelectFrame(frame)}
                     className={`w-[calc(33.333%-6px)] flex flex-col items-center rounded-xl p-1.5 pb-2.5 text-center transition-all cursor-pointer active:scale-[0.98] ${
                       isSelected
-                        ? "border-2 border-[#174B3D] bg-[#174B3D]/[0.04] shadow-2xs"
+                        ? "border-2 border-primary bg-primary/[0.04] shadow-2xs"
                         : "border border-cream-200 bg-white hover:border-stone-300"
                     }`}
                   >
@@ -998,21 +998,21 @@ export function MobileFotolienzoAppShell({
                         <span
                           className="w-full h-full flex items-center justify-center"
                           style={{
-                            backgroundColor: frame.colorHex || "#174B3D",
+                            backgroundColor: frame.colorHex || "#174634",
                           }}
                         >
                           <Frame className="w-5 h-5 text-white/80" />
                         </span>
                       )}
 
-                      <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-white/95 text-[#174B3D] text-[9px] font-extrabold shadow-xs leading-none">
+                      <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-white/95 text-primary text-[9px] font-extrabold shadow-xs leading-none">
                         {isCanvas3D
                           ? "Incluido"
                           : `+S/ ${frame.priceModifierPen.toFixed(0)}`}
                       </span>
 
                       {isPopularFrame && (
-                        <span className="absolute bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-[#174B3D] text-white text-[8px] font-extrabold uppercase tracking-wider whitespace-nowrap shadow-xs">
+                        <span className="absolute bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-primary text-white text-[8px] font-extrabold uppercase tracking-wider whitespace-nowrap shadow-xs">
                           Más pedido
                         </span>
                       )}
@@ -1020,7 +1020,7 @@ export function MobileFotolienzoAppShell({
 
                     <p
                       className={`text-[11px] font-bold leading-tight mt-2 ${
-                        isSelected ? "text-[#174B3D]" : "text-stone-900"
+                        isSelected ? "text-primary" : "text-stone-900"
                       }`}
                     >
                       {getShortFrameName(frame)}
@@ -1053,12 +1053,12 @@ export function MobileFotolienzoAppShell({
                 onClick={() => setActiveSheet("name")}
                 className={`flex items-center justify-between gap-1.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
                   hasName
-                    ? "bg-emerald-50/70 border-[#174B3D]/40 text-[#174B3D]"
+                    ? "bg-emerald-50/70 border-primary/40 text-primary"
                     : "bg-cream-50/70 border-cream-200 text-stone-800"
                 }`}
               >
                 <div className="min-w-0 flex items-center gap-2">
-                  <PenTool className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
+                  <PenTool className="w-3.5 h-3.5 text-[#B87D14] shrink-0" />
                   <div className="min-w-0">
                     <p className="text-[11px] font-bold truncate">
                       {hasName
@@ -1084,12 +1084,12 @@ export function MobileFotolienzoAppShell({
                 onClick={() => setActiveSheet("details")}
                 className={`flex items-center justify-between gap-1.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
                   appliedCoupon && couponDiscountPen > 0
-                    ? "bg-emerald-50/70 border-[#174B3D]/40 text-[#174B3D]"
+                    ? "bg-emerald-50/70 border-primary/40 text-primary"
                     : "bg-cream-50/70 border-cream-200 text-stone-800"
                 }`}
               >
                 <div className="min-w-0 flex items-center gap-2">
-                  <Tag className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
+                  <Tag className="w-3.5 h-3.5 text-[#B87D14] shrink-0" />
                   <div className="min-w-0">
                     <p className="text-[11px] font-bold truncate">
                       {appliedCoupon && couponDiscountPen > 0
@@ -1166,10 +1166,10 @@ export function MobileFotolienzoAppShell({
           <button
             type="button"
             onClick={onContinue}
-            className="px-6 py-3.5 rounded-full bg-[#174B3D] hover:bg-[#11392E] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-md active:scale-[0.98] transition-all cursor-pointer shrink-0"
+            className="px-6 py-3.5 rounded-full bg-primary hover:bg-primary-600 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-md active:scale-[0.98] transition-all cursor-pointer shrink-0"
           >
             <span>{ctaLabel}</span>
-            <ArrowRight className="w-4 h-4 text-[#c6a26c] shrink-0" />
+            <ArrowRight className="w-4 h-4 text-[#D99B26] shrink-0" />
           </button>
         </div>
       </div>
@@ -1187,11 +1187,11 @@ export function MobileFotolienzoAppShell({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-cream-200">
-              <div className="flex items-center gap-2 text-[#174B3D]">
-                {activeSheet === "size" && <Ruler className="w-4 h-4 text-[#94713F]" />}
-                {activeSheet === "frame" && <Frame className="w-4 h-4 text-[#94713F]" />}
-                {activeSheet === "name" && <PenTool className="w-4 h-4 text-[#94713F]" />}
-                {activeSheet === "details" && <Sparkles className="w-4 h-4 text-[#94713F]" />}
+              <div className="flex items-center gap-2 text-primary">
+                {activeSheet === "size" && <Ruler className="w-4 h-4 text-[#B87D14]" />}
+                {activeSheet === "frame" && <Frame className="w-4 h-4 text-[#B87D14]" />}
+                {activeSheet === "name" && <PenTool className="w-4 h-4 text-[#B87D14]" />}
+                {activeSheet === "details" && <Sparkles className="w-4 h-4 text-[#B87D14]" />}
                 <h3 className="font-serif text-lg font-bold text-stone-900">
                   {activeSheet === "size"
                     ? "Guía de tamaños (300 DPI)"
@@ -1267,7 +1267,7 @@ export function MobileFotolienzoAppShell({
                           onTogglePetInscription(Boolean(v.trim()));
                         }}
                         placeholder="Ej. Morita, Thiago, Luna..."
-                        className="w-full px-4 py-3 rounded-2xl bg-cream-50 border border-cream-200 text-sm font-medium text-stone-900 focus:outline-none focus:border-[#174B3D]"
+                        className="w-full px-4 py-3 rounded-2xl bg-cream-50 border border-cream-200 text-sm font-medium text-stone-900 focus:outline-none focus:border-primary"
                       />
                     </div>
                     {onChangeDedicationQuote && (
@@ -1283,7 +1283,7 @@ export function MobileFotolienzoAppShell({
                             onChangeDedicationQuote(e.target.value.slice(0, 110))
                           }
                           placeholder='Ej. "Gracias por tantos años de amor, siempre estarás en nuestro corazón"'
-                          className="w-full px-4 py-2.5 rounded-2xl bg-cream-50 border border-cream-200 text-sm font-medium text-stone-900 focus:outline-none focus:border-[#174B3D] resize-none"
+                          className="w-full px-4 py-2.5 rounded-2xl bg-cream-50 border border-cream-200 text-sm font-medium text-stone-900 focus:outline-none focus:border-primary resize-none"
                         />
                         <div className="flex flex-wrap gap-1.5">
                           {PENCIL_DEDICATION_PRESETS.map((preset) => {
@@ -1300,8 +1300,8 @@ export function MobileFotolienzoAppShell({
                                 }
                                 className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
                                   active
-                                    ? "bg-[#174B3D] text-white border-[#174B3D]"
-                                    : "bg-[#FAF5EB] text-[#174B3D] border-[#E8DEC8]"
+                                    ? "bg-primary text-white border-primary"
+                                    : "bg-[#F6F8F7] text-primary border-[#E6ECE9]"
                                 }`}
                               >
                                 {preset.label}
@@ -1325,7 +1325,7 @@ export function MobileFotolienzoAppShell({
                         }
                         className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
                           includePetInscription
-                            ? "bg-[#174B3D] text-white"
+                            ? "bg-primary text-white"
                             : "bg-white border border-cream-200 text-stone-600"
                         }`}
                       >
@@ -1346,7 +1346,7 @@ export function MobileFotolienzoAppShell({
                             onChangePetInscriptionName(e.target.value)
                           }
                           placeholder="Ej. Apolo, Luna, Rocky..."
-                          className="w-full px-4 py-3 rounded-2xl bg-cream-50 border border-cream-200 text-sm font-medium text-stone-900 focus:outline-none focus:border-[#174B3D]"
+                          className="w-full px-4 py-3 rounded-2xl bg-cream-50 border border-cream-200 text-sm font-medium text-stone-900 focus:outline-none focus:border-primary"
                         />
                         {onChangePetInscriptionColor && (
                           <PetInscriptionColorPicker
@@ -1362,7 +1362,7 @@ export function MobileFotolienzoAppShell({
                 <button
                   type="button"
                   onClick={() => setActiveSheet(null)}
-                  className="w-full py-3 rounded-full bg-[#174B3D] text-white text-xs font-bold cursor-pointer"
+                  className="w-full py-3 rounded-full bg-primary text-white text-xs font-bold cursor-pointer"
                 >
                   Listo
                 </button>
@@ -1371,9 +1371,9 @@ export function MobileFotolienzoAppShell({
 
             {activeSheet === "details" && (
               <div className="space-y-4">
-                <div className="p-3.5 rounded-2xl bg-[#FFFBF2] border border-[#E8DEC8] space-y-1.5 text-xs text-stone-700">
-                  <p className="font-bold text-[#174B3D] flex items-center gap-1.5">
-                    <Truck className="w-3.5 h-3.5 text-[#94713F]" />
+                <div className="p-3.5 rounded-2xl bg-white border border-[#E6ECE9] space-y-1.5 text-xs text-stone-700">
+                  <p className="font-bold text-primary flex items-center gap-1.5">
+                    <Truck className="w-3.5 h-3.5 text-[#B87D14]" />
                     <span>Tiempos oficiales de entrega</span>
                   </p>
                   <p>• Lima Metropolitana: 3 a 5 días hábiles (envío incluido).</p>
@@ -1400,7 +1400,7 @@ export function MobileFotolienzoAppShell({
                 <button
                   type="button"
                   onClick={() => setActiveSheet(null)}
-                  className="w-full py-3 rounded-full bg-[#174B3D] text-white text-xs font-bold cursor-pointer"
+                  className="w-full py-3 rounded-full bg-primary text-white text-xs font-bold cursor-pointer"
                 >
                   Listo
                 </button>
@@ -1425,7 +1425,7 @@ export function MobileFotolienzoAppShell({
           {/* Barra superior */}
           <div className="px-4 py-3 flex items-center justify-between gap-2 border-b border-white/10 shrink-0">
             <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#c6a26c]">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#D99B26]">
                 {viewMode === "room"
                   ? `Vista en Sala · ${oriented.cmDimensions}`
                   : `Vista Detallada · ${oriented.cmDimensions}`}
@@ -1444,9 +1444,9 @@ export function MobileFotolienzoAppShell({
                 className="px-2.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
               >
                 {mobileZoomScale > 1.05 ? (
-                  <ZoomOut className="w-3.5 h-3.5 text-[#c6a26c]" />
+                  <ZoomOut className="w-3.5 h-3.5 text-[#D99B26]" />
                 ) : (
-                  <ZoomIn className="w-3.5 h-3.5 text-[#c6a26c]" />
+                  <ZoomIn className="w-3.5 h-3.5 text-[#D99B26]" />
                 )}
                 <span>{mobileZoomScale === 1 ? "1x" : `${mobileZoomScale}x`}</span>
               </button>
@@ -1648,7 +1648,7 @@ export function MobileFotolienzoAppShell({
                       onClick={() => onSelectSize(preset)}
                       className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                         isCurrent
-                          ? "bg-[#174B3D] text-white ring-1 ring-[#c6a26c]"
+                          ? "bg-primary text-white ring-1 ring-[#D99B26]"
                           : "bg-white/10 text-stone-300"
                       }`}
                     >
@@ -1668,7 +1668,7 @@ export function MobileFotolienzoAppShell({
                     onClick={() => setMobileZoomScale(lvl)}
                     className={`px-2 py-0.5 rounded-full font-bold text-[10px] cursor-pointer ${
                       Math.abs(mobileZoomScale - lvl) < 0.15
-                        ? "bg-[#c6a26c] text-stone-950"
+                        ? "bg-[#D99B26] text-stone-950"
                         : "bg-white/10 text-stone-300"
                     }`}
                   >

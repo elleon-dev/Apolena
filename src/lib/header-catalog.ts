@@ -158,7 +158,7 @@ function buildSnapshotFromProducts(
     id: "fotolienzo",
     label: "Fotolienzo Original",
     imageSrc: "/images/services/fotolienzo.jpg",
-    href: "/products/fotolienzo",
+    href: "/productos/fotolienzo",
     count: 1,
   });
 
@@ -343,7 +343,7 @@ export function buildPredictiveSearch(
       subtitle:
         "Impresión HD de tu foto original en lienzo canvas 300 DPI.",
       imageSrc: "/images/services/fotolienzo.jpg",
-      href: "/products/fotolienzo",
+      href: "/productos/fotolienzo",
       badge: "Tu foto",
       pricePen: snapshot.startingPrices.fotolienzo.pricePen,
       compareAtPen: snapshot.startingPrices.fotolienzo.compareAtPen,

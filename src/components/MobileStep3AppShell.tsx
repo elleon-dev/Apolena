@@ -422,7 +422,7 @@ export function MobileStep3AppShell({
             : "-translate-y-3 opacity-0 pointer-events-none"
         }`}
       >
-        <div className="bg-[#FFFBF2]/95 backdrop-blur-md border-b border-[#E8DEC8] px-3 py-2 shadow-sm">
+        <div className="bg-white/95 backdrop-blur-md border-b border-[#E6ECE9] px-3 py-2 shadow-sm">
           <div className="max-w-lg mx-auto flex items-center justify-between gap-2.5">
             <button
               type="button"
@@ -445,7 +445,7 @@ export function MobileStep3AppShell({
                 />
               </div>
               <div className="min-w-0 leading-tight">
-                <p className="text-[11px] font-bold text-[#174B3D] truncate">
+                <p className="text-[11px] font-bold text-primary truncate">
                   {shortSize} · {getShortFrameName(selectedFrame)}
                 </p>
                 <p className="text-[10px] text-stone-500 truncate mt-0.5">
@@ -463,16 +463,16 @@ export function MobileStep3AppShell({
                   onChangeViewMode(viewMode === "room" ? "fusion" : "room");
                   scrollToStage();
                 }}
-                className="px-2.5 py-1 rounded-full bg-white border border-[#D9C7AE] text-[#174B3D] text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1 rounded-full bg-white border border-[#D1DBD6] text-primary text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
               >
-                <Home className="w-3 h-3 text-[#c6a26c]" />
+                <Home className="w-3 h-3 text-[#D99B26]" />
                 <span>{viewMode === "room" ? "Cuadro" : "En Sala"}</span>
               </button>
               <button
                 type="button"
                 onClick={scrollToStage}
                 aria-label="Volver arriba a ver el cuadro"
-                className="w-7 h-7 rounded-full bg-[#174B3D]/10 text-[#174B3D] flex items-center justify-center cursor-pointer"
+                className="w-7 h-7 rounded-full bg-primary/10 text-primary flex items-center justify-center cursor-pointer"
               >
                 <ArrowUp className="w-3.5 h-3.5" />
               </button>
@@ -535,7 +535,7 @@ export function MobileStep3AppShell({
               onClick={() => onChangeViewMode("fusion")}
               className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer ${
                 viewMode === "fusion"
-                  ? "bg-[#174B3D] text-white shadow-xs"
+                  ? "bg-primary text-white shadow-xs"
                   : "text-stone-600"
               }`}
             >
@@ -548,7 +548,7 @@ export function MobileStep3AppShell({
                 onClick={() => onChangeViewMode("compare")}
                 className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer ${
                   viewMode === "compare"
-                    ? "bg-[#174B3D] text-white shadow-xs"
+                    ? "bg-primary text-white shadow-xs"
                     : "text-stone-600"
                 }`}
               >
@@ -561,11 +561,11 @@ export function MobileStep3AppShell({
               onClick={() => onChangeViewMode("room")}
               className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer ${
                 viewMode === "room"
-                  ? "bg-[#174B3D] text-white shadow-xs"
+                  ? "bg-primary text-white shadow-xs"
                   : "text-stone-600"
               }`}
             >
-              <Home className="w-3 h-3 text-[#c6a26c]" />
+              <Home className="w-3 h-3 text-[#D99B26]" />
               <span>En Sala</span>
             </button>
           </div>
@@ -574,10 +574,10 @@ export function MobileStep3AppShell({
             <button
               type="button"
               onClick={onOpenShareModal}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white hover:bg-cream-50 border border-[#D9C7AE] text-[#174B3D] text-[11px] font-bold shadow-2xs transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white hover:bg-cream-50 border border-[#D1DBD6] text-primary text-[11px] font-bold shadow-2xs transition-colors cursor-pointer"
               aria-label="Compartir resultado en redes"
             >
-              <Share2 className="w-3 h-3 text-[#94713F]" />
+              <Share2 className="w-3 h-3 text-[#B87D14]" />
               <span>Compartir</span>
             </button>
             <button
@@ -610,7 +610,7 @@ export function MobileStep3AppShell({
               onContextMenu={(e) => e.preventDefault()}
               className={`relative transition-[width,padding,box-shadow] duration-300 select-none ${
                 isFramingMode
-                  ? "ring-2 ring-[#174B3D] ring-offset-2 ring-offset-[#F8F3EA]"
+                  ? "ring-2 ring-primary ring-offset-2 ring-offset-[#F8F3EA]"
                   : ""
               }`}
               style={{
@@ -847,9 +847,9 @@ export function MobileStep3AppShell({
                       <button
                         type="button"
                         onClick={() => setIsFramingMode(false)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#174B3D] text-white text-[11px] font-bold shadow-md cursor-pointer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-primary text-white text-[11px] font-bold shadow-md cursor-pointer"
                       >
-                        <Check className="w-3.5 h-3.5 text-[#c6a26c]" />
+                        <Check className="w-3.5 h-3.5 text-[#D99B26]" />
                         <span>Listo</span>
                       </button>
                       {isMovedFromDefault && onChangeCropPosition && (
@@ -858,7 +858,7 @@ export function MobileStep3AppShell({
                           onClick={() =>
                             onChangeCropPosition({ ...DEFAULT_PORTRAIT_CROP })
                           }
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/95 border border-[#D9C7AE] text-stone-700 text-[11px] font-semibold shadow-sm cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/95 border border-[#D1DBD6] text-stone-700 text-[11px] font-semibold shadow-sm cursor-pointer"
                         >
                           <RotateCcw className="w-3 h-3" />
                           <span>Centrar</span>
@@ -873,20 +873,20 @@ export function MobileStep3AppShell({
                       <button
                         type="button"
                         onClick={() => setIsFramingMode(true)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 hover:bg-white border border-[#D9C7AE] text-[#174B3D] text-[11px] font-bold shadow-sm active:scale-95 transition-transform cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 hover:bg-white border border-[#D1DBD6] text-primary text-[11px] font-bold shadow-sm active:scale-95 transition-transform cursor-pointer"
                       >
-                        <Move className="w-3.5 h-3.5 text-[#94713F]" />
+                        <Move className="w-3.5 h-3.5 text-[#B87D14]" />
                         <span>Encuadrar</span>
                       </button>
                       <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white/80 border border-cream-200 text-[10px] font-semibold text-stone-600">
-                        <Ruler className="w-3 h-3 text-[#174B3D]" />
+                        <Ruler className="w-3 h-3 text-primary" />
                         <span>{oriented.cmDimensions}</span>
                       </span>
                     </>
                   )
                 ) : (
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/85 border border-cream-200 text-[10px] font-semibold text-stone-700">
-                    <Ruler className="w-3 h-3 text-[#174B3D]" />
+                    <Ruler className="w-3 h-3 text-primary" />
                     <span>Proporción real · {oriented.cmDimensions}</span>
                   </span>
                 )}
@@ -902,7 +902,7 @@ export function MobileStep3AppShell({
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-900/85 hover:bg-stone-900 text-white text-[11px] font-bold shadow-lg backdrop-blur-sm border border-white/15 active:scale-95 transition-transform cursor-pointer shrink-0"
                   aria-label="Hacer zoom al cuadro"
                 >
-                  <ZoomIn className="w-3.5 h-3.5 text-[#c6a26c]" />
+                  <ZoomIn className="w-3.5 h-3.5 text-[#D99B26]" />
                   <span>Zoom</span>
                 </button>
               )}
@@ -917,7 +917,7 @@ export function MobileStep3AppShell({
               className="absolute bottom-3 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-900/85 hover:bg-stone-900 text-white text-[11px] font-bold shadow-lg backdrop-blur-sm border border-white/15 active:scale-95 transition-transform cursor-pointer"
               aria-label="Hacer zoom al cuadro"
             >
-              <ZoomIn className="w-3.5 h-3.5 text-[#c6a26c]" />
+              <ZoomIn className="w-3.5 h-3.5 text-[#D99B26]" />
               <span>Zoom</span>
             </button>
           )}
@@ -944,7 +944,7 @@ export function MobileStep3AppShell({
                       onClick={() => onSelectVariant(variant)}
                       className={`flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-xl border transition-all shrink-0 ${
                         isSelected
-                          ? "border-[#174B3D] bg-[#174B3D]/5 ring-1 ring-[#174B3D]/20"
+                          ? "border-primary bg-primary/5 ring-1 ring-primary/20"
                           : "border-cream-200 bg-cream-50/70"
                       }`}
                     >
@@ -955,14 +955,14 @@ export function MobileStep3AppShell({
                           className="w-full h-full object-cover object-top"
                         />
                         {isSelected && (
-                          <span className="absolute inset-0 bg-[#174B3D]/35 flex items-center justify-center">
+                          <span className="absolute inset-0 bg-primary/35 flex items-center justify-center">
                             <Check className="w-3.5 h-3.5 text-white stroke-[3]" />
                           </span>
                         )}
                       </div>
                       <span
                         className={`text-[11px] font-bold ${
-                          isSelected ? "text-[#174B3D]" : "text-stone-700"
+                          isSelected ? "text-primary" : "text-stone-700"
                         }`}
                       >
                         Opción {idx + 1}
@@ -976,7 +976,7 @@ export function MobileStep3AppShell({
         )}
 
         {/* Micro-tranquilidad anti-dudas: impresión limpia sin marcas de agua */}
-        <div className="px-3 py-2 bg-[#FFFBF2] border-t border-cream-200/70 flex items-center justify-center gap-1.5 text-[10.5px] font-semibold text-[#174B3D]">
+        <div className="px-3 py-2 bg-white border-t border-cream-200/70 flex items-center justify-center gap-1.5 text-[10.5px] font-semibold text-primary">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
           <span>
             Tu cuadro final se imprime 100% limpio, sin marcas de agua, en 300 DPI.
@@ -1021,7 +1021,7 @@ export function MobileStep3AppShell({
               <button
                 type="button"
                 onClick={() => setActiveSheet("size")}
-                className="text-[11px] font-semibold text-[#174B3D] underline underline-offset-2 shrink-0 cursor-pointer"
+                className="text-[11px] font-semibold text-primary underline underline-offset-2 shrink-0 cursor-pointer"
               >
                 Guía de tamaños
               </button>
@@ -1055,18 +1055,18 @@ export function MobileStep3AppShell({
                     onClick={() => onSelectPrintPreset(preset)}
                     className={`${spanCls} relative flex flex-col items-center justify-center px-1.5 py-2.5 rounded-xl text-center transition-all cursor-pointer active:scale-[0.98] ${
                       isSelected
-                        ? "border-2 border-[#174B3D] bg-[#174B3D]/[0.05] shadow-2xs"
+                        ? "border-2 border-primary bg-primary/[0.05] shadow-2xs"
                         : "border border-cream-200 bg-white hover:border-stone-300"
                     }`}
                   >
                     {isPopularSize && (
-                      <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-[#174B3D] text-[#f4dcab] text-[8px] font-extrabold uppercase tracking-wider whitespace-nowrap shadow-2xs">
+                      <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-primary text-[#F5C451] text-[8px] font-extrabold uppercase tracking-wider whitespace-nowrap shadow-2xs">
                         Más elegido
                       </span>
                     )}
                     <span
                       className={`text-[11px] font-bold leading-tight whitespace-nowrap ${
-                        isSelected ? "text-[#174B3D]" : "text-stone-900"
+                        isSelected ? "text-primary" : "text-stone-900"
                       }`}
                     >
                       {chipSize}
@@ -1080,7 +1080,7 @@ export function MobileStep3AppShell({
                       <span
                         className={`text-[11.5px] font-extrabold tabular-nums whitespace-nowrap ${
                           isSelected
-                            ? "text-[#174B3D]"
+                            ? "text-primary"
                             : compareChipPrice
                               ? "text-[#DC2626]"
                               : "text-stone-600"
@@ -1107,7 +1107,7 @@ export function MobileStep3AppShell({
               <button
                 type="button"
                 onClick={() => setActiveSheet("frame")}
-                className="text-[11px] font-semibold text-[#174B3D] underline underline-offset-2 shrink-0 cursor-pointer"
+                className="text-[11px] font-semibold text-primary underline underline-offset-2 shrink-0 cursor-pointer"
               >
                 Ver detalles
               </button>
@@ -1128,7 +1128,7 @@ export function MobileStep3AppShell({
                     onClick={() => onSelectFrame(frame)}
                     className={`w-[calc(33.333%-6px)] flex flex-col items-center rounded-xl p-1.5 pb-2.5 text-center transition-all cursor-pointer active:scale-[0.98] ${
                       isSelected
-                        ? "border-2 border-[#174B3D] bg-[#174B3D]/[0.04] shadow-2xs"
+                        ? "border-2 border-primary bg-primary/[0.04] shadow-2xs"
                         : "border border-cream-200 bg-white hover:border-stone-300"
                     }`}
                   >
@@ -1143,21 +1143,21 @@ export function MobileStep3AppShell({
                         <span
                           className="w-full h-full flex items-center justify-center"
                           style={{
-                            backgroundColor: frame.colorHex || "#174B3D",
+                            backgroundColor: frame.colorHex || "#174634",
                           }}
                         >
                           <Frame className="w-5 h-5 text-white/80" />
                         </span>
                       )}
 
-                      <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-white/95 text-[#174B3D] text-[9px] font-extrabold shadow-xs leading-none">
+                      <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-white/95 text-primary text-[9px] font-extrabold shadow-xs leading-none">
                         {isCanvas3D
                           ? "Incluido"
                           : `+S/ ${frame.priceModifierPen.toFixed(0)}`}
                       </span>
 
                       {isPopularFrame && (
-                        <span className="absolute bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-[#174B3D] text-white text-[8px] font-extrabold uppercase tracking-wider whitespace-nowrap shadow-xs">
+                        <span className="absolute bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-primary text-white text-[8px] font-extrabold uppercase tracking-wider whitespace-nowrap shadow-xs">
                           Más pedido
                         </span>
                       )}
@@ -1165,7 +1165,7 @@ export function MobileStep3AppShell({
 
                     <p
                       className={`text-[11px] font-bold leading-tight mt-2 ${
-                        isSelected ? "text-[#174B3D]" : "text-stone-900"
+                        isSelected ? "text-primary" : "text-stone-900"
                       }`}
                     >
                       {getShortFrameName(frame)}
@@ -1198,12 +1198,12 @@ export function MobileStep3AppShell({
                 onClick={() => setActiveSheet("customize")}
                 className={`flex items-center justify-between gap-1.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
                   hasName || (SHOW_MOBILE_DEDICATION && hasDedication)
-                    ? "bg-emerald-50/70 border-[#174B3D]/40 text-[#174B3D]"
+                    ? "bg-emerald-50/70 border-primary/40 text-primary"
                     : "bg-cream-50/70 border-cream-200 text-stone-800"
                 }`}
               >
                 <div className="min-w-0 flex items-center gap-2">
-                  <PenTool className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
+                  <PenTool className="w-3.5 h-3.5 text-[#B87D14] shrink-0" />
                   <div className="min-w-0">
                     <p className="text-[11px] font-bold truncate">
                       {hasName ? petInscriptionName.trim() : "Graba su nombre"}
@@ -1221,12 +1221,12 @@ export function MobileStep3AppShell({
                 onClick={() => setActiveSheet("details")}
                 className={`flex items-center justify-between gap-1.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
                   appliedCoupon && couponDiscountPen > 0
-                    ? "bg-emerald-50/70 border-[#174B3D]/40 text-[#174B3D]"
+                    ? "bg-emerald-50/70 border-primary/40 text-primary"
                     : "bg-cream-50/70 border-cream-200 text-stone-800"
                 }`}
               >
                 <div className="min-w-0 flex items-center gap-2">
-                  <Tag className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
+                  <Tag className="w-3.5 h-3.5 text-[#B87D14] shrink-0" />
                   <div className="min-w-0">
                     <p className="text-[11px] font-bold truncate">
                       {appliedCoupon && couponDiscountPen > 0
@@ -1252,15 +1252,15 @@ export function MobileStep3AppShell({
               onClick={onUploadNewPhotos}
               className="py-2.5 px-3 rounded-xl bg-white hover:bg-cream-50 border border-cream-200 text-stone-700 text-[11px] font-bold inline-flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
             >
-              <Upload className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
+              <Upload className="w-3.5 h-3.5 text-[#B87D14] shrink-0" />
               <span>Cambiar foto</span>
             </button>
             <button
               type="button"
               onClick={onTryAnotherStyle}
-              className="py-2.5 px-3 rounded-xl bg-white hover:bg-cream-50 border border-[#D9C7AE] text-[#174B3D] text-[11px] font-bold inline-flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+              className="py-2.5 px-3 rounded-xl bg-white hover:bg-cream-50 border border-[#D1DBD6] text-primary text-[11px] font-bold inline-flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
             >
-              <RefreshCw className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
+              <RefreshCw className="w-3.5 h-3.5 text-[#B87D14] shrink-0" />
               <span>Probar otro estilo</span>
             </button>
           </div>
@@ -1322,10 +1322,10 @@ export function MobileStep3AppShell({
           <button
             type="button"
             onClick={onOrderClick}
-            className="px-6 py-3.5 rounded-full bg-[#174B3D] hover:bg-[#123B30] active:scale-[0.98] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-card transition-all shrink-0 cursor-pointer"
+            className="px-6 py-3.5 rounded-full bg-primary hover:bg-primary-600 active:scale-[0.98] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-card transition-all shrink-0 cursor-pointer"
           >
             <span>{ctaLabel}</span>
-            <ArrowRight className="w-4 h-4 text-[#c6a26c] shrink-0" />
+            <ArrowRight className="w-4 h-4 text-[#D99B26] shrink-0" />
           </button>
         </div>
       </div>
@@ -1384,7 +1384,7 @@ export function MobileStep3AppShell({
                       }}
                       className={`w-full p-3.5 rounded-2xl border text-left transition-all flex items-center justify-between gap-3 ${
                         isSelected
-                          ? "border-[#174B3D] bg-[#174B3D]/5 ring-1 ring-[#174B3D]/25"
+                          ? "border-primary bg-primary/5 ring-1 ring-primary/25"
                           : "border-cream-200 bg-white"
                       }`}
                     >
@@ -1394,7 +1394,7 @@ export function MobileStep3AppShell({
                             {preset.tier}
                           </span>
                           {isSelected && (
-                            <span className="w-4 h-4 rounded-full bg-[#174B3D] text-white flex items-center justify-center">
+                            <span className="w-4 h-4 rounded-full bg-primary text-white flex items-center justify-center">
                               <Check className="w-2.5 h-2.5 stroke-[3]" />
                             </span>
                           )}
@@ -1409,7 +1409,7 @@ export function MobileStep3AppShell({
                         )}
                       </div>
                       <div className="text-right shrink-0">
-                        <p className="font-mono text-sm font-extrabold text-[#174B3D]">
+                        <p className="font-mono text-sm font-extrabold text-primary">
                           S/ {finalPrice.toFixed(2)}
                         </p>
                         {preset.compareAtPricePen &&
@@ -1462,7 +1462,7 @@ export function MobileStep3AppShell({
                       }}
                       className={`w-full p-3 rounded-2xl border text-left transition-all flex items-center gap-3 cursor-pointer ${
                         isSelected
-                          ? "border-[#174B3D] bg-[#174B3D]/5 ring-1 ring-[#174B3D]/25"
+                          ? "border-primary bg-primary/5 ring-1 ring-primary/25"
                           : "border-cream-200 bg-white"
                       }`}
                     >
@@ -1489,7 +1489,7 @@ export function MobileStep3AppShell({
                         <span
                           className="w-14 h-14 rounded-xl border border-stone-300 shrink-0 flex items-center justify-center"
                           style={{
-                            backgroundColor: frame.colorHex || "#174B3D",
+                            backgroundColor: frame.colorHex || "#174634",
                           }}
                         >
                           <Frame className="w-5 h-5 text-white/80" />
@@ -1500,7 +1500,7 @@ export function MobileStep3AppShell({
                           <span className="font-bold text-xs text-stone-900 truncate">
                             {frame.name}
                           </span>
-                          <span className="text-[11px] font-bold text-[#174B3D] shrink-0">
+                          <span className="text-[11px] font-bold text-primary shrink-0">
                             {frame.priceModifierPen === 0
                               ? "Incluido"
                               : `+ S/ ${frame.priceModifierPen.toFixed(2)}`}
@@ -1520,7 +1520,7 @@ export function MobileStep3AppShell({
                   <div className="p-3.5 rounded-2xl bg-cream-50 border border-cream-200 space-y-2.5">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
-                        <PenTool className="w-3.5 h-3.5 text-[#94713F]" />
+                        <PenTool className="w-3.5 h-3.5 text-[#B87D14]" />
                         Nombre en el lienzo (Gratis)
                       </span>
                       <button
@@ -1530,7 +1530,7 @@ export function MobileStep3AppShell({
                         }
                         className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-colors ${
                           includePetInscription
-                            ? "bg-[#174B3D] text-white"
+                            ? "bg-primary text-white"
                             : "bg-stone-200 text-stone-700"
                         }`}
                       >
@@ -1548,7 +1548,7 @@ export function MobileStep3AppShell({
                         }
                       }}
                       placeholder="Ej. CHOPP, Luna, Max..."
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-cream-300 text-sm text-stone-900 focus:border-[#174B3D] focus:outline-none"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-cream-300 text-sm text-stone-900 focus:border-primary focus:outline-none"
                     />
                     {onChangePetInscriptionColor && (
                       <PetInscriptionColorPicker
@@ -1565,7 +1565,7 @@ export function MobileStep3AppShell({
                   {SHOW_MOBILE_DEDICATION && (
                     <div className="p-3.5 rounded-2xl bg-cream-50 border border-cream-200 space-y-2">
                       <span className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
-                        <Gift className="w-3.5 h-3.5 text-[#94713F]" />
+                        <Gift className="w-3.5 h-3.5 text-[#B87D14]" />
                         Tarjeta de dedicatoria (Opcional · Gratis)
                       </span>
                       <textarea
@@ -1574,7 +1574,7 @@ export function MobileStep3AppShell({
                         value={dedicationNote}
                         onChange={(e) => onChangeDedicationNote(e.target.value)}
                         placeholder="Si es un regalo, escribe aquí un mensaje especial para incluirlo en una tarjeta impresa..."
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-cream-300 text-sm text-stone-900 focus:border-[#174B3D] focus:outline-none resize-none"
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-cream-300 text-sm text-stone-900 focus:border-primary focus:outline-none resize-none"
                       />
                     </div>
                   )}
@@ -1604,7 +1604,7 @@ export function MobileStep3AppShell({
 
                   <div className="p-3.5 rounded-2xl bg-cream-50 border border-cream-200 space-y-1.5 text-xs text-stone-700">
                     <p className="font-bold text-stone-900 flex items-center gap-1.5">
-                      <Truck className="w-4 h-4 text-[#174B3D]" />
+                      <Truck className="w-4 h-4 text-primary" />
                       Tiempos de Entrega
                     </p>
                     <p>
@@ -1647,7 +1647,7 @@ export function MobileStep3AppShell({
                         setActiveSheet(null);
                         onTryAnotherStyle();
                       }}
-                      className="py-2.5 px-3 rounded-xl bg-[#c6a26c]/20 border border-[#c6a26c]/40 text-[#174B3D] text-xs font-bold flex items-center justify-center gap-1.5"
+                      className="py-2.5 px-3 rounded-xl bg-[#D99B26]/20 border border-[#D99B26]/40 text-primary text-xs font-bold flex items-center justify-center gap-1.5"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
                       <span>Otro escenario</span>
@@ -1662,9 +1662,9 @@ export function MobileStep3AppShell({
               <button
                 type="button"
                 onClick={() => setActiveSheet(null)}
-                className="w-full py-3.5 rounded-full bg-[#174B3D] text-white text-sm font-bold flex items-center justify-center gap-2"
+                className="w-full py-3.5 rounded-full bg-primary text-white text-sm font-bold flex items-center justify-center gap-2"
               >
-                <Check className="w-4 h-4 text-[#c6a26c]" />
+                <Check className="w-4 h-4 text-[#D99B26]" />
                 <span>
                   {activeSheet === "size"
                     ? `Confirmar tamaño · ${shortSize}`
@@ -1710,7 +1710,7 @@ export function MobileStep3AppShell({
                   <h4 className="font-serif text-base font-bold text-stone-900 truncate">
                     {frame.name}
                   </h4>
-                  <p className="text-[11px] font-bold text-[#174B3D]">
+                  <p className="text-[11px] font-bold text-primary">
                     {frame.priceModifierPen === 0
                       ? "Incluido en el precio"
                       : `+ S/ ${frame.priceModifierPen.toFixed(2)}`}
@@ -1747,7 +1747,7 @@ export function MobileStep3AppShell({
                       }
                       className={`w-12 h-12 rounded-xl overflow-hidden border-2 shrink-0 transition-all ${
                         idx === activeIndex
-                          ? "border-[#174B3D] ring-2 ring-[#174B3D]/25"
+                          ? "border-primary ring-2 ring-primary/25"
                           : "border-cream-200 opacity-70"
                       }`}
                     >
@@ -1771,9 +1771,9 @@ export function MobileStep3AppShell({
                     onSelectFrame(frame);
                     setPreviewFrameModal(null);
                   }}
-                  className="w-full py-3 rounded-full bg-[#174B3D] text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                  className="w-full py-3 rounded-full bg-primary text-white text-xs font-bold flex items-center justify-center gap-1.5"
                 >
-                  <Check className="w-3.5 h-3.5 text-[#c6a26c]" />
+                  <Check className="w-3.5 h-3.5 text-[#D99B26]" />
                   <span>Elegir este marco</span>
                 </button>
               </div>
@@ -1798,7 +1798,7 @@ export function MobileStep3AppShell({
           {/* Barra superior */}
           <div className="px-4 py-3 flex items-center justify-between gap-2 border-b border-white/10 shrink-0">
             <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#c6a26c]">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#D99B26]">
                 {viewMode === "room"
                   ? `Vista en Sala · ${shortSize}`
                   : `Vista Detallada · ${shortSize}`}
@@ -1817,9 +1817,9 @@ export function MobileStep3AppShell({
                 className="px-2.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold inline-flex items-center gap-1"
               >
                 {mobileZoomScale > 1.05 ? (
-                  <ZoomOut className="w-3.5 h-3.5 text-[#c6a26c]" />
+                  <ZoomOut className="w-3.5 h-3.5 text-[#D99B26]" />
                 ) : (
-                  <ZoomIn className="w-3.5 h-3.5 text-[#c6a26c]" />
+                  <ZoomIn className="w-3.5 h-3.5 text-[#D99B26]" />
                 )}
                 <span>{mobileZoomScale === 1 ? "1x" : `${mobileZoomScale}x`}</span>
               </button>
@@ -1985,7 +1985,7 @@ export function MobileStep3AppShell({
                       onClick={() => onSelectPrintPreset(preset)}
                       className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 transition-all ${
                         isCurrent
-                          ? "bg-[#174B3D] text-white ring-1 ring-[#c6a26c]"
+                          ? "bg-primary text-white ring-1 ring-[#D99B26]"
                           : "bg-white/10 text-stone-300"
                       }`}
                     >
@@ -2005,7 +2005,7 @@ export function MobileStep3AppShell({
                     onClick={() => setMobileZoomScale(lvl)}
                     className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
                       Math.abs(mobileZoomScale - lvl) < 0.15
-                        ? "bg-[#c6a26c] text-stone-950"
+                        ? "bg-[#D99B26] text-stone-950"
                         : "bg-white/10 text-stone-300"
                     }`}
                   >

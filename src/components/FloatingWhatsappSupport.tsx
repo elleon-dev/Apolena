@@ -34,7 +34,7 @@ export default function FloatingWhatsappSupport({
     >
       <span
         aria-hidden="true"
-        className="pointer-events-none hidden lg:inline-flex items-center whitespace-nowrap absolute right-full mr-3 px-3 py-1.5 rounded-full bg-[#174B3D] text-[#FFFBF2] text-xs font-semibold shadow-md opacity-0 translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-150"
+        className="pointer-events-none hidden lg:inline-flex items-center whitespace-nowrap absolute right-full mr-3 px-3 py-1.5 rounded-full bg-primary text-white text-xs font-semibold shadow-md opacity-0 translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-150"
       >
         ¿Dudas? Escríbenos
       </span>

@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState, Suspense } from "react";
 import { createPortal } from "react-dom";
-import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -36,11 +37,12 @@ import {
 } from "@/lib/pricing-discounts";
 import { removeSavedCreation } from "@/lib/studio-drafts";
 import {
-  ArrowLeft,
   MapPin,
   CreditCard,
+  Check,
   CheckCircle2,
-  ArrowRight,
+  ChevronLeft,
+  Download,
   Loader2,
   AlertCircle,
   Lock,
@@ -49,14 +51,18 @@ import {
   Minus,
   Pencil,
   Plus,
+  Share2,
+  ShoppingBag,
   Trash2,
-  ChevronDown,
+  Truck,
 } from "lucide-react";
+import { PaymentBrandBadge } from "@/components/payments/PaymentBrandBadges";
 import type { OrderItemCustomizations, OrderRecord } from "@/lib/db-service";
 import { DeliveryMapPicker } from "@/components/DeliveryMapPicker";
 import { WhatsappAssistButton } from "@/components/WhatsappAssistButton";
 import { useCart } from "@/components/CartProvider";
 import {
+  clearKnownLeadCartId,
   collectKnownStudioJobIds,
   getKnownLeadCartId,
   getKnownLeadEmail,
@@ -71,6 +77,7 @@ import {
 } from "@/lib/lead-capture";
 import { upsertSavedCreation } from "@/lib/studio-drafts";
 import {
+  buildCartItemSignature,
   CART_MAX_ITEM_QUANTITY,
   getCartItemDisplayTitle,
   getCartItemEditHref,
@@ -194,7 +201,11 @@ function clearCouponFromStoredDraft(codeToClear?: string) {
 
 function CheckoutContent() {
   const router = useRouter();
+  const routeParams = useParams<{ cartId?: string }>();
+  const routeCartId =
+    typeof routeParams?.cartId === "string" ? routeParams.cartId.trim() : null;
   const searchParams = useSearchParams();
+  const [copiedCartLink, setCopiedCartLink] = useState(false);
   const {
     items: cartItems,
     coupon: cartCoupon,
@@ -356,7 +367,7 @@ function CheckoutContent() {
         }
       }
 
-      const recoverCartId = searchParams.get("recover");
+      const recoverCartId = routeCartId || searchParams.get("recover");
       if (recoverCartId) {
         fetch(`/api/lead-capture/recover?id=${encodeURIComponent(recoverCartId)}`, {
           cache: "no-store",
@@ -364,7 +375,7 @@ function CheckoutContent() {
           .then((r) => (r.ok ? r.json() : null))
           .then((rec) => {
             if (!rec) {
-              if (!hasValidDraft) router.replace("/");
+              setIsDraftReady(true);
               return;
             }
             // Si la orden ya fue confirmada (online o vía WhatsApp/Admin), redirigir directo al seguimiento
@@ -438,22 +449,27 @@ function CheckoutContent() {
             }
             const recoveredItems = Array.isArray(rec.items) ? rec.items : [];
             if (recoveredItems.length > 0) {
-              // Evitar duplicados si el navegador ya tenía ítems previos distintos
+              // Evitar duplicar cantidades al recargar `/cart/[cartId]` en el mismo dispositivo
+              const existingSignatures = new Set(
+                loadStoredCart().items.map((item) => item.signature),
+              );
               for (const it of recoveredItems) {
                 if (it?.generated_art_url && it?.customizations) {
-                  addCartItem(
-                    {
-                      product_id: it.product_id || DEFAULT_DRAFT.product_id,
-                      generation_job_id: it.generation_job_id ?? null,
-                      selected_variant_id: it.selected_variant_id ?? null,
-                      pet_photo_url: it.pet_photo_url ?? null,
-                      generated_art_url: it.generated_art_url,
-                      unit_price: Number(it.unit_price || 0),
-                      quantity: Math.max(1, Number(it.quantity || 1)),
-                      customizations: it.customizations,
-                    },
-                    { openDrawer: false },
-                  );
+                  const candidateInput = {
+                    product_id: it.product_id || DEFAULT_DRAFT.product_id,
+                    generation_job_id: it.generation_job_id ?? null,
+                    selected_variant_id: it.selected_variant_id ?? null,
+                    pet_photo_url: it.pet_photo_url ?? null,
+                    generated_art_url: it.generated_art_url,
+                    unit_price: Number(it.unit_price || 0),
+                    quantity: Math.max(1, Number(it.quantity || 1)),
+                    customizations: it.customizations,
+                  };
+                  const candidateSig = buildCartItemSignature(candidateInput);
+                  if (!existingSignatures.has(candidateSig)) {
+                    existingSignatures.add(candidateSig);
+                    addCartItem(candidateInput, { openDrawer: false });
+                  }
                   // Preservar también las creaciones generadas en "Mis creaciones" para que nunca se pierdan
                   const jobId =
                     typeof it.generation_job_id === "string" &&
@@ -526,24 +542,22 @@ function CheckoutContent() {
               setIsRestoredNotice(true);
             } else if (rec.lastJobId) {
               const targetStudio =
-                rec.lastProductType === "retrato_lapiz"
-                  ? `/products/retrato-a-lapiz?job=${encodeURIComponent(rec.lastJobId)}&step=2`
-                  : rec.lastProductType === "cuadros_duo"
-                    ? `/products/cuadros-duo?job=${encodeURIComponent(rec.lastJobId)}&step=3`
-                    : `/products/cuadros-personalizados?job=${encodeURIComponent(rec.lastJobId)}&step=3`;
+                rec.lastProductType === "fotolienzo"
+                  ? "/productos/fotolienzo?step=2"
+                  : `/personalizar/${encodeURIComponent(rec.lastJobId)}`;
               router.replace(targetStudio);
-            } else if (!hasValidDraft) {
-              router.replace("/");
+            } else {
+              setIsDraftReady(true);
             }
           })
           .catch(() => {
-            if (!hasValidDraft) router.replace("/");
+            setIsDraftReady(true);
           });
         if (!hasValidDraft) return;
       }
 
       if (!hasValidDraft) {
-        router.replace("/");
+        setIsDraftReady(true);
         return;
       }
 
@@ -782,13 +796,18 @@ function CheckoutContent() {
   // Captura silenciosa continua del carrito + dirección + GPS + cupón en Checkout (nunca se pierde el carrito)
   useEffect(() => {
     if (!isDraftReady || isRedirectingToSuccessRef.current) return;
+    const hasActiveItems =
+      cartItems.length > 0 || Boolean(draft.generated_art_url);
+    if (!hasActiveItems) return;
+
+    const delayMs = recoveryCartId ? 1100 : 250;
     const timer = window.setTimeout(() => {
       syncLeadActivity(buildCheckoutLeadPayload("checkout")).then((res) => {
         if (res.cartId) {
           setRecoveryCartId(res.cartId);
         }
       });
-    }, 1100);
+    }, delayMs);
     return () => window.clearTimeout(timer);
   }, [
     isDraftReady,
@@ -800,8 +819,69 @@ function CheckoutContent() {
     deliveryPin,
     cartItems,
     draft,
+    recoveryCartId,
     buildCheckoutLeadPayload,
   ]);
+
+  // Reflejar automáticamente el ID persistente del carrito en la URL (`/cart/[cartId]`)
+  // para que el usuario pueda guardar el enlace o compartirlo en cualquier dispositivo.
+  useEffect(() => {
+    if (typeof window === "undefined" || !isDraftReady) return;
+    const hasActiveItems =
+      cartItems.length > 0 || Boolean(draft.generated_art_url);
+
+    if (!hasActiveItems) {
+      if (!routeCartId && !searchParams.get("recover")) {
+        clearKnownLeadCartId();
+        if (recoveryCartId) setRecoveryCartId(null);
+        if (window.location.pathname.startsWith("/cart/")) {
+          window.history.replaceState({}, "", "/cart");
+        }
+      }
+      return;
+    }
+
+    if (!recoveryCartId) return;
+    const path = window.location.pathname;
+    if (path === "/cart" || path === "/cart/" || path.startsWith("/cart/")) {
+      const targetPath = `/cart/${encodeURIComponent(recoveryCartId)}`;
+      const currentParams = new URLSearchParams(window.location.search);
+      currentParams.delete("recover");
+      const qs = currentParams.toString();
+      const targetUrl = qs ? `${targetPath}?${qs}` : targetPath;
+      if (`${window.location.pathname}${window.location.search}` !== targetUrl) {
+        window.history.replaceState({}, "", targetUrl);
+      }
+    }
+  }, [
+    isDraftReady,
+    recoveryCartId,
+    cartItems.length,
+    draft.generated_art_url,
+    routeCartId,
+    searchParams,
+  ]);
+
+  const handleCopyShareableCartUrl = useCallback(async () => {
+    if (typeof window === "undefined" || !recoveryCartId) return;
+    const shareUrl = `${window.location.origin}/cart/${encodeURIComponent(recoveryCartId)}`;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = shareUrl;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      setCopiedCartLink(true);
+      window.setTimeout(() => setCopiedCartLink(false), 2200);
+    } catch {}
+  }, [recoveryCartId]);
 
   const handleOptionalSignIn = () => {
     const values = getValues();
@@ -855,23 +935,24 @@ function CheckoutContent() {
     }
   }, [isCartHydrated, cartCoupon, appliedCoupon]);
 
+  const [hasLegacyDraft, setHasLegacyDraft] = useState(false);
+
   useEffect(() => {
-    if (
-      !isCartHydrated ||
-      !isDraftReady ||
-      isSubmitting ||
-      isRedirectingToSuccessRef.current
-    ) {
-      return;
+    if (!isCartHydrated || !isDraftReady) return;
+    try {
+      setHasLegacyDraft(Boolean(localStorage.getItem("apolena_checkout_draft")));
+    } catch {
+      setHasLegacyDraft(false);
     }
-    if (cartItems.length === 0) {
-      try {
-        if (!localStorage.getItem("apolena_checkout_draft")) {
-          router.replace("/");
-        }
-      } catch {}
-    }
-  }, [isCartHydrated, isDraftReady, cartItems.length, isSubmitting, router]);
+  }, [isCartHydrated, isDraftReady, cartItems.length]);
+
+  const isCartEmpty =
+    isCartHydrated &&
+    isDraftReady &&
+    cartItems.length === 0 &&
+    !hasLegacyDraft &&
+    !isSubmitting &&
+    !isRedirectingToSuccessRef.current;
 
   const shippingCost =
     department.trim().toLowerCase() === "lima"
@@ -1739,7 +1820,7 @@ function CheckoutContent() {
   };
 
   const renderCartItemsList = () => (
-    <div className="space-y-3 max-h-[380px] overflow-y-auto pr-0.5">
+    <div className="space-y-3">
       {effectiveItems.map((item, idx) => {
         const isItemFotolienzo =
           item.customizations?.product_type === "fotolienzo";
@@ -1796,82 +1877,138 @@ function CheckoutContent() {
         );
         const showItemStrikethrough =
           itemGrossListTotal > itemLineTotal + 0.005;
+        const itemDiscountPct =
+          showItemStrikethrough && itemGrossListTotal > 0
+            ? Math.round(
+                ((itemGrossListTotal - itemLineTotal) / itemGrossListTotal) *
+                  100,
+              )
+            : 0;
         const canManageCartItem = cartItems.length > 0;
+        const frameNameLower = String(
+          item.customizations?.frame_name || "",
+        ).toLowerCase();
+        const miniFrameBorderClass = frameNameLower.includes("negro")
+          ? "border-[4px] border-[#18181B]"
+          : frameNameLower.includes("blanco")
+            ? "border-[4px] border-white ring-1 ring-stone-300"
+            : frameNameLower.includes("gold") ||
+                frameNameLower.includes("dorado")
+              ? "border-[4px] border-[#C99A3B]"
+              : frameNameLower.includes("natural") ||
+                  frameNameLower.includes("madera")
+                ? "border-[4px] border-[#B68D5B]"
+                : "";
         return (
           <div
             key={item.id}
-            className="flex items-start gap-3 p-3 rounded-2xl bg-cream-50 border border-cream-200"
+            className="bg-white rounded-xl border border-stone-200/80 overflow-hidden flex items-stretch shadow-[0_1px_4px_-2px_rgba(17,24,22,0.06)]"
           >
-            <img
-              src={item.generated_art_url}
-              alt={getCartItemDisplayTitle(item)}
-              className="w-16 h-20 rounded-xl object-cover border border-cream-200 flex-shrink-0"
-            />
-            <div className="text-xs space-y-1 min-w-0 flex-1">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-terracotta-600 block truncate">
+            {/* Miniatura amplia sobre recuadro gris claro estilo Frame & Tail */}
+            <div className="relative w-[124px] sm:w-[142px] min-h-[132px] bg-[#F4F5F4] p-1.5 sm:p-2 flex items-center justify-center shrink-0">
+              <img
+                src={item.generated_art_url}
+                alt={getCartItemDisplayTitle(item)}
+                className={`w-[104px] h-[118px] sm:w-[118px] sm:h-[128px] object-cover rounded-[2px] shadow-[0_4px_12px_rgba(17,24,22,0.16)] ${miniFrameBorderClass}`}
+              />
+              {itemDiscountPct > 0 && (
+                <span className="absolute top-2.5 left-0 bg-primary-600 text-white text-[10px] font-semibold px-2 py-0.5 rounded-r-md leading-tight shadow-xs">
+                  {itemDiscountPct}% de descuento
+                </span>
+              )}
+            </div>
+
+            <div className="min-w-0 flex-1 px-4 py-3 flex flex-col justify-between gap-2">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 space-y-0.5">
+                  <h3 className="text-sm font-bold text-[#111816] leading-snug truncate">
                     {isItemFotolienzo
-                      ? "Fotolienzo"
-                      : item.customizations?.theme_name || "Estilo Personalizado"}
-                  </span>
-                  <p className="text-[11px] font-semibold text-stone-900 leading-snug truncate">
-                    {item.customizations?.size_label}
+                      ? "Fotolienzo Personalizado"
+                      : `Lienzo · ${item.customizations?.theme_name || "Retrato Personalizado"}`}
+                  </h3>
+                  <p className="text-xs text-stone-600 truncate">
+                    {item.customizations?.cm_dimensions ||
+                      item.customizations?.size_label}{" "}
+                    ·{" "}
+                    {item.customizations?.frame_name ||
+                      "Sin marco"}
+                  </p>
+                  <p className="inline-flex items-center gap-1.5 text-[11px] text-stone-500">
+                    <Download className="w-3 h-3 text-primary shrink-0" />
+                    <span>Descarga digital HD incluida</span>
                   </p>
                 </div>
-                {canManageCartItem && (
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => router.push(getCartItemEditHref(item))}
-                      aria-label="Editar producto"
-                      title="Editar medida, marco o nombre"
-                      className="p-1 rounded-lg text-stone-400 hover:text-[#174B3D] hover:bg-[#174B3D]/10 transition-colors cursor-pointer"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    {effectiveItems.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => removeCartItem(item.id)}
-                        aria-label="Quitar producto"
-                        title="Eliminar del carrito"
-                        className="p-1 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                )}
+
+                <div className="flex items-baseline gap-1.5 shrink-0 tabular-nums">
+                  <span className="text-sm font-bold text-[#111816]">
+                    S/ {itemLineTotal.toFixed(2)}
+                  </span>
+                  {showItemStrikethrough && (
+                    <span className="text-xs text-stone-400 line-through">
+                      S/ {itemGrossListTotal.toFixed(2)}
+                    </span>
+                  )}
+                </div>
               </div>
 
-              <p className="text-[11px] text-stone-600 truncate">
-                {item.customizations?.frame_name ||
-                  "Lienzo de tela canvas en bastidor"}
-              </p>
-
-              {item.customizations?.pet_inscription?.enabled &&
-                item.customizations.pet_inscription.pet_name && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-50 text-amber-900 border border-amber-200 text-[10px] font-medium">
-                    <PenTool className="w-2.5 h-2.5 text-[#c6a26c]" />
-                    <span>
-                      Nombre:{" "}
-                      <strong className="font-brush text-stone-950 font-bold text-xs tracking-wide">
-                        &ldquo;{item.customizations.pet_inscription.pet_name}&rdquo;
-                      </strong>
+              {(item.customizations?.pet_inscription?.enabled &&
+                item.customizations.pet_inscription.pet_name) ||
+              item.customizations?.dedication_note ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {item.customizations?.pet_inscription?.enabled &&
+                    item.customizations.pet_inscription.pet_name && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F6F8F7] text-[#111816] border border-stone-200 text-[11px] font-medium">
+                        <PenTool className="w-2.5 h-2.5 text-[#D99B26]" />
+                        <span>
+                          Nombre:{" "}
+                          <strong className="font-semibold">
+                            &ldquo;{item.customizations.pet_inscription.pet_name}&rdquo;
+                          </strong>
+                        </span>
+                      </span>
+                    )}
+                  {item.customizations?.dedication_note && (
+                    <span className="text-[11px] text-stone-500 italic truncate max-w-full">
+                      &ldquo;{item.customizations.dedication_note}&rdquo;
                     </span>
-                  </span>
-                )}
+                  )}
+                </div>
+              ) : null}
 
-              {item.customizations?.dedication_note && (
-                <p className="text-[10px] text-stone-600 italic truncate">
-                  Dedicatoria: &ldquo;{item.customizations.dedication_note}&rdquo;
-                </p>
-              )}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100">
+                <div className="flex items-center gap-3 text-xs">
+                  {canManageCartItem && (
+                    <button
+                      type="button"
+                      onClick={() => removeCartItem(item.id)}
+                      className="inline-flex items-center gap-1 text-stone-500 hover:text-rose-600 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Eliminar</span>
+                    </button>
+                  )}
+                  {canManageCartItem && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!isItemFotolienzo && item.generation_job_id) {
+                          router.push(
+                            `/personalizar/${encodeURIComponent(item.generation_job_id)}`,
+                          );
+                        } else {
+                          router.push(getCartItemEditHref(item));
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 text-stone-500 hover:text-[#111816] transition-colors cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>Editar</span>
+                    </button>
+                  )}
+                </div>
 
-              <div className="flex items-center justify-between gap-2 pt-1.5 mt-1 border-t border-cream-200/80">
                 {canManageCartItem ? (
-                  <div className="inline-flex items-center gap-1 rounded-full border border-cream-200 bg-white px-1 py-0.5">
+                  <div className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-[#F6F8F7] px-1 py-0.5">
                     <button
                       type="button"
                       disabled={item.quantity <= 1}
@@ -1879,11 +2016,11 @@ function CheckoutContent() {
                         updateCartQuantity(item.id, item.quantity - 1)
                       }
                       aria-label="Disminuir cantidad"
-                      className="w-5 h-5 rounded-full hover:bg-cream-50 text-stone-700 disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                      className="w-5 h-5 rounded-full hover:bg-white text-stone-700 disabled:opacity-40 flex items-center justify-center cursor-pointer transition-colors"
                     >
                       <Minus className="w-3 h-3" />
                     </button>
-                    <span className="w-5 text-center text-[11px] font-bold text-stone-900">
+                    <span className="w-5 text-center text-xs font-bold text-[#111816] tabular-nums">
                       {item.quantity}
                     </span>
                     <button
@@ -1893,26 +2030,16 @@ function CheckoutContent() {
                         updateCartQuantity(item.id, item.quantity + 1)
                       }
                       aria-label="Aumentar cantidad"
-                      className="w-5 h-5 rounded-full hover:bg-cream-50 text-stone-700 disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                      className="w-5 h-5 rounded-full hover:bg-white text-stone-700 disabled:opacity-40 flex items-center justify-center cursor-pointer transition-colors"
                     >
                       <Plus className="w-3 h-3" />
                     </button>
                   </div>
                 ) : (
-                  <span className="text-[11px] text-stone-500">
+                  <span className="text-xs text-stone-500">
                     Cantidad: {item.quantity}
                   </span>
                 )}
-                <div className="text-right">
-                  {showItemStrikethrough && (
-                    <span className="block text-[10px] text-stone-400 line-through leading-none mb-0.5">
-                      S/ {itemGrossListTotal.toFixed(2)}
-                    </span>
-                  )}
-                  <span className="font-bold text-[#174B3D] text-xs">
-                    S/ {itemLineTotal.toFixed(2)}
-                  </span>
-                </div>
               </div>
             </div>
           </div>
@@ -1921,130 +2048,190 @@ function CheckoutContent() {
     </div>
   );
 
+  const totalCombinedSavings = Number(
+    (activeCatalogPromoSavings + discountAmount).toFixed(2),
+  );
+  const isLimaShipping = department.trim().toLowerCase() === "lima";
+
+  const handleBackToPreviewFromCheckout = () => {
+    const primary = effectiveItems[0];
+    const prodType = primary?.customizations?.product_type;
+    if (prodType === "fotolienzo") {
+      router.push("/productos/fotolienzo?step=2");
+      return;
+    }
+    if (primary?.generation_job_id) {
+      router.push(`/preview/${encodeURIComponent(primary.generation_job_id)}`);
+      return;
+    }
+    router.push("/productos");
+  };
+
+  const handleBackFromCheckout = () => {
+    const primary = effectiveItems[0];
+    const prodType = primary?.customizations?.product_type;
+    if (prodType === "fotolienzo") {
+      router.push("/productos/fotolienzo?step=2");
+      return;
+    }
+    if (primary?.generation_job_id) {
+      router.push(
+        `/personalizar/${encodeURIComponent(primary.generation_job_id)}`,
+      );
+      return;
+    }
+    const themeSlug = primary?.customizations?.theme_id;
+    if (themeSlug && themeSlug !== "custom") {
+      router.push(`/producto/${encodeURIComponent(themeSlug)}`);
+      return;
+    }
+    router.push("/productos");
+  };
+
   return (
-    <div className="min-h-screen flex flex-col bg-cream-50 text-stone-900">
+    <div className="min-h-screen flex flex-col bg-[#F2F4F3] text-[#111816]">
       <Header />
 
-      <main className="flex-1 max-w-6xl mx-auto px-4 sm:px-8 py-5 sm:py-10 w-full">
+      {/* Barra superior blanca con Stepper unificado: ✓ Crear — ✓ Personalizar — ③ Pedido */}
+      <div className="w-full bg-white border-b border-stone-200/80">
+        <div className="max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-8 py-2.5 sm:py-3">
+          <div className="relative flex items-center justify-between gap-3 min-h-[38px]">
+            <button
+              type="button"
+              onClick={handleBackFromCheckout}
+              aria-label="Volver al paso anterior"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+
+            <nav
+              aria-label="Progreso del pedido"
+              className="flex items-center gap-2 sm:gap-4 text-xs sm:text-sm"
+            >
+              <button
+                type="button"
+                onClick={handleBackToPreviewFromCheckout}
+                className="inline-flex items-center gap-1.5 font-semibold text-primary hover:text-primary-600 transition-colors cursor-pointer"
+              >
+                <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-primary text-white flex items-center justify-center">
+                  <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5 stroke-[3]" />
+                </span>
+                <span>Crear</span>
+              </button>
+
+              <span className="w-5 sm:w-12 h-px bg-stone-200" aria-hidden="true" />
+
+              <button
+                type="button"
+                onClick={handleBackFromCheckout}
+                className="inline-flex items-center gap-1.5 font-semibold text-primary hover:text-primary-600 transition-colors cursor-pointer"
+              >
+                <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-primary text-white flex items-center justify-center">
+                  <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5 stroke-[3]" />
+                </span>
+                <span>Personalizar</span>
+              </button>
+
+              <span className="w-5 sm:w-12 h-px bg-stone-200" aria-hidden="true" />
+
+              <span className="inline-flex items-center gap-1.5 font-bold text-[#111816]">
+                <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[#111816] text-white text-[11px] sm:text-xs font-bold flex items-center justify-center">
+                  3
+                </span>
+                <span>Pedido</span>
+              </span>
+            </nav>
+
+            <div className="hidden md:flex items-center justify-end shrink-0 min-w-[140px]">
+              {currentUser ? (
+                <div className="flex items-center gap-2 text-xs text-stone-600 min-w-0">
+                  <span className="truncate max-w-[130px] font-medium text-[#111816]">
+                    {currentUser.name || currentUser.email}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleSwitchAccount}
+                    className="text-stone-500 hover:text-[#111816] underline shrink-0 cursor-pointer"
+                  >
+                    Cambiar
+                  </button>
+                </div>
+              ) : !isLoadingUser ? (
+                <button
+                  type="button"
+                  onClick={handleOptionalSignIn}
+                  className="text-xs text-primary hover:underline font-semibold cursor-pointer whitespace-nowrap"
+                >
+                  Iniciar sesión
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <main className="flex-1 max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 w-full">
         {!isDraftReady ? (
           <div className="min-h-[50vh] flex items-center justify-center text-xs text-stone-500">
-            <Loader2 className="w-4 h-4 animate-spin mr-2 text-[#174B3D]" />
-            <span>Cargando checkout...</span>
+            <Loader2 className="w-4 h-4 animate-spin mr-2 text-primary" />
+            <span>Cargando tu pedido...</span>
+          </div>
+        ) : isCartEmpty ? (
+          <div className="max-w-md mx-auto my-12 bg-white border border-stone-200/80 rounded-2xl p-8 text-center shadow-[0_2px_12px_-6px_rgba(17,24,22,0.08)] space-y-5">
+            <span className="w-14 h-14 rounded-full bg-[#F2F4F3] text-[#111816] flex items-center justify-center mx-auto">
+              <ShoppingBag className="w-6 h-6" />
+            </span>
+            <div className="space-y-1.5">
+              <h1 className="font-serif text-2xl font-bold text-[#111816]">
+                Tu carrito está vacío
+              </h1>
+              <p className="text-sm text-stone-500 leading-relaxed">
+                Sube una foto de tu mascota o explora nuestros estilos para crear tu vista previa gratuita.
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
+              <Link
+                href="/productos"
+                className="w-full sm:w-auto px-6 py-3 rounded-full bg-[#111816] hover:bg-primary text-white text-sm font-semibold transition-colors"
+              >
+                Explorar cuadros
+              </Link>
+              <Link
+                href="/"
+                className="w-full sm:w-auto px-6 py-3 rounded-full border border-stone-300 bg-white hover:bg-stone-50 text-[#111816] text-sm font-semibold transition-colors"
+              >
+                Subir foto en inicio
+              </Link>
+            </div>
           </div>
         ) : (
           /* ===================================================================== */
-          /* FORMULARIO DE CHECKOUT: DELIVERY + PAGO 100% ONLINE MULTIPROVEEDOR    */
+          /* CHECKOUT LIMPIO EN 2 COLUMNAS (60/40): CARRITO + DELIVERY + CULQI     */
           /* ===================================================================== */
           <form
             noValidate
             onSubmit={handleSubmit(onValidOrderSubmit, onInvalidOrderSubmit)}
-            className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start"
+            className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.42fr)_minmax(0,1fr)] gap-6 lg:gap-8 items-start"
           >
-            {/* Left 7 Columns: Contact, Delivery Location & Payment Method */}
-            <div className="lg:col-span-7 space-y-4 sm:space-y-5">
-              <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    router.push(
-                      draft.customizations?.product_type === "fotolienzo"
-                        ? "/products/fotolienzo?step=2"
-                        : draft.customizations?.product_type === "retrato_lapiz"
-                          ? "/products/retrato-a-lapiz?step=2"
-                          : draft.customizations?.product_type === "cuadros_duo"
-                            ? "/products/cuadros-duo?step=3"
-                            : "/products/cuadros-personalizados?step=3",
-                    )
-                  }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-cream-200 text-stone-700 hover:text-stone-900 text-xs font-medium transition-colors shadow-2xs cursor-pointer"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Volver</span>
-                </button>
-
-                {currentUser ? (
-                  <div className="flex items-center gap-2 text-[11px] text-stone-600 min-w-0">
-                    <span className="truncate font-medium text-stone-800">
-                      {currentUser.name || currentUser.email}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleSwitchAccount}
-                      className="text-stone-500 hover:text-stone-900 underline shrink-0 cursor-pointer"
-                    >
-                      Cambiar
-                    </button>
-                  </div>
-                ) : !isLoadingUser ? (
+            {/* Columna Izquierda (~60%): Tu Carrito + Datos de entrega + Pago */}
+            <div className="space-y-4 sm:space-y-5 min-w-0">
+              {/* Acceso rápido de cuenta en móvil */}
+              {!isLoadingUser && !currentUser && (
+                <div className="md:hidden flex items-center justify-between gap-2 bg-white border border-stone-200/80 rounded-2xl px-4 py-2.5 text-xs">
+                  <span className="text-stone-600">Compra rápida como invitado</span>
                   <button
                     type="button"
                     onClick={handleOptionalSignIn}
-                    className="text-xs text-[#174B3D] hover:underline font-semibold cursor-pointer"
+                    className="text-primary font-semibold underline underline-offset-2 cursor-pointer"
                   >
-                    ¿Ya tienes cuenta? Iniciar sesión
+                    Iniciar sesión
                   </button>
-                ) : null}
-              </div>
-
-              <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-stone-900">
-                Finalizar compra
-              </h1>
-
-              {/* Acordeón de Resumen compacto en Mobile (patrón Shopify: visibilidad instantánea del pedido y total) */}
-              <div className="lg:hidden bg-white border border-cream-200 rounded-2xl shadow-soft overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setIsMobileSummaryOpen((prev) => !prev)}
-                  aria-expanded={isMobileSummaryOpen}
-                  className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <img
-                      src={effectiveItems[0]?.generated_art_url}
-                      alt={getCartItemDisplayTitle(effectiveItems[0])}
-                      className="w-10 h-12 rounded-lg object-cover border border-cream-200 shrink-0"
-                    />
-                    <div className="min-w-0">
-                      <span className="text-xs font-bold text-stone-900 flex items-center gap-1">
-                        <span>
-                          {isMobileSummaryOpen
-                            ? "Ocultar resumen"
-                            : `Ver resumen (${totalItemCount})`}
-                        </span>
-                        <ChevronDown
-                          className={`w-3.5 h-3.5 text-stone-500 transition-transform ${
-                            isMobileSummaryOpen ? "rotate-180" : ""
-                          }`}
-                        />
-                      </span>
-                      <span className="text-[11px] text-stone-500 block truncate">
-                        {isMultiItemCart
-                          ? `${totalItemCount} productos · Envío único`
-                          : effectiveItems[0]?.customizations?.size_label ||
-                            getCartItemDisplayTitle(effectiveItems[0])}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    {grossListSubtotal > totalAmount + 0.005 && (
-                      <span className="block text-[10px] text-stone-400 line-through leading-none">
-                        S/ {(grossListSubtotal + shippingCost).toFixed(2)}
-                      </span>
-                    )}
-                    <span className="text-base font-extrabold text-[#174B3D]">
-                      S/ {totalAmount.toFixed(2)}
-                    </span>
-                  </div>
-                </button>
-                {isMobileSummaryOpen && (
-                  <div className="px-3.5 pb-3.5 pt-2 border-t border-cream-200 space-y-2.5">
-                    {renderCartItemsList()}
-                  </div>
-                )}
-              </div>
+                </div>
+              )}
 
               {error && (
-                <div className="p-3.5 rounded-2xl bg-terracotta-50 border border-terracotta-100 text-terracotta-700 text-xs flex items-center gap-2.5">
+                <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-center gap-2.5">
                   <AlertCircle className="w-4 h-4 flex-shrink-0" />
                   <span>{error}</span>
                 </div>
@@ -2052,10 +2239,10 @@ function CheckoutContent() {
 
               {/* RETRY NOTICE BANNER */}
               {isRetryNotice && (
-                <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-xs flex items-center gap-2.5 shadow-2xs">
+                <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-xs flex items-center gap-2.5">
                   <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
                   <div>
-                    <p className="font-bold text-stone-900">
+                    <p className="font-bold text-[#111816]">
                       Tus datos siguen intactos para reintentar el pago
                     </p>
                     <p className="text-stone-700 mt-0.5">
@@ -2067,24 +2254,72 @@ function CheckoutContent() {
 
               {/* RESTORED NOTICE BANNER */}
               {isRestoredNotice && currentUser && (
-                <div className="p-3.5 rounded-2xl bg-sage-50 border border-sage-200 text-sage-900 text-xs flex items-center gap-2.5 shadow-2xs">
-                  <CheckCircle2 className="w-4 h-4 text-sage-600 shrink-0" />
+                <div className="p-3.5 rounded-2xl bg-[#ECF7F2] border border-primary/25 text-primary-600 text-xs flex items-center gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
                   <span>
                     <strong>Sesión iniciada.</strong> Tus datos fueron restaurados para finalizar tu pedido.
                   </span>
                 </div>
               )}
 
-              {/* STEP 1: DATOS DE CONTACTO Y DELIVERY */}
-              <div className="bg-white border border-cream-200 rounded-3xl p-4 sm:p-6 shadow-soft space-y-3.5">
-                <div className="flex items-center gap-2 pb-2.5 border-b border-cream-200">
-                  <MapPin className="w-4 h-4 text-terracotta-500" />
-                  <h2 className="font-serif text-base sm:text-lg font-semibold text-stone-900">
-                    1. Datos de entrega
-                  </h2>
+              {/* BLOQUE A: TU CARRITO (ESTILO FRAME & TAIL) */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <h1 className="font-sans text-base sm:text-[17px] font-bold text-[#111816]">
+                      Tu carrito ({totalItemCount})
+                    </h1>
+                    {isMultiItemCart && (
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-primary/10 text-primary">
+                        Envío único consolidado
+                      </span>
+                    )}
+                  </div>
+
+                  {recoveryCartId && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyShareableCartUrl()}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-stone-200/90 bg-white hover:bg-stone-50 px-3 py-1 text-xs font-semibold text-[#111816] transition-colors cursor-pointer"
+                    >
+                      {copiedCartLink ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-primary" />
+                          <span className="text-primary">Enlace copiado</span>
+                        </>
+                      ) : (
+                        <>
+                          <Share2 className="w-3.5 h-3.5 text-stone-500" />
+                          <span>Compartir carrito</span>
+                        </>
+                      )}
+                    </button>
+                  )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+                {renderCartItemsList()}
+              </div>
+
+              {/* BLOQUE B: DATOS DE CONTACTO Y ENTREGA */}
+              <div className="bg-white border border-stone-200/80 rounded-xl p-4 sm:p-5 shadow-[0_1px_6px_-3px_rgba(17,24,22,0.06)] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-stone-100">
+                  <div className="flex items-center gap-2">
+                    <MapPin className="w-4 h-4 text-primary" />
+                    <h2 className="font-sans text-[15px] font-bold text-[#111816]">
+                      Datos de entrega
+                    </h2>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#F2F8F5] text-primary text-[11px] font-semibold">
+                    <Truck className="w-3.5 h-3.5" />
+                    <span>
+                      {isLimaShipping
+                        ? "Lima · Delivery Gratis (3–5 días)"
+                        : `Provincias · S/ ${shippingCost.toFixed(2)} (5–7 días)`}
+                    </span>
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <FormInput
                     label="Nombre completo"
                     required
@@ -2145,7 +2380,7 @@ function CheckoutContent() {
                   </div>
 
                   {/* GEOLOCALIZACIÓN / MAPA COLAPSABLE EN MOBILE */}
-                  <div className="sm:col-span-2 pt-2 border-t border-cream-200">
+                  <div className="sm:col-span-2 pt-2 border-t border-stone-100">
                     <DeliveryMapPicker
                       address={address}
                       district={district}
@@ -2235,7 +2470,7 @@ function CheckoutContent() {
                       <button
                         type="button"
                         onClick={() => setShowReferenceField(true)}
-                        className="text-[11px] font-semibold text-[#174B3D] hover:underline cursor-pointer"
+                        className="text-xs font-semibold text-primary hover:underline cursor-pointer"
                       >
                         + Agregar referencia de entrega (opcional)
                       </button>
@@ -2244,62 +2479,29 @@ function CheckoutContent() {
                 </div>
               </div>
 
-              {/* STEP 2: PAGO */}
-              <div className="bg-white border border-cream-200 rounded-3xl p-4 sm:p-6 shadow-soft space-y-4">
-                <div className="flex items-center justify-between pb-2.5 border-b border-cream-200">
+              {/* BLOQUE C: MÉTODO DE PAGO (CULQI / CORTESÍA) */}
+              <div className="bg-white border border-stone-200/80 rounded-xl p-4 sm:p-5 shadow-[0_1px_6px_-3px_rgba(17,24,22,0.06)] space-y-3">
+                <div className="flex items-center justify-between pb-2.5 border-b border-stone-100">
                   <div className="flex items-center gap-2">
-                    <CreditCard className="w-4 h-4 text-terracotta-500" />
-                    <h2 className="font-serif text-base sm:text-lg font-semibold text-stone-900">
-                      {isCourtesyOrder ? "2. Pedido sin costo" : "2. Pago"}
+                    <CreditCard className="w-4 h-4 text-primary" />
+                    <h2 className="font-sans text-[15px] font-bold text-[#111816]">
+                      {isCourtesyOrder ? "Pedido sin costo" : "Método de pago"}
                     </h2>
                   </div>
-                  <span className="text-xs font-bold text-[#174B3D]">
+                  <span className="text-xs font-bold text-primary tabular-nums">
                     S/ {totalAmount.toFixed(2)}
                   </span>
                 </div>
 
-                {/* Cupón visible antes de los métodos de pago en Mobile para ocultar el voucher al instante al aplicar 100% */}
-                <div className="lg:hidden">
-                  <CouponInputBox
-                    subtotal={discountResolution.validationSubtotalForCoupon}
-                    discountItems={discountItemsInput}
-                    totalUnits={totalItemCount}
-                    appliedCoupon={
-                      effectiveAppliedCoupon
-                        ? { ...effectiveAppliedCoupon, discountAmount }
-                        : null
-                    }
-                    onApply={(coupon) => {
-                      setCouponRemovedNotice(null);
-                      setAppliedCoupon(coupon);
-                      setCartCoupon(coupon);
-                    }}
-                    onRemove={() => {
-                      setAppliedCoupon(null);
-                      setCartCoupon(null);
-                    }}
-                    compact
-                    nonStackablePromoSavings={
-                      discountResolution.nonStackablePromoSavings
-                    }
-                    nonStackablePromoLabel={catalogDiscountLabel}
-                    replacedPromoExtraSavings={
-                      couponReplacedPromo
-                        ? discountResolution.extraSavingsOverPromo
-                        : 0
-                    }
-                  />
-                </div>
-
                 {isCourtesyOrder ? (
-                  <div className="p-5 rounded-2xl bg-emerald-50/80 border border-emerald-200 flex items-start gap-3.5 text-xs">
-                    <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+                  <div className="p-4 rounded-2xl bg-[#ECF7F2] border border-primary/25 flex items-start gap-3 text-xs">
+                    <CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" />
                     <div className="space-y-1">
-                      <p className="font-bold text-emerald-950 text-sm">
+                      <p className="font-bold text-primary-600 text-sm">
                         Tu cupón {effectiveAppliedCoupon?.code} cubre el 100% de esta
                         orden
                       </p>
-                      <p className="text-emerald-900/90 leading-relaxed">
+                      <p className="text-primary-600/90 leading-relaxed">
                         El total a pagar es <strong>S/ 0.00</strong>. No
                         necesitas realizar ningún cobro en línea; tu orden se
                         verificará automáticamente al confirmar.
@@ -2319,182 +2521,208 @@ function CheckoutContent() {
               </div>
             </div>
 
-            {/* Right 5 Columns (Desktop: Resumen + Total + CTA | Mobile: Total + CTA sin repetir tarjetas) */}
-            <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-28">
-              <div className="bg-white border border-cream-200 rounded-3xl p-4 sm:p-6 shadow-soft space-y-4">
-                <div className="hidden lg:flex items-center justify-between gap-2">
-                  <h3 className="font-serif text-xl font-semibold text-stone-900">
-                    {isMultiItemCart
-                      ? `Resumen (${totalItemCount})`
-                      : "Resumen de tu pedido"}
-                  </h3>
-                  {isMultiItemCart && (
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#174B3D]/10 text-[#174B3D] border border-[#174B3D]/20">
-                      Envío único
-                    </span>
-                  )}
-                </div>
+            {/* Columna Derecha (~40%): Resumen del pedido estilo Frame & Tail */}
+            <div className="space-y-3 lg:sticky lg:top-20 min-w-0">
+              <div className="space-y-2.5">
+                <h2 className="font-sans text-[15px] sm:text-base font-bold text-[#111816]">
+                  Resumen del pedido
+                </h2>
 
-                <div className="hidden lg:block">{renderCartItemsList()}</div>
-
-                {/* Financial Breakdown */}
-                <div className="space-y-2 text-xs lg:pt-2 lg:border-t lg:border-cream-200">
-                  <div className="flex justify-between text-stone-600">
-                    <span>
-                      {activeCatalogPromoSavings > 0
-                        ? isMultiItemCart
-                          ? `Precio lista (${totalItemCount})`
-                          : "Precio lista"
-                        : isMultiItemCart
-                          ? `Subtotal (${totalItemCount})`
-                          : "Subtotal"}
-                    </span>
-                    <span className="font-medium text-stone-900">
-                      S/ {grossListSubtotal.toFixed(2)}
-                    </span>
-                  </div>
-                  {activeCatalogPromoSavings > 0 && (
-                    <div className="flex justify-between text-xs font-semibold text-emerald-700">
-                      <span>{activePromoSummaryLabel}</span>
-                      <span>- S/ {activeCatalogPromoSavings.toFixed(2)}</span>
-                    </div>
-                  )}
-                  {effectiveAppliedCoupon && discountAmount > 0 && (
-                    <div className="flex justify-between text-xs font-semibold text-emerald-700">
-                      <span>
-                        Cupón{" "}
-                        <span className="font-mono">
-                          {effectiveAppliedCoupon.code}
+                <div className="bg-white border border-stone-200/80 rounded-xl p-4 sm:p-5 shadow-[0_1px_8px_-3px_rgba(17,24,22,0.08)] space-y-3.5">
+                  {/* Franja de ahorro estilo Frame & Tail */}
+                  {totalCombinedSavings > 0 && (
+                    <div className="rounded-xl bg-[#ECF7F2] border border-primary/20 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="px-2 py-0.5 rounded bg-primary-600 text-white text-[10px] font-bold uppercase tracking-wider shrink-0">
+                          Ahorro
                         </span>
-                      </span>
-                      <span>- S/ {discountAmount.toFixed(2)}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between items-baseline text-stone-600">
-                    <span>
-                      Delivery ({department || "Lima"}) ·{" "}
-                      <span className="text-[10px] text-stone-500">
-                        {department.trim().toLowerCase() === "lima"
-                          ? "3 a 5 días hábiles"
-                          : "5 a 7 días hábiles"}
-                      </span>
-                    </span>
-                    <span className="font-medium text-stone-900 shrink-0 ml-2">
-                      {shippingCost === 0
-                        ? "Gratis"
-                        : `S/ ${shippingCost.toFixed(2)}`}
-                    </span>
-                  </div>
-
-                  <div className="hidden lg:block pt-2">
-                    <CouponInputBox
-                      subtotal={discountResolution.validationSubtotalForCoupon}
-                      discountItems={discountItemsInput}
-                      totalUnits={totalItemCount}
-                      appliedCoupon={
-                        effectiveAppliedCoupon
-                          ? { ...effectiveAppliedCoupon, discountAmount }
-                          : null
-                      }
-                      onApply={(coupon) => {
-                        setCouponRemovedNotice(null);
-                        setAppliedCoupon(coupon);
-                        setCartCoupon(coupon);
-                      }}
-                      onRemove={() => {
-                        setAppliedCoupon(null);
-                        setCartCoupon(null);
-                      }}
-                      compact
-                      nonStackablePromoSavings={
-                        discountResolution.nonStackablePromoSavings
-                      }
-                      nonStackablePromoLabel={catalogDiscountLabel}
-                      replacedPromoExtraSavings={
-                        couponReplacedPromo
-                          ? discountResolution.extraSavingsOverPromo
-                          : 0
-                      }
-                    />
-                  </div>
-
-                  {/* Único Total Destacado (cero duplicación) */}
-                  <div className="flex items-baseline justify-between pt-3 mt-1 border-t border-cream-200">
-                    <div>
-                      <span className="text-sm font-bold text-stone-900 block">
-                        Total a pagar
-                      </span>
-                      <span className="text-[10px] text-stone-500">
-                        {isCourtesyOrder
-                          ? "Cubierto 100% por cupón"
-                          : "Pago único · sin cobros contraentrega"}
+                        <span className="font-semibold text-primary-600 truncate">
+                          Estás ahorrando S/ {totalCombinedSavings.toFixed(2)}
+                        </span>
+                      </div>
+                      <span className="font-bold text-primary shrink-0">
+                        {effectiveAppliedCoupon?.code || "PROMO"} ✓
                       </span>
                     </div>
-                    <span className="text-xl font-extrabold text-[#174B3D]">
-                      S/ {totalAmount.toFixed(2)}
-                    </span>
-                  </div>
-                </div>
-
-                {couponRemovedNotice && (
-                  <div
-                    role="status"
-                    className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2"
-                  >
-                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                    <span>{couponRemovedNotice}</span>
-                  </div>
-                )}
-
-                {error && (
-                  <div
-                    id="checkout-submit-error"
-                    role="alert"
-                    className="p-3 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-start gap-2"
-                  >
-                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-                    <span>{error}</span>
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={
-                    isSubmitting ||
-                    (!isCourtesyOrder &&
-                      !isLoadingProviders &&
-                      availableProviders.length === 0)
-                  }
-                  className="w-full py-3.5 sm:py-4 px-6 rounded-full bg-[#174B3D] hover:bg-[#134034] disabled:opacity-60 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all cursor-pointer"
-                >
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>
-                        {paymentStepLabel || "Procesando pago seguro..."}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span>
-                        {isCourtesyOrder
-                          ? "Confirmar pedido (S/ 0.00)"
-                          : `Pagar ${formatMoney(totalAmount, activeCurrency)} ahora`}
-                      </span>
-                      <ArrowRight className="w-4 h-4 text-[#c6a26c]" />
-                    </>
                   )}
-                </button>
 
-                <div className="flex items-center justify-center gap-1.5 text-[11px] text-stone-500 text-center">
-                  <ShieldCheck className="w-3.5 h-3.5 text-sage-600 flex-shrink-0" />
-                  <span>
-                    Recibirás tu <strong>Order ID</strong> y seguimiento por correo.
-                  </span>
-                </div>
+                  {/* Desglose financiero limpio */}
+                  <div className="space-y-2.5 text-sm">
+                    <div className="flex justify-between text-stone-600">
+                      <span>
+                        {activeCatalogPromoSavings > 0
+                          ? isMultiItemCart
+                            ? `Subtotal (${totalItemCount})`
+                            : "Subtotal"
+                          : isMultiItemCart
+                            ? `Subtotal (${totalItemCount})`
+                            : "Subtotal"}
+                      </span>
+                      <span className="font-medium text-[#111816] tabular-nums">
+                        S/ {grossListSubtotal.toFixed(2)}
+                      </span>
+                    </div>
 
-                <WhatsappAssistButton
-                  variant="card"
+                    {activeCatalogPromoSavings > 0 && (
+                      <div className="flex justify-between text-[13px] font-semibold text-primary">
+                        <span className="truncate pr-2">
+                          {activePromoSummaryLabel}
+                        </span>
+                        <span className="shrink-0 tabular-nums">
+                          - S/ {activeCatalogPromoSavings.toFixed(2)}
+                        </span>
+                      </div>
+                    )}
+
+                    {effectiveAppliedCoupon && discountAmount > 0 && (
+                      <div className="flex justify-between text-[13px] font-semibold text-primary">
+                        <span>
+                          Cupón{" "}
+                          <span className="font-mono">
+                            {effectiveAppliedCoupon.code}
+                          </span>
+                        </span>
+                        <span className="tabular-nums">
+                          - S/ {discountAmount.toFixed(2)}
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="flex justify-between items-baseline text-stone-600">
+                      <span className="text-[13px]">
+                        Entrega ({department || "Lima"})
+                      </span>
+                      <span
+                        className={`text-[13px] font-semibold shrink-0 ml-2 tabular-nums ${
+                          shippingCost === 0 ? "text-primary" : "text-[#111816]"
+                        }`}
+                      >
+                        {shippingCost === 0
+                          ? "Gratis"
+                          : `S/ ${shippingCost.toFixed(2)}`}
+                      </span>
+                    </div>
+
+                    <div className="pt-1.5">
+                      <CouponInputBox
+                        subtotal={discountResolution.validationSubtotalForCoupon}
+                        discountItems={discountItemsInput}
+                        totalUnits={totalItemCount}
+                        appliedCoupon={
+                          effectiveAppliedCoupon
+                            ? { ...effectiveAppliedCoupon, discountAmount }
+                            : null
+                        }
+                        onApply={(coupon) => {
+                          setCouponRemovedNotice(null);
+                          setAppliedCoupon(coupon);
+                          setCartCoupon(coupon);
+                        }}
+                        onRemove={() => {
+                          setAppliedCoupon(null);
+                          setCartCoupon(null);
+                        }}
+                        compact
+                        nonStackablePromoSavings={
+                          discountResolution.nonStackablePromoSavings
+                        }
+                        nonStackablePromoLabel={catalogDiscountLabel}
+                        replacedPromoExtraSavings={
+                          couponReplacedPromo
+                            ? discountResolution.extraSavingsOverPromo
+                            : 0
+                        }
+                      />
+                    </div>
+
+                    {/* Total destacado */}
+                    <div className="flex items-baseline justify-between pt-3.5 mt-1 border-t border-stone-200/80">
+                      <div>
+                        <span className="text-base font-bold text-[#111816] block">
+                          Total
+                        </span>
+                        <span className="text-[11px] text-stone-500">
+                          {isCourtesyOrder
+                            ? "Cubierto 100% por cupón"
+                            : "Pago único · sin cobros contraentrega"}
+                        </span>
+                      </div>
+                      <span className="text-2xl font-extrabold text-[#111816] tabular-nums">
+                        S/ {totalAmount.toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {couponRemovedNotice && (
+                    <div
+                      role="status"
+                      className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2"
+                    >
+                      <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <span>{couponRemovedNotice}</span>
+                    </div>
+                  )}
+
+                  {error && (
+                    <div
+                      id="checkout-submit-error"
+                      role="alert"
+                      className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-start gap-2"
+                    >
+                      <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                      <span>{error}</span>
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={
+                      isSubmitting ||
+                      (!isCourtesyOrder &&
+                        !isLoadingProviders &&
+                        availableProviders.length === 0)
+                    }
+                    className="w-full h-[54px] px-6 rounded-full bg-[#111816] hover:bg-primary disabled:opacity-60 text-white text-[15px] font-semibold flex items-center justify-center gap-2.5 shadow-[0_10px_24px_-10px_rgba(17,24,22,0.45)] transition-all active:scale-[0.98] cursor-pointer tabular-nums"
+                  >
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>
+                          {paymentStepLabel || "Procesando pago seguro..."}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span>
+                          {isCourtesyOrder
+                            ? "Confirmar pedido (S/ 0.00)"
+                            : `Continuar con el pago · ${formatMoney(totalAmount, activeCurrency)}`}
+                        </span>
+                        <Lock className="w-4 h-4 opacity-85" />
+                      </>
+                    )}
+                  </button>
+
+                  <div className="space-y-2.5 pt-0.5">
+                    <div className="flex items-center justify-center gap-1.5 text-[11px] text-stone-500 text-center">
+                      <ShieldCheck className="w-3.5 h-3.5 text-primary flex-shrink-0" />
+                      <span>
+                        Pago seguro vía Culqi · Seguimiento en vivo por correo
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-center gap-1.5">
+                      <PaymentBrandBadge brand="visa" size="sm" />
+                      <PaymentBrandBadge brand="mastercard" size="sm" />
+                      <PaymentBrandBadge brand="amex" size="sm" />
+                      <PaymentBrandBadge brand="diners" size="sm" />
+                      <PaymentBrandBadge brand="yape" size="sm" />
+                    </div>
+                  </div>
+
+                  <WhatsappAssistButton
+                  variant="compact"
+                  className="w-full justify-center"
                   whatsappPhone={supportWhatsapp}
                   onAssistClick={() => {
                     // Respaldar inmediatamente el carrito completo + dirección + GPS como "Pidió por WhatsApp" sin borrar el carrito local
@@ -2574,6 +2802,7 @@ function CheckoutContent() {
                         : null,
                   }}
                 />
+                </div>
               </div>
             </div>
           </form>
@@ -2592,7 +2821,7 @@ function CheckoutContent() {
             className="fixed inset-0 z-[9999] bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-4"
           >
             <div className="w-full max-w-sm rounded-3xl bg-white border border-cream-200 shadow-2xl p-6 sm:p-7 text-center space-y-4">
-              <div className="w-14 h-14 rounded-2xl bg-[#174B3D]/10 text-[#174B3D] flex items-center justify-center mx-auto relative">
+              <div className="w-14 h-14 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto relative">
                 <Loader2 className="w-7 h-7 animate-spin" />
               </div>
 
@@ -2607,7 +2836,7 @@ function CheckoutContent() {
               </div>
 
               <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-cream-50 border border-cream-200 text-[11px] font-medium text-stone-700">
-                <Lock className="w-3.5 h-3.5 text-[#174B3D]" />
+                <Lock className="w-3.5 h-3.5 text-primary" />
                 <span>
                   {isCourtesyOrder
                     ? "Validando pedido de cortesía"

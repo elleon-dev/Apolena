@@ -404,46 +404,43 @@ export function evaluatePrintResolutionQuality(
 }
 
 /**
- * Calcula las coordenadas porcentuales de escala sobre el mockup de sala
- * (`/images/room-sizes-reference-2.png`, ratio base 0.802) adaptadas a la orientación.
+ * Calcula las coordenadas porcentuales exactas a escala física real sobre el
+ * mockup de sala (`/images/room-sizes-reference-2.png`, 1296 × 1616 px, ratio 0.802)
+ * respetando exactamente `widthCm / heightCm` en cualquier medida y orientación.
  */
 export function getRoomFrameCoordsForSize(
   preset: PrintPreset,
   orientation: CanvasOrientation = "portrait",
 ): { width: number; height: number; left: number; bottom: number } {
-  const base =
-    ROOM_SCALE_COORDINATES[preset?.id] ||
-    ROOM_SCALE_COORDINATES[
-      Object.keys(ROOM_SCALE_COORDINATES).find((key) => {
-        const dimensions = key.replace("size-", "").replace("x", " × ");
-        return preset?.cmDimensions?.includes(dimensions);
-      }) || "size-40x60"
-    ] ||
-    ROOM_SCALE_COORDINATES["size-40x60"];
+  const IMG_ASPECT = 1296 / 1616; // 0.80198
+  const SCALE_W_PCT_PER_CM = 0.5312; // 60 cm = 31.87% del ancho de la foto de sala
+  const SCALE_H_PCT_PER_CM = SCALE_W_PCT_PER_CM * IMG_ASPECT;
 
-  if (orientation !== "landscape") {
-    return base;
-  }
-
-  const IMG_ASPECT = 1296 / 1616; // 0.802
   const { widthCm, heightCm } = formatOrientedDimensions(preset, orientation);
-  const targetRatio = widthCm / Math.max(1, heightCm);
+  const safeW = Math.max(10, widthCm);
+  const safeH = Math.max(10, heightCm);
 
-  const area = base.width * base.height;
-  let nextH = Math.sqrt((area * IMG_ASPECT) / targetRatio);
-  let nextW = area / Math.max(1, nextH);
+  let widthPct = safeW * SCALE_W_PCT_PER_CM;
+  let heightPct = safeH * SCALE_H_PCT_PER_CM;
 
-  // Evitar que el cuadro horizontal exceda los bordes de la pared
-  if (nextW > 46) {
-    const scale = 46 / nextW;
-    nextW = 46;
-    nextH = nextH * scale;
+  // Clamping proporcional dentro de la pared visible (preservando el aspect ratio exacto)
+  const MAX_WIDTH_PCT = 64;
+  const MAX_HEIGHT_PCT = 52;
+  if (widthPct > MAX_WIDTH_PCT) {
+    const scale = MAX_WIDTH_PCT / widthPct;
+    widthPct *= scale;
+    heightPct *= scale;
+  }
+  if (heightPct > MAX_HEIGHT_PCT) {
+    const scale = MAX_HEIGHT_PCT / heightPct;
+    widthPct *= scale;
+    heightPct *= scale;
   }
 
   return {
-    width: Number(nextW.toFixed(2)),
-    height: Number(nextH.toFixed(2)),
-    left: Number(((100 - nextW) / 2).toFixed(2)),
-    bottom: base.bottom,
+    width: Number(widthPct.toFixed(2)),
+    height: Number(heightPct.toFixed(2)),
+    left: Number(((100 - widthPct) / 2).toFixed(2)),
+    bottom: 41.41,
   };
 }

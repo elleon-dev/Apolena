@@ -214,7 +214,7 @@ export function AdminProductDiscountPanel({
           <div
             className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
               currentlyActive
-                ? "bg-[#1A3C34] text-[#e2c287]"
+                ? "bg-[#1A3C34] text-[#F5C451]"
                 : "bg-cream-100 text-stone-600"
             }`}
           >
@@ -547,7 +547,7 @@ export function AdminProductDiscountPanel({
               {isSaving ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
-                <Sparkles className="w-3.5 h-3.5 text-[#e2c287]" />
+                <Sparkles className="w-3.5 h-3.5 text-[#F5C451]" />
               )}
               <span>{isDirty ? "Guardar Descuento" : "Guardar Configuración"}</span>
             </button>

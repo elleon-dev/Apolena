@@ -42,6 +42,8 @@ export interface FamousCharacter {
   isFeatured?: boolean;
   isNew?: boolean;
   status?: TemplatePublishStatus;
+  /** Posición global unificada en character_templates (orden prioritario) */
+  catalogPosition?: number;
 }
 
 export const FAMOUS_CHARACTERS: FamousCharacter[] = [

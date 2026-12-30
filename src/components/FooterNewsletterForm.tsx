@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -65,8 +66,8 @@ export default function FooterNewsletterForm() {
 
   if (isSubscribed) {
     return (
-      <div className="flex items-center gap-2 p-3 rounded-2xl bg-[#11382D] border border-[#c6a26c]/40 text-xs">
-        <CheckCircle2 className="w-4 h-4 text-[#c6a26c] shrink-0" />
+      <div className="flex items-center gap-2 p-3 rounded-2xl bg-primary-600 border border-[#D99B26]/40 text-xs">
+        <CheckCircle2 className="w-4 h-4 text-[#D99B26] shrink-0" />
         <span className="font-medium text-white/95">
           {responseMsg || "¡Gracias! Te avisaremos de promociones exclusivas."}
         </span>
@@ -77,28 +78,28 @@ export default function FooterNewsletterForm() {
   return (
     <form
       onSubmit={handleSubmit(onSubmit)}
-      className="space-y-1.5"
+      className="space-y-2"
       noValidate
     >
-      <div className="flex flex-col sm:flex-row gap-2">
+      <div className="flex flex-col sm:flex-row gap-2.5">
         <input
           type="email"
           autoComplete="email"
           disabled={isLoading}
-          placeholder="tu@correo.com"
+          placeholder="Introduce tu correo electrónico"
           aria-invalid={Boolean(errors.email)}
-          className="w-full px-3.5 py-2.5 rounded-full bg-[#11382D] border border-[#c6a26c]/40 text-xs text-white placeholder-white/50 focus:outline-none focus:border-[#c6a26c] disabled:opacity-60"
+          className="w-full h-11 px-4 rounded-full bg-white/5 border border-white/25 text-xs sm:text-sm text-white placeholder-white/50 focus:outline-none focus:border-[#F5C451] disabled:opacity-60 transition-colors"
           {...register("email")}
         />
         <button
           type="submit"
           disabled={isLoading}
-          className="px-4 py-2.5 rounded-full bg-[#c6a26c] hover:bg-[#b58f56] text-[#174B3D] text-xs font-extrabold uppercase tracking-wider shadow-sm transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60 flex items-center justify-center gap-1.5 min-w-[78px]"
+          className="h-11 px-6 rounded-full bg-[#D99B26] hover:bg-[#F5C451] text-[#111816] text-xs sm:text-sm font-bold shadow-sm transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60 flex items-center justify-center gap-1.5 shrink-0"
         >
           {isLoading ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            <Loader2 className="w-4 h-4 animate-spin" />
           ) : (
-            "Enviar"
+            "Suscribirse"
           )}
         </button>
       </div>
@@ -110,7 +111,18 @@ export default function FooterNewsletterForm() {
         <p className="text-[11px] text-amber-300 font-medium pl-1">
           {serverError}
         </p>
-      ) : null}
+      ) : (
+        <p className="text-[11px] text-white/55 leading-snug pl-1">
+          Al suscribirte aceptas recibir novedades de Apolena. Puedes darte de
+          baja cuando quieras.{" "}
+          <Link
+            href="/privacidad"
+            className="underline underline-offset-2 hover:text-white/85"
+          >
+            Política de privacidad
+          </Link>
+        </p>
+      )}
     </form>
   );
 }

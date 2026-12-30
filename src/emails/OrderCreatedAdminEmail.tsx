@@ -1,16 +1,9 @@
 import * as React from "react";
 import {
-  Body,
   Button,
-  Container,
-  Column,
-  Head,
   Heading,
   Hr,
-  Html,
   Link,
-  Preview,
-  Row,
   Section,
   Text,
 } from "@react-email/components";
@@ -18,6 +11,11 @@ import {
   getPaymentMethodDisplayLabel,
   isOnlinePaymentMethod,
 } from "@/lib/payments/display";
+import {
+  ApolenaEmailLayout,
+  EMAIL_TOKENS,
+  emailStyles,
+} from "./EmailLayout";
 
 export interface OrderCreatedAdminEmailItemSummary {
   product_type?: string;
@@ -25,6 +23,7 @@ export interface OrderCreatedAdminEmailItemSummary {
   orientation?: string | null;
   size_label?: string | null;
   frame_name?: string | null;
+  selected_options?: Array<{ group_name?: string; value_label?: string }>;
   quantity?: number;
   unit_price?: number;
   subtotal?: number;
@@ -52,6 +51,7 @@ export interface OrderCreatedAdminEmailProps {
     size_label?: string;
     frame_name?: string;
     dedication_note?: string;
+    selected_options?: Array<{ group_name?: string; value_label?: string }>;
     pet_inscription?: {
       pet_name?: string;
     };
@@ -71,9 +71,27 @@ const ADMIN_ORIENTATION_LABEL_MAP: Record<string, string> = {
   square: "Cuadrada",
 };
 
+function resolveAdminProductLabel(productType?: string): string {
+  const clean = String(productType || "")
+    .trim()
+    .toLowerCase()
+    .replace(/-/g, "_");
+  if (clean === "fotolienzo") return "Fotolienzo";
+  if (
+    !clean ||
+    clean === "cuadros_personalizados" ||
+    clean === "cuadros_duo" ||
+    clean === "retrato_lapiz" ||
+    clean === "retrato_a_lapiz"
+  ) {
+    return "Retrato Artístico";
+  }
+  return clean.replace(/_/g, " ");
+}
+
 export default function OrderCreatedAdminEmail({
-  order_code = "AP-94812",
-  tracking_id = "TRK-2026-94812",
+  order_code = "ORD-2026-0001",
+  tracking_id = "APO-2026-94812",
   buyer_name = "Valeria Mendoza",
   buyer_phone = "999 888 777",
   buyer_email = "valeria@gmail.com",
@@ -85,17 +103,17 @@ export default function OrderCreatedAdminEmail({
   product_type,
   items,
   customizations = {
-    size_label: "Grande (L) · 40 × 50 cm",
-    frame_name: "Lienzo en Bastidor de Madera",
+    size_label: "40 × 60 cm",
+    frame_name: "Lienzo Estilo 3D",
     pet_inscription: { pet_name: "Firulays" },
   },
   app_url = "https://www.apolena.shop",
 }: OrderCreatedAdminEmailProps) {
-  const adminUrl = `${app_url}/dashboard`;
+  const cleanAppUrl = app_url.replace(/\/$/, "");
+  const adminUrl = `${cleanAppUrl}/dashboard`;
   const petName = customizations.pet_inscription?.pet_name;
   const resolvedProductType =
     product_type || customizations?.product_type || "cuadros_personalizados";
-  const isFotolienzo = resolvedProductType === "fotolienzo";
   const hasMultipleItems = Array.isArray(items) && items.length > 1;
   const totalUnits = hasMultipleItems
     ? items.reduce((sum, it) => sum + Math.max(1, Number(it.quantity) || 1), 0)
@@ -105,254 +123,217 @@ export default function OrderCreatedAdminEmail({
       customizations.orientation
     : null;
   const productBadgeLabel = hasMultipleItems
-    ? `CARRITO MULTI-PRODUCTO (${totalUnits} UNIDADES)`
-    : isFotolienzo
-      ? "FOTOLIENZO PERSONALIZADO"
-      : "ESTILOS PERSONALIZADOS";
+    ? `MULTI-PRODUCTO (${totalUnits} UNIDADES)`
+    : resolveAdminProductLabel(resolvedProductType).toUpperCase();
+  const singleSelectedOpts = Array.isArray(customizations?.selected_options)
+    ? customizations.selected_options
+        .map((o) =>
+          o.group_name ? `${o.group_name}: ${o.value_label}` : o.value_label,
+        )
+        .filter(Boolean)
+        .join(" · ")
+    : "";
 
   return (
-    <Html lang="es">
-      <Head />
-      <Preview>
-        [NUEVA ORDEN · {productBadgeLabel}] #{order_code} · Pago 100% registrado
-      </Preview>
-      <Body style={main}>
-        <Container style={container}>
-          <Section style={headerSection}>
-            <Text style={badge}>TALLER APOLENA · {productBadgeLabel}</Text>
-            <Heading style={mainHeading}>Orden #{order_code}</Heading>
-            <Text style={trackingText}>Tracking ID: <strong>{tracking_id}</strong></Text>
-          </Section>
+    <ApolenaEmailLayout
+      preview={`[NUEVA ORDEN · ${productBadgeLabel}] ${order_code} · Pago registrado`}
+      eyebrow={`Nueva orden · ${productBadgeLabel}`}
+      title={`Orden ${order_code}`}
+      subtitle={
+        <>
+          Tracking ID:{" "}
+          <strong style={{ fontFamily: EMAIL_TOKENS.fontMono }}>
+            {tracking_id}
+          </strong>
+        </>
+      }
+      appUrl={cleanAppUrl}
+      footerVariant="admin"
+    >
+      {/* Datos del cliente */}
+      <Section style={emailStyles.card}>
+        <Heading as="h2" style={emailStyles.sectionTitle}>
+          Cliente y dirección de entrega
+        </Heading>
+        <Hr style={emailStyles.divider} />
+        <Text style={emailStyles.bodyLine}>
+          <strong>Cliente:</strong> {buyer_name} ({buyer_email})
+        </Text>
+        <Text style={emailStyles.bodyLine}>
+          <strong>WhatsApp / Teléfono:</strong> {buyer_phone}
+        </Text>
+        <Text style={emailStyles.bodyLine}>
+          <strong>Dirección:</strong> {shipping_address}
+        </Text>
+        {customizations?.delivery_location && (
+          <Text style={emailStyles.bodyLine}>
+            <strong>Ubicación GPS:</strong>{" "}
+            <Link
+              href={
+                customizations.delivery_location.google_maps_url ||
+                `https://www.google.com/maps?q=${customizations.delivery_location.lat},${customizations.delivery_location.lng}`
+              }
+              style={{
+                color: EMAIL_TOKENS.primary,
+                textDecoration: "underline",
+                fontWeight: "600",
+              }}
+            >
+              Abrir en Google Maps (
+              {customizations.delivery_location.lat.toFixed(6)},{" "}
+              {customizations.delivery_location.lng.toFixed(6)})
+            </Link>
+          </Text>
+        )}
+      </Section>
 
-          {/* Datos del Cliente y Envío */}
-          <Section style={infoCard}>
-            <Heading as="h2" style={cardTitle}>Datos del Comprador</Heading>
-            <Hr style={divider} />
-            <Text style={line}><strong>Cliente:</strong> {buyer_name} ({buyer_email})</Text>
-            <Text style={line}><strong>Teléfono / WhatsApp:</strong> {buyer_phone}</Text>
-            <Text style={line}><strong>Dirección Delivery:</strong> {shipping_address}</Text>
-            {customizations?.delivery_location && (
-              <Text style={lineGold}>
-                <strong>📍 Pin Exacto en Mapa:</strong>{" "}
-                <Link
-                  href={
-                    customizations.delivery_location.google_maps_url ||
-                    `https://www.google.com/maps?q=${customizations.delivery_location.lat},${customizations.delivery_location.lng}`
-                  }
-                  style={{ color: "#F2D59B", textDecoration: "underline" }}
-                >
-                  Abrir Ubicación Exacta en Google Maps ({customizations.delivery_location.lat.toFixed(6)}, {customizations.delivery_location.lng.toFixed(6)})
-                </Link>
-              </Text>
-            )}
-          </Section>
-
-          {/* Especificaciones de Taller */}
-          <Section style={infoCard}>
-            <Heading as="h2" style={cardTitle}>
-              {hasMultipleItems
-                ? `Productos del Carrito (${totalUnits} unidades · Envío consolidado)`
-                : isFotolienzo
-                  ? "Especificaciones del Fotolienzo"
-                  : "Especificaciones del Cuadro Personalizado"}
-            </Heading>
-            <Hr style={divider} />
-            {hasMultipleItems ? (
-              <>
-                {items.map((it, idx) => {
-                  const itemIsFoto = it.product_type === "fotolienzo";
-                  const itemOrient = it.orientation
-                    ? ADMIN_ORIENTATION_LABEL_MAP[it.orientation] ||
-                      it.orientation
-                    : null;
-                  const qty = Math.max(1, Number(it.quantity) || 1);
-                  const lineSub = Number(
-                    it.subtotal ?? (Number(it.unit_price || 0) * qty),
-                  );
-                  return (
-                    <Text key={idx} style={line}>
-                      <strong>
-                        {idx + 1}. ({qty}x){" "}
-                        {itemIsFoto
-                          ? `Fotolienzo${itemOrient ? ` (${itemOrient})` : ""}`
-                          : `Estilo Personalizado${it.theme_name ? ` · ${it.theme_name}` : ""}`}
-                      </strong>{" "}
-                      — {it.size_label || "Medida"} ·{" "}
-                      {it.frame_name || "Bastidor 3D"}
-                      {it.pet_name ? ` · Nombre: "${it.pet_name}"` : ""} ·{" "}
-                      <strong>S/ {lineSub.toFixed(2)}</strong>
-                    </Text>
-                  );
-                })}
-                <Text style={lineGold}>
-                  <strong>Nota logística:</strong> Despachar cada producto a su
-                  taller correspondiente, recepcionar en oficina Apolena y
-                  consolidar en un solo envío al cliente.
+      {/* Especificaciones */}
+      <Section style={emailStyles.card}>
+        <Heading as="h2" style={emailStyles.sectionTitle}>
+          {hasMultipleItems
+            ? `Productos de la orden (${totalUnits} unidades)`
+            : "Especificaciones del producto"}
+        </Heading>
+        <Hr style={emailStyles.divider} />
+        {hasMultipleItems ? (
+          <>
+            {items.map((it, idx) => {
+              const itemOrient = it.orientation
+                ? ADMIN_ORIENTATION_LABEL_MAP[it.orientation] || it.orientation
+                : null;
+              const qty = Math.max(1, Number(it.quantity) || 1);
+              const lineSub = Number(
+                it.subtotal ?? Number(it.unit_price || 0) * qty,
+              );
+              const optSummary = Array.isArray(it.selected_options)
+                ? it.selected_options
+                    .map((o) => o.value_label)
+                    .filter(Boolean)
+                    .join(" · ")
+                : "";
+              const label = resolveAdminProductLabel(it.product_type);
+              return (
+                <Text key={idx} style={emailStyles.bodyLine}>
+                  <strong>
+                    {idx + 1}. {qty}x {label}
+                    {it.theme_name ? ` · ${it.theme_name}` : ""}
+                    {itemOrient ? ` (${itemOrient})` : ""}
+                  </strong>{" "}
+                  — {optSummary || [it.size_label, it.frame_name].filter(Boolean).join(" · ") || "Estándar"}
+                  {it.pet_name ? ` · Nombre: "${it.pet_name}"` : ""} ·{" "}
+                  <strong style={{ color: EMAIL_TOKENS.primary }}>
+                    S/ {lineSub.toFixed(2)}
+                  </strong>
                 </Text>
-              </>
+              );
+            })}
+            <Text
+              style={{
+                ...emailStyles.bodyLine,
+                color: EMAIL_TOKENS.primary,
+                fontWeight: "600",
+                marginTop: "10px",
+              }}
+            >
+              Nota logística: despachar a taller, confirmar recepción en oficina
+              Apolena y consolidar en un solo envío.
+            </Text>
+          </>
+        ) : (
+          <>
+            <Text style={emailStyles.bodyLine}>
+              <strong>Producto:</strong>{" "}
+              {resolveAdminProductLabel(resolvedProductType)}
+              {customizations.theme_name
+                ? ` · ${customizations.theme_name}`
+                : ""}
+              {orientationLabel ? ` (${orientationLabel})` : ""}
+            </Text>
+            {singleSelectedOpts ? (
+              <Text style={emailStyles.bodyLine}>
+                <strong>Opciones:</strong> {singleSelectedOpts}
+              </Text>
             ) : (
               <>
-                <Text style={line}>
-                  <strong>Producto:</strong>{" "}
-                  {isFotolienzo
-                    ? `Fotolienzo Personalizado${orientationLabel ? ` · Orientación ${orientationLabel}` : ""}`
-                    : `Estilos Personalizados${customizations.theme_name ? ` · ${customizations.theme_name}` : ""}`}
+                <Text style={emailStyles.bodyLine}>
+                  <strong>Medida:</strong>{" "}
+                  {customizations.size_label || "No especificada"}
                 </Text>
-                <Text style={line}><strong>Medida Lienzo:</strong> {customizations.size_label || "No especificado"}</Text>
-                <Text style={line}><strong>Presentación:</strong> {customizations.frame_name || "Lienzo en bastidor"}</Text>
-                {petName && (
-                  <Text style={lineGold}>
-                    <strong>
-                      {isFotolienzo ? "Nombre grabado en lienzo:" : "Nombre de Mascota grabado:"}
-                    </strong>{" "}
-                    &ldquo;{petName}&rdquo;
-                  </Text>
-                )}
-                {customizations.dedication_note && (
-                  <Text style={line}><strong>Dedicatoria (Regalo):</strong> &ldquo;{customizations.dedication_note}&rdquo;</Text>
-                )}
+                <Text style={emailStyles.bodyLine}>
+                  <strong>Presentación:</strong>{" "}
+                  {customizations.frame_name || "Lienzo Estilo 3D"}
+                </Text>
               </>
             )}
-          </Section>
-
-          {/* Financiero */}
-          <Section style={infoCard}>
-            <Heading as="h2" style={cardTitle}>
-              {remaining_amount > 0
-                ? "Validación de Pago 50%"
-                : isOnlinePaymentMethod(payment_method) ||
-                    payment_method === "courtesy"
-                  ? "Pago 100% Verificado Automáticamente"
-                  : "Validación de Pago 100%"}
-            </Heading>
-            <Hr style={divider} />
-            <Text style={line}>
-              <strong>Método:</strong> {getPaymentMethodDisplayLabel(payment_method)} ·{" "}
-              <strong>Op / Ref:</strong> {operation_number || "Por verificar"}
-            </Text>
-            <Text style={lineGreen}>
-              <strong>{remaining_amount > 0 ? "Adelanto 50% Recibido:" : "Pago Total 100% Recibido:"}</strong> S/ {advance_amount.toFixed(2)}
-            </Text>
-            {remaining_amount > 0 && (
-              <Text style={line}><strong>Saldo 50% por cobrar Contraentrega:</strong> S/ {remaining_amount.toFixed(2)}</Text>
+            {petName && (
+              <Text
+                style={{
+                  ...emailStyles.bodyLine,
+                  color: EMAIL_TOKENS.primary,
+                  fontWeight: "600",
+                }}
+              >
+                <strong>Nombre incluido:</strong> &ldquo;{petName}&rdquo;
+              </Text>
             )}
-          </Section>
+            {customizations.dedication_note && (
+              <Text style={emailStyles.bodyLine}>
+                <strong>Dedicatoria:</strong> &ldquo;
+                {customizations.dedication_note}&rdquo;
+              </Text>
+            )}
+          </>
+        )}
+      </Section>
 
-          <Section style={actionSection}>
-            <Button style={button} href={adminUrl}>
-              Gestionar Orden en Panel de Administración
-            </Button>
-          </Section>
-        </Container>
-      </Body>
-    </Html>
+      {/* Finanzas */}
+      <Section
+        style={{
+          backgroundColor: EMAIL_TOKENS.primaryTint,
+          border: `1px solid ${EMAIL_TOKENS.primaryBorder}`,
+          borderRadius: "16px",
+          padding: "16px 20px",
+          margin: "18px 0",
+        }}
+      >
+        <Heading as="h2" style={emailStyles.sectionTitle}>
+          {remaining_amount > 0
+            ? "Pago parcial registrado"
+            : isOnlinePaymentMethod(payment_method) ||
+                payment_method === "courtesy"
+              ? "Pago 100% verificado automáticamente"
+              : "Pago 100% registrado"}
+        </Heading>
+        <Hr style={{ borderColor: EMAIL_TOKENS.primaryBorder, margin: "10px 0" }} />
+        <Text style={emailStyles.bodyLine}>
+          <strong>Método:</strong> {getPaymentMethodDisplayLabel(payment_method)}{" "}
+          · <strong>Op / Ref:</strong> {operation_number || "Por verificar"}
+        </Text>
+        <Text
+          style={{
+            color: EMAIL_TOKENS.primary,
+            fontSize: "14px",
+            fontWeight: "700",
+            margin: "6px 0 0",
+          }}
+        >
+          Monto recibido: S/ {advance_amount.toFixed(2)}
+        </Text>
+        {remaining_amount > 0 && (
+          <Text style={emailStyles.bodyLine}>
+            <strong>Saldo contraentrega:</strong> S/{" "}
+            {remaining_amount.toFixed(2)}
+          </Text>
+        )}
+      </Section>
+
+      <Section style={{ textAlign: "center", marginTop: "22px" }}>
+        <Button style={emailStyles.primaryButton} href={adminUrl}>
+          Gestionar orden en el Dashboard
+        </Button>
+      </Section>
+    </ApolenaEmailLayout>
   );
 }
 
-const main = {
-  backgroundColor: "#0D2C24",
-  fontFamily: '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif',
-  margin: "0 auto",
-  padding: "40px 10px",
-};
-
-const container = {
-  backgroundColor: "#174B3D",
-  borderRadius: "24px",
-  border: "1px solid rgba(198, 162, 108, 0.4)",
-  maxWidth: "560px",
-  margin: "0 auto",
-  padding: "32px 24px",
-  color: "#FFFFFF",
-};
-
-const headerSection = {
-  textAlign: "center" as const,
-  marginBottom: "24px",
-};
-
-const badge = {
-  backgroundColor: "rgba(198,162,108,0.2)",
-  border: "1px solid #c6a26c",
-  color: "#c6a26c",
-  fontSize: "11px",
-  fontWeight: "bold",
-  letterSpacing: "2px",
-  padding: "6px 14px",
-  borderRadius: "999px",
-  display: "inline-block",
-  margin: "0 0 10px",
-};
-
-const mainHeading = {
-  color: "#FFFFFF",
-  fontSize: "26px",
-  fontWeight: "bold",
-  margin: "0 0 4px",
-};
-
-const trackingText = {
-  color: "#E8DEC8",
-  fontSize: "13px",
-  margin: "0",
-};
-
-const infoCard = {
-  backgroundColor: "#123B30",
-  borderRadius: "16px",
-  border: "1px solid rgba(198,162,108,0.25)",
-  padding: "18px 20px",
-  marginBottom: "16px",
-};
-
-const cardTitle = {
-  color: "#c6a26c",
-  fontSize: "14px",
-  fontWeight: "bold",
-  margin: "0 0 6px",
-};
-
-const divider = {
-  borderColor: "rgba(198,162,108,0.2)",
-  margin: "8px 0 12px",
-};
-
-const line = {
-  fontSize: "12px",
-  color: "#F3EDE2",
-  margin: "4px 0",
-  lineHeight: "1.5",
-};
-
-const lineGold = {
-  fontSize: "13px",
-  color: "#F2D59B",
-  fontWeight: "bold",
-  margin: "6px 0",
-};
-
-const lineGreen = {
-  fontSize: "13px",
-  color: "#6DE3A6",
-  fontWeight: "bold",
-  margin: "6px 0",
-};
-
-const actionSection = {
-  textAlign: "center" as const,
-  marginTop: "24px",
-};
-
-const button = {
-  backgroundColor: "#c6a26c",
-  borderRadius: "999px",
-  color: "#174B3D",
-  fontSize: "13px",
-  fontWeight: "bold",
-  padding: "12px 28px",
-  textDecoration: "none",
-  display: "inline-block",
-};
-
 export { OrderCreatedAdminEmail };
-

@@ -84,9 +84,9 @@ export function OrderCustomerShippingCard({
         )}
 
         {parsedLoc.pin && (
-          <div className="p-2.5 rounded-xl bg-[#174B3D]/5 border border-[#174B3D]/20 flex flex-col gap-2">
+          <div className="p-2.5 rounded-xl bg-primary/5 border border-primary/20 flex flex-col gap-2">
             <div className="min-w-0">
-              <span className="text-[11px] font-bold text-[#174B3D] flex items-center gap-1">
+              <span className="text-[11px] font-bold text-primary flex items-center gap-1">
                 <MapPin className="w-3.5 h-3.5 text-terracotta-500 shrink-0" />
                 <span>Pin Exacto en Mapa (GPS)</span>
               </span>
@@ -122,9 +122,9 @@ export function OrderCustomerShippingCard({
                 href={parsedLoc.pin.googleMapsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3 py-1.5 rounded-lg bg-[#174B3D] hover:bg-[#123B30] text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                className="px-3 py-1.5 rounded-lg bg-primary hover:bg-primary-600 text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
               >
-                <ExternalLink className="w-3 h-3 text-[#c6a26c]" />
+                <ExternalLink className="w-3 h-3 text-[#D99B26]" />
                 <span>Abrir en Google Maps</span>
               </a>
             </div>

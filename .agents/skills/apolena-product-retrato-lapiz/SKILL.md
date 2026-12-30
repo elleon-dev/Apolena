@@ -30,6 +30,6 @@ Este documento define las reglas de negocio y el flujo completo del producto **R
 ---
 
 ## 3. Catálogo, Dashboard y Proveedor
-- Sembrado idempotente en `src/lib/db-service.ts` (`DEFAULT_PENCIL_PORTRAIT_PRODUCT`, `slug: "retrato-a-lapiz"`).
-- Pestaña dedicada en `/dashboard` → **Catálogo de Productos → Retrato a Lápiz** con gestión independiente de medidas, precios, marcos y promociones.
-- Registrado en `Header.tsx` (`SERVICE_MENU_ITEMS`), `/products`, `ORDER_PRODUCT_REGISTRY` (`orderProductRegistry.ts`) y exportación 300 DPI +5 cm en `/dashboard`.
+- Sembrado idempotente en `src/lib/db-service.ts` tanto como producto (`DEFAULT_PENCIL_PORTRAIT_PRODUCT`, `slug: "retrato-a-lapiz"`) como **diseño administrable en `character_templates`** (`slug: "retrato-a-lapiz"`, `art_mode: "pencil_graphite"`, `subject_mode: "adaptive"`, `supports_dedication: true`, colección `Fine Art`).
+- Visible y editable en `/dashboard` → **Cuadros → Retratos Artísticos → Diseños** (nombre, descripción, variantes, categorías/subcategorías, colección, orden, visibilidad y botón *Probar*) sin duplicarse en la tienda (`buildCombinedHomeCatalogItems` deduplica automáticamente).
+- Accesible en `/producto/retrato-a-lapiz` (flujo unificado `/preview/[jobId]` → `/personalizar/[jobId]` → `/cart`) y registrado en `ORDER_PRODUCT_REGISTRY` (`orderProductRegistry.ts`) con exportación 300 DPI +5 cm en `/dashboard`.

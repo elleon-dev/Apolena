@@ -82,7 +82,7 @@ export function PaginationBar({
               aria-current={p === safePage ? "page" : undefined}
               className={`min-w-[32px] h-8 px-2.5 rounded-full font-bold transition-colors cursor-pointer ${
                 p === safePage
-                  ? "bg-[#174B3D] text-white shadow-2xs"
+                  ? "bg-primary text-white shadow-2xs"
                   : "bg-white hover:bg-cream-100 border border-cream-200 text-stone-700"
               }`}
             >

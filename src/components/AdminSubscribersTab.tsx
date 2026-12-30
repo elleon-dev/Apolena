@@ -507,7 +507,7 @@ export function AdminSubscribersTab({
               disabled={filteredSubscribers.length === 0}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#1A3C34] hover:bg-[#132E28] text-white font-semibold disabled:opacity-40 cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5 text-[#e2c287]" />
+              <Download className="w-3.5 h-3.5 text-[#F5C451]" />
               <span>Exportar CSV</span>
             </button>
 
@@ -672,7 +672,7 @@ export function AdminSubscribersTab({
                 {notifyingCountry === confirmLaunchCountry.code ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
-                  <Send className="w-3.5 h-3.5 text-[#e2c287]" />
+                  <Send className="w-3.5 h-3.5 text-[#F5C451]" />
                 )}
                 <span>Enviar aviso ahora</span>
               </button>

@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "crypto";
 import { enqueueJob } from "@/lib/queue";
 import { FAMOUS_CHARACTERS } from "@/data/characters";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import { externalizeBase64Image } from "@/lib/image-storage";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
 import { AIProviderId, ApiKeysOverride } from "@/lib/types";
 import { getSessionUser } from "@/lib/auth";
@@ -117,7 +118,7 @@ export async function POST(req: NextRequest) {
               typeof u === "string" &&
               (u.startsWith("data:image/") || u.startsWith("http")),
           )
-          .slice(0, 2);
+          .slice(0, 3);
       }
       customThemeImageUrl = body.customThemeImageUrl || null;
       customPrompt = body.customPrompt || null;
@@ -198,6 +199,36 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Externalizar fotos adicionales (2..4) en Storage para persistirlas en settings
+    // y reutilizarlas también al hacer Reintentar / Editar en /preview/[jobId]
+    let persistedExtraUrls: string[] = [];
+    if (extraPetImageUrls.length > 0) {
+      const uploadedExtras = await Promise.all(
+        extraPetImageUrls.map(async (rawUrl) => {
+          if (rawUrl.startsWith("http")) return rawUrl;
+          const uploaded = await externalizeBase64Image(rawUrl, "pets", {
+            maxDimension: 1080,
+            quality: 86,
+          }).catch(() => null);
+          return uploaded || null;
+        }),
+      );
+      persistedExtraUrls = uploadedExtras.filter(
+        (u): u is string => Boolean(u && u.startsWith("http")),
+      );
+      if (persistedExtraUrls.length === extraPetImageUrls.length) {
+        extraPetImageUrls = persistedExtraUrls;
+      }
+    }
+
+    const jobSettings: Record<string, any> = {};
+    if (!sessionUser && guestClientIpHash) {
+      jobSettings.client_ip_hash = guestClientIpHash;
+    }
+    if (persistedExtraUrls.length > 0) {
+      jobSettings.extra_pet_image_urls = persistedExtraUrls;
+    }
+
     const job = await enqueueJob({
       jobId,
       userId: sessionUser?.id || null,
@@ -212,10 +243,7 @@ export async function POST(req: NextRequest) {
       apiKeys,
       petName,
       species,
-      settings:
-        !sessionUser && guestClientIpHash
-          ? { client_ip_hash: guestClientIpHash }
-          : undefined,
+      settings: Object.keys(jobSettings).length > 0 ? jobSettings : undefined,
     });
 
     const response = NextResponse.json(

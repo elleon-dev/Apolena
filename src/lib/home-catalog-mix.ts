@@ -72,6 +72,7 @@ export interface CatalogFilterCriteria {
   productKinds?: HomeUnifiedItemKind[];
   categories?: string[];
   audiences?: AudienceCategoryId[];
+  subcategory?: string | null;
   onlyDiscounted?: boolean;
   sortBy?: CatalogSortOption;
 }
@@ -131,7 +132,7 @@ function toWallArtItem(
     title: char.name,
     subtitle: `${subtitleSubject} · ${category}`,
     category,
-    href: `/products/cuadros-personalizados?character=${encodeURIComponent(char.id)}&step=2`,
+    href: `/producto/${encodeURIComponent(char.id)}`,
     primaryImage,
     extraVariantImages,
     fromPricePen: price.fromPricePen,
@@ -184,16 +185,21 @@ function toDuoItem(
   idx: number,
   price: HomeProductPriceSpec,
 ): HomeUnifiedCatalogItem {
+  const meta = resolveTemplateMeta(char);
   const { primaryImage, extraVariantImages } =
     resolveHomeCarouselVariantGallery(char);
   const category = (char.category || "Colección Dúo").trim();
+  const resolvedAudienceTags: AudienceCategoryId[] =
+    Array.isArray(char.audienceTags) && char.audienceTags.length > 0
+      ? meta.audienceTags
+      : ["multi_pets", "duo_pets"];
   return {
     id: `duo:${char.id}`,
     kind: "cuadros_duo",
     title: char.name,
     subtitle: `2 mascotas juntas · ${category}`,
     category,
-    href: `/products/cuadros-duo?character=${encodeURIComponent(char.id)}`,
+    href: `/producto/${encodeURIComponent(char.id)}`,
     primaryImage,
     extraVariantImages,
     fromPricePen: price.fromPricePen,
@@ -202,10 +208,10 @@ function toDuoItem(
     badgeTone: "duo",
     imageObjectPosition: "object-top",
     petCounts: ["2"],
-    subjectMode: "duo_pets",
-    audienceTags: ["multi_pets", "duo_pets", "dogs", "cats"],
-    isNew: true,
-    isPopular: idx < 3,
+    subjectMode: meta.subjectMode,
+    audienceTags: resolvedAudienceTags,
+    isNew: meta.isNew,
+    isPopular: meta.isFeatured || idx < 3,
     popularityOrder: 100 + idx,
     searchText: normalizeCatalogSearchText(
       [
@@ -231,7 +237,7 @@ function buildStandalonePencilItem(
     title: "Retrato a Lápiz",
     subtitle: "1 o más mascotas · Grafito + dedicatoria",
     category: "Retrato a Lápiz",
-    href: "/products/retrato-a-lapiz",
+    href: "/producto/retrato-a-lapiz",
     primaryImage: "/images/services/retrato-a-lapiz.webp",
     extraVariantImages: [],
     fromPricePen: price.fromPricePen,
@@ -261,7 +267,7 @@ function buildStandaloneFotolienzoItem(
     title: "Fotolienzo Personalizado",
     subtitle: "Tu foto original en lienzo 300 DPI",
     category: "Fotolienzo",
-    href: "/products/fotolienzo",
+    href: "/productos/fotolienzo",
     primaryImage: "/images/services/fotolienzo.jpg",
     extraVariantImages: ["/images/fotolienzo/fotolienzo-home.webp"],
     fromPricePen: price.fromPricePen,
@@ -453,6 +459,13 @@ export function filterAndSortCatalogItems(
         return false;
       });
       if (!matchesAudience) {
+        return false;
+      }
+    }
+    if (criteria.subcategory && criteria.subcategory.trim()) {
+      const targetSub = criteria.subcategory.trim().toLowerCase();
+      const tags = (item.audienceTags ?? []).map((t) => String(t).toLowerCase());
+      if (!tags.includes(targetSub)) {
         return false;
       }
     }

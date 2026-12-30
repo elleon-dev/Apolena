@@ -371,13 +371,12 @@ export function AdminCategoriesSection({
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
         <div>
-          <h3 className="font-serif text-xl font-semibold text-stone-900">
-            Categorías de Personajes y Escenas IA
+          <h3 className="font-serif text-xl font-semibold text-[#111816]">
+            Colecciones Temáticas (&ldquo;Compra por tema e historia&rdquo;)
           </h3>
           <p className="text-xs text-stone-500">
-            Crea, renombra, reordena o elimina categorías. Se sincronizan en
-            tiempo real con el Estudio IA (/products/cuadros-personalizados) y
-            el selector de personajes.
+            Crea, renombra, reordena o edita la portada y visibilidad en Home de
+            tus colecciones (Realeza, Culturas, Profesiones, Personajes, etc.).
           </p>
         </div>
       </div>
@@ -391,8 +390,8 @@ export function AdminCategoriesSection({
         <div className="flex-1">
           <FormInput
             id="new-character-category"
-            label="Nueva categoría"
-            placeholder="Ej. San Valentín, Halloween, Deportes, Arte Clásico..."
+            label="Nueva colección"
+            placeholder="Ej. Moda, Urbano, Bellas Artes, Naturaleza, Clásico..."
             error={errors.name?.message}
             disabled={isSaving}
             {...register("name")}
@@ -401,10 +400,10 @@ export function AdminCategoriesSection({
         <button
           type="submit"
           disabled={isSaving}
-          className="sm:mt-6 px-5 py-2.5 rounded-full bg-[#174B3D] hover:bg-[#123B30] text-white text-xs font-semibold shadow-soft inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+          className="sm:mt-6 px-5 py-2.5 rounded-full bg-primary hover:bg-primary-600 text-white text-xs font-semibold shadow-soft inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
         >
-          <FolderPlus className="w-4 h-4 text-[#f0d59c]" />
-          <span>Agregar categoría</span>
+          <FolderPlus className="w-4 h-4 text-[#F5C451]" />
+          <span>Agregar colección</span>
         </button>
       </form>
 
@@ -437,7 +436,7 @@ export function AdminCategoriesSection({
                     />
                   </div>
                 ) : (
-                  <div className="w-10 h-10 rounded-xl bg-[#174B3D]/10 text-[#174B3D] flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
                     <Tag className="w-4 h-4" />
                   </div>
                 )}
@@ -462,14 +461,14 @@ export function AdminCategoriesSection({
                         }}
                         autoFocus
                         maxLength={40}
-                        className="w-full px-3 py-1.5 rounded-xl bg-cream-50 border border-[#174B3D] text-xs font-semibold text-stone-900 focus:outline-none"
+                        className="w-full px-3 py-1.5 rounded-xl bg-cream-50 border border-primary text-xs font-semibold text-stone-900 focus:outline-none"
                       />
                       <button
                         type="button"
                         disabled={isSaving}
                         onClick={() => void commitRename(idx)}
                         aria-label="Guardar nombre"
-                        className="p-1.5 rounded-full bg-[#174B3D] hover:bg-[#123B30] text-white cursor-pointer disabled:opacity-50"
+                        className="p-1.5 rounded-full bg-primary hover:bg-primary-600 text-white cursor-pointer disabled:opacity-50"
                       >
                         <Check className="w-3.5 h-3.5" />
                       </button>
@@ -506,7 +505,7 @@ export function AdminCategoriesSection({
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold ${
                         meta?.show_on_home === false
                           ? "bg-stone-100 text-stone-500"
-                          : "bg-[#174B3D]/10 text-[#174B3D]"
+                          : "bg-primary/10 text-primary"
                       }`}
                     >
                       {meta?.show_on_home === false ? (
@@ -533,8 +532,8 @@ export function AdminCategoriesSection({
                     onClick={() => openMetaEditor(cat)}
                     className={`px-3 py-1.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer border transition-colors ${
                       isMetaExpanded
-                        ? "bg-[#174B3D] text-white border-[#174B3D]"
-                        : "bg-cream-50 hover:bg-cream-100 text-[#174B3D] border-cream-200"
+                        ? "bg-primary text-white border-primary"
+                        : "bg-cream-50 hover:bg-cream-100 text-primary border-cream-200"
                     }`}
                   >
                     <ImageIcon className="w-3 h-3" />
@@ -548,7 +547,7 @@ export function AdminCategoriesSection({
                       onClick={() => void handleMove(idx, "up")}
                       title="Subir una posición"
                       aria-label={`Subir ${cat}`}
-                      className="p-1.5 rounded-full text-stone-600 hover:bg-white hover:text-[#174B3D] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                      className="p-1.5 rounded-full text-stone-600 hover:bg-white hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                     >
                       <ArrowUp className="w-3.5 h-3.5" />
                     </button>
@@ -558,7 +557,7 @@ export function AdminCategoriesSection({
                       onClick={() => void handleMove(idx, "down")}
                       title="Bajar una posición"
                       aria-label={`Bajar ${cat}`}
-                      className="p-1.5 rounded-full text-stone-600 hover:bg-white hover:text-[#174B3D] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                      className="p-1.5 rounded-full text-stone-600 hover:bg-white hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                     >
                       <ArrowDown className="w-3.5 h-3.5" />
                     </button>
@@ -620,7 +619,7 @@ export function AdminCategoriesSection({
                           <button
                             type="button"
                             onClick={() => coverInputRef.current?.click()}
-                            className="px-3 py-1.5 rounded-full bg-white hover:bg-cream-100 border border-cream-300 text-[#174B3D] text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                            className="px-3 py-1.5 rounded-full bg-white hover:bg-cream-100 border border-cream-300 text-primary text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
                           >
                             <Upload className="w-3 h-3" />
                             <span>
@@ -651,7 +650,7 @@ export function AdminCategoriesSection({
                           value={draftDescription}
                           onChange={(e) => setDraftDescription(e.target.value)}
                           placeholder="Ej. Reyes, reinas y retratos nobles de galería"
-                          className="w-full px-3 py-2 rounded-xl bg-white border border-cream-300 text-xs text-stone-800 focus:outline-none focus:border-[#174B3D]"
+                          className="w-full px-3 py-2 rounded-xl bg-white border border-cream-300 text-xs text-stone-800 focus:outline-none focus:border-primary"
                         />
                       </div>
 
@@ -663,7 +662,7 @@ export function AdminCategoriesSection({
                             onChange={(e) =>
                               setDraftShowOnHome(e.target.checked)
                             }
-                            className="rounded border-stone-300 text-[#174B3D]"
+                            className="rounded border-stone-300 text-primary"
                           />
                           <span>Mostrar en “Colecciones” de la Home</span>
                         </label>
@@ -680,12 +679,12 @@ export function AdminCategoriesSection({
                             type="button"
                             disabled={isSavingMeta}
                             onClick={() => void saveCategoryMeta(cat)}
-                            className="px-4 py-1.5 rounded-full bg-[#174B3D] hover:bg-[#123B30] disabled:opacity-60 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                            className="px-4 py-1.5 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-60 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
                           >
                             {isSavingMeta ? (
                               <Loader2 className="w-3 h-3 animate-spin" />
                             ) : (
-                              <Check className="w-3 h-3 text-[#f0d59c]" />
+                              <Check className="w-3 h-3 text-[#F5C451]" />
                             )}
                             <span>Guardar portada</span>
                           </button>
@@ -732,7 +731,7 @@ export function AdminCategoriesSection({
                     id="reassign-category-select"
                     value={reassignTo}
                     onChange={(e) => setReassignTo(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border border-cream-200 text-xs font-semibold text-stone-800 focus:outline-none focus:border-[#174B3D]"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border border-cream-200 text-xs font-semibold text-stone-800 focus:outline-none focus:border-primary"
                   >
                     {remainingForDelete.map((c) => (
                       <option key={c} value={c}>

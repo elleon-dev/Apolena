@@ -199,9 +199,9 @@ export function AiBudgetModal({
         className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-cream-200 overflow-hidden max-h-[92vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-6 py-4 bg-[#174B3D] text-white flex items-center justify-between shrink-0">
+        <div className="px-6 py-4 bg-primary text-white flex items-center justify-between shrink-0">
           <div className="min-w-0">
-            <p className="text-[10px] uppercase tracking-widest text-[#c6a26c] font-bold">
+            <p className="text-[10px] uppercase tracking-widest text-[#D99B26] font-bold">
               Alerta Preventiva de Saldo
             </p>
             <h3 className="font-serif text-lg font-bold truncate">
@@ -242,7 +242,7 @@ export function AiBudgetModal({
               }}
               className={`py-2 px-3 rounded-xl font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                 mode === "sync_exact"
-                  ? "bg-[#174B3D] text-white shadow-xs"
+                  ? "bg-primary text-white shadow-xs"
                   : "text-stone-700 hover:bg-white/60"
               }`}
             >
@@ -257,7 +257,7 @@ export function AiBudgetModal({
               }}
               className={`py-2 px-3 rounded-xl font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                 mode === "recharge_add"
-                  ? "bg-[#174B3D] text-white shadow-xs"
+                  ? "bg-primary text-white shadow-xs"
                   : "text-stone-700 hover:bg-white/60"
               }`}
             >
@@ -317,9 +317,9 @@ export function AiBudgetModal({
           </div>
 
           {/* Vista previa en vivo del cálculo */}
-          <div className="p-3.5 rounded-2xl bg-[#FFFBF2] border border-[#E8DEC8] space-y-1 text-[11px] text-stone-700">
-            <p className="font-bold text-[#174B3D] flex items-center gap-1.5">
-              <Wallet className="w-3.5 h-3.5 text-[#94713F]" />
+          <div className="p-3.5 rounded-2xl bg-white border border-[#E6ECE9] space-y-1 text-[11px] text-stone-700">
+            <p className="font-bold text-primary flex items-center gap-1.5">
+              <Wallet className="w-3.5 h-3.5 text-[#B87D14]" />
               <span>Proyección estimada</span>
             </p>
             <p>
@@ -349,7 +349,7 @@ export function AiBudgetModal({
                 href={integration.billingUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#174B3D] hover:underline"
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 <span>Ver saldo en {integration.name}</span>
@@ -370,7 +370,7 @@ export function AiBudgetModal({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-5 py-2 rounded-full bg-[#174B3D] hover:bg-[#123d31] text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                className="px-5 py-2 rounded-full bg-primary hover:bg-[#123d31] text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
                 {isSubmitting ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />

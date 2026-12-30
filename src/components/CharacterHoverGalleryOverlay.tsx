@@ -156,7 +156,7 @@ export function CharacterHoverGalleryOverlay({
       {hasActivated && (
         <div
           aria-hidden={!shouldShowOverlayImage}
-          className={`pointer-events-none absolute inset-0 z-[5] bg-[#EFE6D5] transition-opacity duration-400 ease-out ${
+          className={`pointer-events-none absolute inset-0 z-[5] bg-[#F2F5F3] transition-opacity duration-400 ease-out ${
             shouldShowOverlayImage ? "opacity-100" : "opacity-0"
           }`}
         >

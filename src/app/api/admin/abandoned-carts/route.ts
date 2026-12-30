@@ -10,6 +10,7 @@ import {
 import { ABANDONED_RECOVERY_TEMPLATE } from "@/lib/abandoned-portrait-recovery";
 import { DEFAULT_DUO_CHARACTERS, isDuoCharacterId } from "@/lib/duo-wall-art";
 import { isPencilPortraitTemplate } from "@/lib/pencil-portrait";
+import { humanizeSlugOrType } from "@/lib/product-registry";
 
 export const dynamic = "force-dynamic";
 
@@ -51,16 +52,16 @@ export interface LeadJourneyItem {
   name: string | null;
   phone: string | null;
   stage: LeadJourneyStage;
-  productType:
-    | "cuadros_personalizados"
-    | "cuadros_duo"
-    | "retrato_lapiz"
-    | "fotolienzo"
-    | "mixto";
+  /** Grupo comercial del producto ("retratos_artisticos" | "fotolienzo" | "mixto" | futuro slug) */
+  productType: string;
+  /** Etiqueta legible para UI (ej. "Retratos Artísticos", "Fotolienzo", "Mixto", "Tazas") */
+  productLabel: string;
   styleName: string;
   petName: string | null;
   sizeLabel: string | null;
   frameLabel: string | null;
+  /** Resumen de variantes seleccionadas para productos multi-familia (`selected_options`) */
+  variantSummary: string | null;
   itemCount: number;
   portraitsGeneratedCount: number;
   estimatedTotalPen: number;
@@ -185,11 +186,38 @@ interface ParsedCartItem {
   pet_name?: string;
   size_label?: string;
   frame_label?: string;
+  variant_summary?: string;
   quantity: number;
   unit_price: number;
   preview_url: string | null;
   pet_photo_url: string | null;
   generation_job_id?: string | null;
+}
+
+function normalizeLeadProductGroup(rawType?: string | null): string {
+  const clean = String(rawType || "")
+    .trim()
+    .toLowerCase()
+    .replace(/-/g, "_");
+  if (
+    !clean ||
+    clean === "cuadros_personalizados" ||
+    clean === "cuadros_duo" ||
+    clean === "retrato_lapiz" ||
+    clean === "retrato_a_lapiz" ||
+    clean === "retratos_artisticos"
+  ) {
+    return "retratos_artisticos";
+  }
+  if (clean === "fotolienzo") return "fotolienzo";
+  return clean;
+}
+
+function resolveLeadProductLabel(groupKey: string): string {
+  if (groupKey === "retratos_artisticos") return "Retratos Artísticos";
+  if (groupKey === "fotolienzo") return "Fotolienzo";
+  if (groupKey === "mixto") return "Mixto";
+  return humanizeSlugOrType(groupKey);
 }
 
 function parseCartItems(
@@ -204,11 +232,21 @@ function parseCartItems(
         it.customizations && typeof it.customizations === "object"
           ? it.customizations
           : {};
+      const selectedOpts = Array.isArray(cust.selected_options)
+        ? (cust.selected_options as Array<{
+            group_name?: string;
+            value_label?: string;
+          }>)
+            .map((o) => o?.value_label)
+            .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+        : [];
       return {
         product_type:
           typeof cust.product_type === "string"
             ? cust.product_type
-            : undefined,
+            : typeof it.product_type === "string"
+              ? it.product_type
+              : undefined,
         theme_id:
           typeof cust.theme_id === "string"
             ? cust.theme_id
@@ -220,7 +258,9 @@ function parseCartItems(
             ? cust.theme_name
             : typeof cust.character_name === "string"
               ? cust.character_name
-              : undefined,
+              : typeof it.title === "string"
+                ? it.title
+                : undefined,
         pet_name:
           typeof cust.pet_name === "string" ? cust.pet_name.trim() : undefined,
         size_label:
@@ -232,9 +272,13 @@ function parseCartItems(
         frame_label:
           typeof cust.frame === "string"
             ? cust.frame
-            : typeof cust.frame_label === "string"
-              ? cust.frame_label
-              : undefined,
+            : typeof cust.frame_name === "string"
+              ? cust.frame_name
+              : typeof cust.frame_label === "string"
+                ? cust.frame_label
+                : undefined,
+        variant_summary:
+          selectedOpts.length > 0 ? selectedOpts.join(" · ") : undefined,
         quantity: Math.max(1, Number(it.quantity || 1)),
         unit_price: Math.max(0, Number(it.unit_price || 0)),
         preview_url:
@@ -729,57 +773,48 @@ export async function GET(request: Request) {
         previewOnlyCount++;
       }
 
-      // Detectar producto, estilo, medida, marco, precio y preview
+      // Detectar grupo comercial del producto (100% compatible con productos actuales y futuros)
       const firstCartItem = parsedCartItems[0];
-      const detectedTypes = new Set<string>();
+      const detectedGroups = new Set<string>();
       for (const it of parsedCartItems) {
-        if (it.product_type) detectedTypes.add(it.product_type);
-        else detectedTypes.add("cuadros_personalizados");
+        detectedGroups.add(normalizeLeadProductGroup(it.product_type));
       }
-      if (detectedTypes.size === 0) {
-        if (cart?.last_product_type === "fotolienzo") {
-          detectedTypes.add("fotolienzo");
-        } else if (
-          cart?.last_product_type === "cuadros_duo" ||
-          (jobGroup?.latestJob.template_id &&
-            isDuoCharacterId(jobGroup.latestJob.template_id))
-        ) {
-          detectedTypes.add("cuadros_duo");
-        } else if (
-          cart?.last_product_type === "retrato_lapiz" ||
-          (jobGroup?.latestJob.template_id &&
-            isPencilPortraitTemplate(jobGroup.latestJob.template_id))
-        ) {
-          detectedTypes.add("retrato_lapiz");
+      if (detectedGroups.size === 0) {
+        if (cart?.last_product_type) {
+          detectedGroups.add(normalizeLeadProductGroup(cart.last_product_type));
         } else {
-          detectedTypes.add("cuadros_personalizados");
+          detectedGroups.add("retratos_artisticos");
         }
       }
 
       const productType: LeadJourneyItem["productType"] =
-        detectedTypes.size > 1
+        detectedGroups.size > 1
           ? "mixto"
-          : detectedTypes.has("fotolienzo")
-            ? "fotolienzo"
-            : detectedTypes.has("cuadros_duo")
-              ? "cuadros_duo"
-              : detectedTypes.has("retrato_lapiz")
-                ? "retrato_lapiz"
-                : "cuadros_personalizados";
+          : Array.from(detectedGroups)[0] || "retratos_artisticos";
+      const productLabel = resolveLeadProductLabel(productType);
+
+      const isLatestPencil = Boolean(
+        jobGroup?.latestJob.template_id &&
+          isPencilPortraitTemplate(jobGroup.latestJob.template_id),
+      );
+      const isLatestDuo = Boolean(
+        jobGroup?.latestJob.template_id &&
+          isDuoCharacterId(jobGroup.latestJob.template_id),
+      );
 
       const styleName =
         (stage === "converted" ? order?.styleName : null) ||
         firstCartItem?.theme_name ||
         (jobGroup?.latestJob.template_id
           ? templateNameByKey.get(jobGroup.latestJob.template_id.toLowerCase()) ||
-            "Estilo Personalizado"
+            (isLatestPencil
+              ? "Retrato a Lápiz"
+              : isLatestDuo
+                ? "Retrato Dúo"
+                : "Retrato Artístico")
           : productType === "fotolienzo"
             ? "Fotolienzo Personalizado"
-            : productType === "retrato_lapiz"
-              ? "Retrato a Lápiz"
-              : productType === "cuadros_duo"
-                ? "Cuadro Dúo (2 Mascotas)"
-                : "Cuadro Personalizado");
+            : productLabel);
 
       const rawPetName =
         (stage === "converted" ? order?.petName : null) ||
@@ -846,9 +881,9 @@ export async function GET(request: Request) {
       if (styleName) {
         addCandidate(templateImageByKey.get(styleName.trim().toLowerCase()));
       }
-      if (productType === "retrato_lapiz") {
+      if (isLatestPencil) {
         addCandidate("/images/services/retrato-a-lapiz.webp");
-      } else if (productType === "cuadros_duo") {
+      } else if (isLatestDuo) {
         addCandidate("/images/services/cuadros-duo.webp");
       }
 
@@ -857,14 +892,10 @@ export async function GET(request: Request) {
 
       const resumeUrl =
         cart && parsedCartItems.length > 0
-          ? `${appUrl}/checkout?recover=${encodeURIComponent(cart.id)}&utm_medium=abandoned_portrait&utm_campaign=recovery`
+          ? `${appUrl}/cart/${encodeURIComponent(cart.id)}?utm_medium=abandoned_portrait&utm_campaign=recovery`
           : jobGroup
-            ? productType === "retrato_lapiz"
-              ? `${appUrl}/products/retrato-a-lapiz?step=2&job=${encodeURIComponent(jobGroup.latestJob.id)}&utm_medium=abandoned_portrait&utm_campaign=recovery`
-              : productType === "cuadros_duo"
-                ? `${appUrl}/products/cuadros-duo?step=3&job=${encodeURIComponent(jobGroup.latestJob.id)}&utm_medium=abandoned_portrait&utm_campaign=recovery`
-                : `${appUrl}/products/cuadros-personalizados?step=3&job=${encodeURIComponent(jobGroup.latestJob.id)}&utm_medium=abandoned_portrait&utm_campaign=recovery`
-            : `${appUrl}/products/cuadros-personalizados`;
+            ? `${appUrl}/preview/${encodeURIComponent(jobGroup.latestJob.id)}?utm_medium=abandoned_portrait&utm_campaign=recovery`
+            : `${appUrl}/productos`;
 
       const recoveryInfo = latestRecoveryByEmail.get(email);
       const isGuest = !jobGroup?.latestJob.user_id;
@@ -892,7 +923,11 @@ export async function GET(request: Request) {
             .filter(
               (it) =>
                 Boolean(it && typeof it === "object") &&
-                Boolean(it.generated_art_url || it.generation_job_id),
+                Boolean(
+                  it.generated_art_url ||
+                    it.generation_job_id ||
+                    it.product_id,
+                ),
             )
             .map((it, idx) => ({
               id: String(it.id || `cart-item-${idx}`),
@@ -959,6 +994,7 @@ export async function GET(request: Request) {
         phone: resolvedPhone,
         stage,
         productType,
+        productLabel,
         styleName,
         petName,
         sizeLabel:
@@ -969,6 +1005,7 @@ export async function GET(request: Request) {
           (stage === "converted" ? order?.frameLabel : null) ||
           firstCartItem?.frame_label ||
           null,
+        variantSummary: firstCartItem?.variant_summary || null,
         itemCount,
         portraitsGeneratedCount: jobGroup?.count || 0,
         estimatedTotalPen: Math.round(estimatedTotalPen * 100) / 100,

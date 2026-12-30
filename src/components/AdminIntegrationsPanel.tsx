@@ -800,12 +800,12 @@ export function AdminIntegrationsPanel({
       <div className="bg-white border border-cream-200 rounded-3xl p-5 sm:p-6 shadow-soft space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
-            <div className="flex items-center gap-2 text-[#174B3D] text-[11px] font-bold uppercase tracking-wider">
+            <div className="flex items-center gap-2 text-primary text-[11px] font-bold uppercase tracking-wider">
               <Plug className="w-3.5 h-3.5" />
               <span>Bóveda cifrada AES-256-GCM · Exclusivo Super Admin</span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-[#174B3D] border border-emerald-200">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-primary border border-emerald-200">
                 <span className="w-2 h-2 rounded-full bg-emerald-500" />
                 <span>{activeCount} activas</span>
               </span>
@@ -845,7 +845,7 @@ export function AdminIntegrationsPanel({
             <button
               type="button"
               onClick={openCreateModal}
-              className="px-4 py-2 rounded-full bg-[#174B3D] hover:bg-[#123d31] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 rounded-full bg-primary hover:bg-[#123d31] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Nueva integración</span>
@@ -861,7 +861,7 @@ export function AdminIntegrationsPanel({
               onClick={() => setCategoryFilter("all")}
               className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                 categoryFilter === "all"
-                  ? "bg-[#174B3D] text-white"
+                  ? "bg-primary text-white"
                   : "bg-cream-50 text-stone-600 hover:bg-cream-100 border border-cream-200"
               }`}
             >
@@ -883,7 +883,7 @@ export function AdminIntegrationsPanel({
                   onClick={() => setCategoryFilter(cat.value)}
                   className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                     active
-                      ? "bg-[#174B3D] text-white"
+                      ? "bg-primary text-white"
                       : "bg-cream-50 text-stone-600 hover:bg-cream-100 border border-cream-200"
                   }`}
                 >
@@ -900,7 +900,7 @@ export function AdminIntegrationsPanel({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar servicio o API..."
-              className="w-full pl-8 pr-3 py-1.5 rounded-full bg-cream-50 border border-cream-200 text-xs text-stone-800 focus:bg-white focus:outline-none focus:border-[#174B3D]"
+              className="w-full pl-8 pr-3 py-1.5 rounded-full bg-cream-50 border border-cream-200 text-xs text-stone-800 focus:bg-white focus:outline-none focus:border-primary"
             />
           </div>
         </div>
@@ -909,7 +909,7 @@ export function AdminIntegrationsPanel({
       {/* Grid de integraciones */}
       {isLoading ? (
         <div className="bg-white border border-cream-200 rounded-3xl p-10 flex items-center justify-center gap-2 text-sm text-stone-500">
-          <Loader2 className="w-4 h-4 animate-spin text-[#174B3D]" />
+          <Loader2 className="w-4 h-4 animate-spin text-primary" />
           <span>Cargando conexiones y modelos vigentes...</span>
         </div>
       ) : loadError && integrations.length === 0 ? (
@@ -922,7 +922,7 @@ export function AdminIntegrationsPanel({
           <button
             type="button"
             onClick={() => void loadIntegrations(false)}
-            className="px-4 py-2 rounded-full bg-[#174B3D] hover:bg-[#123d31] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-2 rounded-full bg-primary hover:bg-[#123d31] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Reintentar</span>
@@ -1033,9 +1033,9 @@ export function AdminIntegrationsPanel({
                   )}
 
                   {/* Credencial en uso */}
-                  <div className="p-3 rounded-2xl bg-[#FAF8F5] border border-cream-200 flex items-center justify-between gap-3 flex-wrap text-xs">
+                  <div className="p-3 rounded-2xl bg-[#F6F8F7] border border-cream-200 flex items-center justify-between gap-3 flex-wrap text-xs">
                     <div className="flex items-center gap-2 min-w-0">
-                      <KeyRound className="w-4 h-4 text-[#174B3D] shrink-0" />
+                      <KeyRound className="w-4 h-4 text-primary shrink-0" />
                       <div className="min-w-0">
                         <p className="font-semibold text-stone-800">
                           {item.slug === "google_analytics"
@@ -1059,7 +1059,7 @@ export function AdminIntegrationsPanel({
                     </div>
                     {item.keySource === "database" &&
                       item.slug !== "google_analytics" && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-[#174B3D] border border-emerald-200">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-primary border border-emerald-200">
                           <ShieldCheck className="w-3 h-3" />
                           <span>AES-256</span>
                         </span>
@@ -1107,7 +1107,7 @@ export function AdminIntegrationsPanel({
                     <div className="p-3 rounded-2xl bg-cream-50/70 border border-cream-200 space-y-2.5 text-xs">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-stone-600">
-                          <Cpu className="w-3.5 h-3.5 text-[#174B3D]" />
+                          <Cpu className="w-3.5 h-3.5 text-primary" />
                           <span>
                             Modelo activo:{" "}
                             <strong className="font-mono text-stone-900 normal-case">
@@ -1134,7 +1134,7 @@ export function AdminIntegrationsPanel({
                             onChange={(e) =>
                               void handleModelChange(item.slug, e.target.value)
                             }
-                            className="flex-1 px-2.5 py-1.5 rounded-xl bg-white border border-cream-300 text-xs font-mono text-stone-800 focus:outline-none focus:border-[#174B3D] disabled:opacity-60"
+                            className="flex-1 px-2.5 py-1.5 rounded-xl bg-white border border-cream-300 text-xs font-mono text-stone-800 focus:outline-none focus:border-primary disabled:opacity-60"
                           >
                             <option value="auto">
                               Automático (último vigente:{" "}
@@ -1150,7 +1150,7 @@ export function AdminIntegrationsPanel({
                             ))}
                           </select>
                           {updatingModelSlug === item.slug && (
-                            <Loader2 className="w-4 h-4 animate-spin text-[#174B3D] shrink-0" />
+                            <Loader2 className="w-4 h-4 animate-spin text-primary shrink-0" />
                           )}
                         </div>
                       )}
@@ -1172,12 +1172,12 @@ export function AdminIntegrationsPanel({
                           ? "bg-red-50/80 border-red-300"
                           : budgetSnap.status === "low"
                             ? "bg-amber-50/80 border-amber-300"
-                            : "bg-[#FFFBF2] border-[#E8DEC8]"
+                            : "bg-white border-[#E6ECE9]"
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-stone-700">
-                          <Wallet className="w-3.5 h-3.5 text-[#94713F]" />
+                          <Wallet className="w-3.5 h-3.5 text-[#B87D14]" />
                           <span>Control de saldo</span>
                         </span>
                         {budgetSnap.status === "disabled" ||
@@ -1190,7 +1190,7 @@ export function AdminIntegrationsPanel({
                                 mode: "sync_exact",
                               })
                             }
-                            className="px-2.5 py-1 rounded-full bg-white hover:bg-cream-100 border border-[#D9C7AE] text-[#174B3D] text-[11px] font-bold cursor-pointer"
+                            className="px-2.5 py-1 rounded-full bg-white hover:bg-cream-100 border border-[#D1DBD6] text-primary text-[11px] font-bold cursor-pointer"
                           >
                             Configurar alerta
                           </button>
@@ -1224,7 +1224,7 @@ export function AdminIntegrationsPanel({
                                       ? "text-red-700"
                                       : budgetSnap.status === "low"
                                         ? "text-amber-900"
-                                        : "text-[#174B3D]"
+                                        : "text-primary"
                                   }`}
                                 >
                                   {formatBudgetMoney(
@@ -1252,7 +1252,7 @@ export function AdminIntegrationsPanel({
                                     ? "bg-red-600"
                                     : budgetSnap.status === "low"
                                       ? "bg-amber-500"
-                                      : "bg-[#174B3D]"
+                                      : "bg-primary"
                                 }`}
                                 style={{
                                   width: `${Math.max(4, budgetSnap.percentRemaining)}%`,
@@ -1281,8 +1281,8 @@ export function AdminIntegrationsPanel({
                                   }
                                   className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer ${
                                     isLowOrCritical
-                                      ? "bg-[#174B3D] hover:bg-[#123d31] text-white"
-                                      : "bg-white hover:bg-cream-100 border border-[#D9C7AE] text-[#174B3D]"
+                                      ? "bg-primary hover:bg-[#123d31] text-white"
+                                      : "bg-white hover:bg-cream-100 border border-[#D1DBD6] text-primary"
                                   }`}
                                 >
                                   + Recargar
@@ -1363,7 +1363,7 @@ export function AdminIntegrationsPanel({
                       {testingSlug === item.slug ? (
                         <Loader2 className="w-3 h-3 animate-spin" />
                       ) : (
-                        <Activity className="w-3 h-3 text-[#174B3D]" />
+                        <Activity className="w-3 h-3 text-primary" />
                       )}
                       <span>Probar</span>
                     </button>
@@ -1384,7 +1384,7 @@ export function AdminIntegrationsPanel({
                       className={`px-3 py-1.5 rounded-full border text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 ${
                         item.isEnabled
                           ? "bg-white hover:bg-amber-50 border-cream-300 text-stone-700"
-                          : "bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-[#174B3D]"
+                          : "bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-primary"
                       }`}
                     >
                       <Power className="w-3 h-3" />
@@ -1398,7 +1398,7 @@ export function AdminIntegrationsPanel({
                         href={item.billingUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-[11px] font-bold text-[#174B3D] hover:underline inline-flex items-center gap-1"
+                        className="text-[11px] font-bold text-primary hover:underline inline-flex items-center gap-1"
                       >
                         <span>Ver saldo</span>
                         <ExternalLink className="w-3 h-3" />
@@ -1474,7 +1474,7 @@ export function AdminIntegrationsPanel({
                     </p>
                   </div>
                 </div>
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#174B3D] shrink-0">
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-primary shrink-0">
                   <span className="hidden sm:inline">
                     {isCatalogExpanded ? "Minimizar" : "Ver servicios"}
                   </span>
@@ -1532,7 +1532,7 @@ export function AdminIntegrationsPanel({
                               type="button"
                               disabled={togglingSlug === item.slug}
                               onClick={() => void handleToggleEnabled(item)}
-                              className="px-3 py-1 rounded-full bg-[#174B3D] hover:bg-[#123d31] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                              className="px-3 py-1 rounded-full bg-primary hover:bg-[#123d31] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
                             >
                               <Power className="w-3 h-3" />
                               <span>Activar</span>
@@ -1564,7 +1564,7 @@ export function AdminIntegrationsPanel({
                   {availableTemplates.map((tpl) => (
                     <div
                       key={tpl.slug}
-                      className="p-3.5 rounded-2xl bg-[#FAF8F5] border border-dashed border-cream-300 hover:border-[#174B3D]/50 transition-colors flex flex-col justify-between gap-3"
+                      className="p-3.5 rounded-2xl bg-[#F6F8F7] border border-dashed border-cream-300 hover:border-primary/50 transition-colors flex flex-col justify-between gap-3"
                     >
                       <div className="flex items-start justify-between gap-2.5">
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -1597,7 +1597,7 @@ export function AdminIntegrationsPanel({
                         <button
                           type="button"
                           onClick={() => openTemplateModal(tpl)}
-                          className="px-3 py-1 rounded-full bg-white hover:bg-[#174B3D] hover:text-white border border-cream-300 text-stone-800 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                          className="px-3 py-1 rounded-full bg-white hover:bg-primary hover:text-white border border-cream-300 text-stone-800 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
                         >
                           <Plus className="w-3 h-3" />
                           <span>Conectar</span>
@@ -1606,7 +1606,7 @@ export function AdminIntegrationsPanel({
                           href={tpl.billingUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-[11px] font-semibold text-stone-500 hover:text-[#174B3D] inline-flex items-center gap-1"
+                          className="text-[11px] font-semibold text-stone-500 hover:text-primary inline-flex items-center gap-1"
                         >
                           <span>Panel</span>
                           <ExternalLink className="w-3 h-3" />
@@ -1630,7 +1630,7 @@ export function AdminIntegrationsPanel({
             className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-cream-50/70 transition-colors cursor-pointer"
           >
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-[#174B3D]">
+              <p className="text-xs font-bold uppercase tracking-wider text-primary">
                 Analítica de Calidad IA y Win-Rate de Clientes
               </p>
               <p className="text-[11px] text-stone-500 mt-0.5">
@@ -1677,7 +1677,7 @@ export function AdminIntegrationsPanel({
                 ].map((row) => (
                   <div
                     key={row.key}
-                    className="p-3.5 rounded-2xl bg-[#FAF8F5] border border-cream-200 space-y-2"
+                    className="p-3.5 rounded-2xl bg-[#F6F8F7] border border-cream-200 space-y-2"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <strong className="text-stone-900">{row.title}</strong>
@@ -1698,7 +1698,7 @@ export function AdminIntegrationsPanel({
                         <span className="text-[10px] text-stone-500 block">
                           Nota Juez IA
                         </span>
-                        <span className="font-mono font-bold text-[#174B3D]">
+                        <span className="font-mono font-bold text-primary">
                           {row.data.avgQualityScore !== null
                             ? `${row.data.avgQualityScore}/10`
                             : "—"}
@@ -1922,7 +1922,7 @@ export function AdminIntegrationsPanel({
 
               {/* Campo seguro de API Key (oculto para integraciones solo de IDs públicos como GA/GTM) */}
               {watchedSlug !== "google_analytics" && (
-                <div className="p-3.5 rounded-2xl bg-[#FAF8F5] border border-cream-200 space-y-2.5">
+                <div className="p-3.5 rounded-2xl bg-[#F6F8F7] border border-cream-200 space-y-2.5">
                   <div className="relative">
                     <FormInput
                       label={
@@ -2003,7 +2003,7 @@ export function AdminIntegrationsPanel({
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-5 py-2 rounded-full bg-[#174B3D] hover:bg-[#123d31] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  className="px-5 py-2 rounded-full bg-primary hover:bg-[#123d31] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                 >
                   {isSubmitting ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />

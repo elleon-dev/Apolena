@@ -1,16 +1,10 @@
 import * as React from "react";
+import { Heading, Hr, Section, Text } from "@react-email/components";
 import {
-  Body,
-  Container,
-  Head,
-  Heading,
-  Hr,
-  Html,
-  Link,
-  Preview,
-  Section,
-  Text,
-} from "@react-email/components";
+  ApolenaEmailLayout,
+  EMAIL_TOKENS,
+  emailStyles,
+} from "./EmailLayout";
 
 export interface ClaimRegisteredConsumerEmailProps {
   claim_code: string;
@@ -42,7 +36,7 @@ export default function ClaimRegisteredConsumerEmail({
   contracted_good = {
     type: "producto",
     amount_pen: 180,
-    order_code: "AP-94812",
+    order_code: "ORD-2026-0001",
   },
   claim_detail = {
     type: "reclamo",
@@ -52,182 +46,93 @@ export default function ClaimRegisteredConsumerEmail({
   app_url = "https://www.apolena.shop",
 }: ClaimRegisteredConsumerEmailProps) {
   return (
-    <Html lang="es">
-      <Head />
-      <Preview>Constancia de Hoja de Reclamación: {claim_code} · Apolena</Preview>
-      <Body style={main}>
-        <Container style={container}>
-          <Section style={headerSection}>
-            <Text style={brandTag}>LIBRO DE RECLAMACIONES VIRTUAL</Text>
-            <Heading style={mainHeading}>Constancia de Reclamación</Heading>
-            <Text style={subheading}>
-              Conforme a la Ley N° 29571 (Código de Protección y Defensa del Consumidor del Perú) y el D.S. N° 011-2011-PCM.
-            </Text>
-          </Section>
+    <ApolenaEmailLayout
+      preview={`Constancia de Hoja de Reclamación: ${claim_code} · Apolena`}
+      eyebrow="Libro de Reclamaciones Virtual"
+      title="Constancia de Reclamación"
+      subtitle="Conforme a la Ley N° 29571 (Código de Protección y Defensa del Consumidor del Perú) y el D.S. N° 011-2011-PCM."
+      appUrl={app_url}
+      footerVariant="minimal"
+      footerNote="APOLENA STUDIO S.A.C. · RUC 20612345678"
+    >
+      <Section style={emailStyles.heroBand}>
+        <Text
+          style={{
+            color: "#D5E6DF",
+            fontSize: "10.5px",
+            letterSpacing: "1.4px",
+            fontWeight: "700",
+            textTransform: "uppercase",
+            margin: "0 0 6px",
+          }}
+        >
+          Código único de reclamación
+        </Text>
+        <Text
+          style={{
+            color: "#FFFFFF",
+            fontFamily: EMAIL_TOKENS.fontMono,
+            fontSize: "24px",
+            fontWeight: "700",
+            margin: "0 0 6px",
+          }}
+        >
+          {claim_code}
+        </Text>
+        <Text
+          style={{
+            color: "#D5E6DF",
+            fontSize: "12px",
+            margin: "0",
+          }}
+        >
+          Plazo máximo de respuesta legal: <strong>15 días hábiles</strong>
+        </Text>
+      </Section>
 
-          <Section style={codeBox}>
-            <Text style={codeLabel}>CÓDIGO ÚNICO DE RECLAMACIÓN</Text>
-            <Text style={codeValue}>{claim_code}</Text>
-            <Text style={codeDeadline}>Plazo de respuesta legal: <strong>15 días hábiles</strong></Text>
-          </Section>
+      <Section style={emailStyles.card}>
+        <Heading as="h2" style={emailStyles.sectionTitle}>
+          Datos del consumidor
+        </Heading>
+        <Hr style={emailStyles.divider} />
+        <Text style={emailStyles.bodyLine}>
+          <strong>Nombre:</strong> {consumer.name}
+        </Text>
+        <Text style={emailStyles.bodyLine}>
+          <strong>Documento:</strong> {consumer.document_type}{" "}
+          {consumer.document_number}
+        </Text>
+        <Text style={emailStyles.bodyLine}>
+          <strong>Tipo:</strong> {String(claim_detail.type || "").toUpperCase()}
+        </Text>
+        {contracted_good.order_code && (
+          <Text style={emailStyles.bodyLine}>
+            <strong>Código de orden:</strong> {contracted_good.order_code}
+          </Text>
+        )}
+      </Section>
 
-          <Section style={infoCard}>
-            <Heading as="h2" style={cardTitle}>Datos del Consumidor Reclamante</Heading>
-            <Hr style={divider} />
-            <Text style={line}><strong>Nombre:</strong> {consumer.name}</Text>
-            <Text style={line}><strong>Documento:</strong> {consumer.document_type} {consumer.document_number}</Text>
-            <Text style={line}><strong>Tipo:</strong> {String(claim_detail.type || "").toUpperCase()}</Text>
-            {contracted_good.order_code && (
-              <Text style={line}><strong>Código de Orden:</strong> {contracted_good.order_code}</Text>
-            )}
-          </Section>
-
-          <Section style={infoCard}>
-            <Heading as="h2" style={cardTitle}>Detalle y Pedido Concreto</Heading>
-            <Hr style={divider} />
-            <Text style={line}><strong>Hechos:</strong> {claim_detail.description}</Text>
-            <Text style={lineGold}><strong>Pedido concreto:</strong> {claim_detail.consumer_request}</Text>
-          </Section>
-
-          <Section style={footerSection}>
-            <Text style={footerBrand}>APOLENA STUDIO S.A.C. · RUC 20612345678</Text>
-            <Text style={footerCopyright}>
-              © {new Date().getFullYear()} Apolena. Todos los derechos reservados.
-            </Text>
-          </Section>
-        </Container>
-      </Body>
-    </Html>
+      <Section style={emailStyles.cardWhite}>
+        <Heading as="h2" style={emailStyles.sectionTitle}>
+          Detalle y pedido concreto
+        </Heading>
+        <Hr style={emailStyles.divider} />
+        <Text style={emailStyles.bodyLine}>
+          <strong>Hechos:</strong> {claim_detail.description}
+        </Text>
+        <Text
+          style={{
+            ...emailStyles.bodyLine,
+            color: EMAIL_TOKENS.primary,
+            fontWeight: "600",
+            marginTop: "8px",
+          }}
+        >
+          <strong>Pedido concreto:</strong> {claim_detail.consumer_request}
+        </Text>
+      </Section>
+    </ApolenaEmailLayout>
   );
 }
 
-const main = {
-  backgroundColor: "#FFFBF2",
-  fontFamily: '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif',
-  margin: "0 auto",
-  padding: "40px 10px",
-};
-
-const container = {
-  backgroundColor: "#FFFFFF",
-  borderRadius: "24px",
-  border: "1px solid rgba(198, 162, 108, 0.4)",
-  maxWidth: "580px",
-  margin: "0 auto",
-  padding: "36px 28px",
-};
-
-const headerSection = {
-  textAlign: "center" as const,
-  marginBottom: "20px",
-};
-
-const brandTag = {
-  fontSize: "11px",
-  letterSpacing: "2px",
-  fontWeight: "bold",
-  color: "#c6a26c",
-  margin: "0 0 8px",
-};
-
-const mainHeading = {
-  color: "#174B3D",
-  fontFamily: 'Georgia, serif',
-  fontSize: "22px",
-  fontWeight: "bold",
-  margin: "0 0 8px",
-};
-
-const subheading = {
-  fontSize: "12px",
-  color: "#6B665C",
-  lineHeight: "1.5",
-  margin: "0",
-};
-
-const codeBox = {
-  backgroundColor: "#174B3D",
-  borderRadius: "16px",
-  padding: "20px",
-  textAlign: "center" as const,
-  margin: "20px 0",
-};
-
-const codeLabel = {
-  color: "#c6a26c",
-  fontSize: "10px",
-  letterSpacing: "1.5px",
-  fontWeight: "bold",
-  margin: "0 0 4px",
-};
-
-const codeValue = {
-  color: "#FFFFFF",
-  fontFamily: 'Courier, monospace',
-  fontSize: "24px",
-  fontWeight: "bold",
-  margin: "0 0 6px",
-};
-
-const codeDeadline = {
-  color: "#E8DEC8",
-  fontSize: "12px",
-  margin: "0",
-};
-
-const infoCard = {
-  backgroundColor: "#FFFBF2",
-  borderRadius: "16px",
-  border: "1px solid #E8DEC8",
-  padding: "16px 20px",
-  marginBottom: "16px",
-};
-
-const cardTitle = {
-  color: "#174B3D",
-  fontSize: "13px",
-  fontWeight: "bold",
-  margin: "0 0 6px",
-};
-
-const divider = {
-  borderColor: "#E8DEC8",
-  margin: "8px 0 10px",
-};
-
-const line = {
-  fontSize: "12px",
-  color: "#333",
-  margin: "4px 0",
-  lineHeight: "1.5",
-};
-
-const lineGold = {
-  fontSize: "12px",
-  color: "#174B3D",
-  fontWeight: "bold",
-  margin: "6px 0 0",
-};
-
-const footerSection = {
-  textAlign: "center" as const,
-  marginTop: "24px",
-  paddingTop: "16px",
-  borderTop: "1px solid #E8DEC8",
-};
-
-const footerBrand = {
-  fontSize: "11px",
-  fontWeight: "bold",
-  color: "#174B3D",
-  margin: "0 0 4px",
-};
-
-const footerCopyright = {
-  fontSize: "10px",
-  color: "#A09B90",
-  margin: "0",
-};
-
 export { ClaimRegisteredConsumerEmail };
-

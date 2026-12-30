@@ -740,16 +740,6 @@ export async function exportWatermarkedPreviewImage(
     });
 
   const artImg = await loadImg(imageSrc);
-  let logoImg: HTMLImageElement | null = null;
-  try {
-    logoImg = await loadImg("/logo-light.png");
-  } catch {
-    try {
-      logoImg = await loadImg("/logo.png");
-    } catch {
-      logoImg = null;
-    }
-  }
 
   const srcW = artImg.naturalWidth || artImg.width || 1024;
   const srcH = artImg.naturalHeight || artImg.height || 1536;
@@ -786,82 +776,22 @@ export async function exportWatermarkedPreviewImage(
   }
 
   // If the image already comes from the server preview generator, return without adding a duplicate watermark layer
-  if (imageSrc.includes("/uploads/previews/")) {
+  if (imageSrc.includes("/uploads/previews/") || imageSrc.includes("/previews/")) {
     const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
     return { dataUrl, widthPx: targetW, heightPx: targetH };
   }
 
-  // 2. Subtle diagonal repeating security watermark pattern across the image
+  // 2. Subtle single diagonal "APOLENA" watermark band matching server preview style
   ctx.save();
   ctx.translate(targetW / 2, targetH / 2);
-  ctx.rotate((-24 * Math.PI) / 180);
+  ctx.rotate((-28 * Math.PI) / 180);
 
-  const stepX = 330;
-  const stepY = 230;
-  ctx.font = "700 13px Georgia, serif";
+  const fontSize = Math.max(28, Math.round(Math.min(targetW, targetH) * 0.068));
+  ctx.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-
-  for (let y = -targetH; y <= targetH; y += stepY) {
-    for (let x = -targetW; x <= targetW; x += stepX) {
-      ctx.fillStyle = "rgba(23, 75, 61, 0.16)";
-      ctx.fillText("APOLENA · MUESTRA PROTEGIDA", x + 1, y + 1);
-      ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
-      ctx.fillText("APOLENA · MUESTRA PROTEGIDA", x, y);
-
-      if (logoImg) {
-        ctx.save();
-        ctx.globalAlpha = 0.14;
-        const wmLogoW = 68;
-        const wmLogoH = Math.round(
-          (logoImg.naturalHeight / Math.max(1, logoImg.naturalWidth)) * wmLogoW,
-        );
-        ctx.drawImage(logoImg, x - wmLogoW / 2, y + 16, wmLogoW, wmLogoH);
-        ctx.restore();
-      }
-    }
-  }
-  ctx.restore();
-
-  // 3. Center-bottom translucent badge with official Apolena Logo on Primary #174B3D
-  const footerHeight = 64;
-  const grad = ctx.createLinearGradient(
-    0,
-    targetH - footerHeight * 1.8,
-    0,
-    targetH,
-  );
-  grad.addColorStop(0, "rgba(23, 75, 61, 0)");
-  grad.addColorStop(0.5, "rgba(23, 75, 61, 0.78)");
-  grad.addColorStop(1, "rgba(23, 75, 61, 0.96)");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, targetH - footerHeight * 1.8, targetW, footerHeight * 1.8);
-
-  if (logoImg) {
-    const logoDrawW = 54;
-    const logoDrawH = Math.round(
-      (logoImg.naturalHeight / Math.max(1, logoImg.naturalWidth)) * logoDrawW,
-    );
-    ctx.drawImage(logoImg, 18, targetH - logoDrawH - 10, logoDrawW, logoDrawH);
-  }
-
-  // Right-side protection legend
-  ctx.save();
-  ctx.textAlign = "right";
-  ctx.fillStyle = "#c6a26c";
-  ctx.font = "700 11px sans-serif";
-  ctx.fillText(
-    "MUESTRA PROTEGIDA · NO APTA PARA IMPRENTA",
-    targetW - 18,
-    targetH - 30,
-  );
-  ctx.fillStyle = "rgba(255, 251, 242, 0.90)";
-  ctx.font = "500 10px sans-serif";
-  ctx.fillText(
-    `${themeName} · Impresión exclusiva 300 DPI en www.apolena.shop`,
-    targetW - 18,
-    targetH - 15,
-  );
+  ctx.fillStyle = "rgba(255, 255, 255, 0.28)";
+  ctx.fillText("APOLENA   APOLENA   APOLENA", 0, 0);
   ctx.restore();
 
   const dataUrl = canvas.toDataURL("image/jpeg", 0.82);

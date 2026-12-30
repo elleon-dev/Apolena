@@ -158,7 +158,7 @@ export function CuadroOrderSpecCard({
                   })
                 }
                 title="Clic para ver el retrato en pantalla completa"
-                className="group relative w-24 h-24 rounded-2xl overflow-hidden border border-cream-200 flex-shrink-0 shadow-soft cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#174B3D]"
+                className="group relative w-24 h-24 rounded-2xl overflow-hidden border border-cream-200 flex-shrink-0 shadow-soft cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary"
               >
                 <img
                   src={masterArtUrl}
@@ -166,7 +166,7 @@ export function CuadroOrderSpecCard({
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                 />
                 <span className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                  <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white/95 text-[#174B3D] text-[10px] font-bold shadow-xs">
+                  <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white/95 text-primary text-[10px] font-bold shadow-xs">
                     <Eye className="w-3 h-3" />
                     <span>Ver</span>
                   </span>
@@ -184,7 +184,7 @@ export function CuadroOrderSpecCard({
                     })
                   }
                   title="Clic para ver la foto original de la mascota en pantalla completa"
-                  className="group relative w-16 h-16 rounded-2xl overflow-hidden border border-cream-200 flex-shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#174B3D]"
+                  className="group relative w-16 h-16 rounded-2xl overflow-hidden border border-cream-200 flex-shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary"
                 >
                   <img
                     src={item.pet_photo_url}
@@ -210,7 +210,7 @@ export function CuadroOrderSpecCard({
                 {bleedSpec?.faceCmLabel || item.customizations?.cm_dimensions})
               </p>
               {bleedSpec && (
-                <p className="text-[#174B3D] bg-[#174B3D]/8 px-2.5 py-1.5 rounded-xl border border-[#174B3D]/20 font-medium">
+                <p className="text-primary bg-primary/8 px-2.5 py-1.5 rounded-xl border border-primary/20 font-medium">
                   <strong>
                     Medida de impresión (+{CANVAS_WRAP_BLEED_CM} cm en 4 lados):
                   </strong>{" "}
@@ -238,7 +238,7 @@ export function CuadroOrderSpecCard({
 
           {inscriptionName && (
             <p className="text-amber-900 bg-amber-50 p-2.5 rounded-xl border border-amber-200 mt-1 flex items-center gap-2">
-              <PenTool className="w-4 h-4 text-[#c6a26c] shrink-0" />
+              <PenTool className="w-4 h-4 text-[#D99B26] shrink-0" />
               <span>
                 <strong>Nombre de Mascota:</strong> &ldquo;{inscriptionName}
                 &rdquo; (Brush blanco inferior derecha en diagonal)
@@ -289,7 +289,7 @@ export function CuadroOrderSpecCard({
               className={`w-full py-2 px-4 rounded-full text-xs font-bold flex items-center justify-center gap-1.5 border transition-all cursor-pointer disabled:opacity-60 ${
                 isFeaturedInShowcase
                   ? "bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200"
-                  : "bg-white hover:bg-[#FAF5EB] text-[#174B3D] border-[#D9C7AE]"
+                  : "bg-white hover:bg-[#F6F8F7] text-primary border-[#D1DBD6]"
               }`}
             >
               {isTogglingShowcase ? (
@@ -297,7 +297,7 @@ export function CuadroOrderSpecCard({
               ) : isFeaturedInShowcase ? (
                 <Check className="w-3.5 h-3.5 text-emerald-700" />
               ) : (
-                <Sparkles className="w-3.5 h-3.5 text-[#c6a26c]" />
+                <Sparkles className="w-3.5 h-3.5 text-[#D99B26]" />
               )}
               <span>
                 {isFeaturedInShowcase

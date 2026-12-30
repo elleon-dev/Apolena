@@ -77,7 +77,7 @@ function getCreationDisplayName(item: SavedStudioCreation): string {
 
 function getCreationRouteUrl(item: SavedStudioCreation): string {
   if (isFotolienzoCreation(item)) {
-    return `/products/fotolienzo?draft=${encodeURIComponent(item.jobId)}&step=2`;
+    return `/productos/fotolienzo?draft=${encodeURIComponent(item.jobId)}&step=2`;
   }
   if (isPencilPortraitTemplate(item.characterId)) {
     return `/products/retrato-a-lapiz?job=${encodeURIComponent(item.jobId)}&step=2`;
@@ -115,7 +115,7 @@ export function SavedCreationsBar({
     router.prefetch("/products/cuadros-personalizados");
     router.prefetch("/products/cuadros-duo");
     router.prefetch("/products/retrato-a-lapiz");
-    router.prefetch("/products/fotolienzo");
+    router.prefetch("/productos/fotolienzo");
   }, [router]);
 
   // Limpiar estado de navegación al cambiar de producto o job activo
@@ -230,17 +230,17 @@ export function SavedCreationsBar({
             <img
               src={activeSavedItem.fusedResultUrl}
               alt={activeDisplayName}
-              className="sm:hidden w-7 h-7 rounded-full object-cover border border-[#174B3D]/30 shrink-0"
+              className="sm:hidden w-7 h-7 rounded-full object-cover border border-primary/30 shrink-0"
             />
           ) : null}
-          <div className="hidden sm:flex w-7 h-7 rounded-xl bg-[#174B3D]/10 text-[#174B3D] items-center justify-center shrink-0">
+          <div className="hidden sm:flex w-7 h-7 rounded-xl bg-primary/10 text-primary items-center justify-center shrink-0">
             <ShoppingBag className="w-3.5 h-3.5" />
           </div>
           <div className="leading-tight min-w-0">
             <span className="text-xs font-bold text-stone-900 flex items-center gap-1.5 truncate">
               <span>Mis creaciones ({items.length})</span>
               {activeDisplayName && (
-                <span className="sm:hidden font-semibold text-[#174B3D] truncate">
+                <span className="sm:hidden font-semibold text-primary truncate">
                   · {activeDisplayName}
                 </span>
               )}
@@ -251,7 +251,7 @@ export function SavedCreationsBar({
           </div>
         </div>
 
-        <span className="sm:hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cream-50 border border-cream-200 text-[10px] font-bold text-[#174B3D] shrink-0">
+        <span className="sm:hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cream-50 border border-cream-200 text-[10px] font-bold text-primary shrink-0">
           <span>{isOpenMobile ? "Ocultar" : "Cambiar"}</span>
           <ChevronDown
             className={`w-3 h-3 transition-transform duration-200 ${
@@ -310,9 +310,9 @@ export function SavedCreationsBar({
                 }}
                 className={`group relative shrink-0 flex items-center gap-2 pl-1.5 pr-7 py-1 rounded-full border text-left transition-colors cursor-pointer ${
                   isActive
-                    ? "bg-[#174B3D] text-white border-[#174B3D] shadow-xs"
+                    ? "bg-primary text-white border-primary shadow-xs"
                     : isNavigating
-                      ? "bg-[#174B3D]/10 text-[#174B3D] border-[#174B3D]/40"
+                      ? "bg-primary/10 text-primary border-primary/40"
                       : "bg-cream-50 hover:bg-cream-100 text-stone-800 border-cream-200"
                 }`}
               >
@@ -324,7 +324,7 @@ export function SavedCreationsBar({
                     className="w-full h-full object-cover"
                   />
                   {isNavigating && (
-                    <span className="absolute inset-0 bg-[#174B3D]/70 flex items-center justify-center">
+                    <span className="absolute inset-0 bg-primary/70 flex items-center justify-center">
                       <Loader2 className="w-3.5 h-3.5 text-white animate-spin" />
                     </span>
                   )}
@@ -366,9 +366,9 @@ export function SavedCreationsBar({
                 setIsOpenMobile(false);
                 onNewCreation();
               }}
-              className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-cream-100 border border-dashed border-[#c6a26c] text-[#174B3D] text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+              className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-cream-100 border border-dashed border-[#D99B26] text-primary text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Plus className="w-3.5 h-3.5 text-[#94713F]" />
+              <Plus className="w-3.5 h-3.5 text-[#B87D14]" />
               <span>{newLabel}</span>
             </button>
           )}

@@ -11,6 +11,7 @@ import {
   getAllOrderItems,
   getOrderProductType,
   getOrderItemOrientationLabel,
+  resolveOrderFulfillmentMode,
   type OrderPackageItem,
 } from "@/components/admin/orders/types";
 import { EditOrderModal } from "@/components/EditOrderModal";
@@ -299,15 +300,15 @@ export default function CommonUserOrdersPage() {
       : orders.filter((o) => o.status === st).length;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FFFBF2] text-[#141414]">
+    <div className="min-h-screen flex flex-col bg-white text-[#111816]">
       <Header />
 
       <main className="flex-1 max-w-6xl mx-auto px-4 sm:px-8 py-10 w-full space-y-8">
         {/* Top Hero & Welcome Banner */}
-        <div className="bg-[#174B3D] text-white rounded-3xl p-6 sm:p-8 shadow-card border border-[#c6a26c]/35 relative overflow-hidden">
+        <div className="bg-primary text-white rounded-3xl p-6 sm:p-8 shadow-card border border-[#D99B26]/35 relative overflow-hidden">
           <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
             <div className="space-y-2 max-w-2xl">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-[#c6a26c] text-xs font-semibold border border-[#c6a26c]/30">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-[#D99B26] text-xs font-semibold border border-[#D99B26]/30">
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>
                   Seguimiento de Órdenes en Vivo ·{" "}
@@ -322,7 +323,7 @@ export default function CommonUserOrdersPage() {
                 <strong className="text-white">1. Pendiente</strong> →{" "}
                 <strong className="text-white">2. En Fabricación</strong> →{" "}
                 <strong className="text-white">3. En Camino</strong> →{" "}
-                <strong className="text-[#c6a26c]">4. Entregado</strong>.
+                <strong className="text-[#D99B26]">4. Entregado</strong>.
               </p>
             </div>
 
@@ -330,16 +331,16 @@ export default function CommonUserOrdersPage() {
               {isAdmin && (
                 <Link
                   href="/dashboard"
-                  className="px-5 py-3 rounded-full bg-white/10 hover:bg-white/20 border border-[#c6a26c]/40 text-white text-xs font-bold inline-flex items-center gap-2 transition-all"
+                  className="px-5 py-3 rounded-full bg-white/10 hover:bg-white/20 border border-[#D99B26]/40 text-white text-xs font-bold inline-flex items-center gap-2 transition-all"
                 >
-                  <ShieldCheck className="w-4 h-4 text-[#c6a26c]" />
+                  <ShieldCheck className="w-4 h-4 text-[#D99B26]" />
                   <span>Ir al Dashboard Admin</span>
                 </Link>
               )}
 
               <Link
-                href="/products/cuadros-personalizados"
-                className="px-5 py-3 rounded-full bg-[#c6a26c] hover:bg-[#b58f56] text-[#174B3D] text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-2 shadow-md transition-all"
+                href="/productos"
+                className="px-5 py-3 rounded-full bg-[#D99B26] hover:bg-[#b58f56] text-primary text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-2 shadow-md transition-all"
               >
                 <Plus className="w-4 h-4" />
                 <span>Crear Nuevo Cuadro</span>
@@ -349,7 +350,7 @@ export default function CommonUserOrdersPage() {
         </div>
 
         {/* Buscador de Orden / Tracking ID + Filtros de Etapa */}
-        <div className="bg-white border border-[#E8DEC8] rounded-3xl p-5 sm:p-6 shadow-soft space-y-4">
+        <div className="bg-white border border-[#E6ECE9] rounded-3xl p-5 sm:p-6 shadow-soft space-y-4">
           <form
             onSubmit={handleLookupByTrackingId}
             className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3"
@@ -364,13 +365,13 @@ export default function CommonUserOrdersPage() {
                   setTrackingLookupError(null);
                 }}
                 placeholder="Buscar por Tracking ID (ej. APO-TRK-2026-9001) o código de orden..."
-                className="w-full pl-11 pr-4 py-3 rounded-2xl bg-[#FFFBF2] border border-[#E8DEC8] text-xs sm:text-sm text-[#141414] placeholder:text-stone-400 focus:border-[#174B3D] focus:bg-white focus:outline-none transition-all"
+                className="w-full pl-11 pr-4 py-3 rounded-2xl bg-white border border-[#E6ECE9] text-xs sm:text-sm text-[#111816] placeholder:text-stone-400 focus:border-primary focus:bg-white focus:outline-none transition-all"
               />
             </div>
             <button
               type="submit"
               disabled={isSearchingTracking}
-              className="px-6 py-3 rounded-2xl bg-[#174B3D] hover:bg-[#134034] disabled:opacity-60 text-white text-xs font-bold flex items-center justify-center gap-2 transition-all shrink-0"
+              className="px-6 py-3 rounded-2xl bg-primary hover:bg-primary-600 disabled:opacity-60 text-white text-xs font-bold flex items-center justify-center gap-2 transition-all shrink-0"
             >
               {isSearchingTracking ? (
                 <>
@@ -379,7 +380,7 @@ export default function CommonUserOrdersPage() {
                 </>
               ) : (
                 <>
-                  <Search className="w-4 h-4 text-[#c6a26c]" />
+                  <Search className="w-4 h-4 text-[#D99B26]" />
                   <span>Rastrear Tracking ID</span>
                 </>
               )}
@@ -400,8 +401,8 @@ export default function CommonUserOrdersPage() {
               onClick={() => setStatusFilter("all")}
               className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 ${
                 statusFilter === "all"
-                  ? "bg-[#174B3D] text-white shadow-xs"
-                  : "bg-[#FFFBF2] text-[#174B3D] border border-[#E8DEC8] hover:bg-[#F6EFE0]"
+                  ? "bg-primary text-white shadow-xs"
+                  : "bg-white text-primary border border-[#E6ECE9] hover:bg-[#F6F8F7]"
               }`}
             >
               <Package className="w-3.5 h-3.5" />
@@ -413,8 +414,8 @@ export default function CommonUserOrdersPage() {
               onClick={() => setStatusFilter("pending")}
               className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 ${
                 statusFilter === "pending"
-                  ? "bg-[#174B3D] text-white shadow-xs"
-                  : "bg-[#FFFBF2] text-[#174B3D] border border-[#E8DEC8] hover:bg-[#F6EFE0]"
+                  ? "bg-primary text-white shadow-xs"
+                  : "bg-white text-primary border border-[#E6ECE9] hover:bg-[#F6F8F7]"
               }`}
             >
               <Clock className="w-3.5 h-3.5" />
@@ -426,8 +427,8 @@ export default function CommonUserOrdersPage() {
               onClick={() => setStatusFilter("manufacturing")}
               className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 ${
                 statusFilter === "manufacturing"
-                  ? "bg-[#174B3D] text-white shadow-xs"
-                  : "bg-[#FFFBF2] text-[#174B3D] border border-[#E8DEC8] hover:bg-[#F6EFE0]"
+                  ? "bg-primary text-white shadow-xs"
+                  : "bg-white text-primary border border-[#E6ECE9] hover:bg-[#F6F8F7]"
               }`}
             >
               <Hammer className="w-3.5 h-3.5" />
@@ -439,8 +440,8 @@ export default function CommonUserOrdersPage() {
               onClick={() => setStatusFilter("in_transit")}
               className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 ${
                 statusFilter === "in_transit"
-                  ? "bg-[#174B3D] text-white shadow-xs"
-                  : "bg-[#FFFBF2] text-[#174B3D] border border-[#E8DEC8] hover:bg-[#F6EFE0]"
+                  ? "bg-primary text-white shadow-xs"
+                  : "bg-white text-primary border border-[#E6ECE9] hover:bg-[#F6F8F7]"
               }`}
             >
               <Truck className="w-3.5 h-3.5" />
@@ -452,8 +453,8 @@ export default function CommonUserOrdersPage() {
               onClick={() => setStatusFilter("delivered")}
               className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 ${
                 statusFilter === "delivered"
-                  ? "bg-[#174B3D] text-white shadow-xs"
-                  : "bg-[#FFFBF2] text-[#174B3D] border border-[#E8DEC8] hover:bg-[#F6EFE0]"
+                  ? "bg-primary text-white shadow-xs"
+                  : "bg-white text-primary border border-[#E6ECE9] hover:bg-[#F6F8F7]"
               }`}
             >
               <PackageCheck className="w-3.5 h-3.5" />
@@ -464,18 +465,18 @@ export default function CommonUserOrdersPage() {
 
         {/* Orders List with Interactive 3-Step Stepper */}
         {isLoading ? (
-          <div className="bg-white border border-[#E8DEC8] rounded-3xl p-12 text-center space-y-3 shadow-soft">
-            <Loader2 className="w-7 h-7 animate-spin text-[#174B3D] mx-auto" />
+          <div className="bg-white border border-[#E6ECE9] rounded-3xl p-12 text-center space-y-3 shadow-soft">
+            <Loader2 className="w-7 h-7 animate-spin text-primary mx-auto" />
             <p className="text-xs font-medium text-stone-500">
               Cargando tus órdenes y estados en tiempo real...
             </p>
           </div>
         ) : filteredOrders.length === 0 ? (
-          <div className="bg-white border border-[#E8DEC8] rounded-3xl p-12 text-center space-y-4 shadow-soft">
-            <div className="w-16 h-16 rounded-2xl bg-[#174B3D]/10 border border-[#174B3D]/20 text-[#174B3D] flex items-center justify-center mx-auto">
+          <div className="bg-white border border-[#E6ECE9] rounded-3xl p-12 text-center space-y-4 shadow-soft">
+            <div className="w-16 h-16 rounded-2xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center mx-auto">
               <Package className="w-8 h-8" />
             </div>
-            <h2 className="font-serif text-2xl font-bold text-[#174B3D]">
+            <h2 className="font-serif text-2xl font-bold text-[#111816]">
               {orders.length === 0
                 ? "Aún no tienes órdenes registradas"
                 : "No hay órdenes que coincidan con tu filtro"}
@@ -487,8 +488,8 @@ export default function CommonUserOrdersPage() {
             </p>
             <div className="pt-1">
               <Link
-                href="/products/cuadros-personalizados"
-                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-[#c6a26c] hover:bg-[#b58f56] text-[#174B3D] text-xs sm:text-sm font-extrabold uppercase tracking-wider shadow-md transition-all"
+                href="/productos"
+                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-[#D99B26] hover:bg-[#b58f56] text-primary text-xs sm:text-sm font-extrabold uppercase tracking-wider shadow-md transition-all"
               >
                 <Frame className="w-4 h-4" />
                 <span>Personalizar el Cuadro de mi Mascota</span>
@@ -509,13 +510,13 @@ export default function CommonUserOrdersPage() {
               return (
                 <div
                   key={order.id}
-                  className="bg-white border border-[#E8DEC8] rounded-3xl p-6 sm:p-8 shadow-soft space-y-6 transition-all hover:shadow-card"
+                  className="bg-white border border-[#E6ECE9] rounded-3xl p-6 sm:p-8 shadow-soft space-y-6 transition-all hover:shadow-card"
                 >
                   {/* Order Top Bar */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E8DEC8]">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E6ECE9]">
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2.5">
-                        <span className="text-sm font-extrabold text-[#174B3D]">
+                        <span className="text-sm font-extrabold text-primary">
                           Orden #{order.order_code}
                         </span>
                         <OrderProductBadge order={order} />
@@ -523,14 +524,14 @@ export default function CommonUserOrdersPage() {
                         <button
                           type="button"
                           onClick={() => handleCopyTracking(order.tracking_id)}
-                          className="inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full bg-[#174B3D]/10 hover:bg-[#174B3D]/15 text-[#174B3D] border border-[#174B3D]/25 font-mono font-bold transition-colors"
+                          className="inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full bg-primary/10 hover:bg-primary/15 text-primary border border-primary/25 font-mono font-bold transition-colors"
                           title="Copiar Tracking ID"
                         >
                           <span>Tracking: {order.tracking_id}</span>
                           {copiedTrackingId === order.tracking_id ? (
-                            <Check className="w-3.5 h-3.5 text-[#174B3D]" />
+                            <Check className="w-3.5 h-3.5 text-primary" />
                           ) : (
-                            <Copy className="w-3.5 h-3.5 text-[#174B3D]" />
+                            <Copy className="w-3.5 h-3.5 text-primary" />
                           )}
                         </button>
 
@@ -543,16 +544,16 @@ export default function CommonUserOrdersPage() {
                           </span>
                         ) : order.status === "delivered" ||
                           order.status === "completed" ? (
-                          <span className="text-xs px-3 py-1 rounded-full bg-[#174B3D] text-white font-bold flex items-center gap-1">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-[#c6a26c]" />
+                          <span className="text-xs px-3 py-1 rounded-full bg-primary text-white font-bold flex items-center gap-1">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-[#D99B26]" />
                             <span>Entregado · Completado</span>
                           </span>
                         ) : order.remaining_amount > 0 ? (
-                          <span className="text-xs px-3 py-1 rounded-full bg-[#c6a26c]/20 text-[#174B3D] font-semibold border border-[#c6a26c]/40">
+                          <span className="text-xs px-3 py-1 rounded-full bg-[#D99B26]/20 text-primary font-semibold border border-[#D99B26]/40">
                             50% Adelanto · 50% Contraentrega
                           </span>
                         ) : (
-                          <span className="text-xs px-3 py-1 rounded-full bg-[#174B3D]/10 text-[#174B3D] font-semibold border border-[#174B3D]/25">
+                          <span className="text-xs px-3 py-1 rounded-full bg-primary/10 text-primary font-semibold border border-primary/25">
                             {isPaidFull
                               ? "Pago 100% Verificado"
                               : "Pago 100% · En Verificación"}
@@ -564,7 +565,7 @@ export default function CommonUserOrdersPage() {
                           order.status === "completed") &&
                           order.packages?.[0]?.courier && (
                           <span className="text-xs px-2.5 py-1 rounded-full bg-stone-100 text-stone-700 font-semibold border border-stone-200 inline-flex items-center gap-1">
-                            <Truck className="w-3 h-3 text-[#174B3D]" />
+                            <Truck className="w-3 h-3 text-primary" />
                             <span>{order.packages[0].courier}</span>
                             {order.packages[0].tracking_number && (
                               <span className="font-mono text-stone-500">
@@ -608,7 +609,7 @@ export default function CommonUserOrdersPage() {
                         )}
                       <Link
                         href={`/track/${order.status === "in_transit" || order.status === "delivered" || order.status === "completed" ? order.tracking_id : order.order_code}`}
-                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#FFFBF2] hover:bg-[#174B3D] hover:text-white border border-[#E8DEC8] text-xs font-bold text-[#174B3D] transition-all"
+                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white hover:bg-primary hover:text-white border border-[#E6ECE9] text-xs font-bold text-primary transition-all"
                       >
                         <span>Abrir Hoja de Seguimiento</span>
                         <ExternalLink className="w-3.5 h-3.5" />
@@ -629,6 +630,7 @@ export default function CommonUserOrdersPage() {
                     shippedAt={order.shipped_at}
                     deliveredAt={order.delivered_at}
                     completedAt={order.completed_at}
+                    productFulfillmentMode={resolveOrderFulfillmentMode(order)}
                   />
 
                   {(() => {
@@ -672,11 +674,11 @@ export default function CommonUserOrdersPage() {
 
                   {/* Payment Breakdown (Product cards live in OrderItemsProgressList above) */}
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 pt-1">
-                    <div className="lg:col-span-12 p-4 sm:p-5 rounded-2xl bg-[#FFFBF2] border border-[#E8DEC8] space-y-3 text-xs flex flex-col justify-between">
+                    <div className="lg:col-span-12 p-4 sm:p-5 rounded-2xl bg-white border border-[#E6ECE9] space-y-3 text-xs flex flex-col justify-between">
                       <div className="space-y-2">
-                        <div className="flex items-center justify-between font-bold text-[#174B3D] text-sm">
+                        <div className="flex items-center justify-between font-bold text-primary text-sm">
                           <span className="flex items-center gap-1.5">
-                            <CreditCard className="w-4 h-4 text-[#c6a26c]" />
+                            <CreditCard className="w-4 h-4 text-[#D99B26]" />
                             <span>Total del Pedido:</span>
                           </span>
                           <span>S/ {order.total_amount.toFixed(2)}</span>
@@ -687,17 +689,17 @@ export default function CommonUserOrdersPage() {
                           <div
                             className={`h-full rounded-full transition-all ${
                               isPaidFull
-                                ? "w-full bg-[#174B3D]"
+                                ? "w-full bg-primary"
                                 : order.remaining_amount > 0
-                                  ? "w-1/2 bg-[#c6a26c]"
-                                  : "w-full bg-[#c6a26c]"
+                                  ? "w-1/2 bg-[#D99B26]"
+                                  : "w-full bg-[#D99B26]"
                             }`}
                           />
                         </div>
 
                         {order.remaining_amount > 0 ? (
                           <>
-                            <div className="flex justify-between text-[#174B3D] font-semibold">
+                            <div className="flex justify-between text-primary font-semibold">
                               <span>
                                 1er 50% Adelanto (
                                 {getPaymentMethodDisplayLabel(order.payment_method)}):
@@ -705,13 +707,13 @@ export default function CommonUserOrdersPage() {
                               <span>S/ {order.advance_amount.toFixed(2)}</span>
                             </div>
 
-                            <div className="flex justify-between text-[#141414]/80 font-semibold">
+                            <div className="flex justify-between text-[#111816]/80 font-semibold">
                               <span>2do 50% Contraentrega:</span>
                               <span
                                 className={
                                   isPaidFull
-                                    ? "text-[#174B3D]"
-                                    : "text-[#94713F]"
+                                    ? "text-primary"
+                                    : "text-[#B87D14]"
                                 }
                               >
                                 S/ {order.remaining_amount.toFixed(2)} (
@@ -727,7 +729,7 @@ export default function CommonUserOrdersPage() {
                               primaryTx?.amount ?? order.total_amount,
                             );
                             return (
-                              <div className="flex justify-between text-[#174B3D] font-semibold">
+                              <div className="flex justify-between text-primary font-semibold">
                                 <span>
                                   Pago Total (
                                   {getPaymentMethodDisplayLabel(order.payment_method)}):
@@ -749,10 +751,10 @@ export default function CommonUserOrdersPage() {
                           order.shipping,
                         );
                         return (
-                          <div className="pt-2.5 border-t border-[#E8DEC8] space-y-1.5 text-stone-600 text-[11px]">
+                          <div className="pt-2.5 border-t border-[#E6ECE9] space-y-1.5 text-stone-600 text-[11px]">
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex items-center gap-1.5 min-w-0">
-                                <MapPin className="w-3.5 h-3.5 text-[#174B3D] shrink-0" />
+                                <MapPin className="w-3.5 h-3.5 text-primary shrink-0" />
                                 <span className="truncate font-medium text-stone-800">
                                   {order.shipping?.address},{" "}
                                   {order.shipping?.district}
@@ -763,9 +765,9 @@ export default function CommonUserOrdersPage() {
                                   href={parsedLoc.pin.googleMapsUrl}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#174B3D]/10 hover:bg-[#174B3D]/20 text-[#174B3D] font-bold text-[10px] shrink-0 transition-colors"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-primary/10 hover:bg-primary/20 text-primary font-bold text-[10px] shrink-0 transition-colors"
                                 >
-                                  <MapPin className="w-3 h-3 text-[#c6a26c]" />
+                                  <MapPin className="w-3 h-3 text-[#D99B26]" />
                                   <span>Ver Pin GPS</span>
                                   <ExternalLink className="w-2.5 h-2.5" />
                                 </a>
@@ -784,8 +786,8 @@ export default function CommonUserOrdersPage() {
 
                   {/* Reseña del Cliente */}
                   {existingReview && (
-                    <div className="p-4 rounded-2xl bg-[#FFFBF2] border border-[#c6a26c]/40 text-xs space-y-1">
-                      <div className="flex items-center gap-1 text-[#c6a26c]">
+                    <div className="p-4 rounded-2xl bg-white border border-[#D99B26]/40 text-xs space-y-1">
+                      <div className="flex items-center gap-1 text-[#D99B26]">
                         {Array.from({ length: existingReview.rating }).map(
                           (_, i) => (
                             <Star
@@ -794,22 +796,22 @@ export default function CommonUserOrdersPage() {
                             />
                           ),
                         )}
-                        <span className="text-[#174B3D] font-bold ml-1.5">
+                        <span className="text-primary font-bold ml-1.5">
                           Tu reseña verificada
                         </span>
                       </div>
-                      <p className="text-[#141414]/80 italic">
+                      <p className="text-[#111816]/80 italic">
                         &ldquo;{existingReview.comment}&rdquo;
                       </p>
                     </div>
                   )}
 
                   {canReview && (
-                    <div className="pt-2 border-t border-[#E8DEC8]">
+                    <div className="pt-2 border-t border-[#E6ECE9]">
                       {activeReviewOrderId === order.id ? (
-                        <div className="p-4 rounded-2xl bg-[#FFFBF2] border border-[#E8DEC8] space-y-3 text-xs">
+                        <div className="p-4 rounded-2xl bg-white border border-[#E6ECE9] space-y-3 text-xs">
                           <div className="flex items-center justify-between">
-                            <span className="font-bold text-[#174B3D]">
+                            <span className="font-bold text-primary">
                               Califica tu cuadro personalizado Apolena
                             </span>
                             <div className="flex items-center gap-1">
@@ -818,7 +820,7 @@ export default function CommonUserOrdersPage() {
                                   key={num}
                                   type="button"
                                   onClick={() => setReviewRating(num)}
-                                  className="p-1 text-[#c6a26c]"
+                                  className="p-1 text-[#D99B26]"
                                 >
                                   <Star
                                     className={`w-4 h-4 ${
@@ -834,13 +836,13 @@ export default function CommonUserOrdersPage() {
                             value={reviewComment}
                             onChange={(e) => setReviewComment(e.target.value)}
                             placeholder="¿Qué te pareció la calidad del lienzo y el retrato de tu mascota?"
-                            className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#E8DEC8] text-[#141414] focus:border-[#174B3D] focus:outline-none"
+                            className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#E6ECE9] text-[#111816] focus:border-primary focus:outline-none"
                           />
                           <div className="flex justify-end gap-2">
                             <button
                               type="button"
                               onClick={() => setActiveReviewOrderId(null)}
-                              className="px-4 py-2 rounded-full border border-[#E8DEC8] text-stone-600 font-semibold"
+                              className="px-4 py-2 rounded-full border border-[#E6ECE9] text-stone-600 font-semibold"
                             >
                               Cancelar
                             </button>
@@ -848,7 +850,7 @@ export default function CommonUserOrdersPage() {
                               type="button"
                               disabled={isSavingReview}
                               onClick={() => handleSubmitReview(order.id)}
-                              className="px-5 py-2 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white font-bold"
+                              className="px-5 py-2 rounded-full bg-primary hover:bg-primary-600 text-white font-bold"
                             >
                               {isSavingReview
                                 ? "Guardando..."
@@ -860,9 +862,9 @@ export default function CommonUserOrdersPage() {
                         <button
                           type="button"
                           onClick={() => setActiveReviewOrderId(order.id)}
-                          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#174B3D] hover:underline"
+                          className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline"
                         >
-                          <Star className="w-3.5 h-3.5 text-[#c6a26c]" />
+                          <Star className="w-3.5 h-3.5 text-[#D99B26]" />
                           <span>Dejar una reseña sobre mi pedido</span>
                         </button>
                       )}
@@ -883,15 +885,15 @@ export default function CommonUserOrdersPage() {
             aria-modal="true"
           >
             <div
-              className="relative w-full max-w-lg rounded-3xl bg-[#FFFBF2] border border-[#E8DEC8] shadow-2xl p-4 sm:p-5 space-y-4"
+              className="relative w-full max-w-lg rounded-3xl bg-white border border-[#E6ECE9] shadow-2xl p-4 sm:p-5 space-y-4"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#94713F] block">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#B87D14] block">
                     Muestra protegida con marca de agua
                   </span>
-                  <h4 className="font-serif text-base sm:text-lg font-bold text-[#174B3D] truncate">
+                  <h4 className="font-serif text-base sm:text-lg font-bold text-[#111816] truncate">
                     {previewArtwork.themeName} · {previewArtwork.order.order_code}
                   </h4>
                 </div>
@@ -899,13 +901,13 @@ export default function CommonUserOrdersPage() {
                   type="button"
                   onClick={() => setPreviewArtwork(null)}
                   aria-label="Cerrar vista previa"
-                  className="p-2 rounded-full bg-white border border-[#E8DEC8] text-stone-500 hover:text-stone-900 transition-colors shrink-0"
+                  className="p-2 rounded-full bg-white border border-[#E6ECE9] text-stone-500 hover:text-stone-900 transition-colors shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="rounded-2xl overflow-hidden bg-stone-900 border border-[#E8DEC8] max-h-[65vh] flex items-center justify-center">
+              <div className="rounded-2xl overflow-hidden bg-stone-900 border border-[#E6ECE9] max-h-[65vh] flex items-center justify-center">
                 <div className="relative inline-block max-w-full">
                   <img
                     src={previewArtwork.imageUrl}
@@ -938,12 +940,12 @@ export default function CommonUserOrdersPage() {
                     )
                   }
                   disabled={downloadingPreviewId === previewArtwork.order.id}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#174B3D] hover:bg-[#134034] disabled:opacity-60 text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-60 text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
                 >
                   {downloadingPreviewId === previewArtwork.order.id ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#c6a26c]" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#D99B26]" />
                   ) : (
-                    <Download className="w-3.5 h-3.5 text-[#c6a26c]" />
+                    <Download className="w-3.5 h-3.5 text-[#D99B26]" />
                   )}
                   <span>
                     {downloadingPreviewId === previewArtwork.order.id
@@ -954,7 +956,7 @@ export default function CommonUserOrdersPage() {
                 <button
                   type="button"
                   onClick={() => setPreviewArtwork(null)}
-                  className="px-4 py-2 rounded-full bg-white hover:bg-cream-100 border border-[#E8DEC8] text-stone-700 text-xs font-semibold transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-full bg-white hover:bg-cream-100 border border-[#E6ECE9] text-stone-700 text-xs font-semibold transition-colors cursor-pointer"
                 >
                   Cerrar
                 </button>
@@ -964,8 +966,8 @@ export default function CommonUserOrdersPage() {
         )}
         {/* Toast flotante de confirmación al editar datos de orden pendiente */}
         {orderUpdateToast && (
-          <div className="fixed bottom-6 right-6 z-50 px-5 py-3 rounded-2xl bg-[#174B3D] text-white text-xs font-semibold shadow-xl border border-[#c6a26c]/40 flex items-center gap-2 animate-in fade-in duration-200">
-            <CheckCircle2 className="w-4 h-4 text-[#c6a26c] shrink-0" />
+          <div className="fixed bottom-6 right-6 z-50 px-5 py-3 rounded-2xl bg-primary text-white text-xs font-semibold shadow-xl border border-[#D99B26]/40 flex items-center gap-2 animate-in fade-in duration-200">
+            <CheckCircle2 className="w-4 h-4 text-[#D99B26] shrink-0" />
             <span>{orderUpdateToast}</span>
           </div>
         )}

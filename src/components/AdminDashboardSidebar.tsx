@@ -21,6 +21,8 @@ import {
   Crown,
   ShieldCheck,
   Package,
+  LayoutGrid,
+  Tag,
 } from "lucide-react";
 import { getProductFamilyMeta } from "@/lib/product-registry";
 
@@ -28,6 +30,8 @@ export type AdminDashboardTab =
   | "orders"
   | "abandoned"
   | "cuadros"
+  | "categories"
+  | "collections"
   | "cuadros_duo"
   | "fotolienzo"
   | "retrato_lapiz"
@@ -101,12 +105,22 @@ export const ADMIN_TAB_META: Record<
   abandoned: {
     title: "Carritos y Embudo",
     subtitle:
-      "Visualiza quién generó cuadros, en qué etapa se quedó y recupera ventas abandonadas.",
+      "Visualiza quién creó diseños o inició un carrito, en qué etapa se quedó y recupera ventas abandonadas.",
   },
   cuadros: {
     title: "Cuadros",
     subtitle:
-      "Administra el catálogo unificado de Retratos Artísticos IA (por audiencia y colección), Fotolienzo, medidas 300 DPI, marcos y acabados.",
+      "Administra diseños de Retratos Artísticos, Fotolienzo, medidas 300 DPI, marcos y acabados.",
+  },
+  categories: {
+    title: "Categorías y Subcategorías",
+    subtitle:
+      "Gestiona las categorías principales y subcategorías globales para todos tus productos.",
+  },
+  collections: {
+    title: "Colecciones",
+    subtitle:
+      "Administra las colecciones temáticas globales, sus portadas y visibilidad en tienda.",
   },
   cuadros_duo: {
     title: "Cuadros Dúo (2 Mascotas)",
@@ -225,6 +239,18 @@ export function AdminDashboardSidebar({
           icon: Frame,
           badge: badges.cuadros,
         },
+        {
+          id: "categories",
+          label: "Categorías",
+          shortLabel: "Categorías",
+          icon: LayoutGrid,
+        },
+        {
+          id: "collections",
+          label: "Colecciones",
+          shortLabel: "Colecciones",
+          icon: Tag,
+        },
         ...extraCatalogFamilies.map((fam) => ({
           id: `family:${fam.category}` as AdminDashboardTab,
           label: fam.label,
@@ -331,7 +357,7 @@ export function AdminDashboardSidebar({
                   <Icon
                     className={`w-4 h-4 shrink-0 ${
                       isActive
-                        ? "text-[#e2c287]"
+                        ? "text-[#F5C451]"
                         : "text-stone-400 group-hover:text-stone-700"
                     }`}
                   />
@@ -385,14 +411,14 @@ export function AdminDashboardSidebar({
         {!isCompact && <span>Mis Órdenes</span>}
       </Link>
       <Link
-        href="/products/cuadros-personalizados"
-        title={isCompact ? "Estudio IA" : undefined}
+        href="/productos"
+        title={isCompact ? "Ver tienda" : undefined}
         className={`w-full flex items-center ${
           isCompact ? "justify-center px-2" : "gap-2.5 px-3"
         } py-2 rounded-xl text-xs font-semibold text-stone-600 hover:bg-white hover:text-stone-900 border border-transparent hover:border-cream-200 transition-all`}
       >
         <Sparkles className="w-3.5 h-3.5 text-terracotta-500 shrink-0" />
-        {!isCompact && <span>Estudio IA</span>}
+        {!isCompact && <span>Ver tienda</span>}
       </Link>
 
       {showCollapseBtn && (

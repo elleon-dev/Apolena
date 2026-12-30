@@ -38,7 +38,7 @@ export function OnlinePaymentSection({
   if (isLoading) {
     return (
       <div className="p-6 rounded-2xl bg-cream-50/70 border border-cream-200 flex items-center justify-center gap-2.5 text-xs text-stone-600">
-        <Loader2 className="w-4 h-4 animate-spin text-[#174B3D]" />
+        <Loader2 className="w-4 h-4 animate-spin text-primary" />
         <span>Cargando pasarelas de pago seguras...</span>
       </div>
     );
@@ -92,7 +92,7 @@ export function OnlinePaymentSection({
               onClick={() => onSelectProvider(provider.id)}
               className={`text-left p-4 rounded-2xl border transition-all cursor-pointer space-y-3 ${
                 isActive
-                  ? "border-[#174B3D] bg-[#174B3D]/[0.03] ring-1 ring-[#174B3D]/20 shadow-2xs"
+                  ? "border-primary bg-primary/[0.03] ring-1 ring-primary/20 shadow-2xs"
                   : "border-cream-200 bg-cream-50/60 hover:bg-white hover:border-cream-300"
               }`}
             >
@@ -100,7 +100,7 @@ export function OnlinePaymentSection({
                 <div className="flex items-center gap-3 min-w-0">
                   {provider.id === "culqi" ? (
                     <div
-                      className="w-10 h-10 rounded-xl bg-[#174B3D]/8 border border-[#174B3D]/15 text-[#174B3D] flex items-center justify-center shrink-0"
+                      className="w-10 h-10 rounded-xl bg-primary/8 border border-primary/15 text-primary flex items-center justify-center shrink-0"
                       aria-hidden="true"
                     >
                       <CreditCard className="w-5 h-5" />
@@ -130,7 +130,7 @@ export function OnlinePaymentSection({
                 </div>
 
                 {isActive && (
-                  <CheckCircle2 className="w-5 h-5 text-[#174B3D] shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" />
                 )}
               </div>
 
@@ -157,10 +157,10 @@ export function OnlinePaymentSection({
         <div className="p-3.5 sm:p-4 rounded-2xl bg-cream-50/80 border border-cream-200 space-y-2 text-xs text-stone-700">
           <div className="flex items-center justify-between gap-2 font-semibold text-stone-900">
             <span className="inline-flex items-center gap-1.5">
-              <Lock className="w-3.5 h-3.5 text-[#174B3D] shrink-0" />
+              <Lock className="w-3.5 h-3.5 text-primary shrink-0" />
               <span>Cargo único al confirmar ({currency})</span>
             </span>
-            <span className="font-bold text-[#174B3D] text-sm tabular-nums">
+            <span className="font-bold text-primary text-sm tabular-nums">
               {formatMoney(totalAmount, currency)}
             </span>
           </div>

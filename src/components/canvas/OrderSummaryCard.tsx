@@ -69,15 +69,15 @@ export function OrderSummaryCard({
     <div className="bg-white border border-cream-200 rounded-3xl p-5 sm:p-6 shadow-soft space-y-4">
       <div className="space-y-1">
         <h3 className="font-serif text-lg font-bold text-stone-900 flex items-center gap-2">
-          <FileText className="w-4 h-4 text-[#c6a26c]" />
+          <FileText className="w-4 h-4 text-[#D99B26]" />
           <span>Detalles de la orden</span>
         </h3>
       </div>
 
       {/* Tiempos de Entrega (compacto) */}
-      <div className="p-3 rounded-2xl border border-[#c6a26c]/35 bg-[#FFFBF2] text-[11px] text-stone-700 space-y-1 shadow-2xs">
-        <div className="flex items-center gap-1.5 font-bold text-[#174B3D] text-xs">
-          <Truck className="w-3.5 h-3.5 text-[#c6a26c] shrink-0" />
+      <div className="p-3 rounded-2xl border border-[#D99B26]/35 bg-white text-[11px] text-stone-700 space-y-1 shadow-2xs">
+        <div className="flex items-center gap-1.5 font-bold text-primary text-xs">
+          <Truck className="w-3.5 h-3.5 text-[#D99B26] shrink-0" />
           <span>Delivery incluido en Lima Metropolitana</span>
         </div>
         <p className="leading-snug">
@@ -119,7 +119,7 @@ export function OrderSummaryCard({
           </div>
         )}
 
-        <div className="flex items-baseline justify-between gap-2 text-[#174B3D] pt-2.5 mt-1 border-t border-cream-200/90">
+        <div className="flex items-baseline justify-between gap-2 text-primary pt-2.5 mt-1 border-t border-cream-200/90">
           <span className="font-bold text-sm">
             Total a abonar al ordenar (100%):
           </span>
@@ -152,10 +152,10 @@ export function OrderSummaryCard({
       <button
         type="button"
         onClick={onContinue}
-        className="w-full py-4 px-5 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all cursor-pointer"
+        className="w-full py-4 px-5 rounded-full bg-primary hover:bg-primary-600 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all cursor-pointer"
       >
         <span>{continueLabel}</span>
-        <ArrowRight className="w-4 h-4 text-[#c6a26c]" />
+        <ArrowRight className="w-4 h-4 text-[#D99B26]" />
       </button>
 
       {extraActions}

@@ -144,7 +144,7 @@ export default function QuienesSomosPage() {
         <section className="relative pt-24 pb-16 md:pt-32 md:pb-24 px-4 sm:px-6 lg:px-12 max-w-7xl mx-auto">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-10 right-0 w-[420px] h-[420px] rounded-full bg-[#C6A26C]/15 blur-3xl"
+            className="pointer-events-none absolute -top-10 right-0 w-[420px] h-[420px] rounded-full bg-[#D99B26]/15 blur-3xl"
           />
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
@@ -170,7 +170,7 @@ export default function QuienesSomosPage() {
                   carácter, creatividad y cariño. Queremos que cada cuadro te haga
                   sonreír y refleje lo que tu compañero significa para ti.
                 </p>
-                <p className="font-medium text-[#1B3B2B] border-l-2 border-[#C6A26C] pl-4 italic">
+                <p className="font-medium text-[#1B3B2B] border-l-2 border-[#D99B26] pl-4 italic">
                   “Porque quien ocupa un lugar tan especial en tu vida también
                   merece uno en tu pared.”
                 </p>
@@ -179,7 +179,7 @@ export default function QuienesSomosPage() {
               {/* Botón de acción principal */}
               <div className="pt-2 flex flex-col sm:flex-row sm:items-center gap-4">
                 <Link
-                  href="/products/cuadros-personalizados"
+                  href="/productos"
                   className="group inline-flex items-center justify-center gap-3 px-7 py-4 rounded-full bg-[#1B3B2B] hover:bg-[#142D20] text-[#FAF6F0] font-semibold text-base shadow-lg shadow-[#1B3B2B]/20 transition-all duration-300 hover:-translate-y-0.5"
                 >
                   <span>Crear el retrato de mi mascota</span>
@@ -329,7 +329,7 @@ export default function QuienesSomosPage() {
                   {CORE_VALUES.map((val) => (
                     <div
                       key={val.title}
-                      className="rounded-2xl bg-white/90 p-5 border border-[#E7E0CE] hover:border-[#C6A26C] transition-colors"
+                      className="rounded-2xl bg-white/90 p-5 border border-[#E7E0CE] hover:border-[#D99B26] transition-colors"
                     >
                       <div className="flex items-center gap-2 text-[#1B3B2B] font-bold text-base mb-2">
                         <CheckCircle2 className="w-4 h-4 text-[#9A7438] shrink-0" />
@@ -473,7 +473,7 @@ export default function QuienesSomosPage() {
 
               {/* Texto explicativo ¿Qué es canvas? */}
               <RevealOnScroll className="lg:col-span-6 order-1 lg:order-2 space-y-6">
-                <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#C6A26C]/20 border border-[#C6A26C]/40 text-[#1B3B2B] text-xs font-semibold tracking-[0.18em] uppercase">
+                <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#D99B26]/20 border border-[#D99B26]/40 text-[#1B3B2B] text-xs font-semibold tracking-[0.18em] uppercase">
                   <Layers className="w-3.5 h-3.5 text-[#9A7438]" />
                   <span>Nuestro Soporte</span>
                 </div>
@@ -491,7 +491,7 @@ export default function QuienesSomosPage() {
                   de madera para darle forma y profundidad.
                 </p>
 
-                <p className="font-serif text-xl sm:text-2xl text-[#1B3B2B] border-l-2 border-[#C6A26C] pl-4 italic leading-snug">
+                <p className="font-serif text-xl sm:text-2xl text-[#1B3B2B] border-l-2 border-[#D99B26] pl-4 italic leading-snug">
                   “¿El resultado? Un cuadro con presencia de museo… y un
                   protagonista que probablemente duerme en tu sofá.”
                 </p>
@@ -560,11 +560,11 @@ export default function QuienesSomosPage() {
             <div className="relative overflow-hidden rounded-[2rem] bg-[#1B3B2B] text-[#FAF6F0] px-6 py-12 sm:px-12 sm:py-16 lg:px-16 text-center shadow-2xl shadow-[#1B3B2B]/25">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -top-24 -left-24 w-72 h-72 rounded-full bg-[#C6A26C]/20 blur-3xl"
+                className="pointer-events-none absolute -top-24 -left-24 w-72 h-72 rounded-full bg-[#D99B26]/20 blur-3xl"
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -bottom-24 -right-24 w-72 h-72 rounded-full bg-[#C6A26C]/15 blur-3xl"
+                className="pointer-events-none absolute -bottom-24 -right-24 w-72 h-72 rounded-full bg-[#D99B26]/15 blur-3xl"
               />
 
               <div className="relative z-10 max-w-3xl mx-auto space-y-6">
@@ -585,7 +585,7 @@ export default function QuienesSomosPage() {
 
                 <div className="pt-3">
                   <Link
-                    href="/products/cuadros-personalizados"
+                    href="/productos"
                     className="group inline-flex items-center justify-center gap-3 px-8 py-4 rounded-full bg-[#E3C184] hover:bg-[#d6b170] text-[#1B3B2B] font-bold text-base sm:text-lg shadow-xl transition-all duration-300 hover:scale-[1.03]"
                   >
                     <span>Crear el retrato de mi mascota</span>

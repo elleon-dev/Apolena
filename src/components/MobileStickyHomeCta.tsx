@@ -68,14 +68,14 @@ export default function MobileStickyHomeCta({
           : "translate-y-full opacity-0 pointer-events-none"
       }`}
     >
-      <div className="bg-[#FFFBF2]/95 backdrop-blur-md border-t border-[#E8DEC8] px-4 pt-2.5 pb-[max(0.7rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(23,75,61,0.12)]">
+      <div className="bg-white/95 backdrop-blur-md border-t border-[#E6ECE9] px-4 pt-2.5 pb-[max(0.7rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(23,75,61,0.12)]">
         <div className="max-w-lg mx-auto">
           <Link
-            href="/products/cuadros-personalizados?step=1"
+            href="/productos"
             tabIndex={isVisible ? 0 : -1}
-            className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] active:scale-[0.98] text-white px-5 py-2.5 text-sm font-bold shadow-md border border-[#d9b574]/70 transition-all"
+            className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 rounded-full bg-primary hover:bg-primary-600 active:scale-[0.98] text-white px-5 py-2.5 text-sm font-bold shadow-md border border-[#F5C451]/70 transition-all"
           >
-            <Sparkles className="w-4 h-4 text-[#f0d59c] shrink-0" />
+            <Sparkles className="w-4 h-4 text-[#F5C451] shrink-0" />
             <span>Ver a mi mascota GRATIS</span>
             {cleanBadge && (
               <span className="px-2 py-0.5 rounded-full bg-[#DC2626] text-white text-[10px] font-extrabold leading-none">

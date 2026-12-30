@@ -399,7 +399,7 @@ export function AdminPromotionalDiscountsPanel({
   if ((isLoadingCampaigns || isLoadingProducts) && campaigns.length === 0) {
     return (
       <div className="bg-white border border-cream-200 rounded-3xl p-12 text-center space-y-2 shadow-soft">
-        <Loader2 className="w-6 h-6 animate-spin text-[#174B3D] mx-auto" />
+        <Loader2 className="w-6 h-6 animate-spin text-primary mx-auto" />
         <p className="text-xs text-stone-500">
           Cargando campañas promocionales...
         </p>
@@ -443,7 +443,7 @@ export function AdminPromotionalDiscountsPanel({
               </>
             ) : (
               <>
-                <Plus className="w-3.5 h-3.5 text-[#e2c287]" />
+                <Plus className="w-3.5 h-3.5 text-[#F5C451]" />
                 <span>Nueva Campaña</span>
               </>
             )}
@@ -800,7 +800,7 @@ export function AdminPromotionalDiscountsPanel({
                 {isSaving ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
-                  <Sparkles className="w-3.5 h-3.5 text-[#e2c287]" />
+                  <Sparkles className="w-3.5 h-3.5 text-[#F5C451]" />
                 )}
                 <span>
                   {editingCampaignId ? "Guardar Cambios" : "Crear Campaña"}
@@ -871,7 +871,7 @@ export function AdminPromotionalDiscountsPanel({
                     <div
                       className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
                         liveActive
-                          ? "bg-[#1A3C34] text-[#e2c287]"
+                          ? "bg-[#1A3C34] text-[#F5C451]"
                           : "bg-cream-100 text-stone-500"
                       }`}
                     >
@@ -908,7 +908,7 @@ export function AdminPromotionalDiscountsPanel({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-stone-600">
-                        <span className="inline-flex items-center gap-1 font-semibold text-[#174B3D]">
+                        <span className="inline-flex items-center gap-1 font-semibold text-primary">
                           <ScopeIcon className="w-3.5 h-3.5" />
                           <span>{scopeInfo.label}</span>
                         </span>

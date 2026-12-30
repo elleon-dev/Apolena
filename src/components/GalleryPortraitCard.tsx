@@ -44,10 +44,10 @@ export function GalleryFrameThumbnail({
 }) {
   return (
     <div
-      className={`relative ${aspectClassName} w-full overflow-hidden rounded-2xl bg-[#EFE6D5] shadow-[0_6px_20px_-8px_rgba(24,18,12,0.2)] group-hover:shadow-[0_14px_30px_-8px_rgba(23,75,61,0.28)] transition-all duration-300 ${
+      className={`relative ${aspectClassName} w-full overflow-hidden rounded-2xl bg-[#F2F5F3] shadow-[0_6px_20px_-8px_rgba(17,24,22,0.14)] group-hover:shadow-[0_14px_30px_-8px_rgba(18, 46, 35,0.22)] transition-all duration-300 ${
         isSelected
-          ? "ring-2 ring-[#174B3D] ring-offset-2 ring-offset-[#FFFBF2]"
-          : "group-focus-visible:ring-2 group-focus-visible:ring-[#174B3D]"
+          ? "ring-2 ring-primary ring-offset-2 ring-offset-white"
+          : "group-focus-visible:ring-2 group-focus-visible:ring-primary"
       } ${className}`}
     >
       {children}
@@ -77,15 +77,15 @@ function renderCatalogBadge(item: HomeUnifiedCatalogItem) {
   if (!item.badgeText) return null;
   if (item.badgeTone === "duo") {
     return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#174B3D] text-[#f4dcab] border border-[#e6c88e]/65 text-[10px] font-bold tracking-wide shadow-xs">
-        <Users className="w-3 h-3 text-[#f0d59c] shrink-0" />
+      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary text-white border border-white/25 text-[10px] font-bold tracking-wide shadow-xs">
+        <Users className="w-3 h-3 text-[#F5C451] shrink-0" />
         <span>{item.badgeText}</span>
       </span>
     );
   }
   if (item.badgeTone === "new") {
     return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#9B1C24] text-white border border-white/25 text-[10px] font-bold tracking-wide shadow-xs">
+      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#D99B26] text-white border border-white/25 text-[10px] font-bold tracking-wide shadow-xs">
         {item.kind === "retrato_lapiz" ? (
           <Pencil className="w-2.5 h-2.5 shrink-0" />
         ) : (
@@ -97,15 +97,15 @@ function renderCatalogBadge(item: HomeUnifiedCatalogItem) {
   }
   if (item.badgeTone === "classic") {
     return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-stone-900 text-[#f4dcab] border border-white/20 text-[10px] font-bold tracking-wide shadow-xs">
+      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#111816] text-white border border-white/20 text-[10px] font-bold tracking-wide shadow-xs">
         <Camera className="w-2.5 h-2.5 shrink-0" />
         <span>{item.badgeText}</span>
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#174B3D] text-[#f4dcab] border border-[#e6c88e]/65 text-[10px] font-bold tracking-wide shadow-xs">
-      <Flame className="w-3 h-3 text-[#f0d59c] shrink-0" />
+    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary text-white border border-white/25 text-[10px] font-bold tracking-wide shadow-xs">
+      <Flame className="w-3 h-3 text-[#FCD34D] shrink-0" />
       <span>{item.badgeText}</span>
     </span>
   );
@@ -149,7 +149,9 @@ export const GalleryPortraitCard = memo(function GalleryPortraitCard({
       : 0;
 
   const targetHref =
-    hasSessionPhoto && item.kind === "cuadros_personalizados"
+    hasSessionPhoto &&
+    item.kind === "cuadros_personalizados" &&
+    item.href.startsWith("/products/cuadros-personalizados")
       ? `${item.href}${item.href.includes("?") ? "&" : "?"}autoGenerate=1`
       : item.href;
 
@@ -160,7 +162,7 @@ export const GalleryPortraitCard = memo(function GalleryPortraitCard({
 
   const slideCounterPill = hasHoverGallery ? (
     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/75 text-white text-[10px] font-bold tracking-tight tabular-nums">
-      <Images className="w-3 h-3 text-[#f0d59c]" />
+      <Images className="w-3 h-3 text-[#F5C451]" />
       <span>
         {manualSlideIdx !== null
           ? `${manualSlideIdx + 1} / ${totalSlides}`
@@ -243,7 +245,7 @@ export const GalleryPortraitCard = memo(function GalleryPortraitCard({
           href={targetHref}
           className="min-w-0 group/meta focus:outline-none"
         >
-          <h3 className="font-serif font-bold text-[14.5px] sm:text-base text-[#174B3D] group-hover:text-[#9B1C24] transition-colors truncate leading-snug">
+          <h3 className="font-serif font-bold text-[14.5px] sm:text-base text-[#111816] group-hover:text-[#111816] transition-colors truncate leading-snug">
             {item.title}
           </h3>
           <p className="text-[11px] sm:text-xs text-stone-500 mt-0.5 truncate">
@@ -257,7 +259,7 @@ export const GalleryPortraitCard = memo(function GalleryPortraitCard({
               S/ {formatPenShort(item.originalFromPricePen)}
             </span>
             {savingsPen > 0 && (
-              <span className="px-1.5 py-0.5 rounded bg-[#9B1C24]/10 text-[#9B1C24] text-[10px] font-extrabold leading-none tabular-nums">
+              <span className="px-1.5 py-0.5 rounded bg-[#E11D48]/10 text-[#E11D48] text-[10px] font-extrabold leading-none tabular-nums">
                 Ahorras S/ {savingsPen}
               </span>
             )}
@@ -265,23 +267,23 @@ export const GalleryPortraitCard = memo(function GalleryPortraitCard({
         )}
 
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-0.5">
-          <span className="text-[13px] sm:text-[13.5px] font-extrabold text-stone-900 tabular-nums whitespace-nowrap">
+          <span className="text-[13px] sm:text-[13.5px] font-extrabold text-[#111816] tabular-nums whitespace-nowrap">
             Desde S/ {formatPenShort(item.fromPricePen)}
           </span>
 
           <Link
             href={targetHref}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-1 px-3 py-2 sm:py-1.5 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] active:scale-[0.98] text-white font-bold text-xs shadow-xs border border-[#e6c88e]/40 shrink-0 transition-all"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-1 px-3.5 py-2 sm:py-1.5 rounded-full bg-primary hover:bg-primary-600 active:scale-[0.98] text-white font-bold text-xs shadow-xs shrink-0 transition-all"
           >
             {hasSessionPhoto && item.kind === "cuadros_personalizados" ? (
               <>
-                <Sparkles className="w-3 h-3 text-[#f0d59c] shrink-0" />
+                <Sparkles className="w-3 h-3 text-[#F5C451] shrink-0" />
                 <span>Probar ahora</span>
               </>
             ) : (
               <>
                 <span>Crear</span>
-                <ArrowRight className="w-3 h-3 text-[#f0d59c] transition-transform group-hover:translate-x-0.5 shrink-0" />
+                <ArrowRight className="w-3 h-3 text-[#F5C451] transition-transform group-hover:translate-x-0.5 shrink-0" />
               </>
             )}
           </Link>
@@ -293,7 +295,7 @@ export const GalleryPortraitCard = memo(function GalleryPortraitCard({
 
 export function GalleryCardSelectedBadge() {
   return (
-    <span className="inline-flex w-6 h-6 rounded-full bg-[#174B3D] text-white items-center justify-center shadow-md border border-[#e6c88e]/80">
+    <span className="inline-flex w-6 h-6 rounded-full bg-primary text-white items-center justify-center shadow-md border border-white">
       <Check className="w-3.5 h-3.5 stroke-[2.5]" />
     </span>
   );

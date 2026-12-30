@@ -99,11 +99,11 @@ export function OrderSupplierDispatchCard({
         onClick={() => onOpenSupplierModal(order)}
         className={`w-full py-2.5 px-4 rounded-full font-semibold text-xs flex items-center justify-center gap-1.5 shadow-soft transition-all ${
           isPaidFull
-            ? "bg-[#174B3D] hover:bg-[#123B30] text-white cursor-pointer"
+            ? "bg-primary hover:bg-primary-600 text-white cursor-pointer"
             : "bg-stone-200 text-stone-500 cursor-not-allowed"
         }`}
       >
-        <Mail className="w-3.5 h-3.5 text-[#c6a26c]" />
+        <Mail className="w-3.5 h-3.5 text-[#D99B26]" />
         <span>
           {isPaidFull
             ? prevDispatch?.sent_at

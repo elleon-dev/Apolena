@@ -60,15 +60,15 @@ export const PET_INSCRIPTION_COLORS: readonly PetInscriptionColorPreset[] = [
   {
     id: "green",
     label: "Verde Apolena",
-    swatchHex: "#174B3D",
+    swatchHex: "#174634",
     swatchBorderHex: "#10352B",
-    fillHex: "#174B3D",
+    fillHex: "#174634",
     strokeRgba: "rgba(255, 251, 242, 0.78)",
     strokeWidthRatio: 0.05,
     closeShadowColor: "rgba(255, 251, 242, 0.86)",
     wideShadowColor: "rgba(255, 251, 242, 0.60)",
     cssStyle: {
-      color: "#174B3D",
+      color: "#174634",
       WebkitTextStroke: "1px rgba(255, 251, 242, 0.78)",
       paintOrder: "stroke fill",
       textShadow:

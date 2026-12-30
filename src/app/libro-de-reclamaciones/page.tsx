@@ -177,20 +177,20 @@ export default function LibroReclamacionesPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FFFBF2] text-[#141414]">
+    <div className="min-h-screen flex flex-col bg-white text-[#111816]">
       <Header />
 
       <main className="flex-1 max-w-4xl mx-auto px-4 sm:px-8 py-8 sm:py-12 w-full space-y-6">
         {/* Banner Institucional INDECOPI */}
-        <div className="bg-white border border-[#c6a26c]/35 rounded-3xl p-5 sm:p-8 shadow-soft flex flex-col sm:flex-row items-start sm:items-center gap-5">
-          <div className="w-14 h-14 rounded-2xl bg-[#174B3D] text-[#c6a26c] flex items-center justify-center shrink-0 shadow-sm">
+        <div className="bg-white border border-[#D99B26]/35 rounded-3xl p-5 sm:p-8 shadow-soft flex flex-col sm:flex-row items-start sm:items-center gap-5">
+          <div className="w-14 h-14 rounded-2xl bg-primary text-[#D99B26] flex items-center justify-center shrink-0 shadow-sm">
             <BookOpen className="w-7 h-7" />
           </div>
           <div className="space-y-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#94713F] block">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#B87D14] block">
               Conforme a la Ley N.° 29571 y D.S. N.° 011-2011-PCM
             </span>
-            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#174B3D]">
+            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#111816]">
               Libro de Reclamaciones Virtual
             </h1>
             <p className="text-xs text-stone-600 leading-relaxed">
@@ -209,7 +209,7 @@ export default function LibroReclamacionesPage() {
               <div className="w-14 h-14 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center mx-auto">
                 <CheckCircle2 className="w-7 h-7" />
               </div>
-              <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#174B3D]">
+              <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#111816]">
                 Hoja de Reclamación Registrada
               </h2>
               <p className="text-xs sm:text-sm text-stone-600 max-w-lg mx-auto">
@@ -217,12 +217,12 @@ export default function LibroReclamacionesPage() {
               </p>
             </div>
 
-            <div className="p-5 rounded-2xl bg-[#FFFBF2] border border-[#E8DEC8] space-y-2 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E8DEC8]">
+            <div className="p-5 rounded-2xl bg-white border border-[#E6ECE9] space-y-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E6ECE9]">
                 <span className="font-semibold text-stone-500 uppercase tracking-wider">
                   Código de Hoja de Reclamación
                 </span>
-                <span className="font-mono text-base font-bold text-[#174B3D]">
+                <span className="font-mono text-base font-bold text-primary">
                   {claimSuccessData.claim_code}
                 </span>
               </div>
@@ -248,14 +248,14 @@ export default function LibroReclamacionesPage() {
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="w-full sm:w-auto px-6 py-3 rounded-full bg-[#174B3D] hover:bg-[#123B30] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full sm:w-auto px-6 py-3 rounded-full bg-primary hover:bg-primary-600 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
               >
-                <Printer className="w-4 h-4 text-[#f0d59c]" />
+                <Printer className="w-4 h-4 text-[#F5C451]" />
                 <span>Imprimir o guardar constancia</span>
               </button>
               <Link
                 href="/"
-                className="w-full sm:w-auto px-6 py-3 rounded-full bg-white border border-[#E8DEC8] hover:border-[#174B3D] text-stone-800 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2"
+                className="w-full sm:w-auto px-6 py-3 rounded-full bg-white border border-[#E6ECE9] hover:border-primary text-stone-800 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Volver a la tienda</span>
@@ -266,7 +266,7 @@ export default function LibroReclamacionesPage() {
           <form
             noValidate
             onSubmit={handleSubmit(onSubmit)}
-            className="bg-white border border-[#E8DEC8] rounded-3xl p-5 sm:p-8 shadow-soft space-y-7"
+            className="bg-white border border-[#E6ECE9] rounded-3xl p-5 sm:p-8 shadow-soft space-y-7"
           >
             {serverError && (
               <div
@@ -280,7 +280,7 @@ export default function LibroReclamacionesPage() {
 
             {/* 1. Identificación del Consumidor */}
             <section className="space-y-4">
-              <h2 className="font-serif text-lg font-bold text-[#174B3D] pb-2 border-b border-[#E8DEC8]">
+              <h2 className="font-serif text-lg font-bold text-[#111816] pb-2 border-b border-[#E6ECE9]">
                 1. Identificación del Consumidor Reclamante
               </h2>
 
@@ -384,7 +384,7 @@ export default function LibroReclamacionesPage() {
 
             {/* 2. Identificación del Bien Contratado */}
             <section className="space-y-4">
-              <h2 className="font-serif text-lg font-bold text-[#174B3D] pb-2 border-b border-[#E8DEC8]">
+              <h2 className="font-serif text-lg font-bold text-[#111816] pb-2 border-b border-[#E6ECE9]">
                 2. Identificación del Bien Contratado
               </h2>
 
@@ -396,7 +396,7 @@ export default function LibroReclamacionesPage() {
                     onClick={() => setValue("contracted_type", opt)}
                     className={`p-3.5 rounded-2xl border text-left font-semibold capitalize transition-all cursor-pointer ${
                       contractedType === opt
-                        ? "border-[#174B3D] bg-[#174B3D]/5 text-[#174B3D] ring-1 ring-[#174B3D]"
+                        ? "border-primary bg-primary/5 text-primary ring-1 ring-primary"
                         : "border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
                     }`}
                   >
@@ -428,7 +428,7 @@ export default function LibroReclamacionesPage() {
 
             {/* 3. Detalle de la Reclamación y Pedido del Consumidor */}
             <section className="space-y-4">
-              <h2 className="font-serif text-lg font-bold text-[#174B3D] pb-2 border-b border-[#E8DEC8]">
+              <h2 className="font-serif text-lg font-bold text-[#111816] pb-2 border-b border-[#E6ECE9]">
                 3. Detalle de la Reclamación y Pedido del Consumidor
               </h2>
 
@@ -438,14 +438,14 @@ export default function LibroReclamacionesPage() {
                   onClick={() => setValue("claim_type", "reclamo")}
                   className={`p-4 rounded-2xl border text-left space-y-1 transition-all cursor-pointer ${
                     claimType === "reclamo"
-                      ? "border-[#174B3D] bg-[#174B3D]/5 text-[#174B3D] ring-1 ring-[#174B3D]"
+                      ? "border-primary bg-primary/5 text-primary ring-1 ring-primary"
                       : "border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
                   }`}
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-sm">Reclamo</span>
                     {claimType === "reclamo" && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#174B3D] text-white">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-primary text-white">
                         Seleccionado
                       </span>
                     )}
@@ -460,14 +460,14 @@ export default function LibroReclamacionesPage() {
                   onClick={() => setValue("claim_type", "queja")}
                   className={`p-4 rounded-2xl border text-left space-y-1 transition-all cursor-pointer ${
                     claimType === "queja"
-                      ? "border-[#174B3D] bg-[#174B3D]/5 text-[#174B3D] ring-1 ring-[#174B3D]"
+                      ? "border-primary bg-primary/5 text-primary ring-1 ring-primary"
                       : "border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
                   }`}
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-sm">Queja</span>
                     {claimType === "queja" && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#174B3D] text-white">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-primary text-white">
                         Seleccionado
                       </span>
                     )}
@@ -514,16 +514,16 @@ export default function LibroReclamacionesPage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full py-4 px-6 rounded-full bg-[#174B3D] hover:bg-[#134034] disabled:opacity-60 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all cursor-pointer"
+              className="w-full py-4 px-6 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-60 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all cursor-pointer"
             >
               {isSubmitting ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin text-[#c6a26c]" />
+                  <Loader2 className="w-4 h-4 animate-spin text-[#D99B26]" />
                   <span>Registrando Hoja de Reclamación...</span>
                 </>
               ) : (
                 <>
-                  <BookOpen className="w-4 h-4 text-[#c6a26c]" />
+                  <BookOpen className="w-4 h-4 text-[#D99B26]" />
                   <span>Enviar Hoja de Reclamación</span>
                 </>
               )}

@@ -29,7 +29,7 @@ export function HorizontalScrollStrip({
   ariaLabel,
   role,
   wrapOnDesktop = false,
-  fadeFromClass = "from-[#FFFBF2]",
+  fadeFromClass = "from-white",
   listClassName = "",
   edgeBleedMobile = true,
 }: HorizontalScrollStripProps) {
@@ -104,7 +104,7 @@ export function HorizontalScrollStrip({
       {canScrollLeft && (
         <div
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-y-0 left-0 w-8 sm:w-11 bg-gradient-to-r ${fadeFromClass} via-[#FFFBF2]/75 to-transparent ${
+          className={`pointer-events-none absolute inset-y-0 left-0 w-8 sm:w-11 bg-gradient-to-r ${fadeFromClass} via-white/75 to-transparent ${
             edgeBleedMobile ? "-ml-4 sm:ml-0" : ""
           } ${wrapOnDesktop ? "sm:hidden" : ""}`}
         />
@@ -114,7 +114,7 @@ export function HorizontalScrollStrip({
       {canScrollRight && (
         <div
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-y-0 right-0 w-9 sm:w-12 bg-gradient-to-l ${fadeFromClass} via-[#FFFBF2]/75 to-transparent ${
+          className={`pointer-events-none absolute inset-y-0 right-0 w-9 sm:w-12 bg-gradient-to-l ${fadeFromClass} via-white/75 to-transparent ${
             edgeBleedMobile ? "-mr-4 sm:mr-0" : ""
           } ${wrapOnDesktop ? "sm:hidden" : ""}`}
         />
@@ -126,7 +126,7 @@ export function HorizontalScrollStrip({
           type="button"
           onClick={() => scrollByStep(-1)}
           aria-label="Desplazar filtros hacia la izquierda"
-          className="hidden sm:flex absolute left-0 top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-full bg-white/95 hover:bg-white border border-[#D9C7AE] text-[#174B3D] shadow-sm items-center justify-center cursor-pointer transition-transform active:scale-95"
+          className="hidden sm:flex absolute left-0 top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-full bg-white/95 hover:bg-white border border-[#D1DBD6] text-primary shadow-sm items-center justify-center cursor-pointer transition-transform active:scale-95"
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
@@ -136,7 +136,7 @@ export function HorizontalScrollStrip({
           type="button"
           onClick={() => scrollByStep(1)}
           aria-label="Desplazar filtros hacia la derecha"
-          className="hidden sm:flex absolute right-0 top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-full bg-white/95 hover:bg-white border border-[#D9C7AE] text-[#174B3D] shadow-sm items-center justify-center cursor-pointer transition-transform active:scale-95"
+          className="hidden sm:flex absolute right-0 top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-full bg-white/95 hover:bg-white border border-[#D1DBD6] text-primary shadow-sm items-center justify-center cursor-pointer transition-transform active:scale-95"
         >
           <ChevronRight className="w-4 h-4" />
         </button>

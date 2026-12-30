@@ -86,9 +86,9 @@ export function LeadEmailGateModal({
       aria-labelledby="lead-email-gate-title"
       className="fixed inset-0 z-[90] bg-[#0e261f]/70 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
     >
-      <div className="w-full max-w-md rounded-3xl bg-[#FFFBF2] border border-[#E8DEC8] shadow-[0_24px_70px_rgba(14,38,31,0.45)] overflow-hidden">
+      <div className="w-full max-w-md rounded-3xl bg-white border border-[#E6ECE9] shadow-[0_24px_70px_rgba(14,38,31,0.45)] overflow-hidden">
         {/* Teaser visual difuminado del retrato recién generado */}
-        <div className="relative h-44 sm:h-48 w-full bg-[#174B3D] overflow-hidden flex items-center justify-center">
+        <div className="relative h-44 sm:h-48 w-full bg-primary overflow-hidden flex items-center justify-center">
           {previewImageUrl ? (
             <img
               src={previewImageUrl}
@@ -96,20 +96,20 @@ export function LeadEmailGateModal({
               className="w-full h-full object-cover object-center blur-md scale-110 opacity-85 select-none pointer-events-none"
             />
           ) : (
-            <div className="w-full h-full bg-gradient-to-br from-[#174B3D] via-[#123B30] to-[#0D2B23]" />
+            <div className="w-full h-full bg-gradient-to-br from-primary via-primary-600 to-[#0D2B23]" />
           )}
 
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-t from-[#FFFBF2] via-[#174B3D]/35 to-[#174B3D]/55"
+            className="absolute inset-0 bg-gradient-to-t from-white via-primary/35 to-primary/55"
           />
 
           <div className="relative z-10 flex flex-col items-center gap-2 text-center px-4">
-            <span className="w-12 h-12 rounded-2xl bg-[#FFFBF2]/95 border border-[#c6a26c]/70 text-[#174B3D] flex items-center justify-center shadow-lg">
-              <Lock className="w-5 h-5 text-[#94713F]" />
+            <span className="w-12 h-12 rounded-2xl bg-white/95 border border-[#D99B26]/70 text-primary flex items-center justify-center shadow-lg">
+              <Lock className="w-5 h-5 text-[#B87D14]" />
             </span>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#174B3D]/95 text-[#f4dcab] border border-[#e6c88e]/50 text-[11px] font-bold uppercase tracking-wider shadow-sm">
-              <Sparkles className="w-3 h-3 text-[#f0d59c]" />
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/95 text-[#F5C451] border border-[#F5C451]/50 text-[11px] font-bold uppercase tracking-wider shadow-sm">
+              <Sparkles className="w-3 h-3 text-[#F5C451]" />
               <span>
                 {badgeText ||
                   (variantCount > 1
@@ -125,7 +125,7 @@ export function LeadEmailGateModal({
           <div className="text-center space-y-1.5">
             <h2
               id="lead-email-gate-title"
-              className="font-serif text-2xl font-bold text-[#174B3D] leading-tight"
+              className="font-serif text-2xl font-bold text-[#111816] leading-tight"
             >
               {headingText ||
                 `¿A qué correo guardamos ${
@@ -164,7 +164,7 @@ export function LeadEmailGateModal({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full py-3.5 px-5 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] active:scale-[0.99] disabled:opacity-70 text-white text-sm font-bold shadow-md flex items-center justify-center gap-2 transition-all cursor-pointer"
+              className="w-full py-3.5 px-5 rounded-full bg-primary hover:bg-primary-600 active:scale-[0.99] disabled:opacity-70 text-white text-sm font-bold shadow-md flex items-center justify-center gap-2 transition-all cursor-pointer"
             >
               {isSubmitting ? (
                 <>
@@ -181,7 +181,7 @@ export function LeadEmailGateModal({
           </form>
 
           <div className="flex items-center justify-center gap-1.5 text-[11px] font-medium text-stone-500 pt-0.5">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#174B3D] shrink-0" />
+            <ShieldCheck className="w-3.5 h-3.5 text-primary shrink-0" />
             <span>Solo esta vez · Sin contraseña · Sin spam</span>
           </div>
         </div>

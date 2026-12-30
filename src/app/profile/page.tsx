@@ -265,32 +265,32 @@ export default function ProfilePage() {
   const isSuperAdmin = profile?.role === "super_admin";
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FFFBF2] text-[#141414]">
+    <div className="min-h-screen flex flex-col bg-white text-[#111816]">
       <Header />
 
       <main className="flex-1 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 w-full space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 border-b border-[#E8DEC8]">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 border-b border-[#E6ECE9]">
           <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-[#94713F]">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#B87D14]">
               Cuenta Apolena
             </p>
-            <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#174B3D] mt-1">
+            <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#111816] mt-1">
               Mi Perfil
             </h1>
           </div>
           <div className="flex items-center gap-2">
             <Link
               href="/orders"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white border border-[#E8DEC8] hover:border-[#174B3D] text-xs font-bold text-[#174B3D] transition-colors"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white border border-[#E6ECE9] hover:border-primary text-xs font-bold text-primary transition-colors"
             >
-              <PackageCheck className="w-3.5 h-3.5 text-[#c6a26c]" />
+              <PackageCheck className="w-3.5 h-3.5 text-[#D99B26]" />
               <span>Mis Órdenes ({stats.ordersCount})</span>
             </Link>
             <Link
-              href="/products/cuadros-personalizados?step=1"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#174B3D] hover:bg-[#123B30] text-xs font-bold text-white transition-colors"
+              href="/productos"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-primary hover:bg-primary-600 text-xs font-bold text-white transition-colors"
             >
-              <Sparkles className="w-3.5 h-3.5 text-[#c6a26c]" />
+              <Sparkles className="w-3.5 h-3.5 text-[#D99B26]" />
               <span>Estudio</span>
             </Link>
           </div>
@@ -298,17 +298,17 @@ export default function ProfilePage() {
 
         {loading ? (
           <div className="py-20 flex flex-col items-center justify-center gap-3 text-stone-500">
-            <Loader2 className="w-7 h-7 animate-spin text-[#174B3D]" />
+            <Loader2 className="w-7 h-7 animate-spin text-primary" />
             <span className="text-sm font-medium">Cargando tu perfil...</span>
           </div>
         ) : !profile ? (
-          <div className="p-8 rounded-3xl bg-white border border-[#E8DEC8] text-center space-y-3">
+          <div className="p-8 rounded-3xl bg-white border border-[#E6ECE9] text-center space-y-3">
             <p className="text-sm text-stone-600">
               No pudimos cargar tu perfil. Intenta iniciar sesión nuevamente.
             </p>
             <Link
               href="/auth/login?callbackUrl=/profile"
-              className="inline-flex px-5 py-2.5 rounded-full bg-[#174B3D] text-white text-xs font-bold"
+              className="inline-flex px-5 py-2.5 rounded-full bg-primary text-white text-xs font-bold"
             >
               Ir a Iniciar Sesión
             </Link>
@@ -335,12 +335,12 @@ export default function ProfilePage() {
             {/* TARJETA PRINCIPAL DE PERFIL Y FORMULARIO */}
             <form
               onSubmit={handleSaveProfile}
-              className="bg-white border border-[#E8DEC8] rounded-3xl p-6 sm:p-8 shadow-soft space-y-7"
+              className="bg-white border border-[#E6ECE9] rounded-3xl p-6 sm:p-8 shadow-soft space-y-7"
             >
               {/* Sección Foto de Perfil */}
-              <div className="flex flex-col sm:flex-row items-center gap-5 pb-6 border-b border-[#E8DEC8]/80">
+              <div className="flex flex-col sm:flex-row items-center gap-5 pb-6 border-b border-[#E6ECE9]/80">
                 <div className="relative">
-                  <div className="w-24 h-24 rounded-full overflow-hidden border-4 border-[#c6a26c]/70 bg-[#174B3D] text-white flex items-center justify-center font-serif text-2xl font-bold shadow-md">
+                  <div className="w-24 h-24 rounded-full overflow-hidden border-4 border-[#D99B26]/70 bg-primary text-white flex items-center justify-center font-serif text-2xl font-bold shadow-md">
                     {avatarPreview ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
@@ -357,9 +357,9 @@ export default function ProfilePage() {
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
                     aria-label="Cambiar foto de perfil"
-                    className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-[#174B3D] hover:bg-[#123B30] text-white border-2 border-white flex items-center justify-center shadow-md cursor-pointer transition-colors"
+                    className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-primary hover:bg-primary-600 text-white border-2 border-white flex items-center justify-center shadow-md cursor-pointer transition-colors"
                   >
-                    <Camera className="w-4 h-4 text-[#c6a26c]" />
+                    <Camera className="w-4 h-4 text-[#D99B26]" />
                   </button>
                   <input
                     ref={fileInputRef}
@@ -375,7 +375,7 @@ export default function ProfilePage() {
                     <h2 className="font-serif text-xl font-bold text-stone-900 truncate">
                       {profile.name || profile.email.split("@")[0]}
                     </h2>
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] text-[10px] font-bold uppercase tracking-wider">
+                    <span className="px-2.5 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-bold uppercase tracking-wider">
                       {profile.role === "super_admin"
                         ? "Super Admin"
                         : profile.role === "admin"
@@ -388,7 +388,7 @@ export default function ProfilePage() {
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="px-3.5 py-1.5 rounded-full bg-[#FFFBF2] hover:bg-[#F5EBD6] border border-[#E8DEC8] text-[#174B3D] text-xs font-bold cursor-pointer transition-colors"
+                      className="px-3.5 py-1.5 rounded-full bg-white hover:bg-[#F5EBD6] border border-[#E6ECE9] text-primary text-xs font-bold cursor-pointer transition-colors"
                     >
                       Cambiar foto
                     </button>
@@ -411,7 +411,7 @@ export default function ProfilePage() {
 
               {/* Datos personales */}
               <div className="space-y-4">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[#94713F] flex items-center gap-1.5">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#B87D14] flex items-center gap-1.5">
                   <User className="w-3.5 h-3.5" />
                   <span>Datos Personales</span>
                 </h3>
@@ -427,13 +427,13 @@ export default function ProfilePage() {
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="Ej. María Fernanda López"
-                      className="w-full px-3.5 py-3 rounded-xl bg-[#FFFBF2] border border-[#E8DEC8] text-sm text-stone-900 focus:border-[#174B3D] focus:bg-white focus:outline-none"
+                      className="w-full px-3.5 py-3 rounded-xl bg-white border border-[#E6ECE9] text-sm text-stone-900 focus:border-primary focus:bg-white focus:outline-none"
                     />
                   </div>
 
                   <div className="space-y-1.5">
                     <label className="font-semibold text-stone-800 flex items-center gap-1">
-                      <Phone className="w-3.5 h-3.5 text-[#94713F]" />
+                      <Phone className="w-3.5 h-3.5 text-[#B87D14]" />
                       <span>Teléfono / WhatsApp</span>
                     </label>
                     <input
@@ -441,13 +441,13 @@ export default function ProfilePage() {
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="Ej. 999 888 777"
-                      className="w-full px-3.5 py-3 rounded-xl bg-[#FFFBF2] border border-[#E8DEC8] text-sm text-stone-900 focus:border-[#174B3D] focus:bg-white focus:outline-none"
+                      className="w-full px-3.5 py-3 rounded-xl bg-white border border-[#E6ECE9] text-sm text-stone-900 focus:border-primary focus:bg-white focus:outline-none"
                     />
                   </div>
 
                   <div className="space-y-1.5 sm:col-span-2">
                     <label className="font-semibold text-stone-800 flex items-center gap-1">
-                      <Mail className="w-3.5 h-3.5 text-[#94713F]" />
+                      <Mail className="w-3.5 h-3.5 text-[#B87D14]" />
                       <span>Correo electrónico (identificador de cuenta)</span>
                     </label>
                     <input
@@ -461,9 +461,9 @@ export default function ProfilePage() {
               </div>
 
               {/* Dirección predeterminada de entrega */}
-              <div className="space-y-4 pt-2 border-t border-[#E8DEC8]/70">
+              <div className="space-y-4 pt-2 border-t border-[#E6ECE9]/70">
                 <div>
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#94713F] flex items-center gap-1.5">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#B87D14] flex items-center gap-1.5">
                     <MapPin className="w-3.5 h-3.5" />
                     <span>Dirección predeterminada de envío (Opcional)</span>
                   </h3>
@@ -482,7 +482,7 @@ export default function ProfilePage() {
                       value={department}
                       onChange={(e) => setDepartment(e.target.value)}
                       placeholder="Ej. Lima"
-                      className="w-full px-3.5 py-3 rounded-xl bg-[#FFFBF2] border border-[#E8DEC8] text-sm text-stone-900 focus:border-[#174B3D] focus:bg-white focus:outline-none"
+                      className="w-full px-3.5 py-3 rounded-xl bg-white border border-[#E6ECE9] text-sm text-stone-900 focus:border-primary focus:bg-white focus:outline-none"
                     />
                   </div>
                   <div className="space-y-1.5">
@@ -494,7 +494,7 @@ export default function ProfilePage() {
                       value={province}
                       onChange={(e) => setProvince(e.target.value)}
                       placeholder="Ej. Lima"
-                      className="w-full px-3.5 py-3 rounded-xl bg-[#FFFBF2] border border-[#E8DEC8] text-sm text-stone-900 focus:border-[#174B3D] focus:bg-white focus:outline-none"
+                      className="w-full px-3.5 py-3 rounded-xl bg-white border border-[#E6ECE9] text-sm text-stone-900 focus:border-primary focus:bg-white focus:outline-none"
                     />
                   </div>
                   <div className="space-y-1.5">
@@ -506,7 +506,7 @@ export default function ProfilePage() {
                       value={district}
                       onChange={(e) => setDistrict(e.target.value)}
                       placeholder="Ej. Miraflores"
-                      className="w-full px-3.5 py-3 rounded-xl bg-[#FFFBF2] border border-[#E8DEC8] text-sm text-stone-900 focus:border-[#174B3D] focus:bg-white focus:outline-none"
+                      className="w-full px-3.5 py-3 rounded-xl bg-white border border-[#E6ECE9] text-sm text-stone-900 focus:border-primary focus:bg-white focus:outline-none"
                     />
                   </div>
                   <div className="space-y-1.5 sm:col-span-3">
@@ -518,7 +518,7 @@ export default function ProfilePage() {
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
                       placeholder="Ej. Av. Larco 1234, Dpto. 502"
-                      className="w-full px-3.5 py-3 rounded-xl bg-[#FFFBF2] border border-[#E8DEC8] text-sm text-stone-900 focus:border-[#174B3D] focus:bg-white focus:outline-none"
+                      className="w-full px-3.5 py-3 rounded-xl bg-white border border-[#E6ECE9] text-sm text-stone-900 focus:border-primary focus:bg-white focus:outline-none"
                     />
                   </div>
                 </div>
@@ -528,7 +528,7 @@ export default function ProfilePage() {
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="w-full sm:w-auto px-7 py-3.5 rounded-full bg-[#174B3D] hover:bg-[#123B30] disabled:opacity-60 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-colors cursor-pointer"
+                  className="w-full sm:w-auto px-7 py-3.5 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-60 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-colors cursor-pointer"
                 >
                   {isSaving ? (
                     <>
@@ -537,7 +537,7 @@ export default function ProfilePage() {
                     </>
                   ) : (
                     <>
-                      <Save className="w-4 h-4 text-[#c6a26c]" />
+                      <Save className="w-4 h-4 text-[#D99B26]" />
                       <span>Guardar cambios</span>
                     </>
                   )}

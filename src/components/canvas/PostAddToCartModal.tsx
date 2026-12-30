@@ -95,7 +95,7 @@ export function PostAddToCartModal({
               {item.subtitle}
               {item.petName ? ` · "${item.petName}"` : ""}
             </p>
-            <p className="text-sm font-extrabold text-[#174B3D] mt-1">
+            <p className="text-sm font-extrabold text-primary mt-1">
               S/ {item.pricePen.toFixed(2)}
             </p>
           </div>
@@ -106,10 +106,10 @@ export function PostAddToCartModal({
           <button
             type="button"
             onClick={onGoToCheckout}
-            className="w-full py-3.5 px-5 rounded-full bg-[#174B3D] hover:bg-[#134034] active:scale-[0.99] text-white text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all cursor-pointer"
+            className="w-full py-3.5 px-5 rounded-full bg-primary hover:bg-primary-600 active:scale-[0.99] text-white text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all cursor-pointer"
           >
             <span>Ir a pagar ahora</span>
-            <ArrowRight className="w-4 h-4 text-[#c6a26c]" />
+            <ArrowRight className="w-4 h-4 text-[#D99B26]" />
           </button>
 
           <button
@@ -117,14 +117,14 @@ export function PostAddToCartModal({
             onClick={onContinueShopping}
             className="w-full py-3 px-5 rounded-full bg-cream-50 hover:bg-cream-100 border border-cream-300 text-stone-800 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
-            <Plus className="w-4 h-4 text-[#174B3D]" />
+            <Plus className="w-4 h-4 text-primary" />
             <span>Seguir agregando productos</span>
           </button>
 
           <button
             type="button"
             onClick={onOpenCartDrawer}
-            className="w-full py-1.5 text-center text-xs font-semibold text-stone-500 hover:text-[#174B3D] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            className="w-full py-1.5 text-center text-xs font-semibold text-stone-500 hover:text-primary inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
             <ShoppingBag className="w-3.5 h-3.5" />
             <span>

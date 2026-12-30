@@ -31,23 +31,23 @@ export default function CommunityGallerySection({
     <section
       id="galeria-clientes"
       aria-label="Creaciones reales hechas en Apolena"
-      className="cv-auto relative w-full py-14 sm:py-20 bg-[#0E2B23] text-[#FFFBF2] border-y border-[#c6a26c]/25 overflow-hidden scroll-mt-20"
+      className="cv-auto relative w-full py-14 sm:py-20 bg-[#0E2B23] text-white border-y border-[#D99B26]/25 overflow-hidden scroll-mt-20"
     >
       {/* Halo sutil de atelier */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[560px] h-[280px] rounded-full bg-[#c6a26c]/10 blur-3xl"
+        className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[560px] h-[280px] rounded-full bg-[#D99B26]/10 blur-3xl"
       />
 
       <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 sm:space-y-10">
         {/* Cabecera breve y elegante */}
         <div className="text-center max-w-xl mx-auto space-y-2.5">
-          <span className="inline-block text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.22em] text-[#e6c88e]">
+          <span className="inline-block text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.22em] text-[#F5C451]">
             Galería Real
           </span>
 
           <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white leading-[1.08]">
-            Hechos en <span className="text-[#e6c88e]">Apolena.</span>
+            Hechos en <span className="text-[#F5C451]">Apolena.</span>
           </h2>
 
           <p className="text-xs sm:text-sm text-white/75 leading-relaxed">
@@ -71,7 +71,7 @@ export default function CommunityGallerySection({
                 className="group block break-inside-avoid focus:outline-none"
               >
                 <div
-                  className={`relative ${aspectCls} w-full rounded-2xl overflow-hidden bg-[#173A30] border border-white/10 shadow-[0_10px_28px_rgba(0,0,0,0.32)] transition-transform duration-300 group-hover:-translate-y-0.5`}
+                  className={`relative ${aspectCls} w-full rounded-2xl overflow-hidden bg-primary-600 border border-white/10 shadow-[0_10px_28px_rgba(0,0,0,0.32)] transition-transform duration-300 group-hover:-translate-y-0.5`}
                 >
                   <Image
                     src={item.imageUrl}
@@ -91,10 +91,10 @@ export default function CommunityGallerySection({
 
                 {/* Mostrar nombre de la mascota solo si tiene */}
                 {cleanPetName && (
-                  <div className="mt-1.5 px-1 flex items-center gap-1.5 text-[11px] font-medium text-white/75 group-hover:text-[#f4dcab] transition-colors">
+                  <div className="mt-1.5 px-1 flex items-center gap-1.5 text-[11px] font-medium text-white/75 group-hover:text-[#F5C451] transition-colors">
                     <span
                       aria-hidden="true"
-                      className="w-1.5 h-1.5 rounded-full bg-[#e6c88e] shrink-0"
+                      className="w-1.5 h-1.5 rounded-full bg-[#F5C451] shrink-0"
                     />
                     <span className="truncate">{cleanPetName}</span>
                   </div>
@@ -108,7 +108,7 @@ export default function CommunityGallerySection({
         <div className="pt-2 flex flex-col items-center gap-2 text-center">
           <Link
             href="/products/cuadros-personalizados?step=1"
-            className="group inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#e6c88e] hover:bg-[#f0d59c] active:scale-[0.98] text-[#0E2B23] text-sm font-extrabold shadow-[0_10px_30px_rgba(230,200,142,0.28)] transition-all"
+            className="group inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#F5C451] hover:bg-[#F5C451] active:scale-[0.98] text-[#0E2B23] text-sm font-extrabold shadow-[0_10px_30px_rgba(230,200,142,0.28)] transition-all"
           >
             <Sparkles className="w-4 h-4 shrink-0" />
             <span>Crear el cuadro de mi mascota gratis</span>

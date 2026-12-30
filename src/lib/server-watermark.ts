@@ -86,72 +86,102 @@ export async function resolveSourceToBuffer(source: string): Promise<Buffer> {
 }
 
 /**
- * Burns the official Apolena logo (`public/logo.png`) and repeating diagonal
- * security watermark directly into the pixel buffer on the server, downscaling
- * the preview to web resolution (max 860px, JPEG q=80) so the browser never
- * receives the clean 300 DPI master file during studio preview.
+ * Burns a subtle, Frame & Tail-style single diagonal "APOLENA" vector watermark
+ * directly into the pixel buffer on the server, downscaling the preview to web
+ * resolution (max 860px, JPEG q=82) so the browser never receives the clean
+ * 300 DPI master file during studio preview.
+ *
+ * Uses pure SVG <path> geometric glyphs (zero system-font dependency on Vercel Linux)
+ * and adaptive translucency so it stays delicate on both dark oil paintings and
+ * pure-white graphite pencil drawings — without any heavy bottom banner or tiled mesh.
  */
-interface CachedWatermarkAssets {
-  logoDataUri: string;
-  tileTextDataUri: string;
-  footerTextDataUri: string;
-}
+const APOLENA_GLYPHS: ReadonlyArray<{ x: number; d: string; evenOdd?: boolean }> = [
+  // A (w=74)
+  {
+    x: 0,
+    evenOdd: true,
+    d: "M30 0H44L74 100H59.5L52.5 76H21.5L14.5 100H0L30 0ZM37 18L25 63H49L37 18Z",
+  },
+  // P (w=62)
+  {
+    x: 90,
+    evenOdd: true,
+    d: "M0 0H35C52 0 62 11.5 62 29C62 46.5 52 58 35 58H13.5V100H0V0ZM13.5 12.5V45.5H34C44 45.5 48.5 38.5 48.5 29C48.5 19.5 44 12.5 34 12.5H13.5Z",
+  },
+  // O (w=78)
+  {
+    x: 168,
+    evenOdd: true,
+    d: "M39 0C62 0 78 19 78 50C78 81 62 100 39 100C16 100 0 81 0 50C0 19 16 0 39 0ZM39 12.5C23 12.5 13.5 27 13.5 50C13.5 73 23 87.5 39 87.5C55 87.5 64.5 73 64.5 50C64.5 27 55 12.5 39 12.5Z",
+  },
+  // L (w=56)
+  {
+    x: 262,
+    d: "M0 0H13.5V87H56V100H0V0Z",
+  },
+  // E (w=58)
+  {
+    x: 334,
+    d: "M0 0H58V13H13.5V43.5H52V56.5H13.5V87H58V100H0V0Z",
+  },
+  // N (w=70)
+  {
+    x: 408,
+    d: "M0 0H14L56.5 73.5V0H70V100H56L13.5 26.5V100H0V0Z",
+  },
+  // A (w=74)
+  {
+    x: 494,
+    evenOdd: true,
+    d: "M30 0H44L74 100H59.5L52.5 76H21.5L14.5 100H0L30 0ZM37 18L25 63H49L37 18Z",
+  },
+];
 
-let cachedWatermarkAssetsPromise: Promise<CachedWatermarkAssets> | null = null;
+const APOLENA_WORD_WIDTH = 568; // 494 + 74
+const APOLENA_WORD_GAP = 140;
 
-async function getWatermarkAssets(): Promise<CachedWatermarkAssets> {
-  if (cachedWatermarkAssetsPromise) return cachedWatermarkAssetsPromise;
-  cachedWatermarkAssetsPromise = (async () => {
-    let logoDataUri = "";
-    const logoLightPath = path.join(process.cwd(), "public", "logo-light.png");
-    const logoNormalPath = path.join(process.cwd(), "public", "logo.png");
-    const chosenLogoPath = fs.existsSync(logoLightPath)
-      ? logoLightPath
-      : logoNormalPath;
-    if (fs.existsSync(chosenLogoPath)) {
-      const resizedLogoBuf = await sharp(chosenLogoPath)
-        .resize({ width: 160, withoutEnlargement: true })
-        .png()
-        .toBuffer();
-      logoDataUri = `data:image/png;base64,${resizedLogoBuf.toString("base64")}`;
-    }
+function buildSubtleDiagonalWatermarkSvg(
+  width: number,
+  height: number,
+  isUltraBrightBackground: boolean,
+): string {
+  const shortSide = Math.min(width, height);
+  const capHeight = Math.max(26, Math.round(shortSide * 0.068));
+  const glyphScale = capHeight / 100;
+  const wordStep = APOLENA_WORD_WIDTH + APOLENA_WORD_GAP;
 
-    let tileTextDataUri = "";
-    const tileTextPath = path.join(
-      process.cwd(),
-      "public",
-      "watermarks",
-      "wm-tile-text.png",
-    );
-    if (fs.existsSync(tileTextPath)) {
-      tileTextDataUri = `data:image/png;base64,${fs.readFileSync(tileTextPath).toString("base64")}`;
-    }
+  const fillColor = isUltraBrightBackground ? "#4B4B4B" : "#FFFFFF";
+  const fillOpacity = isUltraBrightBackground ? "0.14" : "0.28";
 
-    let footerTextDataUri = "";
-    const footerTextPath = path.join(
-      process.cwd(),
-      "public",
-      "watermarks",
-      "wm-footer-text.png",
-    );
-    if (fs.existsSync(footerTextPath)) {
-      footerTextDataUri = `data:image/png;base64,${fs.readFileSync(footerTextPath).toString("base64")}`;
-    }
+  const wordMarkup = APOLENA_GLYPHS.map(
+    (g) =>
+      `<path d="${g.d}" transform="translate(${g.x}, 0)"${g.evenOdd ? ' fill-rule="evenodd"' : ""} />`,
+  ).join("");
 
-    return { logoDataUri, tileTextDataUri, footerTextDataUri };
-  })();
-  return cachedWatermarkAssetsPromise;
+  // 3 repetitions centered on the diagonal span comfortably across any aspect ratio (2:3, 1:1, 3:2)
+  const repeatOffsets = [-wordStep, 0, wordStep];
+  const repeatedBand = repeatOffsets
+    .map(
+      (offsetX) =>
+        `<g transform="translate(${offsetX - APOLENA_WORD_WIDTH / 2}, -50)">${wordMarkup}</g>`,
+    )
+    .join("");
+
+  const cx = (width / 2).toFixed(1);
+  const cy = (height / 2).toFixed(1);
+
+  return `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">
+    <g transform="translate(${cx}, ${cy}) rotate(-28) scale(${glyphScale.toFixed(4)})" fill="${fillColor}" fill-opacity="${fillOpacity}">
+      ${repeatedBand}
+    </g>
+  </svg>`;
 }
 
 export async function burnServerSideWatermark(
   sourceImageUrl: string,
 ): Promise<string> {
   try {
-    const [srcBuffer, { logoDataUri, tileTextDataUri, footerTextDataUri }] =
-      await Promise.all([
-        resolveSourceToBuffer(sourceImageUrl),
-        getWatermarkAssets(),
-      ]);
+    const srcBuffer = await resolveSourceToBuffer(sourceImageUrl);
     const baseImage = sharp(srcBuffer);
     const meta = await baseImage.metadata();
 
@@ -163,52 +193,23 @@ export async function burnServerSideWatermark(
     const width = Math.max(320, Math.round(origW * scale));
     const height = Math.max(320, Math.round(origH * scale));
 
-    // Build SVG overlay with subtle, well-spaced diagonal pattern + clean bottom security banner
-    const patternW = 340;
-    const patternH = 240;
-    const footerH = 48;
-    const footerTextW = Math.min(320, Math.max(210, width - 92));
-    const footerTextH = Math.round((footerTextW * 72) / 640);
-
-    const svgOverlay = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <pattern id="apolenaSecGrid" width="${patternW}" height="${patternH}" patternTransform="rotate(-24)" patternUnits="userSpaceOnUse">
-          ${
-            logoDataUri
-              ? `<image href="${logoDataUri}" x="115" y="18" width="110" height="40" opacity="0.14" />`
-              : ""
-          }
-          ${
-            tileTextDataUri
-              ? `<image href="${tileTextDataUri}" x="40" y="60" width="260" height="28" opacity="0.95" />`
-              : ""
-          }
-        </pattern>
-        <linearGradient id="footerGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#174B3D" stop-opacity="0" />
-          <stop offset="50%" stop-color="#174B3D" stop-opacity="0.72" />
-          <stop offset="100%" stop-color="#174B3D" stop-opacity="0.92" />
-        </linearGradient>
-      </defs>
-
-      <!-- Subtle diagonal watermark mesh -->
-      <rect x="0" y="0" width="${width}" height="${height}" fill="url(#apolenaSecGrid)" />
-
-      <!-- Bottom Institutional Protection Strip -->
-      <rect x="0" y="${height - footerH * 1.5}" width="${width}" height="${footerH * 1.5}" fill="url(#footerGrad)" />
-
-      ${
-        logoDataUri
-          ? `<image href="${logoDataUri}" x="16" y="${height - 40}" width="58" height="32" />`
-          : ""
+    // Measure average luminance so pure-white graphite drawings stay subtly legible
+    let isUltraBrightBackground = false;
+    try {
+      const stats = await baseImage.clone().stats();
+      const rgbMeans = stats.channels.slice(0, 3).map((ch) => ch.mean);
+      if (rgbMeans.length >= 3) {
+        const luma =
+          0.299 * rgbMeans[0] + 0.587 * rgbMeans[1] + 0.114 * rgbMeans[2];
+        isUltraBrightBackground = luma > 218;
       }
+    } catch {}
 
-      ${
-        footerTextDataUri
-          ? `<image href="${footerTextDataUri}" x="${width - footerTextW - 12}" y="${height - footerTextH - 6}" width="${footerTextW}" height="${footerTextH}" />`
-          : ""
-      }
-    </svg>`;
+    const svgOverlay = buildSubtleDiagonalWatermarkSvg(
+      width,
+      height,
+      isUltraBrightBackground,
+    );
 
     const outBuffer = await baseImage
       .resize(width, height, { fit: "inside", withoutEnlargement: true })
@@ -219,14 +220,14 @@ export async function burnServerSideWatermark(
           left: 0,
         },
       ])
-      .jpeg({ quality: 80, mozjpeg: true })
+      .jpeg({ quality: 82, mozjpeg: true })
       .toBuffer();
 
     const rawPreviewDataUri = `data:image/jpeg;base64,${outBuffer.toString("base64")}`;
     return (
       (await externalizeBase64Image(rawPreviewDataUri, "previews", {
         maxDimension: 860,
-        quality: 80,
+        quality: 82,
       })) || rawPreviewDataUri
     );
   } catch (err) {

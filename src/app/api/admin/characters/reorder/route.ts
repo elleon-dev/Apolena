@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
 import { isAdminRole } from "@/lib/auth";
 import {
   getAuthoritativeSessionUser,
   reorderWallArtCharacters,
 } from "@/lib/db-service";
 import { getCharacterManualOrder } from "@/lib/character-engagement";
+import { revalidateStorefrontCatalog } from "@/lib/revalidate-storefront";
 
 export const dynamic = "force-dynamic";
 
@@ -51,11 +51,7 @@ export async function POST(request: NextRequest) {
 
     const result = await reorderWallArtCharacters(orderedIds, pinnedIds);
 
-    try {
-      revalidatePath("/");
-      revalidatePath("/products");
-      revalidatePath("/products/cuadros-personalizados");
-    } catch {}
+    revalidateStorefrontCatalog();
 
     return NextResponse.json({
       success: true,

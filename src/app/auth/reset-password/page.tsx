@@ -59,11 +59,11 @@ function ResetPasswordForm() {
 
   if (!token) {
     return (
-      <div className="bg-white border border-[#c6a26c]/40 rounded-3xl p-8 shadow-soft space-y-5 text-center">
+      <div className="bg-white border border-[#D99B26]/40 rounded-3xl p-8 shadow-soft space-y-5 text-center">
         <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center mx-auto">
           <AlertCircle className="w-5 h-5" />
         </div>
-        <h1 className="font-serif text-2xl font-bold text-[#174B3D]">
+        <h1 className="font-serif text-2xl font-bold text-[#111816]">
           Enlace no válido
         </h1>
         <p className="text-xs text-stone-600 leading-relaxed">
@@ -71,7 +71,7 @@ function ResetPasswordForm() {
         </p>
         <Link
           href="/auth/forgot-password"
-          className="w-full py-3.5 px-6 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-soft transition-all"
+          className="w-full py-3.5 px-6 rounded-full bg-primary hover:bg-primary-600 text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-soft transition-all"
         >
           <span>Solicitar nuevo enlace</span>
         </Link>
@@ -80,15 +80,15 @@ function ResetPasswordForm() {
   }
 
   return (
-    <div className="bg-white border border-[#c6a26c]/40 rounded-3xl p-8 shadow-soft space-y-6">
+    <div className="bg-white border border-[#D99B26]/40 rounded-3xl p-8 shadow-soft space-y-6">
       <div className="text-center space-y-2">
-        <div className="w-12 h-12 rounded-2xl bg-[#174B3D]/10 border border-[#174B3D]/20 text-[#174B3D] flex items-center justify-center mx-auto">
+        <div className="w-12 h-12 rounded-2xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center mx-auto">
           <KeyRound className="w-5 h-5" />
         </div>
-        <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#174B3D]">
+        <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#111816]">
           Nueva Contraseña
         </h1>
-        <p className="text-xs text-[#141414]/70 max-w-sm mx-auto leading-relaxed">
+        <p className="text-xs text-[#111816]/70 max-w-sm mx-auto leading-relaxed">
           Ingresa y confirma tu nueva contraseña para acceder a tu cuenta de Apolena.
         </p>
       </div>
@@ -115,17 +115,17 @@ function ResetPasswordForm() {
           <div className="text-center pt-2">
             <Link
               href="/auth/login"
-              className="w-full py-3.5 px-6 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-soft transition-all"
+              className="w-full py-3.5 px-6 rounded-full bg-primary hover:bg-primary-600 text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-soft transition-all"
             >
               <span>Iniciar Sesión Ahora</span>
-              <ArrowRight className="w-4 h-4 text-[#c6a26c]" />
+              <ArrowRight className="w-4 h-4 text-[#D99B26]" />
             </Link>
           </div>
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-[#174B3D] block">
+            <label className="text-xs font-semibold text-primary block">
               Nueva Contraseña
             </label>
             <div className="relative">
@@ -137,13 +137,13 @@ function ResetPasswordForm() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Mínimo 6 caracteres"
-                className="w-full pl-10 pr-4 py-3 rounded-2xl bg-[#FFFBF2] border border-[#E8DEC8] text-xs text-[#141414] focus:border-[#174B3D] focus:bg-white focus:outline-none transition-colors"
+                className="w-full pl-10 pr-4 py-3 rounded-2xl bg-white border border-[#E6ECE9] text-xs text-[#111816] focus:border-primary focus:bg-white focus:outline-none transition-colors"
               />
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-[#174B3D] block">
+            <label className="text-xs font-semibold text-primary block">
               Confirmar Nueva Contraseña
             </label>
             <div className="relative">
@@ -155,7 +155,7 @@ function ResetPasswordForm() {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Repite tu nueva contraseña"
-                className="w-full pl-10 pr-4 py-3 rounded-2xl bg-[#FFFBF2] border border-[#E8DEC8] text-xs text-[#141414] focus:border-[#174B3D] focus:bg-white focus:outline-none transition-colors"
+                className="w-full pl-10 pr-4 py-3 rounded-2xl bg-white border border-[#E6ECE9] text-xs text-[#111816] focus:border-primary focus:bg-white focus:outline-none transition-colors"
               />
             </div>
           </div>
@@ -163,17 +163,17 @@ function ResetPasswordForm() {
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full py-3.5 px-6 rounded-full bg-[#174B3D] hover:bg-[#134034] disabled:opacity-60 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-soft transition-all"
+            className="w-full py-3.5 px-6 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-60 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-soft transition-all"
           >
             {isLoading ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin text-[#c6a26c]" />
+                <Loader2 className="w-4 h-4 animate-spin text-[#D99B26]" />
                 <span>Actualizando contraseña...</span>
               </>
             ) : (
               <>
                 <span>Guardar Nueva Contraseña</span>
-                <ArrowRight className="w-4 h-4 text-[#c6a26c]" />
+                <ArrowRight className="w-4 h-4 text-[#D99B26]" />
               </>
             )}
           </button>
@@ -185,12 +185,12 @@ function ResetPasswordForm() {
 
 export default function ResetPasswordPage() {
   return (
-    <div className="min-h-screen bg-[#FFFBF2] flex flex-col justify-center py-12 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-white flex flex-col justify-center py-12 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <Suspense
           fallback={
-            <div className="bg-white border border-[#c6a26c]/40 rounded-3xl p-8 shadow-soft flex items-center justify-center py-12">
-              <Loader2 className="w-6 h-6 animate-spin text-[#174B3D]" />
+            <div className="bg-white border border-[#D99B26]/40 rounded-3xl p-8 shadow-soft flex items-center justify-center py-12">
+              <Loader2 className="w-6 h-6 animate-spin text-primary" />
             </div>
           }
         >

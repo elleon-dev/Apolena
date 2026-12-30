@@ -1,16 +1,10 @@
 import * as React from "react";
 import {
-  Body,
   Button,
-  Container,
   Column,
-  Head,
   Heading,
   Hr,
-  Html,
-  Img,
   Link,
-  Preview,
   Row,
   Section,
   Text,
@@ -19,6 +13,11 @@ import {
   getPaymentMethodDisplayLabel,
   isOnlinePaymentMethod,
 } from "@/lib/payments/display";
+import {
+  ApolenaEmailLayout,
+  EMAIL_TOKENS,
+  emailStyles,
+} from "./EmailLayout";
 
 export interface OrderCreatedEmailItemSummary {
   product_type?: string;
@@ -26,6 +25,7 @@ export interface OrderCreatedEmailItemSummary {
   orientation?: string | null;
   size_label?: string | null;
   frame_name?: string | null;
+  selected_options?: Array<{ group_name?: string; value_label?: string }>;
   quantity?: number;
   unit_price?: number;
   subtotal?: number;
@@ -52,6 +52,7 @@ export interface OrderCreatedBuyerEmailProps {
     frame_name?: string;
     finish_label?: string;
     dedication_note?: string;
+    selected_options?: Array<{ group_name?: string; value_label?: string }>;
     pet_inscription?: {
       pet_name?: string;
     };
@@ -71,9 +72,32 @@ const ORIENTATION_LABEL_MAP: Record<string, string> = {
   square: "Cuadrada",
 };
 
+function resolveItemTitle(
+  productType?: string,
+  themeName?: string | null,
+  orientationLabel?: string | null,
+): string {
+  const clean = String(productType || "")
+    .trim()
+    .toLowerCase()
+    .replace(/-/g, "_");
+  if (clean === "fotolienzo") {
+    return `Fotolienzo${orientationLabel ? ` (${orientationLabel})` : ""}`;
+  }
+  if (
+    !clean ||
+    clean === "cuadros_personalizados" ||
+    clean === "cuadros_duo" ||
+    clean === "retrato_lapiz" ||
+    clean === "retrato_a_lapiz"
+  ) {
+    return themeName ? `Retrato Artístico · ${themeName}` : "Retrato Artístico";
+  }
+  return themeName || clean.replace(/_/g, " ");
+}
+
 export default function OrderCreatedBuyerEmail({
-  order_code = "AP-94812",
-  tracking_id = "TRK-2026-94812",
+  order_code = "ORD-2026-0001",
   buyer_name = "Valeria",
   total_amount = 195,
   advance_amount = 195,
@@ -83,14 +107,14 @@ export default function OrderCreatedBuyerEmail({
   product_type,
   items,
   customizations = {
-    size_label: "Grande (L) · 40 × 50 cm",
-    frame_name: "Lienzo en Bastidor de Madera",
-    finish_label: "Lienzo Completo (Full Screen)",
+    size_label: "40 × 60 cm",
+    frame_name: "Lienzo Estilo 3D",
     pet_inscription: { pet_name: "Firulays" },
   },
   app_url = "https://www.apolena.shop",
 }: OrderCreatedBuyerEmailProps) {
-  const trackingUrl = `${app_url}/track/${order_code}`;
+  const cleanAppUrl = app_url.replace(/\/$/, "");
+  const trackingUrl = `${cleanAppUrl}/track/${order_code}`;
   const petName = customizations.pet_inscription?.pet_name;
   const resolvedProductType =
     product_type || customizations?.product_type || "cuadros_personalizados";
@@ -103,397 +127,302 @@ export default function OrderCreatedBuyerEmail({
     ? ORIENTATION_LABEL_MAP[customizations.orientation] ||
       customizations.orientation
     : null;
+  const singleSelectedOpts = Array.isArray(customizations?.selected_options)
+    ? customizations.selected_options
+        .map((o) =>
+          o.group_name ? `${o.group_name}: ${o.value_label}` : o.value_label,
+        )
+        .filter(Boolean)
+        .join(" · ")
+    : "";
 
   return (
-    <Html lang="es">
-      <Head />
-      <Preview>¡Recibimos tu orden {order_code}! Sigue tu pedido en vivo en Apolena.</Preview>
-      <Body style={main}>
-        <Container style={container}>
-          {/* Header Brand */}
-          <Section style={headerSection}>
-            <Row>
-              <Column align="center">
-                <Text style={brandTag}>APOLENA</Text>
-                <Heading style={mainHeading}>¡Gracias por tu compra, {buyer_name}!</Heading>
-                <Text style={subheading}>
-                  Hemos recibido tu orden <strong>{order_code}</strong>. Nuestro equipo revisará tu pedido y te avisaremos por correo cuando pase a fabricación y despacho.
-                </Text>
-              </Column>
-            </Row>
-          </Section>
+    <ApolenaEmailLayout
+      preview={`Recibimos tu orden ${order_code}. Sigue tu pedido en vivo en Apolena.`}
+      eyebrow="Pedido confirmado"
+      title={`¡Gracias por tu compra, ${buyer_name}!`}
+      subtitle={
+        <>
+          Hemos recibido tu orden <strong>{order_code}</strong>. Te avisaremos
+          por correo en cada etapa: fabricación, despacho y entrega.
+        </>
+      }
+      appUrl={cleanAppUrl}
+      footerVariant="customer"
+    >
+      {/* Código de orden destacado */}
+      <Section style={emailStyles.heroBand}>
+        <Text
+          style={{
+            color: "#D5E6DF",
+            fontSize: "10.5px",
+            letterSpacing: "1.4px",
+            fontWeight: "700",
+            textTransform: "uppercase",
+            margin: "0 0 6px",
+          }}
+        >
+          Código de orden
+        </Text>
+        <Text
+          style={{
+            color: "#FFFFFF",
+            fontFamily: EMAIL_TOKENS.fontMono,
+            fontSize: "26px",
+            fontWeight: "700",
+            letterSpacing: "0.8px",
+            margin: "0 0 8px",
+          }}
+        >
+          {order_code}
+        </Text>
+        <Text
+          style={{
+            color: "#D5E6DF",
+            fontSize: "12px",
+            lineHeight: "1.5",
+            margin: "0 0 18px",
+          }}
+        >
+          Usa este código para seguir tu pedido en vivo. Al despacharlo te
+          enviaremos los datos del courier y tracking definitivo.
+        </Text>
+        <Button style={emailStyles.lightButton} href={trackingUrl}>
+          Rastrear pedido en vivo
+        </Button>
+      </Section>
 
-          {/* Order ID Hero Card */}
-          <Section style={trackingCard}>
-            <Text style={trackingLabel}>TU CÓDIGO DE ORDEN (ORDER ID)</Text>
-            <Text style={trackingCode}>{order_code}</Text>
-            <Text style={trackingHelp}>
-              Usa este código para rastrear tu pedido. Al despacharlo con el courier recibirás tu Tracking ID definitivo por correo.
-            </Text>
-            <Button style={goldButton} href={trackingUrl}>
-              Rastrear mi Pedido en Vivo
-            </Button>
-          </Section>
+      {/* Detalle del pedido */}
+      <Section style={emailStyles.card}>
+        <Heading as="h2" style={emailStyles.sectionTitle}>
+          {hasMultipleItems
+            ? `Resumen de tu pedido (${totalUnits} unidades)`
+            : "Resumen de tu pedido"}
+        </Heading>
+        <Hr style={emailStyles.divider} />
 
-          {/* Order Details Card */}
-          <Section style={cardSection}>
-            <Heading as="h2" style={sectionTitle}>
-              {hasMultipleItems
-                ? `Productos de tu Pedido (${totalUnits} unidades)`
-                : isFotolienzo
-                  ? "Detalles de tu Fotolienzo Personalizado"
-                  : "Detalles de tu Cuadro Personalizado"}
-            </Heading>
-            <Hr style={divider} />
+        {hasMultipleItems ? (
+          <>
+            {items.map((it, idx) => {
+              const itemOrient = it.orientation
+                ? ORIENTATION_LABEL_MAP[it.orientation] || it.orientation
+                : null;
+              const qty = Math.max(1, Number(it.quantity) || 1);
+              const lineSub = Number(
+                it.subtotal ?? Number(it.unit_price || 0) * qty,
+              );
+              const optSummary = Array.isArray(it.selected_options)
+                ? it.selected_options
+                    .map((o) => o.value_label)
+                    .filter(Boolean)
+                    .join(" · ")
+                : "";
+              const specLine =
+                optSummary ||
+                [
+                  it.size_label,
+                  it.frame_name,
+                  it.pet_name ? `Nombre: "${it.pet_name}"` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
 
-            {hasMultipleItems ? (
-              <>
-                {items.map((it, idx) => {
-                  const itemIsFoto = it.product_type === "fotolienzo";
-                  const itemOrient = it.orientation
-                    ? ORIENTATION_LABEL_MAP[it.orientation] || it.orientation
-                    : null;
-                  const qty = Math.max(1, Number(it.quantity) || 1);
-                  const lineSub = Number(
-                    it.subtotal ?? (Number(it.unit_price || 0) * qty),
-                  );
-                  return (
-                    <Row key={idx} style={itemRow}>
-                      <Column style={itemKey}>
-                        <strong>
-                          {qty}x{" "}
-                          {itemIsFoto
-                            ? `Fotolienzo${itemOrient ? ` (${itemOrient})` : ""}`
-                            : `Estilo Personalizado${it.theme_name ? ` · ${it.theme_name}` : ""}`}
-                        </strong>
+              return (
+                <Row key={idx} style={emailStyles.rowItem}>
+                  <Column style={emailStyles.rowKey}>
+                    <strong style={{ color: EMAIL_TOKENS.textMain }}>
+                      {qty}x{" "}
+                      {resolveItemTitle(
+                        it.product_type,
+                        it.theme_name,
+                        itemOrient,
+                      )}
+                    </strong>
+                    {specLine && (
+                      <>
                         <br />
-                        <span style={{ fontSize: "11px", color: "#6B665C" }}>
-                          {it.size_label || "Medida personalizada"}
-                          {it.frame_name ? ` · ${it.frame_name}` : ""}
-                          {it.pet_name ? ` · Nombre: "${it.pet_name}"` : ""}
+                        <span
+                          style={{
+                            fontSize: "11px",
+                            color: EMAIL_TOKENS.textMuted,
+                          }}
+                        >
+                          {specLine}
                         </span>
-                      </Column>
-                      <Column style={itemValueBold}>
-                        S/ {lineSub.toFixed(2)}
-                      </Column>
-                    </Row>
-                  );
-                })}
-                <Text style={{ fontSize: "11px", color: "#174B3D", margin: "8px 0 10px" }}>
-                  Cada producto se fabrica en su taller y consolidamos todos en
-                  nuestra oficina para enviártelos juntos en una sola entrega.
-                </Text>
-              </>
-            ) : (
-              <>
-                <Row style={itemRow}>
-                  <Column style={itemKey}>Producto:</Column>
-                  <Column style={itemValue}>
-                    {isFotolienzo
-                      ? `Fotolienzo Personalizado${orientationLabel ? ` (${orientationLabel})` : ""}`
-                      : `Estilos Personalizados${customizations.theme_name ? ` · ${customizations.theme_name}` : ""}`}
+                      </>
+                    )}
+                  </Column>
+                  <Column style={emailStyles.rowVal}>
+                    S/ {lineSub.toFixed(2)}
                   </Column>
                 </Row>
-                <Row style={itemRow}>
-                  <Column style={itemKey}>Tamaño del Lienzo:</Column>
-                  <Column style={itemValue}>{customizations.size_label || "Grande (L)"}</Column>
-                </Row>
-                <Row style={itemRow}>
-                  <Column style={itemKey}>Acabado y Presentación:</Column>
-                  <Column style={itemValue}>{customizations.frame_name || "Lienzo en Bastidor de Madera"}</Column>
-                </Row>
-                {petName && (
-                  <Row style={itemRow}>
-                    <Column style={itemKey}>
-                      {isFotolienzo ? "Nombre en el Lienzo:" : "Nombre de tu Mascota:"}
+              );
+            })}
+            <Text
+              style={{
+                fontSize: "11.5px",
+                color: EMAIL_TOKENS.primary,
+                margin: "10px 0 6px",
+              }}
+            >
+              Consolidaremos todos tus productos en nuestra oficina para
+              entregártelos juntos en un solo envío.
+            </Text>
+          </>
+        ) : (
+          <>
+            <Row style={emailStyles.rowItem}>
+              <Column style={emailStyles.rowKey}>Producto</Column>
+              <Column style={emailStyles.rowVal}>
+                {resolveItemTitle(
+                  resolvedProductType,
+                  customizations.theme_name,
+                  orientationLabel,
+                )}
+              </Column>
+            </Row>
+            {singleSelectedOpts ? (
+              <Row style={emailStyles.rowItem}>
+                <Column style={emailStyles.rowKey}>Opciones</Column>
+                <Column style={emailStyles.rowVal}>{singleSelectedOpts}</Column>
+              </Row>
+            ) : (
+              <>
+                {customizations.size_label && (
+                  <Row style={emailStyles.rowItem}>
+                    <Column style={emailStyles.rowKey}>Medida</Column>
+                    <Column style={emailStyles.rowVal}>
+                      {customizations.size_label}
                     </Column>
-                    <Column style={itemValueGold}>&ldquo;{petName}&rdquo;</Column>
                   </Row>
                 )}
-                {customizations.dedication_note && (
-                  <Row style={itemRow}>
-                    <Column style={itemKey}>Dedicatoria (Regalo):</Column>
-                    <Column style={itemValue}>&ldquo;{customizations.dedication_note}&rdquo;</Column>
+                {customizations.frame_name && (
+                  <Row style={emailStyles.rowItem}>
+                    <Column style={emailStyles.rowKey}>Presentación</Column>
+                    <Column style={emailStyles.rowVal}>
+                      {customizations.frame_name}
+                    </Column>
                   </Row>
                 )}
               </>
             )}
-            <Row style={itemRow}>
-              <Column style={itemKey}>Dirección de Entrega:</Column>
-              <Column style={itemValue}>{shipping_address}</Column>
-            </Row>
-            {customizations?.delivery_location && (
-              <Row style={itemRow}>
-                <Column style={itemKey}>Pin Exacto (GPS):</Column>
-                <Column style={itemValueGold}>
-                  <Link
-                    href={
-                      customizations.delivery_location.google_maps_url ||
-                      `https://www.google.com/maps?q=${customizations.delivery_location.lat},${customizations.delivery_location.lng}`
-                    }
-                    style={{ color: "#174B3D", textDecoration: "underline", fontWeight: "bold" }}
-                  >
-                    📍 Ver ubicación exacta en Google Maps
-                  </Link>
+            {petName && (
+              <Row style={emailStyles.rowItem}>
+                <Column style={emailStyles.rowKey}>
+                  {isFotolienzo ? "Nombre en lienzo" : "Nombre incluido"}
+                </Column>
+                <Column
+                  style={{
+                    ...emailStyles.rowVal,
+                    color: EMAIL_TOKENS.primary,
+                  }}
+                >
+                  &ldquo;{petName}&rdquo;
                 </Column>
               </Row>
             )}
-
-            <Hr style={divider} />
-
-            {/* Financial Breakdown */}
-            <Row style={itemRow}>
-              <Column style={itemKey}>Total de la Orden:</Column>
-              <Column style={itemValueBold}>S/ {total_amount.toFixed(2)}</Column>
-            </Row>
-            <Row style={itemRow}>
-              <Column style={itemKeyGreen}>
-                {remaining_amount > 0
-                  ? `1er Pago Adelanto (50% abonado vía ${getPaymentMethodDisplayLabel(payment_method)}):`
-                  : isOnlinePaymentMethod(payment_method) ||
-                      payment_method === "courtesy"
-                    ? `Pago Total Verificado (100% vía ${getPaymentMethodDisplayLabel(payment_method)}):`
-                    : `Pago Total Registrado (100% vía ${getPaymentMethodDisplayLabel(payment_method)}):`}
-              </Column>
-              <Column style={itemValueGreen}>S/ {advance_amount.toFixed(2)} ✓</Column>
-            </Row>
-            {remaining_amount > 0 && (
-              <Row style={itemRow}>
-                <Column style={itemKey}>2do Pago Contraentrega (al recibir tu cuadro):</Column>
-                <Column style={itemValueBold}>S/ {remaining_amount.toFixed(2)}</Column>
+            {customizations.dedication_note && (
+              <Row style={emailStyles.rowItem}>
+                <Column style={emailStyles.rowKey}>Dedicatoria</Column>
+                <Column style={emailStyles.rowVal}>
+                  &ldquo;{customizations.dedication_note}&rdquo;
+                </Column>
               </Row>
             )}
-          </Section>
+          </>
+        )}
 
-          {/* Reassurance Banner */}
-          <Section style={reassuranceSection}>
-            <Text style={reassuranceText}>
-              Te notificaremos por correo y WhatsApp en cuanto tu lienzo esté tensado y embalado con esquineros de seguridad para salir a despacho.
-            </Text>
-          </Section>
+        <Row style={emailStyles.rowItem}>
+          <Column style={emailStyles.rowKey}>Dirección de entrega</Column>
+          <Column style={emailStyles.rowVal}>{shipping_address}</Column>
+        </Row>
 
-          {/* Footer */}
-          <Section style={footerSection}>
-            <Text style={footerBrand}>Apolena · Cuadros Artísticos Personalizados</Text>
-            <Text style={footerLinks}>
-              <Link href={`${app_url}/terminos`} style={footerLink}>Términos y Condiciones</Link>
-              {" · "}
-              <Link href={`${app_url}/privacidad`} style={footerLink}>Privacidad</Link>
-            </Text>
-            <Text style={footerCopyright}>
-              © {new Date().getFullYear()} Apolena Studio S.A.C. Todos los derechos reservados.
-            </Text>
-          </Section>
-        </Container>
-      </Body>
-    </Html>
+        {customizations?.delivery_location && (
+          <Row style={emailStyles.rowItem}>
+            <Column style={emailStyles.rowKey}>Ubicación GPS</Column>
+            <Column style={emailStyles.rowVal}>
+              <Link
+                href={
+                  customizations.delivery_location.google_maps_url ||
+                  `https://www.google.com/maps?q=${customizations.delivery_location.lat},${customizations.delivery_location.lng}`
+                }
+                style={{
+                  color: EMAIL_TOKENS.primary,
+                  textDecoration: "underline",
+                  fontWeight: "600",
+                }}
+              >
+                Ver en Google Maps
+              </Link>
+            </Column>
+          </Row>
+        )}
+
+        <Hr style={emailStyles.divider} />
+
+        {/* Desglose financiero */}
+        <Row style={emailStyles.rowItem}>
+          <Column style={emailStyles.rowKey}>Total de la orden</Column>
+          <Column
+            style={{
+              ...emailStyles.rowVal,
+              fontSize: "14px",
+              fontWeight: "700",
+            }}
+          >
+            S/ {total_amount.toFixed(2)}
+          </Column>
+        </Row>
+        <Row style={emailStyles.rowItem}>
+          <Column
+            style={{
+              ...emailStyles.rowKey,
+              color: EMAIL_TOKENS.primary,
+              fontWeight: "600",
+            }}
+          >
+            {remaining_amount > 0
+              ? `Adelanto abonado (${getPaymentMethodDisplayLabel(payment_method)})`
+              : isOnlinePaymentMethod(payment_method) ||
+                  payment_method === "courtesy"
+                ? `Pago total verificado (${getPaymentMethodDisplayLabel(payment_method)})`
+                : `Pago total registrado (${getPaymentMethodDisplayLabel(payment_method)})`}
+          </Column>
+          <Column
+            style={{
+              ...emailStyles.rowVal,
+              color: EMAIL_TOKENS.primary,
+              fontWeight: "700",
+            }}
+          >
+            S/ {advance_amount.toFixed(2)} ✓
+          </Column>
+        </Row>
+        {remaining_amount > 0 && (
+          <Row style={emailStyles.rowItem}>
+            <Column style={emailStyles.rowKey}>Saldo contraentrega</Column>
+            <Column style={emailStyles.rowVal}>
+              S/ {remaining_amount.toFixed(2)}
+            </Column>
+          </Row>
+        )}
+      </Section>
+
+      {/* Nota informativa limpia */}
+      <Section style={emailStyles.cardWhite}>
+        <Text
+          style={{
+            color: EMAIL_TOKENS.textMuted,
+            fontSize: "12px",
+            lineHeight: "1.55",
+            margin: "0",
+            textAlign: "center",
+          }}
+        >
+          Te avisaremos por correo apenas tu pedido entre a taller y nuevamente
+          cuando salga rumbo a tu dirección con protección reforzada.
+        </Text>
+      </Section>
+    </ApolenaEmailLayout>
   );
 }
-
-// Estilos Email-Safe
-const main = {
-  backgroundColor: "#FFFBF2",
-  fontFamily: '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif',
-  margin: "0 auto",
-  padding: "40px 10px",
-};
-
-const container = {
-  backgroundColor: "#FFFFFF",
-  borderRadius: "24px",
-  border: "1px solid rgba(198, 162, 108, 0.4)",
-  maxWidth: "580px",
-  margin: "0 auto",
-  padding: "36px 28px",
-  boxShadow: "0 4px 16px rgba(0,0,0,0.04)",
-};
-
-const headerSection = {
-  textAlign: "center" as const,
-  marginBottom: "28px",
-};
-
-const brandTag = {
-  fontSize: "11px",
-  letterSpacing: "3px",
-  fontWeight: "bold",
-  color: "#c6a26c",
-  textTransform: "uppercase" as const,
-  margin: "0 0 10px",
-};
-
-const mainHeading = {
-  color: "#174B3D",
-  fontFamily: 'Georgia, serif',
-  fontSize: "24px",
-  fontWeight: "bold",
-  margin: "0 0 12px",
-  lineHeight: "1.3",
-};
-
-const subheading = {
-  fontSize: "14px",
-  color: "#4A463F",
-  lineHeight: "1.6",
-  margin: "0",
-};
-
-const trackingCard = {
-  backgroundColor: "#174B3D",
-  borderRadius: "18px",
-  padding: "24px 20px",
-  textAlign: "center" as const,
-  margin: "24px 0",
-};
-
-const trackingLabel = {
-  color: "#c6a26c",
-  fontSize: "11px",
-  letterSpacing: "1.5px",
-  fontWeight: "bold",
-  margin: "0 0 6px",
-};
-
-const trackingCode = {
-  color: "#FFFFFF",
-  fontFamily: 'Courier, monospace',
-  fontSize: "26px",
-  fontWeight: "bold",
-  letterSpacing: "1px",
-  margin: "0 0 8px",
-};
-
-const trackingHelp = {
-  color: "#E8DEC8",
-  fontSize: "12px",
-  margin: "0 0 16px",
-};
-
-const goldButton = {
-  backgroundColor: "#c6a26c",
-  borderRadius: "999px",
-  color: "#174B3D",
-  fontSize: "13px",
-  fontWeight: "bold",
-  padding: "12px 28px",
-  textDecoration: "none",
-  textAlign: "center" as const,
-  display: "inline-block",
-  boxShadow: "0 2px 8px rgba(0,0,0,0.12)",
-};
-
-const cardSection = {
-  backgroundColor: "#FFFBF2",
-  borderRadius: "18px",
-  border: "1px solid #E8DEC8",
-  padding: "20px 22px",
-  margin: "20px 0",
-};
-
-const sectionTitle = {
-  color: "#174B3D",
-  fontFamily: 'Georgia, serif',
-  fontSize: "16px",
-  fontWeight: "bold",
-  margin: "0 0 8px",
-};
-
-const divider = {
-  borderColor: "#E8DEC8",
-  margin: "12px 0",
-};
-
-const itemRow = {
-  marginBottom: "8px",
-};
-
-const itemKey = {
-  fontSize: "12px",
-  color: "#6B665C",
-  width: "55%",
-};
-
-const itemValue = {
-  fontSize: "12px",
-  color: "#141414",
-  fontWeight: "500",
-  textAlign: "right" as const,
-};
-
-const itemValueBold = {
-  fontSize: "13px",
-  color: "#141414",
-  fontWeight: "bold",
-  textAlign: "right" as const,
-};
-
-const itemValueGold = {
-  fontSize: "13px",
-  color: "#b08544",
-  fontWeight: "bold",
-  textAlign: "right" as const,
-};
-
-const itemKeyGreen = {
-  fontSize: "12px",
-  color: "#174B3D",
-  fontWeight: "bold",
-  width: "60%",
-};
-
-const itemValueGreen = {
-  fontSize: "13px",
-  color: "#174B3D",
-  fontWeight: "bold",
-  textAlign: "right" as const,
-};
-
-const reassuranceSection = {
-  backgroundColor: "#FAFAF8",
-  borderRadius: "14px",
-  padding: "14px 18px",
-  margin: "16px 0",
-  border: "1px solid #EFEAE0",
-};
-
-const reassuranceText = {
-  fontSize: "12px",
-  color: "#5C5850",
-  lineHeight: "1.5",
-  margin: "0",
-  textAlign: "center" as const,
-};
-
-const footerSection = {
-  textAlign: "center" as const,
-  marginTop: "28px",
-  paddingTop: "20px",
-  borderTop: "1px solid #E8DEC8",
-};
-
-const footerBrand = {
-  fontSize: "11px",
-  fontWeight: "bold",
-  color: "#174B3D",
-  margin: "0 0 6px",
-};
-
-const footerLinks = {
-  fontSize: "11px",
-  color: "#8A857A",
-  margin: "0 0 8px",
-};
-
-const footerLink = {
-  color: "#174B3D",
-  textDecoration: "underline",
-};
-
-const footerCopyright = {
-  fontSize: "10px",
-  color: "#A09B90",
-  margin: "0",
-};
-
-export { OrderCreatedBuyerEmail };
-

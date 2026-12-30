@@ -519,7 +519,7 @@ export default function personalizedWallArt() {
     (creation: SavedStudioCreation, goToStep3: boolean = true) => {
       if (isFotolienzoCreation(creation)) {
         router.push(
-          `/products/fotolienzo?draft=${encodeURIComponent(creation.jobId)}&step=2`,
+          `/productos/fotolienzo?draft=${encodeURIComponent(creation.jobId)}&step=2`,
         );
         return;
       }
@@ -2212,9 +2212,9 @@ export default function personalizedWallArt() {
               }
             }}
             aria-label="Volver"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-cream-100 border border-[#E8DEC8] text-xs font-bold text-[#174B3D] shadow-2xs active:scale-95 transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-cream-100 border border-[#E6ECE9] text-xs font-bold text-primary shadow-2xs active:scale-95 transition-all cursor-pointer"
           >
-            <ArrowLeft className="w-3.5 h-3.5 text-[#94713F]" />
+            <ArrowLeft className="w-3.5 h-3.5 text-[#B87D14]" />
             <span>Volver</span>
           </button>
         </div>
@@ -2436,7 +2436,7 @@ export default function personalizedWallArt() {
                     role="tablist"
                     ariaLabel="Categorías de estilos personalizados"
                     wrapOnDesktop
-                    fadeFromClass="from-[#FFFBF2]"
+                    fadeFromClass="from-white"
                   >
                     {visibleTabs.map((tab) => {
                       const isActive = selectedCategory === tab;
@@ -2454,17 +2454,17 @@ export default function personalizedWallArt() {
                           className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs sm:text-[13px] font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer border active:scale-95 ${
                             isActive
                               ? isHolidayTab
-                                ? "bg-[#9B1C24] text-white border-[#9B1C24] shadow-sm"
-                                : "bg-[#174B3D] text-white border-[#174B3D] shadow-sm"
+                                ? "bg-[#E11D48] text-white border-[#E11D48] shadow-sm"
+                                : "bg-primary text-white border-primary shadow-sm"
                               : isHolidayTab
-                                ? "bg-[#9B1C24]/8 text-[#9B1C24] border-[#9B1C24]/30 hover:bg-[#9B1C24]/15"
-                                : "bg-white text-stone-700 border-[#E8DEC8] hover:border-[#174B3D]/45 hover:text-[#174B3D]"
+                                ? "bg-[#E11D48]/8 text-[#111816] border-[#E11D48]/30 hover:bg-[#E11D48]/15"
+                                : "bg-white text-stone-700 border-[#E6ECE9] hover:border-primary/45 hover:text-primary"
                           }`}
                         >
                           {isHolidayTab && (
                             <Gift
                               className={`w-3.5 h-3.5 shrink-0 ${
-                                isActive ? "text-[#f0d59c]" : "text-[#9B1C24]"
+                                isActive ? "text-[#F5C451]" : "text-[#111816]"
                               }`}
                             />
                           )}
@@ -2474,8 +2474,8 @@ export default function personalizedWallArt() {
                               isActive
                                 ? "bg-white/20 text-white"
                                 : isHolidayTab
-                                  ? "bg-[#9B1C24]/15 text-[#9B1C24]"
-                                  : "bg-[#FAF0E4] text-stone-600"
+                                  ? "bg-[#E11D48]/15 text-[#111816]"
+                                  : "bg-[#F6F8F7] text-stone-600"
                             }`}
                           >
                             {count}
@@ -2496,10 +2496,10 @@ export default function personalizedWallArt() {
                         aria-hidden="true"
                         className="space-y-2.5"
                       >
-                        <div className="relative aspect-square w-full bg-[#EFE6D5] rounded-2xl animate-pulse" />
+                        <div className="relative aspect-square w-full bg-[#F2F5F3] rounded-2xl animate-pulse" />
                         <div className="space-y-1.5 px-0.5">
-                          <div className="h-4 w-3/4 rounded-full bg-[#EFE6D5]" />
-                          <div className="h-3 w-1/2 rounded-full bg-[#EFE6D5]/70" />
+                          <div className="h-4 w-3/4 rounded-full bg-[#F2F5F3]" />
+                          <div className="h-3 w-1/2 rounded-full bg-[#F2F5F3]/70" />
                         </div>
                       </div>
                     ))
@@ -2600,8 +2600,8 @@ export default function personalizedWallArt() {
                             isSelected={isSelected}
                             topLeftSlot={
                               isTopPopular ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#174B3D] text-[#f4dcab] border border-[#e6c88e]/70 text-[10px] font-bold tracking-wide shadow-sm">
-                                  <Flame className="w-3 h-3 text-[#f0d59c] shrink-0" />
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary text-[#F5C451] border border-[#F5C451]/70 text-[10px] font-bold tracking-wide shadow-sm">
+                                  <Flame className="w-3 h-3 text-[#F5C451] shrink-0" />
                                   <span>Más pedido</span>
                                 </span>
                               ) : undefined
@@ -2652,7 +2652,7 @@ export default function personalizedWallArt() {
                           {/* Pie limpio: Título + Categoría + Acción Directa (1-clic cuando ya hay foto) */}
                           <div className="mt-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-0.5">
                             <div className="min-w-0 flex-1 text-left">
-                              <p className="font-serif font-bold text-sm sm:text-base text-[#174B3D] group-hover:text-[#9B1C24] transition-colors truncate leading-snug">
+                              <p className="font-serif font-bold text-sm sm:text-base text-primary group-hover:text-[#111816] transition-colors truncate leading-snug">
                                 {char.name}
                               </p>
                               <p className="text-[11px] sm:text-xs text-stone-500 truncate mt-0.5">
@@ -2682,13 +2682,13 @@ export default function personalizedWallArt() {
                               }}
                               className={`w-full sm:w-auto inline-flex items-center justify-center gap-1 px-3 py-2 sm:py-1.5 rounded-full text-xs font-bold shrink-0 border transition-all cursor-pointer active:scale-95 ${
                                 isSelected || petImage
-                                  ? "bg-[#174B3D] hover:bg-[#0E2F26] text-white border-[#174B3D]"
-                                  : "bg-white group-hover:bg-[#174B3D] text-[#174B3D] group-hover:text-white border-[#D9C7AE] group-hover:border-[#174B3D]"
+                                  ? "bg-primary hover:bg-primary-600 text-white border-primary"
+                                  : "bg-white group-hover:bg-primary text-primary group-hover:text-white border-[#D1DBD6] group-hover:border-primary"
                               }`}
                             >
                               {petImage ? (
                                 <>
-                                  <Sparkles className="w-3 h-3 text-[#f0d59c] shrink-0" />
+                                  <Sparkles className="w-3 h-3 text-[#F5C451] shrink-0" />
                                   <span>Generar</span>
                                 </>
                               ) : (
@@ -2697,8 +2697,8 @@ export default function personalizedWallArt() {
                                   <ArrowRight
                                     className={`w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 ${
                                       isSelected
-                                        ? "text-[#f0d59c]"
-                                        : "text-[#c6a26c] group-hover:text-[#f0d59c]"
+                                        ? "text-[#F5C451]"
+                                        : "text-[#D99B26] group-hover:text-[#F5C451]"
                                     }`}
                                   />
                                 </>
@@ -2720,13 +2720,13 @@ export default function personalizedWallArt() {
                       <img
                         src={activeThemeImageUrl}
                         alt={activeThemeName}
-                        className="w-11 h-11 rounded-xl object-cover object-top border border-[#174B3D]/30 shadow-xs shrink-0"
+                        className="w-11 h-11 rounded-xl object-cover object-top border border-primary/30 shadow-xs shrink-0"
                       />
                       <div className="min-w-0">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500 block leading-tight">
                           Estilo elegido
                         </span>
-                        <span className="font-serif text-sm sm:text-base font-bold text-[#174B3D] block truncate leading-tight">
+                        <span className="font-serif text-sm sm:text-base font-bold text-primary block truncate leading-tight">
                           {activeThemeName}
                         </span>
                       </div>
@@ -2763,17 +2763,17 @@ export default function personalizedWallArt() {
                     }
                   }}
                   disabled={!useCustomTheme && catalogCharacters.length === 0}
-                  className="shrink-0 py-3 sm:py-3.5 px-5 sm:px-7 rounded-full bg-[#174B3D] hover:bg-[#134034] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-card transition-all focus:outline-none focus:ring-4 focus:ring-emerald-700/30 cursor-pointer"
+                  className="shrink-0 py-3 sm:py-3.5 px-5 sm:px-7 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-card transition-all focus:outline-none focus:ring-4 focus:ring-emerald-700/30 cursor-pointer"
                 >
                   {petImage ? (
                     <>
-                      <Sparkles className="w-4 h-4 text-[#f0d59c] shrink-0" />
+                      <Sparkles className="w-4 h-4 text-[#F5C451] shrink-0" />
                       <span>Generar vista previa ahora</span>
                     </>
                   ) : (
                     <>
                       <span>Continuar a subir foto</span>
-                      <ArrowRight className="w-4 h-4 text-[#c6a26c] shrink-0" />
+                      <ArrowRight className="w-4 h-4 text-[#D99B26] shrink-0" />
                     </>
                   )}
                 </button>
@@ -2799,7 +2799,7 @@ export default function personalizedWallArt() {
               </button>
 
               <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-cream-100 border border-cream-200 text-stone-700 text-xs font-semibold min-w-0">
-                <Camera className="w-3.5 h-3.5 text-[#94713F] shrink-0" />
+                <Camera className="w-3.5 h-3.5 text-[#B87D14] shrink-0" />
                 <span className="truncate">
                   Paso 2 de 3 · {activeThemeName}
                 </span>
@@ -2808,24 +2808,24 @@ export default function personalizedWallArt() {
 
             {/* Título directo + pills de cero fricción (estilo Frame & Tail) */}
             <div className="text-center space-y-2 max-w-xl mx-auto">
-              <h2 className="font-serif text-2xl sm:text-4xl font-bold text-[#174B3D] tracking-tight">
+              <h2 className="font-serif text-2xl sm:text-4xl font-bold text-[#111816] tracking-tight">
                 Sube tu foto favorita
               </h2>
               <p className="text-stone-600 text-xs sm:text-sm">
                 Funciona con 1 mascota, varias mascotas o tú junto a tu mascota.
                 Usa una foto nítida donde se vean bien los rostros.
               </p>
-              <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5 text-[11px] font-semibold text-[#174B3D]">
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5 text-[11px] font-semibold text-primary">
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80">
                   <Check className="w-3 h-3 text-emerald-700" />
                   Vista previa gratis
                 </span>
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cream-100 border border-cream-200">
-                  <Check className="w-3 h-3 text-[#94713F]" />
+                  <Check className="w-3 h-3 text-[#B87D14]" />
                   Sin registro
                 </span>
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cream-100 border border-cream-200">
-                  <Sparkles className="w-3 h-3 text-[#94713F]" />
+                  <Sparkles className="w-3 h-3 text-[#B87D14]" />
                   Listo en ~15 seg
                 </span>
               </div>
@@ -2866,15 +2866,15 @@ export default function personalizedWallArt() {
                     className={`relative w-full min-h-[240px] sm:min-h-[290px] max-h-[350px] rounded-2xl border-2 border-dashed border-cream-300 bg-cream-50/70 flex flex-col items-center justify-center p-6 text-center transition-all group ${
                       isValidatingPetPhoto
                         ? "cursor-wait"
-                        : "hover:border-[#174B3D] hover:bg-[#174B3D]/[0.03] cursor-pointer"
+                        : "hover:border-primary hover:bg-primary/[0.03] cursor-pointer"
                     }`}
                   >
                     {isValidatingPetPhoto ? (
                       <>
-                        <div className="w-16 h-16 rounded-2xl bg-[#174B3D]/10 text-[#174B3D] flex items-center justify-center mb-3">
+                        <div className="w-16 h-16 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-3">
                           <Loader2 className="w-8 h-8 animate-spin" />
                         </div>
-                        <p className="font-serif text-lg sm:text-xl font-bold text-[#174B3D] mb-1">
+                        <p className="font-serif text-lg sm:text-xl font-bold text-primary mb-1">
                           Subiendo y validando fotografía...
                         </p>
                         <p className="text-xs text-stone-500 max-w-xs">
@@ -2884,7 +2884,7 @@ export default function personalizedWallArt() {
                       </>
                     ) : (
                       <>
-                        <div className="w-12 h-12 rounded-full bg-white border border-cream-200 flex items-center justify-center text-[#174B3D] mb-3 shadow-soft transition-transform group-hover:scale-105">
+                        <div className="w-12 h-12 rounded-full bg-white border border-cream-200 flex items-center justify-center text-primary mb-3 shadow-soft transition-transform group-hover:scale-105">
                           <Upload className="w-5 h-5" />
                         </div>
                         <p className="text-sm sm:text-base font-bold text-stone-900 mb-1">
@@ -2909,7 +2909,7 @@ export default function personalizedWallArt() {
                               readAndCompressImage(sampleFile, setPetImage);
                             } catch {}
                           }}
-                          className="mt-3 text-xs font-semibold text-[#174B3D] hover:underline underline-offset-4 cursor-pointer"
+                          className="mt-3 text-xs font-semibold text-primary hover:underline underline-offset-4 cursor-pointer"
                         >
                           ¿Sin foto a la mano? Probar con foto de ejemplo
                         </button>
@@ -2928,8 +2928,8 @@ export default function personalizedWallArt() {
                       alt="Tu Mascota"
                       className="w-full h-full object-contain object-center"
                     />
-                    <span className="absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#174B3D]/90 text-white text-[10.5px] font-bold shadow-xs backdrop-blur-xs">
-                      <CheckCircle2 className="w-3 h-3 text-[#f0d59c]" />
+                    <span className="absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-primary/90 text-white text-[10.5px] font-bold shadow-xs backdrop-blur-xs">
+                      <CheckCircle2 className="w-3 h-3 text-[#F5C451]" />
                       <span>Foto lista</span>
                     </span>
                     <button
@@ -2938,9 +2938,9 @@ export default function personalizedWallArt() {
                         if (!isValidatingPetPhoto) fileInput1Ref.current?.click();
                       }}
                       disabled={isValidatingPetPhoto}
-                      className="absolute bottom-3 right-3 px-3.5 py-2 rounded-full bg-white/95 backdrop-blur-xs border border-cream-200 text-stone-800 hover:text-[#174B3D] text-xs font-bold flex items-center gap-1.5 shadow-card transition-colors z-10 cursor-pointer"
+                      className="absolute bottom-3 right-3 px-3.5 py-2 rounded-full bg-white/95 backdrop-blur-xs border border-cream-200 text-stone-800 hover:text-primary text-xs font-bold flex items-center gap-1.5 shadow-card transition-colors z-10 cursor-pointer"
                     >
-                      <RefreshCw className="w-3.5 h-3.5 text-[#94713F]" />
+                      <RefreshCw className="w-3.5 h-3.5 text-[#B87D14]" />
                       <span>Cambiar foto</span>
                     </button>
                   </div>
@@ -2953,7 +2953,7 @@ export default function personalizedWallArt() {
                       <button
                         type="button"
                         onClick={() => setShowExtraPetPhotos(true)}
-                        className="w-full py-2.5 px-3.5 rounded-xl border border-dashed border-cream-300 hover:border-[#174B3D] bg-cream-50/70 hover:bg-[#174B3D]/5 text-[#174B3D] text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                        className="w-full py-2.5 px-3.5 rounded-xl border border-dashed border-cream-300 hover:border-primary bg-cream-50/70 hover:bg-primary/5 text-primary text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer"
                       >
                         <span className="inline-flex items-center gap-1.5">
                           <Plus className="w-3.5 h-3.5 shrink-0" />
@@ -2964,7 +2964,7 @@ export default function personalizedWallArt() {
                     ) : (
                       <>
                         <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className="font-bold text-[#174B3D]">
+                          <span className="font-bold text-primary">
                             Ángulos extra (opcional ·{" "}
                             {(petImage ? 1 : 0) + extraPetImages.length}/3)
                           </span>
@@ -3019,9 +3019,9 @@ export default function personalizedWallArt() {
                                     ? fileInput1Ref.current?.click()
                                     : extraPetInputRef.current?.click()
                                 }
-                                className="h-24 rounded-xl border-2 border-dashed border-cream-300 hover:border-[#174B3D] bg-cream-50/70 hover:bg-[#174B3D]/5 disabled:opacity-50 flex flex-col items-center justify-center gap-1 text-center px-2 transition-colors cursor-pointer"
+                                className="h-24 rounded-xl border-2 border-dashed border-cream-300 hover:border-primary bg-cream-50/70 hover:bg-primary/5 disabled:opacity-50 flex flex-col items-center justify-center gap-1 text-center px-2 transition-colors cursor-pointer"
                               >
-                                <Plus className="w-4 h-4 text-[#174B3D]" />
+                                <Plus className="w-4 h-4 text-primary" />
                                 <span className="text-[11px] font-semibold text-stone-700">
                                   + Otro ángulo
                                 </span>
@@ -3071,10 +3071,10 @@ export default function personalizedWallArt() {
                       />
                     )}
                     <div className="min-w-0 leading-tight">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#94713F] block">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#B87D14] block">
                         Estilo elegido
                       </span>
-                      <p className="font-serif text-sm sm:text-base font-bold text-[#174B3D] truncate mt-0.5">
+                      <p className="font-serif text-sm sm:text-base font-bold text-primary truncate mt-0.5">
                         {activeThemeName}
                       </p>
                     </div>
@@ -3082,7 +3082,7 @@ export default function personalizedWallArt() {
                   <button
                     type="button"
                     onClick={() => setStep(1)}
-                    className="px-3 py-1.5 rounded-full bg-white border border-cream-200 text-[11px] font-bold text-[#174B3D] hover:bg-cream-50 transition-colors shrink-0 cursor-pointer"
+                    className="px-3 py-1.5 rounded-full bg-white border border-cream-200 text-[11px] font-bold text-primary hover:bg-cream-50 transition-colors shrink-0 cursor-pointer"
                   >
                     Cambiar
                   </button>
@@ -3095,19 +3095,19 @@ export default function personalizedWallArt() {
                     type="button"
                     onClick={() => void handleStartFusion()}
                     disabled={!petImage || isValidatingPetPhoto}
-                    className={`w-full py-4 px-6 rounded-full text-sm font-bold flex items-center justify-center gap-2.5 shadow-soft transition-all focus:outline-none focus:ring-4 focus:ring-[#174B3D]/30 ${
+                    className={`w-full py-4 px-6 rounded-full text-sm font-bold flex items-center justify-center gap-2.5 shadow-soft transition-all focus:outline-none focus:ring-4 focus:ring-primary/30 ${
                       petImage && !isValidatingPetPhoto
-                        ? "bg-[#174B3D] hover:bg-[#134034] text-white cursor-pointer shadow-md hover:shadow-lg active:scale-[0.99]"
+                        ? "bg-primary hover:bg-primary-600 text-white cursor-pointer shadow-md hover:shadow-lg active:scale-[0.99]"
                         : "bg-cream-200 text-stone-400 cursor-not-allowed"
                     }`}
                   >
-                    <Sparkles className="w-4 h-4 text-[#f0d59c] shrink-0" />
+                    <Sparkles className="w-4 h-4 text-[#F5C451] shrink-0" />
                     <span>
                       {petImage
                         ? "Ver Vista Previa GRATIS"
                         : "Sube una foto para continuar"}
                     </span>
-                    <ArrowRight className="w-4 h-4 text-[#c6a26c] shrink-0" />
+                    <ArrowRight className="w-4 h-4 text-[#D99B26] shrink-0" />
                   </button>
                   <p className="text-[11px] text-stone-500 text-center">
                     Vista previa gratis en ~15 seg · Sin tarjeta ni registro. En
@@ -3132,9 +3132,9 @@ export default function personalizedWallArt() {
                         {matchingChips.map((chip) => (
                           <span
                             key={chip.id}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FAF6EE] border border-[#E5D7C0] text-[11px] font-semibold text-stone-700"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FAF6EE] border border-[#E6ECE9] text-[11px] font-semibold text-stone-700"
                           >
-                            <Check className="w-3 h-3 text-[#174B3D] shrink-0" />
+                            <Check className="w-3 h-3 text-primary shrink-0" />
                             <span>{chip.label}</span>
                           </span>
                         ))}
@@ -3153,7 +3153,7 @@ export default function personalizedWallArt() {
                       <button
                         type="button"
                         onClick={() => setShowPhotoGuideModal(true)}
-                        className="text-[11px] font-semibold text-[#174B3D] underline underline-offset-2 cursor-pointer"
+                        className="text-[11px] font-semibold text-primary underline underline-offset-2 cursor-pointer"
                       >
                         Ampliar guía
                       </button>
@@ -3168,7 +3168,7 @@ export default function personalizedWallArt() {
                           setShowPhotoGuideModal(true);
                         }
                       }}
-                      className="w-full rounded-2xl overflow-hidden border border-cream-200 hover:border-[#c6a26c] bg-cream-50 shadow-xs cursor-pointer transition-colors"
+                      className="w-full rounded-2xl overflow-hidden border border-cream-200 hover:border-[#D99B26] bg-cream-50 shadow-xs cursor-pointer transition-colors"
                     >
                       <img
                         src="/images/ejemplo.jpg"
@@ -3182,7 +3182,7 @@ export default function personalizedWallArt() {
                     <button
                       type="button"
                       onClick={() => setShowPhotoGuideModal(true)}
-                      className="text-[11px] font-semibold text-stone-500 hover:text-[#174B3D] underline underline-offset-2 cursor-pointer"
+                      className="text-[11px] font-semibold text-stone-500 hover:text-primary underline underline-offset-2 cursor-pointer"
                     >
                       ¿Quieres revisar tips de fotografía? Ver guía
                     </button>
@@ -3202,7 +3202,7 @@ export default function personalizedWallArt() {
               return (
                 <div className="pt-2 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-serif text-lg sm:text-xl font-bold text-[#174B3D]">
+                    <h3 className="font-serif text-lg sm:text-xl font-bold text-[#111816]">
                       Mira ejemplos reales de {activeThemeName}
                     </h3>
                     <span className="text-[11px] font-semibold text-stone-500">
@@ -3213,7 +3213,7 @@ export default function personalizedWallArt() {
                     {galleryExamples.slice(0, 4).map((imgUrl, idx) => (
                       <div
                         key={`step2-example-${idx}`}
-                        className="relative aspect-square rounded-2xl overflow-hidden bg-[#EFE6D5] border border-cream-200 shadow-2xs"
+                        className="relative aspect-square rounded-2xl overflow-hidden bg-[#F2F5F3] border border-cream-200 shadow-2xs"
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
@@ -3246,7 +3246,7 @@ export default function personalizedWallArt() {
             >
               <div className="flex items-center justify-between px-5 py-3.5 border-b border-cream-200 bg-cream-50">
                 <div>
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[#c6a26c] block">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[#D99B26] block">
                     Guía y consejos
                   </span>
                   <h3 className="font-serif text-base sm:text-lg font-bold text-stone-900">
@@ -3293,7 +3293,7 @@ export default function personalizedWallArt() {
                       },
                     ].map((tip) => (
                       <li key={tip.title} className="flex items-start gap-2.5">
-                        <span className="mt-0.5 w-5 h-5 rounded-full bg-[#174B3D] text-[#c6a26c] flex items-center justify-center flex-shrink-0">
+                        <span className="mt-0.5 w-5 h-5 rounded-full bg-primary text-[#D99B26] flex items-center justify-center flex-shrink-0">
                           <Check className="w-3 h-3 stroke-[3]" />
                         </span>
                         <span className="leading-snug">
@@ -3312,9 +3312,9 @@ export default function personalizedWallArt() {
                       setShowPhotoGuideModal(false);
                       fileInput1Ref.current?.click();
                     }}
-                    className="w-full py-3 px-5 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all focus:outline-none focus:ring-4 focus:ring-emerald-700/30"
+                    className="w-full py-3 px-5 rounded-full bg-primary hover:bg-primary-600 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all focus:outline-none focus:ring-4 focus:ring-emerald-700/30"
                   >
-                    <Upload className="w-4 h-4 text-[#c6a26c]" />
+                    <Upload className="w-4 h-4 text-[#D99B26]" />
                     <span>Subir foto de mi mascota ahora</span>
                   </button>
                 </div>
@@ -3401,7 +3401,7 @@ export default function personalizedWallArt() {
                     setStep(2);
                     window.scrollTo({ top: 0, behavior: "smooth" });
                   }}
-                  className="w-full sm:w-auto px-5 py-2.5 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-soft transition-all"
+                  className="w-full sm:w-auto px-5 py-2.5 rounded-full bg-primary hover:bg-primary-600 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-soft transition-all"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>Elegir este estilo</span>
@@ -3417,7 +3417,7 @@ export default function personalizedWallArt() {
         {!isGenerating && step === 3 && (
           <>
             {editingCartItemId && (
-              <div className="max-w-5xl mx-auto mb-3 px-4 py-2.5 rounded-2xl bg-[#174B3D]/10 border border-[#174B3D]/25 flex items-center justify-between gap-3 text-xs text-[#174B3D]">
+              <div className="max-w-5xl mx-auto mb-3 px-4 py-2.5 rounded-2xl bg-primary/10 border border-primary/25 flex items-center justify-between gap-3 text-xs text-primary">
                 <span className="font-semibold">
                   Editando un producto de tu carrito · Ajusta medida, marco o
                   nombre y guarda los cambios.
@@ -3576,9 +3576,9 @@ export default function personalizedWallArt() {
             {/* Cabecera compacta de 1 sola línea */}
             <div className="pb-4 border-b border-cream-200 flex items-center justify-between gap-4">
               <div className="flex items-center gap-3 min-w-0">
-                <h2 className="font-serif text-3xl font-bold text-[#174B3D] truncate">
+                <h2 className="font-serif text-3xl font-bold text-[#111816] truncate">
                   {secondPetImage ? "Retrato Doble" : "Retrato"} ·{" "}
-                  <span className="text-[#94713F]">{activeThemeName}</span>
+                  <span className="text-[#B87D14]">{activeThemeName}</span>
                 </h2>
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold shrink-0">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
@@ -3588,7 +3588,7 @@ export default function personalizedWallArt() {
               <div className="flex items-center gap-2 shrink-0">
                 <ChangePhotoButton onClick={handleReset} />
                 <StudioActionButton
-                  icon={<Sparkles className="w-3.5 h-3.5 text-[#94713F]" />}
+                  icon={<Sparkles className="w-3.5 h-3.5 text-[#B87D14]" />}
                   label="Probar otro estilo"
                   onClick={() => {
                     setStep(1);
@@ -3674,7 +3674,7 @@ export default function personalizedWallArt() {
                           : "text-stone-600 hover:text-stone-900 hover:bg-cream-100"
                       }`}
                     >
-                      <Home className="w-3.5 h-3.5 text-[#c6a26c] shrink-0" />
+                      <Home className="w-3.5 h-3.5 text-[#D99B26] shrink-0" />
                       <span className="sm:hidden">En Sala</span>
                       <span className="hidden sm:inline">Ver en Sala (Escala)</span>
                     </button>
@@ -3685,7 +3685,7 @@ export default function personalizedWallArt() {
                     onClick={() => setIsDesktopLightboxOpen(true)}
                     className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-cream-50 hover:bg-cream-100 border border-cream-200 text-xs font-semibold text-stone-700 transition-colors cursor-pointer shrink-0"
                   >
-                    <Maximize2 className="w-3.5 h-3.5 text-[#174B3D]" />
+                    <Maximize2 className="w-3.5 h-3.5 text-primary" />
                     <span>Ampliar</span>
                   </button>
                 </div>
@@ -4141,7 +4141,7 @@ export default function personalizedWallArt() {
                               onClick={() => setSelectedPrintPreset(preset)}
                               className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
                                 isCurrent
-                                  ? "bg-[#174B3D] text-white ring-1 ring-[#c6a26c]"
+                                  ? "bg-primary text-white ring-1 ring-[#D99B26]"
                                   : "bg-stone-800 text-stone-300 hover:bg-stone-700 hover:text-white"
                               }`}
                             >
@@ -4158,7 +4158,7 @@ export default function personalizedWallArt() {
                 {viewMode === "fusion" && (
                   <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
                     <div className="inline-flex items-center gap-1.5 text-stone-600 font-medium">
-                      <Ruler className="w-3.5 h-3.5 text-[#174B3D]" />
+                      <Ruler className="w-3.5 h-3.5 text-primary" />
                       <span>
                         Proporción real:{" "}
                         <strong className="text-stone-900">
@@ -4169,8 +4169,8 @@ export default function personalizedWallArt() {
 
                     {canDesktopPan ? (
                       <div className="flex items-center gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#174B3D] bg-[#174B3D]/8 border border-[#174B3D]/15 px-2.5 py-1 rounded-full">
-                          <Move className="w-3 h-3 text-[#94713F]" />
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-primary bg-primary/8 border border-primary/15 px-2.5 py-1 rounded-full">
+                          <Move className="w-3 h-3 text-[#B87D14]" />
                           <span>
                             {artworkOverflow.canPanY
                               ? "Arrastra arriba o abajo para encuadrar"
@@ -4183,7 +4183,7 @@ export default function personalizedWallArt() {
                             onClick={() =>
                               setCropPosition({ ...DEFAULT_PORTRAIT_CROP })
                             }
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-stone-600 hover:text-[#174B3D] px-2.5 py-1 rounded-full bg-cream-100 hover:bg-cream-200 border border-cream-200 transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-stone-600 hover:text-primary px-2.5 py-1 rounded-full bg-cream-100 hover:bg-cream-200 border border-cream-200 transition-colors cursor-pointer"
                           >
                             <RotateCcw className="w-3 h-3" />
                             <span>Centrar</span>
@@ -4270,7 +4270,7 @@ export default function personalizedWallArt() {
                           <button
                             type="button"
                             onClick={() => setShowFeedbackOptions(true)}
-                            className="text-[11px] text-stone-400 hover:text-[#174B3D] underline underline-offset-2 cursor-pointer"
+                            className="text-[11px] text-stone-400 hover:text-primary underline underline-offset-2 cursor-pointer"
                           >
                             ¿Algo a mejorar en el resultado?
                           </button>
@@ -4313,7 +4313,7 @@ export default function personalizedWallArt() {
                                     setFeedbackComment(e.target.value)
                                   }
                                   placeholder="Cuéntanos brevemente qué mejorarías..."
-                                  className="flex-1 px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-[#174B3D] resize-none"
+                                  className="flex-1 px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-primary resize-none"
                                 />
                                 <button
                                   type="button"
@@ -4321,7 +4321,7 @@ export default function personalizedWallArt() {
                                   onClick={() =>
                                     void handleSubmitPortraitFeedback()
                                   }
-                                  className="px-3.5 py-2 rounded-xl bg-[#174B3D] hover:bg-[#11392E] disabled:opacity-45 text-white text-[11px] font-bold transition-colors shrink-0 cursor-pointer"
+                                  className="px-3.5 py-2 rounded-xl bg-primary hover:bg-primary-600 disabled:opacity-45 text-white text-[11px] font-bold transition-colors shrink-0 cursor-pointer"
                                 >
                                   Enviar
                                 </button>
@@ -4481,8 +4481,8 @@ export default function personalizedWallArt() {
                 {/* Tarjeta secundaria limpia: Compartir creación */}
                 <div className="bg-white border border-cream-200 rounded-2xl px-4 py-3 shadow-2xs flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-xl bg-[#FAF5EB] border border-[#E8DEC8] flex items-center justify-center shrink-0">
-                      <Share2 className="w-3.5 h-3.5 text-[#94713F]" />
+                    <div className="w-8 h-8 rounded-xl bg-[#F6F8F7] border border-[#E6ECE9] flex items-center justify-center shrink-0">
+                      <Share2 className="w-3.5 h-3.5 text-[#B87D14]" />
                     </div>
                     <div className="min-w-0 leading-tight">
                       <h4 className="text-xs font-bold text-stone-900 truncate">
@@ -4496,9 +4496,9 @@ export default function personalizedWallArt() {
                   <button
                     type="button"
                     onClick={() => setShowSocialShareModal(true)}
-                    className="shrink-0 py-1.5 px-3.5 rounded-full bg-[#FAF5EB] hover:bg-[#F2E7D3] border border-[#D9C7AE] text-[#174B3D] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    className="shrink-0 py-1.5 px-3.5 rounded-full bg-[#F6F8F7] hover:bg-[#F2E7D3] border border-[#D1DBD6] text-primary text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
-                    <Share2 className="w-3.5 h-3.5 text-[#94713F]" />
+                    <Share2 className="w-3.5 h-3.5 text-[#B87D14]" />
                     <span>Compartir</span>
                   </button>
                 </div>
@@ -4519,7 +4519,7 @@ export default function personalizedWallArt() {
                   setStep(1);
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
-                className="px-6 py-3 rounded-full bg-[#c6a26c] hover:bg-[#b58f56] text-[#174B3D] text-xs font-bold shadow-soft transition-all"
+                className="px-6 py-3 rounded-full bg-[#D99B26] hover:bg-[#b58f56] text-primary text-xs font-bold shadow-soft transition-all"
               >
                 Probar otro escenario
               </button>
@@ -4701,29 +4701,29 @@ export default function personalizedWallArt() {
             aria-labelledby="auth-gate-modal-title"
           >
             <div
-              className="relative w-full max-w-md rounded-3xl bg-[#FFFBF2] border border-[#E8DEC8] shadow-2xl p-6 sm:p-7 space-y-5"
+              className="relative w-full max-w-md rounded-3xl bg-white border border-[#E6ECE9] shadow-2xl p-6 sm:p-7 space-y-5"
               onClick={(e) => e.stopPropagation()}
             >
               <button
                 type="button"
                 onClick={() => setShowAuthGateModal(false)}
                 aria-label="Cerrar"
-                className="absolute top-4 right-4 p-2 rounded-full bg-white border border-[#E8DEC8] text-stone-500 hover:text-stone-900 transition-colors"
+                className="absolute top-4 right-4 p-2 rounded-full bg-white border border-[#E6ECE9] text-stone-500 hover:text-stone-900 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
 
               <div className="space-y-2 text-center pt-1">
-                <div className="w-12 h-12 rounded-2xl bg-[#174B3D]/10 border border-[#c6a26c]/40 text-[#174B3D] flex items-center justify-center mx-auto">
+                <div className="w-12 h-12 rounded-2xl bg-primary/10 border border-[#D99B26]/40 text-primary flex items-center justify-center mx-auto">
                   {authGateReason === "checkout" ? (
-                    <ShoppingBag className="w-5 h-5 text-[#94713F]" />
+                    <ShoppingBag className="w-5 h-5 text-[#B87D14]" />
                   ) : (
-                    <Sparkles className="w-5 h-5 text-[#94713F]" />
+                    <Sparkles className="w-5 h-5 text-[#B87D14]" />
                   )}
                 </div>
                 <h3
                   id="auth-gate-modal-title"
-                  className="font-serif text-xl sm:text-2xl font-semibold text-[#174B3D]"
+                  className="font-serif text-xl sm:text-2xl font-semibold text-[#111816]"
                 >
                   {authGateReason === "checkout"
                     ? "Inicia sesión para ordenar tu cuadro"
@@ -4736,23 +4736,23 @@ export default function personalizedWallArt() {
                 </p>
               </div>
 
-              <div className="rounded-2xl bg-white border border-[#E8DEC8] p-3.5 space-y-2 text-xs text-stone-700">
+              <div className="rounded-2xl bg-white border border-[#E6ECE9] p-3.5 space-y-2 text-xs text-stone-700">
                 {authGateReason === "checkout" ? (
                   <>
                     <div className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-[#174B3D] shrink-0" />
+                      <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
                       <span>
                         Tu retrato, tamaño y marco elegidos ya están guardados
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-[#174B3D] shrink-0" />
+                      <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
                       <span>
                         Al iniciar sesión pasarás directo a finalizar tu orden
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-[#174B3D] shrink-0" />
+                      <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
                       <span>
                         Recibirás tu Tracking ID y seguimiento paso a paso
                       </span>
@@ -4761,17 +4761,17 @@ export default function personalizedWallArt() {
                 ) : (
                   <>
                     <div className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-[#174B3D] shrink-0" />
+                      <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
                       <span>Tu foto y personaje elegidos quedan guardados</span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-[#174B3D] shrink-0" />
+                      <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
                       <span>
                         Al iniciar sesión tu retrato comenzará automáticamente
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-[#174B3D] shrink-0" />
+                      <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
                       <span>Tu creación anterior se vinculará a tu cuenta</span>
                     </div>
                   </>
@@ -4793,10 +4793,10 @@ export default function personalizedWallArt() {
                       `/auth/login?callbackUrl=${encodeURIComponent(callbackUrl)}`,
                     );
                   }}
-                  className="w-full py-3.5 px-5 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all cursor-pointer"
+                  className="w-full py-3.5 px-5 rounded-full bg-primary hover:bg-primary-600 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all cursor-pointer"
                 >
                   <span>Iniciar sesión o continuar con Google</span>
-                  <ArrowRight className="w-4 h-4 text-[#c6a26c]" />
+                  <ArrowRight className="w-4 h-4 text-[#D99B26]" />
                 </button>
 
                 <button
@@ -4813,7 +4813,7 @@ export default function personalizedWallArt() {
                       `/auth/register?callbackUrl=${encodeURIComponent(callbackUrl)}`,
                     );
                   }}
-                  className="w-full py-3 px-5 rounded-full bg-white hover:bg-cream-100 border border-[#E8DEC8] text-[#174B3D] text-xs font-bold transition-colors cursor-pointer"
+                  className="w-full py-3 px-5 rounded-full bg-white hover:bg-cream-100 border border-[#E6ECE9] text-primary text-xs font-bold transition-colors cursor-pointer"
                 >
                   Crear cuenta nueva gratis
                 </button>

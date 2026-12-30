@@ -16,9 +16,10 @@ Este skill define la lógica financiera y de checkout inalterable de Apolena, ba
 
 Una vez que el usuario genera y selecciona el retrato de su mascota:
 
-1. **Carrito Multi-Producto y Flujo Único de Compra (`apolena_cart_v1`):**
-   - Todos los productos (`Estilos Personalizados`, `Fotolienzo` y futuros productos) convergen en un solo flujo: botón `"Agregar al carrito"` → `CartProvider` + `CartDrawer` → botón `"Ir a pagar ahora"` hacia `/checkout`.
-   - `/checkout` y `POST /api/orders` (`createOrderWithSplitPayment`) aceptan `items[]` (manteniendo 100% retrocompatibilidad con borradores de 1 ítem), aíslan los archivos de cada ítem en `orders/<orderId>/` con prefijos únicos (`item-2-*`, etc.), aplican un solo delivery y validan en servidor cupones y reglas `allow_coupon_stacking` sobre el carrito completo.
+1. **Carrito Multi-Producto y Flujo Único de Compra (`apolena_cart_v1` + `/cart/[cartId]`):**
+   - Todos los productos (`Estilos Personalizados`, `Fotolienzo` y futuros productos) convergen en un solo flujo: botón `"Añadir al carrito"` → `CartProvider` → página dedicada `/cart` (y alias `/checkout`, sin drawer lateral).
+   - Al cargar `/cart` con ítems (autenticado o invitado), se sincroniza automáticamente con `lead_recovery_carts` (`POST /api/lead-capture`) y la URL se actualiza silenciosamente a **`/cart/<UUID>`** (`src/app/cart/[cartId]/page.tsx`) con botón **`Compartir carrito`** para retomar el avance o compartirlo en cualquier dispositivo sin duplicar cantidades al recargar. Los enlaces de recuperación de correos y Dashboard apuntan a `/cart/<UUID>` (manteniendo compatibilidad con `/checkout?recover=<UUID>`).
+   - `/cart`, `/checkout` y `POST /api/orders` (`createOrderWithSplitPayment`) aceptan `items[]` (manteniendo 100% retrocompatibilidad con borradores de 1 ítem), aíslan los archivos de cada ítem en `orders/<orderId>/` con prefijos únicos (`item-2-*`, etc.), aplican un solo delivery y validan en servidor cupones y reglas `allow_coupon_stacking` sobre el carrito completo.
 2. **Checkout como Invitado (sin registro obligatorio) y Flujo Autenticado:**
    - Para maximizar la conversión, cualquier visitante puede completar `/checkout` y generar su orden en `POST /api/orders` sin necesidad de registrarse ni iniciar sesión.
    - **Usuario autenticado:** conserva exactamente el flujo existente (`orders.buyer_id = sessionUser.id`, datos prellenados del perfil, acceso en `/orders`, edición mientras está `pending`, y descarga HD al completarse).

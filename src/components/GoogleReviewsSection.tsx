@@ -11,64 +11,9 @@ import {
   Star,
 } from "lucide-react";
 import { useInfiniteHorizontalTrack } from "@/lib/useInfiniteHorizontalTrack";
-
-interface GoogleReviewItem {
-  id: string;
-  author: string;
-  initials: string;
-  avatarBg: string;
-  rating: number;
-  text: string;
-  photoUrl?: string;
-  photoAlt?: string;
-}
-
-const GOOGLE_REVIEWS: GoogleReviewItem[] = [
-  {
-    id: "yoced",
-    author: "Yoced Cespedes Cebrian",
-    initials: "YC",
-    avatarBg: "bg-[#174B3D] text-white",
-    rating: 5,
-    text: "Nos encantó, buenos acabados y excelente material, súper recomendado para nuestros engreídos de la casa.",
-    photoUrl: "/images/reviews/google-review-yoced.webp",
-    photoAlt: "Gatito negro sentado frente a su cuadro Inca Apolena",
-  },
-  {
-    id: "ruth",
-    author: "Ruth Ortiz Guillén",
-    initials: "RO",
-    avatarBg: "bg-[#9B1C24] text-white",
-    rating: 5,
-    text: "¡Me encantó mi cuadro! Recibí mi retrato personalizado de mi gatito y quedé muy contenta con el resultado. La calidad es muy buena, tanto en la impresión como en la tela canvas.",
-  },
-  {
-    id: "noel",
-    author: "Noel Moriano Quispe",
-    initials: "NM",
-    avatarBg: "bg-[#94713F] text-white",
-    rating: 5,
-    text: "Excelente producto, me encantó la calidad de impresión.",
-    photoUrl: "/images/reviews/google-review-noel.webp",
-    photoAlt: "Cuadro canvas de gatito naranja en traje elegante Apolena",
-  },
-  {
-    id: "alberto",
-    author: "Alberto Ticlla",
-    initials: "AT",
-    avatarBg: "bg-[#1E4D5C] text-white",
-    rating: 5,
-    text: "Excelente trabajo, me encanta porque es muy original... seguro y recomendado, gracias al equipo de Apolena.",
-  },
-  {
-    id: "denisse",
-    author: "Denisse Ticlla",
-    initials: "DT",
-    avatarBg: "bg-[#2C5E4F] text-white",
-    rating: 5,
-    text: "Productos de excelente calidad.",
-  },
-];
+import {
+  HOME_GOOGLE_REVIEWS as GOOGLE_REVIEWS,
+} from "@/data/home-social-proof";
 
 function GoogleLogoIcon({ className = "w-5 h-5" }: { className?: string }) {
   return (
@@ -153,17 +98,15 @@ export default function GoogleReviewsSection() {
     <section
       id="resenas-google"
       aria-label="Reseñas de Apolena Studio en Google"
-      className="cv-auto w-full py-10 sm:py-14 bg-[#FFFBF2] text-[#141414] border-b border-[#c6a26c]/25 overflow-hidden scroll-mt-20"
+      className="cv-auto w-full py-10 sm:py-14 bg-white text-[#111816] border-b border-[#E6ECE9] overflow-hidden scroll-mt-20"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Cabecera limpia con calificación 5.0 en Google */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-5 sm:mb-8">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-[#E8DEC8] shadow-2xs">
+        {/* Cabecera limpia */}
+        <div className="flex items-end justify-between gap-4 mb-6 sm:mb-8">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 text-xs text-stone-600">
               <GoogleLogoIcon className="w-4 h-4 shrink-0" />
-              <span className="text-xs font-extrabold text-stone-900 tabular-nums">
-                5.0
-              </span>
+              <span className="font-bold text-[#111816] tabular-nums">5.0</span>
               <span
                 className="inline-flex items-center gap-0.5"
                 aria-label="5 de 5 estrellas en Google"
@@ -171,16 +114,15 @@ export default function GoogleReviewsSection() {
                 {Array.from({ length: 5 }).map((_, i) => (
                   <Star
                     key={i}
-                    className="w-3.5 h-3.5 fill-[#FBBC05] text-[#FBBC05]"
+                    className="w-3.5 h-3.5 fill-[#D99B26] text-[#D99B26]"
                   />
                 ))}
               </span>
-              <span className="text-[11px] font-semibold text-stone-500">
-                Reseñas en Google · +100 clientes felices
-              </span>
+              <span className="text-stone-400">·</span>
+              <span>Reseñas en Google</span>
             </div>
 
-            <h2 className="font-serif text-[26px] sm:text-4xl font-extrabold tracking-tight text-[#174B3D] leading-[1.12]">
+            <h2 className="font-serif text-[28px] sm:text-4xl font-bold tracking-tight text-[#111816] leading-tight">
               Lo que opinan nuestros clientes
             </h2>
           </div>
@@ -190,7 +132,7 @@ export default function GoogleReviewsSection() {
               type="button"
               onClick={() => scrollTrackBy(-1)}
               aria-label="Reseña anterior"
-              className="w-10 h-10 rounded-full bg-white border border-[#D9C7AE] text-[#174B3D] hover:bg-[#174B3D] hover:text-white flex items-center justify-center transition-all shadow-xs cursor-pointer"
+              className="w-9 h-9 rounded-full bg-white border border-[#D1DBD6] text-[#111816] hover:bg-[#111816] hover:text-white flex items-center justify-center transition-all cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -198,7 +140,7 @@ export default function GoogleReviewsSection() {
               type="button"
               onClick={() => scrollTrackBy(1)}
               aria-label="Siguiente reseña"
-              className="w-10 h-10 rounded-full bg-white border border-[#D9C7AE] text-[#174B3D] hover:bg-[#174B3D] hover:text-white flex items-center justify-center transition-all shadow-xs cursor-pointer"
+              className="w-9 h-9 rounded-full bg-white border border-[#D1DBD6] text-[#111816] hover:bg-[#111816] hover:text-white flex items-center justify-center transition-all cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -220,7 +162,7 @@ export default function GoogleReviewsSection() {
                   ref={(el) => {
                     cardRefs.current[flatIdx] = el;
                   }}
-                  className="flex-none snap-center snap-always sm:snap-start w-[82vw] max-w-[320px] sm:w-[300px] lg:w-[310px] rounded-2xl bg-white border border-[#E8DEC8] shadow-soft p-4 sm:p-5 flex flex-col justify-between gap-3.5"
+                  className="flex-none snap-center snap-always sm:snap-start w-[82vw] max-w-[320px] sm:w-[300px] lg:w-[310px] rounded-2xl bg-white border border-[#E6ECE9] shadow-soft p-4 sm:p-5 flex flex-col justify-between gap-3.5"
                 >
               <div className="space-y-3">
                 {/* Autor + sello Google */}
@@ -265,7 +207,7 @@ export default function GoogleReviewsSection() {
 
               {/* Foto real subida por el cliente en Google */}
               {review.photoUrl && (
-                <div className="relative w-full aspect-[16/10] rounded-xl overflow-hidden border border-[#E8DEC8] bg-[#FAF0E4] mt-1">
+                <div className="relative w-full aspect-[16/10] rounded-xl overflow-hidden border border-[#E6ECE9] bg-[#F6F8F7] mt-1">
                   <Image
                     src={review.photoUrl}
                     alt={
@@ -286,7 +228,7 @@ export default function GoogleReviewsSection() {
         </div>
 
         {/* Indicadores compactos en móvil */}
-        <div className="flex sm:hidden items-center justify-center gap-1.5 mt-2">
+        <div className="flex sm:hidden items-center justify-center gap-1.5 mt-3">
           {GOOGLE_REVIEWS.map((review, idx) => (
             <button
               key={review.id}
@@ -295,25 +237,11 @@ export default function GoogleReviewsSection() {
               aria-label={`Ir a reseña ${idx + 1} de ${GOOGLE_REVIEWS.length}`}
               className={`h-1.5 rounded-full transition-all cursor-pointer ${
                 idx === activeIndex
-                  ? "w-5 bg-[#174B3D]"
-                  : "w-1.5 bg-[#174B3D]/25"
+                  ? "w-5 bg-[#111816]"
+                  : "w-1.5 bg-stone-300"
               }`}
             />
           ))}
-        </div>
-
-        {/* Puente discreto de conversión sin cortar el ritmo */}
-        <div className="mt-5 sm:mt-7 flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-3 text-center">
-          <span className="text-xs sm:text-sm font-medium text-stone-600">
-            Compruébalo tú mismo sin compromiso: ves el retrato antes de pagar.
-          </span>
-          <Link
-            href="/products/cuadros-personalizados?step=1"
-            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#174B3D] hover:text-[#0E2F26] border-b-2 border-[#c6a26c] pb-0.5 transition-all group"
-          >
-            <span>Probar gratis ahora</span>
-            <ArrowRight className="w-3.5 h-3.5 text-[#c6a26c] transition-transform group-hover:translate-x-0.5" />
-          </Link>
         </div>
       </div>
     </section>

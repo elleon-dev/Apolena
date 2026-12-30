@@ -36,14 +36,14 @@ export default function HomeProductsStripSection({
   return (
     <section
       aria-labelledby="home-formats-strip-heading"
-      className="py-7 sm:py-10 bg-[#FFFBF2] border-b border-[#EFE6D6]"
+      className="py-7 sm:py-10 bg-white border-b border-[#E6ECE9]"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4 sm:space-y-5">
         <div className="flex items-end justify-between gap-3">
           <div className="space-y-0.5">
             <h2
               id="home-formats-strip-heading"
-              className="font-serif text-xl sm:text-2xl font-bold text-[#174B3D] tracking-tight"
+              className="font-serif text-xl sm:text-2xl font-bold text-[#111816] tracking-tight"
             >
               Elige tu formato favorito
             </h2>
@@ -53,7 +53,7 @@ export default function HomeProductsStripSection({
           </div>
           <Link
             href="/products"
-            className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-[#9B1C24] hover:underline underline-offset-4 shrink-0"
+            className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-[#111816] hover:underline underline-offset-4 shrink-0"
           >
             <span>Ver todos los productos</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -65,7 +65,7 @@ export default function HomeProductsStripSection({
             <Link
               key={item.slug}
               href={item.href}
-              className="group bg-white rounded-2xl border border-[#E8DEC8] hover:border-[#c6a26c] overflow-hidden shadow-2xs hover:shadow-md transition-all duration-300 flex flex-col"
+              className="group bg-white rounded-2xl border border-[#E6ECE9] hover:border-[#D99B26] overflow-hidden shadow-2xs hover:shadow-md transition-all duration-300 flex flex-col"
             >
               <div className="relative aspect-[4/3] sm:aspect-[5/4] w-full overflow-hidden bg-[#F5EFE4]">
                 <Image
@@ -79,12 +79,12 @@ export default function HomeProductsStripSection({
                   <span
                     className={`px-2 py-0.5 rounded-full text-[9.5px] sm:text-[10px] font-extrabold uppercase tracking-wide backdrop-blur-xs shadow-2xs ${
                       item.badgeTone === "new"
-                        ? "bg-[#9B1C24] text-white"
+                        ? "bg-[#E11D48] text-white"
                         : item.badgeTone === "duo"
-                          ? "bg-[#174B3D] text-[#f4dcab]"
+                          ? "bg-primary text-[#F5C451]"
                           : item.badgeTone === "featured"
-                            ? "bg-[#174B3D]/90 text-[#f4dcab]"
-                            : "bg-white/92 text-[#174B3D] border border-[#E6D7BE]"
+                            ? "bg-primary/90 text-[#F5C451]"
+                            : "bg-white/92 text-primary border border-[#E6ECE9]"
                     }`}
                   >
                     {item.badge}
@@ -99,7 +99,7 @@ export default function HomeProductsStripSection({
 
               <div className="p-3 sm:p-4 flex-1 flex flex-col justify-between gap-2">
                 <div className="space-y-0.5">
-                  <h3 className="font-serif text-sm sm:text-base font-bold text-[#174B3D] group-hover:text-[#9B1C24] transition-colors leading-snug">
+                  <h3 className="font-serif text-sm sm:text-base font-bold text-[#111816] group-hover:text-[#111816] transition-colors leading-snug">
                     {item.title}
                   </h3>
                   <p className="text-[11px] sm:text-xs text-stone-500 leading-snug line-clamp-2">
@@ -109,7 +109,7 @@ export default function HomeProductsStripSection({
 
                 <div className="pt-1 flex items-center justify-between gap-2 border-t border-[#F4ECE0]">
                   <div className="flex items-baseline gap-1.5">
-                    <span className="text-[11px] sm:text-xs font-extrabold text-[#174B3D] tabular-nums">
+                    <span className="text-[11px] sm:text-xs font-extrabold text-primary tabular-nums">
                       Desde S/ {formatPen(item.fromPricePen)}
                     </span>
                     {item.originalFromPricePen &&
@@ -119,7 +119,7 @@ export default function HomeProductsStripSection({
                         </span>
                       )}
                   </div>
-                  <ArrowRight className="w-3.5 h-3.5 text-[#94713F] transition-transform group-hover:translate-x-0.5 shrink-0" />
+                  <ArrowRight className="w-3.5 h-3.5 text-[#B87D14] transition-transform group-hover:translate-x-0.5 shrink-0" />
                 </div>
               </div>
             </Link>
@@ -129,7 +129,7 @@ export default function HomeProductsStripSection({
         <div className="sm:hidden text-center pt-1">
           <Link
             href="/products"
-            className="inline-flex items-center gap-1 text-xs font-bold text-[#9B1C24]"
+            className="inline-flex items-center gap-1 text-xs font-bold text-[#111816]"
           >
             <span>Ver todos los productos</span>
             <ArrowRight className="w-3.5 h-3.5" />

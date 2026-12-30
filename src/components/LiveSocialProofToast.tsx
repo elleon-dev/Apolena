@@ -178,12 +178,12 @@ export function LiveSocialProofToast() {
           : "opacity-0 translate-y-3 pointer-events-none"
       }`}
     >
-      <div className="relative flex items-center gap-2 sm:gap-2.5 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-[#FFFBF2] border border-[#D9C7AE] shadow-[0_8px_24px_rgba(23,75,61,0.18)]">
+      <div className="relative flex items-center gap-2 sm:gap-2.5 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-white border border-[#D1DBD6] shadow-[0_8px_24px_rgba(23,75,61,0.18)]">
         <span
           className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 shadow-xs ${
             isPurchase
               ? "bg-gradient-to-br from-[#DC2626] to-[#B91C1C] text-white"
-              : "bg-gradient-to-br from-[#174B3D] to-[#0E2F26] text-[#f4dcab]"
+              : "bg-gradient-to-br from-primary to-primary-600 text-[#F5C451]"
           }`}
         >
           {isPurchase ? (
@@ -195,7 +195,7 @@ export function LiveSocialProofToast() {
 
         <div className="flex-1 min-w-0 pr-5 space-y-0.5">
           <div className="flex items-center gap-1.5 min-w-0">
-            <p className="text-[11px] sm:text-xs font-extrabold text-[#174B3D] leading-tight truncate">
+            <p className="text-[11px] sm:text-xs font-extrabold text-primary leading-tight truncate">
               {current.headline}
             </p>
             <span className="text-[9px] sm:text-[10px] font-semibold text-stone-400 shrink-0">

@@ -749,11 +749,11 @@ export function AdminCompleteManualOrderModal({
       aria-labelledby="manual-order-modal-title"
       className="fixed inset-0 z-[100] bg-stone-950/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
     >
-      <div className="w-full max-w-3xl bg-[#FFFBF2] border border-[#E8DEC8] rounded-3xl shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
+      <div className="w-full max-w-3xl bg-white border border-[#E6ECE9] rounded-3xl shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
         {/* Header */}
-        <div className="px-5 sm:px-6 py-4 bg-[#174B3D] text-white flex items-center justify-between gap-3 shrink-0">
+        <div className="px-5 sm:px-6 py-4 bg-primary text-white flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
-            <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#f4dcab]">
+            <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#F5C451]">
               <CreditCard className="w-3.5 h-3.5" />
               <span>Cierre Asistido por WhatsApp · 1 o Varios Pagos</span>
             </span>
@@ -782,7 +782,7 @@ export function AdminCompleteManualOrderModal({
                 <CheckCircle2 className="w-9 h-9" />
               </div>
               <div className="space-y-1.5">
-                <h3 className="font-serif text-2xl font-bold text-[#174B3D]">
+                <h3 className="font-serif text-2xl font-bold text-[#111816]">
                   ¡Orden {createdOrderResult.orderCode} registrada!
                 </h3>
                 <p className="text-xs sm:text-sm text-stone-600 max-w-md mx-auto">
@@ -792,7 +792,7 @@ export function AdminCompleteManualOrderModal({
                     {createdOrderResult.paymentsCount === 1 ? "pago" : "pagos"}
                   </strong>{" "}
                   por{" "}
-                  <strong className="text-[#174B3D]">
+                  <strong className="text-primary">
                     S/ {createdOrderResult.paidAmount.toFixed(2)}
                   </strong>
                   {createdOrderResult.remainingAmount > 0.05 ? (
@@ -852,7 +852,7 @@ export function AdminCompleteManualOrderModal({
                       onClose();
                       onOpenOrder(code);
                     }}
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-primary hover:bg-primary-600 text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
                   >
                     <span>Abrir en Gestión de Órdenes</span>
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -862,7 +862,7 @@ export function AdminCompleteManualOrderModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="w-full sm:w-auto px-4 py-3 rounded-full bg-white border border-[#E8DEC8] text-stone-700 hover:bg-stone-50 text-xs font-bold cursor-pointer"
+                  className="w-full sm:w-auto px-4 py-3 rounded-full bg-white border border-[#E6ECE9] text-stone-700 hover:bg-stone-50 text-xs font-bold cursor-pointer"
                 >
                   Cerrar
                 </button>
@@ -875,14 +875,14 @@ export function AdminCompleteManualOrderModal({
               className="space-y-5"
             >
               {/* 1. Productos del carrito / armar desde vista previa */}
-              <div className="bg-white border border-[#E8DEC8] rounded-2xl p-4 space-y-3">
+              <div className="bg-white border border-[#E6ECE9] rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#174B3D]">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#111816]">
                     1. Productos del pedido (
                     {items.reduce((s, it) => s + it.quantity, 0)})
                   </h3>
                   {lead.cartId && (
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#FAF5EB] border border-[#E8DEC8] text-stone-600">
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#F6F8F7] border border-[#E6ECE9] text-stone-600">
                       Ref. #{lead.cartId.slice(0, 8).toUpperCase()}
                     </span>
                   )}
@@ -896,7 +896,7 @@ export function AdminCompleteManualOrderModal({
                         className="py-2.5 flex items-center justify-between gap-3"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-12 h-14 rounded-xl overflow-hidden bg-[#FAF5EB] border border-[#E8DEC8] shrink-0">
+                          <div className="w-12 h-14 rounded-xl overflow-hidden bg-[#F6F8F7] border border-[#E6ECE9] shrink-0">
                             {it.generated_art_url ? (
                               // eslint-disable-next-line @next/next/no-img-element
                               <img
@@ -930,7 +930,7 @@ export function AdminCompleteManualOrderModal({
                             </p>
                             {it.customizations?.pet_inscription?.enabled &&
                               it.customizations?.pet_inscription?.pet_name && (
-                                <p className="text-[10px] font-semibold text-[#94713F]">
+                                <p className="text-[10px] font-semibold text-[#B87D14]">
                                   Nombre grabado:{" "}
                                   {String(
                                     it.customizations.pet_inscription.pet_name,
@@ -941,7 +941,7 @@ export function AdminCompleteManualOrderModal({
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
-                          <div className="inline-flex items-center rounded-full border border-[#E8DEC8] bg-[#FAF5EB]">
+                          <div className="inline-flex items-center rounded-full border border-[#E6ECE9] bg-[#F6F8F7]">
                             <button
                               type="button"
                               onClick={() =>
@@ -1005,18 +1005,18 @@ export function AdminCompleteManualOrderModal({
                     ))}
                   </div>
                 ) : (
-                  <div className="p-3.5 rounded-2xl bg-[#FAF5EB] border border-[#E8DEC8] space-y-3">
+                  <div className="p-3.5 rounded-2xl bg-[#F6F8F7] border border-[#E6ECE9] space-y-3">
                     <div className="flex items-center gap-3">
                       {lead.previewImageUrl && (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={lead.previewImageUrl}
                           alt={lead.styleName}
-                          className="w-14 h-16 rounded-xl object-cover border border-[#E8DEC8]"
+                          className="w-14 h-16 rounded-xl object-cover border border-[#E6ECE9]"
                         />
                       )}
                       <div>
-                        <p className="text-xs font-bold text-[#174B3D]">
+                        <p className="text-xs font-bold text-primary">
                           Este cliente solo generó vista previa ({lead.styleName})
                         </p>
                         <p className="text-[11px] text-stone-600">
@@ -1037,7 +1037,7 @@ export function AdminCompleteManualOrderModal({
                             onChange={(e) =>
                               setSelectedPreviewSizeId(e.target.value)
                             }
-                            className="w-full px-3 py-2 rounded-xl bg-white border border-[#E8DEC8] text-xs"
+                            className="w-full px-3 py-2 rounded-xl bg-white border border-[#E6ECE9] text-xs"
                           >
                             {targetCatalogProduct.sizes.map((s) => (
                               <option key={s.id} value={s.id}>
@@ -1056,7 +1056,7 @@ export function AdminCompleteManualOrderModal({
                             onChange={(e) =>
                               setSelectedPreviewFrameId(e.target.value)
                             }
-                            className="w-full px-3 py-2 rounded-xl bg-white border border-[#E8DEC8] text-xs"
+                            className="w-full px-3 py-2 rounded-xl bg-white border border-[#E6ECE9] text-xs"
                           >
                             {targetCatalogProduct.frames.map((f) => (
                               <option key={f.id} value={f.id}>
@@ -1078,7 +1078,7 @@ export function AdminCompleteManualOrderModal({
                             value={previewPetName}
                             onChange={(e) => setPreviewPetName(e.target.value)}
                             placeholder="Ej. Luna"
-                            className="w-full px-3 py-2 rounded-xl bg-white border border-[#E8DEC8] text-xs"
+                            className="w-full px-3 py-2 rounded-xl bg-white border border-[#E6ECE9] text-xs"
                           />
                         </div>
                       </div>
@@ -1092,7 +1092,7 @@ export function AdminCompleteManualOrderModal({
                       type="button"
                       onClick={handleBuildItemFromPreview}
                       disabled={!targetCatalogProduct}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-primary hover:bg-primary-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Agregar diseño a esta orden</span>
@@ -1124,7 +1124,7 @@ export function AdminCompleteManualOrderModal({
                         </strong>
                       </span>
                     </div>
-                    <div className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#174B3D]">
+                    <div className="inline-flex items-center gap-1.5 text-sm font-extrabold text-primary">
                       {isQuoting && (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       )}
@@ -1142,9 +1142,9 @@ export function AdminCompleteManualOrderModal({
               </div>
 
               {/* 2. Datos de contacto, entrega y comprobante */}
-              <div className="bg-white border border-[#E8DEC8] rounded-2xl p-4 space-y-3">
+              <div className="bg-white border border-[#E6ECE9] rounded-2xl p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#174B3D]">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#111816]">
                     2. Datos del cliente y delivery
                   </h3>
                   {gpsMapUrl && (
@@ -1273,7 +1273,7 @@ export function AdminCompleteManualOrderModal({
               {/* 3. Registro de 1 o varios pagos manuales (Yape, Plin, Transferencia) */}
               <div className="bg-white border border-emerald-200 rounded-2xl p-4 space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#174B3D]">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-primary">
                     <Receipt className="w-4 h-4 text-emerald-700" />
                     <span>
                       3. Pagos manuales recibidos ({paymentFields.length})
@@ -1283,7 +1283,7 @@ export function AdminCompleteManualOrderModal({
                     type="button"
                     onClick={handleAddPaymentPart}
                     disabled={paymentFields.length >= 10}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[#174B3D] text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-primary text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Agregar otro pago</span>
@@ -1305,10 +1305,10 @@ export function AdminCompleteManualOrderModal({
                     return (
                       <div
                         key={field.id}
-                        className="rounded-2xl border border-[#E8DEC8] bg-[#FFFBF2]/70 p-3.5 space-y-3"
+                        className="rounded-2xl border border-[#E6ECE9] bg-white/70 p-3.5 space-y-3"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#174B3D]">
+                          <span className="text-[11px] font-extrabold uppercase tracking-wider text-primary">
                             Pago #{idx + 1}
                           </span>
                           {paymentFields.length > 1 && (
@@ -1341,8 +1341,8 @@ export function AdminCompleteManualOrderModal({
                                 }
                                 className={`py-2 px-2.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer ${
                                   active
-                                    ? "bg-[#174B3D] text-white border-[#174B3D] shadow-xs"
-                                    : "bg-white text-stone-700 border-[#E8DEC8] hover:border-[#174B3D]/50"
+                                    ? "bg-primary text-white border-primary shadow-xs"
+                                    : "bg-white text-stone-700 border-[#E6ECE9] hover:border-primary/50"
                                 }`}
                               >
                                 {opt.label}
@@ -1373,9 +1373,9 @@ export function AdminCompleteManualOrderModal({
                             <label className="font-bold text-stone-800 text-xs block">
                               Voucher (opcional)
                             </label>
-                            <label className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-white border border-dashed border-[#c6a26c] hover:bg-[#FAF5EB] text-xs text-stone-700 cursor-pointer transition-colors">
+                            <label className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-white border border-dashed border-[#D99B26] hover:bg-[#F6F8F7] text-xs text-stone-700 cursor-pointer transition-colors">
                               <span className="inline-flex items-center gap-1.5 truncate">
-                                <Upload className="w-3.5 h-3.5 text-[#174B3D] shrink-0" />
+                                <Upload className="w-3.5 h-3.5 text-primary shrink-0" />
                                 <span className="truncate">
                                   {currentRow?.proofFileName || "Subir captura"}
                                 </span>
@@ -1393,7 +1393,7 @@ export function AdminCompleteManualOrderModal({
                                 <img
                                   src={currentRow.proofDataUrl}
                                   alt={`Voucher pago ${idx + 1}`}
-                                  className="w-9 h-9 rounded-lg object-cover border border-[#E8DEC8]"
+                                  className="w-9 h-9 rounded-lg object-cover border border-[#E6ECE9]"
                                 />
                                 <button
                                   type="button"
@@ -1516,7 +1516,7 @@ export function AdminCompleteManualOrderModal({
               {/* Footer CTA */}
               <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
                 <div className="flex items-center gap-1.5 text-[11px] text-stone-600">
-                  <ShieldCheck className="w-4 h-4 text-[#174B3D] shrink-0" />
+                  <ShieldCheck className="w-4 h-4 text-primary shrink-0" />
                   <span>
                     {isFullyPaid
                       ? "Quedará pagada al 100%, lista para imprenta y con correo al cliente."
@@ -1529,14 +1529,14 @@ export function AdminCompleteManualOrderModal({
                     type="button"
                     onClick={onClose}
                     disabled={isSubmitting}
-                    className="px-4 py-2.5 rounded-full bg-white border border-[#E8DEC8] text-xs font-bold text-stone-700 hover:bg-stone-50 cursor-pointer"
+                    className="px-4 py-2.5 rounded-full bg-white border border-[#E6ECE9] text-xs font-bold text-stone-700 hover:bg-stone-50 cursor-pointer"
                   >
                     Cancelar
                   </button>
                   <button
                     type="submit"
                     disabled={isSubmitting || items.length === 0 || isOverpaid}
-                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] disabled:opacity-60 text-white text-xs font-bold shadow-md cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-60 text-white text-xs font-bold shadow-md cursor-pointer"
                   >
                     {isSubmitting ? (
                       <>
@@ -1545,7 +1545,7 @@ export function AdminCompleteManualOrderModal({
                       </>
                     ) : (
                       <>
-                        <CheckCircle2 className="w-4 h-4 text-[#f4dcab]" />
+                        <CheckCircle2 className="w-4 h-4 text-[#F5C451]" />
                         <span>
                           Confirmar{" "}
                           {paymentFields.length === 1

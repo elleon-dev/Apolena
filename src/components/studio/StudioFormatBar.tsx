@@ -41,7 +41,7 @@ const FORMAT_ITEMS: Array<{
   {
     id: "fotolienzo",
     label: "Fotolienzo",
-    href: "/products/fotolienzo",
+    href: "/productos/fotolienzo",
     icon: Frame,
   },
 ];
@@ -67,8 +67,8 @@ export function StudioFormatBar({ active }: StudioFormatBarProps) {
               aria-current={isCurrent ? "page" : undefined}
               className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-bold transition-colors border ${
                 isCurrent
-                  ? "bg-[#174B3D] text-[#f4dcab] border-[#174B3D] shadow-2xs"
-                  : "bg-white/90 text-stone-600 border-[#E8DEC8] hover:border-[#174B3D]/40 hover:text-[#174B3D]"
+                  ? "bg-primary text-[#F5C451] border-primary shadow-2xs"
+                  : "bg-white/90 text-stone-600 border-[#E6ECE9] hover:border-primary/40 hover:text-primary"
               }`}
             >
               <Icon className="w-3.5 h-3.5 shrink-0" />

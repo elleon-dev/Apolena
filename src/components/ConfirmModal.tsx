@@ -65,7 +65,7 @@ export function ConfirmModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="w-full max-w-md bg-white border border-[#c6a26c]/30 rounded-2xl p-6 shadow-2xl space-y-4 relative">
+      <div className="w-full max-w-md bg-white border border-[#D99B26]/30 rounded-2xl p-6 shadow-2xl space-y-4 relative">
         <button
           onClick={() => onOpenChange(false)}
           className="absolute right-4 top-4 text-stone-400 hover:text-stone-600 p-1 rounded-full"

@@ -153,7 +153,7 @@ model CatalogFinish {
 // ═══════════════════════════════════════════════════════════════════════
 
 model CatalogCategory {
-  id              String   @id // Slug normalizado: "navidad", "culturas", "personajes", etc.
+  id              String   @id // Slug normalizado (legacy — reemplazada por portrait_collections al finalizar migración)
   name            String   @unique
   description     String?
   cover_image_url String?
@@ -167,6 +167,56 @@ model CatalogCategory {
   @@index([show_on_home])
   @@index([position])
   @@map("catalog_categories")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// PORTRAIT CATEGORIES — Categorías principales ("Elegir por categoría")
+// Ej: Perros, Gatos, Múltiples mascotas, Hombre y mascota, Mujer y mascota, Pareja y mascota
+// ═══════════════════════════════════════════════════════════════════════
+
+model PortraitCategory {
+  id             String   @id // Slug estable: "dogs", "cats", "multi_pets", "woman_dog", etc.
+  parent_id      String?  // null = categoría principal circular; ej: "woman_pet" = subcategoría de Mujer y mascota
+  name           String   @unique
+  description    String?
+  image_url      String?
+  image_position String   @default("object-top")
+  show_on_home   Boolean  @default(true)
+  position       Int      @default(0)
+  is_active      Boolean  @default(true)
+  created_at     DateTime @default(now()) @db.Timestamptz
+  updated_at     DateTime @default(now()) @updatedAt @db.Timestamptz
+
+  parent        PortraitCategory?  @relation("PortraitCategoryHierarchy", fields: [parent_id], references: [id], onDelete: Cascade)
+  subcategories PortraitCategory[] @relation("PortraitCategoryHierarchy")
+
+  @@index([parent_id])
+  @@index([is_active])
+  @@index([show_on_home])
+  @@index([position])
+  @@map("portrait_categories")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// PORTRAIT COLLECTIONS — Colecciones temáticas ("Compra por tema e historia")
+// Ej: Realeza, Culturas, Profesiones, Personajes, Fine Art, Navidad, Baño...
+// ═══════════════════════════════════════════════════════════════════════
+
+model PortraitCollection {
+  id              String   @id // Slug normalizado: "realeza", "culturas", "profesiones", etc.
+  name            String   @unique
+  description     String?
+  cover_image_url String?
+  show_on_home    Boolean  @default(true)
+  position        Int      @default(0)
+  is_active       Boolean  @default(true)
+  created_at      DateTime @default(now()) @db.Timestamptz
+  updated_at      DateTime @default(now()) @updatedAt @db.Timestamptz
+
+  @@index([is_active])
+  @@index([show_on_home])
+  @@index([position])
+  @@map("portrait_collections")
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -272,7 +322,8 @@ model CharacterTemplate {
   slug                  String   @unique
   name                  String
   character_title       String?
-  category              String   @default("Personajes") // Categoría / Colección dinámica
+  category              String   @default("Personajes") // Nombre de colección (retrocompatible con producción)
+  collection_id         String? // FK lógica a portrait_collections.id
   universe              String   @default("General")
   description           String?
   character_image_url   String
@@ -301,6 +352,7 @@ model CharacterTemplate {
 
   @@index([is_available])
   @@index([category])
+  @@index([collection_id])
   @@index([universe])
   @@index([subject_mode])
   @@index([art_mode])

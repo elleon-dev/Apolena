@@ -1,8 +1,9 @@
 "use client";
 
 import React from "react";
-import { Truck, Pencil, ExternalLink } from "lucide-react";
+import { Truck, Pencil, ExternalLink, Lock } from "lucide-react";
 import type { OrderRecord } from "@/lib/db-service";
+import { getOrderConsolidationProgress } from "../types";
 
 interface OrderCourierCardProps {
   order: OrderRecord;
@@ -13,8 +14,11 @@ export function OrderCourierCard({
   order,
   onEditTracking,
 }: OrderCourierCardProps) {
+  const consolidation = getOrderConsolidationProgress(order);
+  const isWaitingForHub =
+    order.status === "manufacturing" && !consolidation.allReadyAtHub;
   const canEditCourier =
-    order.status === "manufacturing" ||
+    (order.status === "manufacturing" && consolidation.allReadyAtHub) ||
     order.status === "in_transit" ||
     order.status === "delivered" ||
     order.status === "completed";
@@ -25,14 +29,14 @@ export function OrderCourierCard({
     <div
       className={`p-5 rounded-2xl border space-y-3 flex flex-col justify-between ${
         canEditCourier
-          ? "bg-[#FFFBF2] border-[#E8DEC8]"
-          : "bg-cream-50/70 border-cream-200 opacity-75"
+          ? "bg-white border-[#E6ECE9]"
+          : "bg-cream-50/70 border-cream-200 opacity-80"
       }`}
     >
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[#174B3D] flex items-center gap-1.5">
-            <Truck className="w-3.5 h-3.5 text-[#c6a26c]" />
+          <span className="text-[11px] font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
+            <Truck className="w-3.5 h-3.5 text-[#D99B26]" />
             <span>Empresa Courier y Despacho</span>
           </span>
           <button
@@ -42,31 +46,48 @@ export function OrderCourierCard({
             title={
               canEditCourier
                 ? "Completar datos de Courier y pasar a En Camino"
-                : "Se habilita cuando la orden pase a En Fabricación"
+                : isWaitingForHub
+                  ? "Primero marca todos los productos como recibidos en oficina Apolena"
+                  : "Se habilita después de enviar a Taller y confirmar recepción en oficina"
             }
             className={`px-3 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition-all shadow-2xs ${
               canEditCourier
-                ? "bg-[#174B3D] text-white hover:bg-[#134034] cursor-pointer"
+                ? "bg-primary text-white hover:bg-primary-600 cursor-pointer"
                 : "bg-stone-200 text-stone-500 cursor-not-allowed"
             }`}
           >
-            <Pencil className="w-3 h-3 text-[#c6a26c]" />
+            {canEditCourier ? (
+              <Pencil className="w-3 h-3 text-[#D99B26]" />
+            ) : (
+              <Lock className="w-3 h-3" />
+            )}
             <span>Editar</span>
           </button>
         </div>
 
         {!canEditCourier ? (
           <div className="p-3 rounded-xl bg-white border border-cream-200 text-stone-600 text-xs leading-relaxed">
-            Envía primero la orden al proveedor para pasarla a{" "}
-            <strong>En Fabricación</strong>. Una vez en fabricación, podrás
-            completar los datos del courier y cambiar el estado a{" "}
-            <strong>En Camino</strong>.
+            {isWaitingForHub ? (
+              <>
+                Marca primero los productos como{" "}
+                <strong>Recibido en Oficina</strong> (
+                {consolidation.readyAtHubCount}/{consolidation.totalItems}) para
+                habilitar el registro de courier y pasar a{" "}
+                <strong>En Camino</strong>.
+              </>
+            ) : (
+              <>
+                Envía primero la orden al taller para pasarla a{" "}
+                <strong>En Fabricación</strong> y confirma su llegada a oficina
+                antes de registrar el courier.
+              </>
+            )}
           </div>
         ) : (
           <div className="space-y-1.5 text-stone-700 text-xs">
             <p className="flex items-center gap-2">
               <strong>Operador:</strong>{" "}
-              <span className="font-bold text-[#174B3D]">
+              <span className="font-bold text-primary">
                 {pkg?.courier || "Apolena (Transporte Propio)"}
               </span>
             </p>
@@ -109,10 +130,10 @@ export function OrderCourierCard({
                   href={pkg.tracking_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#174B3D] hover:underline"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline"
                 >
                   <span>Rastrear en página web del Courier</span>
-                  <ExternalLink className="w-3 h-3 text-[#c6a26c]" />
+                  <ExternalLink className="w-3 h-3 text-[#D99B26]" />
                 </a>
               </p>
             )}

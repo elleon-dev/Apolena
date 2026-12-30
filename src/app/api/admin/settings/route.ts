@@ -1,14 +1,16 @@
 import { NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
 import { isAdminRole } from "@/lib/auth";
 import {
+  deleteSingleCharacterTemplate,
   getAuthoritativeSessionUser,
   getPlatformSettings,
   getProducts,
+  toggleSingleCharacterTemplate,
   updatePlatformSettings,
   updateProductCustomizationConfig,
   upsertSingleCharacterTemplate,
 } from "@/lib/db-service";
+import { revalidateStorefrontCatalog } from "@/lib/revalidate-storefront";
 
 export async function GET(request: Request) {
   const user = await getAuthoritativeSessionUser(request);
@@ -39,13 +41,35 @@ export async function PUT(request: Request) {
         body.characterUpsert.character,
       );
       const products = await getProducts(false);
-      try {
-        revalidatePath("/");
-        revalidatePath("/products");
-        revalidatePath("/products/cuadros-personalizados");
-        revalidatePath("/products/cuadros-duo");
-      } catch {}
+      revalidateStorefrontCatalog(savedCharacter.id);
       return NextResponse.json({ character: savedCharacter, products });
+    }
+
+    if (body.characterToggle?.id) {
+      const updatedChar = await toggleSingleCharacterTemplate(
+        String(body.characterToggle.id),
+        typeof body.characterToggle.isAvailable === "boolean"
+          ? body.characterToggle.isAvailable
+          : undefined,
+      );
+      const products = await getProducts(false);
+      revalidateStorefrontCatalog(String(body.characterToggle.id));
+      return NextResponse.json({ character: updatedChar, products });
+    }
+
+    if (body.characterDelete?.id) {
+      const deleted = await deleteSingleCharacterTemplate(
+        String(body.characterDelete.id),
+      );
+      if (!deleted) {
+        return NextResponse.json(
+          { error: "No se pudo eliminar el diseño especificado." },
+          { status: 404 },
+        );
+      }
+      const products = await getProducts(false);
+      revalidateStorefrontCatalog(String(body.characterDelete.id));
+      return NextResponse.json({ deleted: true, products });
     }
 
     if (body.productUpdate && body.productId) {
@@ -54,14 +78,7 @@ export async function PUT(request: Request) {
         body.productUpdate,
       );
       const products = await getProducts(false);
-      try {
-        revalidatePath("/");
-        revalidatePath("/products");
-        revalidatePath("/products/cuadros-personalizados");
-        revalidatePath("/products/cuadros-duo");
-        revalidatePath("/products/retrato-a-lapiz");
-        revalidatePath("/products/fotolienzo");
-      } catch {}
+      revalidateStorefrontCatalog();
       return NextResponse.json({ product: updatedProduct, products });
     }
 
@@ -76,12 +93,7 @@ export async function PUT(request: Request) {
     }
 
     const settings = await updatePlatformSettings(body.settings, user.id);
-    try {
-      revalidatePath("/");
-      revalidatePath("/products");
-      revalidatePath("/products/cuadros-personalizados");
-      revalidatePath("/products/fotolienzo");
-    } catch {}
+    revalidateStorefrontCatalog();
     return NextResponse.json({ settings });
   } catch (error: any) {
     return NextResponse.json(

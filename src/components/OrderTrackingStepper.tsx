@@ -21,6 +21,8 @@ interface OrderTrackingStepperProps {
   shippedAt?: string | null;
   deliveredAt?: string | null;
   completedAt?: string | null;
+  /** Adapta el texto de los pasos según la familia de productos de la orden */
+  productFulfillmentMode?: "wall_art" | "physical_generic" | "digital_only";
 }
 
 function formatStepTimestamp(ts?: string | null): string | null {
@@ -44,6 +46,7 @@ export function OrderTrackingStepper({
   shippedAt,
   deliveredAt,
   completedAt,
+  productFulfillmentMode = "physical_generic",
 }: OrderTrackingStepperProps) {
   if (status === "cancelled" || paymentStatus === "refunded") {
     const isRefunded = paymentStatus === "refunded";
@@ -83,14 +86,31 @@ export function OrderTrackingStepper({
     paymentVerifiedAt ||
     (isPaymentVerified ? createdAt || manufacturingStartedAt : null);
 
+  const manufacturingSubtitle =
+    productFulfillmentMode === "digital_only"
+      ? "Preparación y verificación del archivo digital en alta resolución"
+      : productFulfillmentMode === "wall_art"
+        ? "Impresión 300 DPI sobre lienzo de tela canvas y montado artesanal"
+        : "Producción personalizada y control de calidad en taller";
+
+  const inTransitSubtitle =
+    productFulfillmentMode === "digital_only"
+      ? "Archivo digital listo para descarga en tu cuenta y correo"
+      : "Tu pedido salió del taller rumbo a tu dirección de entrega";
+
+  const deliveredSubtitle =
+    productFulfillmentMode === "digital_only"
+      ? "Entrega digital completada y disponible en tu cuenta"
+      : "Pedido entregado en tu dirección o agencia asignada";
+
   const steps = [
     {
       num: 1,
       key: "pending",
       title: "1. Pendiente",
       subtitle: isPaymentVerified
-        ? "Pago 100% verificado y pedido validado para taller"
-        : "Pedido recibido · Validando tu pago para enviarlo al taller",
+        ? "Pago 100% verificado y pedido validado para producción"
+        : "Pedido recibido · Validando tu pago para iniciar producción",
       icon: Clock,
       timestamp: resolvedPendingTimestamp,
     },
@@ -98,8 +118,7 @@ export function OrderTrackingStepper({
       num: 2,
       key: "manufacturing",
       title: "2. Fabricación",
-      subtitle:
-        "Impresión 300 DPI sobre lienzo de tela canvas y montado artesanal",
+      subtitle: manufacturingSubtitle,
       icon: Hammer,
       timestamp: manufacturingStartedAt,
     },
@@ -107,7 +126,7 @@ export function OrderTrackingStepper({
       num: 3,
       key: "in_transit",
       title: "3. En Camino",
-      subtitle: "Tu cuadro salió del taller rumbo a tu dirección de entrega",
+      subtitle: inTransitSubtitle,
       icon: Truck,
       timestamp: shippedAt,
     },
@@ -115,7 +134,7 @@ export function OrderTrackingStepper({
       num: 4,
       key: "delivered",
       title: "4. Entregado",
-      subtitle: "Pedido entregado en tu dirección o agencia asignada",
+      subtitle: deliveredSubtitle,
       icon: PackageCheck,
       timestamp: deliveredAt || completedAt,
     },

@@ -125,7 +125,7 @@ describe("SEO products structured data and sitemap hygiene", () => {
     expect(urls.some((u) => u.endsWith("/products/cuadros-personalizados"))).toBe(true);
     expect(urls.some((u) => u.endsWith("/products/cuadros-duo"))).toBe(true);
     expect(urls.some((u) => u.endsWith("/products/retrato-a-lapiz"))).toBe(true);
-    expect(urls.some((u) => u.endsWith("/products/fotolienzo"))).toBe(true);
+    expect(urls.some((u) => u.endsWith("/productos/fotolienzo"))).toBe(true);
     expect(urls.some((u) => u.endsWith("/quienes-somos"))).toBe(true);
   });
 });

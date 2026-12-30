@@ -18,7 +18,8 @@ import {
   getOrderConsolidationProgress,
   getOrderItemOrientationLabel,
   getOrderItemStatusMeta,
-  ORDER_PRODUCT_META,
+  getOrderProductMeta,
+  isWallArtProductType,
   type OrderPackageItem,
 } from "@/components/admin/orders/types";
 
@@ -56,10 +57,10 @@ export function OrderItemsProgressList({
     order.status === "completed";
 
   return (
-    <div className="rounded-2xl bg-[#FAF8F5] border border-[#E8DEC8] p-4 sm:p-5 space-y-3.5">
+    <div className="rounded-2xl bg-[#F6F8F7] border border-[#E6ECE9] p-4 sm:p-5 space-y-3.5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#174B3D]">
-          <Package className="w-4 h-4 text-[#94713F] shrink-0" />
+        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-primary">
+          <Package className="w-4 h-4 text-[#B87D14] shrink-0" />
           <span>
             {isMulti
               ? `Detalle por producto (${progress.totalItems} productos · ${progress.totalUnits} unidades)`
@@ -72,7 +73,7 @@ export function OrderItemsProgressList({
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border self-start sm:self-auto ${
               progress.allReadyAtHub
                 ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                : "bg-white text-stone-700 border-[#E8DEC8]"
+                : "bg-white text-stone-700 border-[#E6ECE9]"
             }`}
           >
             {progress.allReadyAtHub ? (
@@ -82,7 +83,7 @@ export function OrderItemsProgressList({
               </>
             ) : (
               <>
-                <Building2 className="w-3.5 h-3.5 text-[#174B3D]" />
+                <Building2 className="w-3.5 h-3.5 text-primary" />
                 <span>
                   En oficina Apolena: {progress.readyAtHubCount} de{" "}
                   {progress.totalItems}
@@ -95,7 +96,7 @@ export function OrderItemsProgressList({
 
       {isMulti && (
         <p className="text-[11px] text-stone-600 leading-relaxed flex items-start gap-2">
-          <Truck className="w-3.5 h-3.5 text-[#174B3D] shrink-0 mt-0.5" />
+          <Truck className="w-3.5 h-3.5 text-primary shrink-0 mt-0.5" />
           <span>
             Cada producto se fabrica en su taller correspondiente y luego los
             reunimos en nuestra oficina de Apolena para entregártelos juntos en
@@ -109,8 +110,18 @@ export function OrderItemsProgressList({
       >
         {allItems.map((it, idx) => {
           const itemType = getItemProductType(it);
-          const productMeta = ORDER_PRODUCT_META[itemType];
+          const productMeta = getOrderProductMeta(itemType);
           const isFotolienzo = itemType === "fotolienzo";
+          const isWallArt = isWallArtProductType(itemType);
+          const customRecord = it.customizations as unknown as
+            | Record<string, any>
+            | undefined;
+          const selectedOptions = Array.isArray(customRecord?.selected_options)
+            ? (customRecord.selected_options as Array<{
+                group_name?: string;
+                value_label?: string;
+              }>)
+            : [];
           const orient = getOrderItemOrientationLabel(it);
           const effectiveStatus = isShippedOrDelivered
             ? order.status
@@ -122,14 +133,14 @@ export function OrderItemsProgressList({
           return (
             <div
               key={it.id}
-              className="flex items-start gap-3 p-3.5 rounded-2xl bg-white border border-[#E8DEC8] shadow-2xs"
+              className="flex items-start gap-3 p-3.5 rounded-2xl bg-white border border-[#E6ECE9] shadow-2xs"
             >
               {onPreviewItem ? (
                 <button
                   type="button"
                   onClick={() => onPreviewItem(it)}
                   title="Ver muestra del producto"
-                  className="group relative w-16 h-20 rounded-xl overflow-hidden border border-[#E8DEC8] shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#174B3D]"
+                  className="group relative w-16 h-20 rounded-xl overflow-hidden border border-[#E6ECE9] shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
@@ -138,7 +149,7 @@ export function OrderItemsProgressList({
                     className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                   />
                   <div className="absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-colors flex items-center justify-center">
-                    <span className="opacity-0 group-hover:opacity-100 transition-opacity w-7 h-7 rounded-full bg-white/95 text-[#174B3D] flex items-center justify-center shadow-sm">
+                    <span className="opacity-0 group-hover:opacity-100 transition-opacity w-7 h-7 rounded-full bg-white/95 text-primary flex items-center justify-center shadow-sm">
                       <Eye className="w-3.5 h-3.5" />
                     </span>
                   </div>
@@ -148,7 +159,7 @@ export function OrderItemsProgressList({
                 <img
                   src={previewSrc}
                   alt={`Producto ${idx + 1}`}
-                  className="w-16 h-20 rounded-xl object-cover border border-[#E8DEC8] shrink-0"
+                  className="w-16 h-20 rounded-xl object-cover border border-[#E6ECE9] shrink-0"
                 />
               )}
 
@@ -171,17 +182,32 @@ export function OrderItemsProgressList({
                     {it.quantity}x{" "}
                     {isFotolienzo
                       ? `Fotolienzo${orient ? ` (${orient})` : ""}`
-                      : it.customizations?.theme_name || "Estilo Personalizado"}
+                      : it.customizations?.theme_name || productMeta.label}
                   </p>
                   <p className="text-[11px] text-stone-500 truncate">
-                    {it.customizations?.cm_dimensions ||
-                      it.customizations?.size_label ||
-                      "Medida personalizada"}
-                    {it.customizations?.frame_name
-                      ? ` · ${it.customizations.frame_name}`
-                      : ""}
+                    {isWallArt ? (
+                      <>
+                        {it.customizations?.cm_dimensions ||
+                          it.customizations?.size_label ||
+                          "Medida personalizada"}
+                        {it.customizations?.frame_name
+                          ? ` · ${it.customizations.frame_name}`
+                          : ""}
+                      </>
+                    ) : selectedOptions.length > 0 ? (
+                      selectedOptions
+                        .map((o) =>
+                          o.group_name
+                            ? `${o.group_name}: ${o.value_label}`
+                            : o.value_label,
+                        )
+                        .filter(Boolean)
+                        .join(" · ")
+                    ) : (
+                      productMeta.supplierProductLabel
+                    )}
                   </p>
-                  <p className="text-[11px] font-bold text-[#174B3D] mt-0.5">
+                  <p className="text-[11px] font-bold text-primary mt-0.5">
                     S/ {Number(it.subtotal || 0).toFixed(2)}
                   </p>
                 </div>
@@ -192,9 +218,9 @@ export function OrderItemsProgressList({
                       <button
                         type="button"
                         onClick={() => onPreviewItem(it)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FFFBF2] hover:bg-cream-100 border border-[#E8DEC8] text-[#174B3D] text-[10px] font-semibold transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white hover:bg-cream-100 border border-[#E6ECE9] text-primary text-[10px] font-semibold transition-colors cursor-pointer"
                       >
-                        <Eye className="w-3 h-3 text-[#94713F]" />
+                        <Eye className="w-3 h-3 text-[#B87D14]" />
                         <span>Ver imagen</span>
                       </button>
                     )}
@@ -204,12 +230,12 @@ export function OrderItemsProgressList({
                         type="button"
                         disabled={isDownloadingPreview}
                         onClick={() => onDownloadWatermarked(it)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FFFBF2] hover:bg-cream-100 border border-[#E8DEC8] disabled:opacity-60 text-stone-800 text-[10px] font-semibold transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white hover:bg-cream-100 border border-[#E6ECE9] disabled:opacity-60 text-stone-800 text-[10px] font-semibold transition-colors cursor-pointer"
                       >
                         {isDownloadingPreview ? (
-                          <Loader2 className="w-3 h-3 animate-spin text-[#174B3D]" />
+                          <Loader2 className="w-3 h-3 animate-spin text-primary" />
                         ) : (
-                          <Download className="w-3 h-3 text-[#174B3D]" />
+                          <Download className="w-3 h-3 text-primary" />
                         )}
                         <span>Descargar muestra</span>
                       </button>
@@ -220,12 +246,12 @@ export function OrderItemsProgressList({
                         type="button"
                         disabled={isDownloadingCleanHd}
                         onClick={() => onDownloadCleanHd(it)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#174B3D] hover:bg-[#134034] disabled:opacity-60 text-white text-[10px] font-bold transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-60 text-white text-[10px] font-bold transition-colors cursor-pointer"
                       >
                         {isDownloadingCleanHd ? (
-                          <Loader2 className="w-3 h-3 animate-spin text-[#c6a26c]" />
+                          <Loader2 className="w-3 h-3 animate-spin text-[#D99B26]" />
                         ) : (
-                          <Download className="w-3 h-3 text-[#c6a26c]" />
+                          <Download className="w-3 h-3 text-[#D99B26]" />
                         )}
                         <span>Recuerdo HD</span>
                       </button>
@@ -240,7 +266,7 @@ export function OrderItemsProgressList({
 
       {!canDownloadCleanHd && (
         <p className="text-[11px] text-stone-500 flex items-center gap-1.5 pt-1">
-          <Lock className="w-3 h-3 text-[#174B3D] shrink-0" />
+          <Lock className="w-3 h-3 text-primary shrink-0" />
           <span>
             El Recuerdo Digital HD sin marca de cada producto se desbloquea al
             entregar el pedido (solo para el dueño).

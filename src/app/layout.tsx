@@ -33,7 +33,7 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 
 const playfairDisplay = Playfair_Display({
   subsets: ["latin"],
-  style: ["normal"],
+  style: ["normal", "italic"],
   variable: "--font-playfair",
   display: "swap",
 });
@@ -43,13 +43,12 @@ const kaushanScript = Kaushan_Script({
   weight: ["400"],
   variable: "--font-kaushan",
   display: "swap",
-  preload: false,
 });
 
 const baseUrl = resolveAppUrl();
 
 export const viewport: Viewport = {
-  themeColor: "#174B3D",
+  themeColor: "#174634",
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
@@ -184,7 +183,7 @@ export default async function RootLayout({
         />
         <JsonLd />
       </head>
-      <body className="bg-[#FFFBF2] text-[#141414] min-h-screen selection:bg-[#c6a26c]/30 selection:text-[#174B3D]">
+      <body className="bg-white text-[#111816] min-h-screen selection:bg-[#D99B26]/20 selection:text-primary">
         <MetaPixel pixelId={tracking.metaPixelId} />
         <GoogleAnalytics
           gtmId={tracking.gtmId}

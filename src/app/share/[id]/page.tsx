@@ -79,14 +79,14 @@ export default async function SharedCreationPage({
 
   if (!record) {
     return (
-      <div className="min-h-screen flex flex-col bg-[#FFFBF2] text-[#141414]">
+      <div className="min-h-screen flex flex-col bg-white text-[#111816]">
         <Header />
         <main className="flex-1 max-w-2xl mx-auto px-4 sm:px-8 py-16 flex flex-col items-center justify-center text-center space-y-6">
-          <div className="w-16 h-16 rounded-2xl bg-[#174B3D]/10 text-[#174B3D] flex items-center justify-center">
-            <PawPrint className="w-8 h-8 text-[#c6a26c]" />
+          <div className="w-16 h-16 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
+            <PawPrint className="w-8 h-8 text-[#D99B26]" />
           </div>
           <div className="space-y-2">
-            <h1 className="font-serif text-3xl font-bold text-[#174B3D]">
+            <h1 className="font-serif text-3xl font-bold text-[#111816]">
               Este retrato ya no está disponible
             </h1>
             <p className="text-sm text-stone-600 max-w-md mx-auto">
@@ -96,10 +96,10 @@ export default async function SharedCreationPage({
             </p>
           </div>
           <Link
-            href="/products/cuadros-personalizados"
-            className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white text-sm font-bold shadow-soft transition-all"
+            href="/productos"
+            className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-primary hover:bg-primary-600 text-white text-sm font-bold shadow-soft transition-all"
           >
-            <Sparkles className="w-4 h-4 text-[#c6a26c]" />
+            <Sparkles className="w-4 h-4 text-[#D99B26]" />
             <span>Crear el retrato de mi mascota</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
@@ -111,20 +111,20 @@ export default async function SharedCreationPage({
 
   const isFotolienzo = record.characterId === "fotolienzo";
   const createSameStyleUrl = isFotolienzo
-    ? "/products/fotolienzo"
+    ? "/productos/fotolienzo"
     : record.characterId
       ? `/products/cuadros-personalizados?character=${encodeURIComponent(record.characterId)}&step=2`
       : "/products/cuadros-personalizados";
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FFFBF2] text-[#141414]">
+    <div className="min-h-screen flex flex-col bg-white text-[#111816]">
       <Header />
 
       <main className="flex-1 max-w-4xl mx-auto px-4 sm:px-8 py-8 sm:py-12 w-full">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           {/* Columna Izquierda: Tarjeta Compartida con Marco y Nombre */}
           <div className="lg:col-span-6 flex justify-center">
-            <div className="w-full max-w-[360px] sm:max-w-[400px] rounded-3xl overflow-hidden bg-[#0E2F26] border-2 border-[#c6a26c]/40 shadow-2xl">
+            <div className="w-full max-w-[360px] sm:max-w-[400px] rounded-3xl overflow-hidden bg-primary-600 border-2 border-[#D99B26]/40 shadow-2xl">
               <img
                 src={record.imageUrl}
                 alt={
@@ -139,13 +139,13 @@ export default async function SharedCreationPage({
 
           {/* Columna Derecha: Info y CTA Viral */}
           <div className="lg:col-span-6 space-y-6 text-center lg:text-left">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] text-xs font-bold uppercase tracking-wider">
-              <Sparkles className="w-3.5 h-3.5 text-[#c6a26c]" />
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-bold uppercase tracking-wider">
+              <Sparkles className="w-3.5 h-3.5 text-[#D99B26]" />
               <span>Creación de Apolena Studio</span>
             </div>
 
             <div className="space-y-2">
-              <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#174B3D] leading-tight">
+              <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#111816] leading-tight">
                 {isFotolienzo
                   ? record.petName
                     ? `${record.petName} · Fotolienzo`
@@ -175,11 +175,11 @@ export default async function SharedCreationPage({
             </div>
 
             {record.frameName && (
-              <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white border border-[#E8DEC8] text-xs text-stone-700 shadow-2xs">
-                <Frame className="w-4 h-4 text-[#c6a26c] shrink-0" />
+              <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white border border-[#E6ECE9] text-xs text-stone-700 shadow-2xs">
+                <Frame className="w-4 h-4 text-[#D99B26] shrink-0" />
                 <span>
                   Presentación elegida:{" "}
-                  <strong className="text-[#174B3D]">{record.frameName}</strong>
+                  <strong className="text-primary">{record.frameName}</strong>
                 </span>
               </div>
             )}
@@ -187,20 +187,20 @@ export default async function SharedCreationPage({
             <div className="flex flex-col sm:flex-row lg:flex-col gap-3 pt-2">
               <Link
                 href={createSameStyleUrl}
-                className="w-full py-4 px-6 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all"
+                className="w-full py-4 px-6 rounded-full bg-primary hover:bg-primary-600 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all"
               >
-                <Sparkles className="w-4 h-4 text-[#c6a26c]" />
+                <Sparkles className="w-4 h-4 text-[#D99B26]" />
                 <span>
                   {isFotolienzo
                     ? "Crear mi Fotolienzo personalizado"
                     : `Probar estilo ${record.themeName} con mi mascota`}
                 </span>
-                <ArrowRight className="w-4 h-4 text-[#c6a26c]" />
+                <ArrowRight className="w-4 h-4 text-[#D99B26]" />
               </Link>
 
               <Link
-                href="/products/cuadros-personalizados"
-                className="w-full py-3.5 px-6 rounded-full bg-white hover:bg-cream-100 border border-[#E8DEC8] text-[#174B3D] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                href="/productos"
+                className="w-full py-3.5 px-6 rounded-full bg-white hover:bg-cream-100 border border-[#E6ECE9] text-primary text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
               >
                 <span>
                   {isFotolienzo

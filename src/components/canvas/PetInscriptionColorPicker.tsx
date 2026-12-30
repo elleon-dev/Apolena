@@ -49,7 +49,7 @@ export function PetInscriptionColorPicker({
               title={preset.label}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold transition-all cursor-pointer ${
                 isSelected
-                  ? "border-[#174B3D] bg-[#174B3D]/8 text-[#174B3D] ring-1 ring-[#174B3D]/25"
+                  ? "border-primary bg-primary/8 text-primary ring-1 ring-primary/25"
                   : "border-cream-300 bg-white hover:border-stone-400 text-stone-700"
               }`}
             >
@@ -65,7 +65,7 @@ export function PetInscriptionColorPicker({
                     className={`w-2.5 h-2.5 stroke-[3] ${
                       preset.id === "dark" || preset.id === "green"
                         ? "text-white"
-                        : "text-[#174B3D]"
+                        : "text-primary"
                     }`}
                   />
                 )}

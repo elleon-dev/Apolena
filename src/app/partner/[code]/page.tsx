@@ -137,9 +137,9 @@ function PartnerPortalContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FFFBF2] text-[#141414]">
+    <div className="min-h-screen bg-white text-[#111816]">
       {/* Top Brand Bar */}
-      <header className="bg-white/95 backdrop-blur border-b border-[#E8DEC8] sticky top-0 z-30">
+      <header className="bg-white/95 backdrop-blur border-b border-[#E6ECE9] sticky top-0 z-30">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <Link href="/" className="relative w-36 h-10 shrink-0">
             <Image
@@ -150,8 +150,8 @@ function PartnerPortalContent() {
               priority
             />
           </Link>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#174B3D]/10 text-[#174B3D] text-[11px] font-bold border border-[#174B3D]/20">
-            <Lock className="w-3 h-3 text-[#94713F]" />
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 text-primary text-[11px] font-bold border border-primary/20">
+            <Lock className="w-3 h-3 text-[#B87D14]" />
             <span>Portal de Socios (Solo Lectura)</span>
           </span>
         </div>
@@ -159,8 +159,8 @@ function PartnerPortalContent() {
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
         {isLoading && !data ? (
-          <div className="bg-white border border-[#E8DEC8] rounded-3xl p-12 text-center space-y-3 shadow-soft">
-            <Loader2 className="w-7 h-7 animate-spin text-[#174B3D] mx-auto" />
+          <div className="bg-white border border-[#E6ECE9] rounded-3xl p-12 text-center space-y-3 shadow-soft">
+            <Loader2 className="w-7 h-7 animate-spin text-primary mx-auto" />
             <p className="text-sm font-semibold text-stone-700">
               Cargando reporte de conversiones...
             </p>
@@ -174,7 +174,7 @@ function PartnerPortalContent() {
             <p className="text-xs text-stone-600 leading-relaxed">{error}</p>
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#174B3D] text-white text-xs font-bold mt-2"
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-primary text-white text-xs font-bold mt-2"
             >
               Volver a Apolena
             </Link>
@@ -182,10 +182,10 @@ function PartnerPortalContent() {
         ) : data ? (
           <>
             {/* Hero Partner Card */}
-            <div className="bg-white border border-[#E8DEC8] rounded-3xl p-6 shadow-soft flex flex-col md:flex-row md:items-center justify-between gap-5">
+            <div className="bg-white border border-[#E6ECE9] rounded-3xl p-6 shadow-soft flex flex-col md:flex-row md:items-center justify-between gap-5">
               <div className="flex items-center gap-4 min-w-0">
                 {data.coupon.imageUrl && (
-                  <div className="w-16 h-16 rounded-2xl overflow-hidden border border-[#E8DEC8] bg-cream-50 shrink-0 shadow-xs">
+                  <div className="w-16 h-16 rounded-2xl overflow-hidden border border-[#E6ECE9] bg-cream-50 shrink-0 shadow-xs">
                     <img
                       src={data.coupon.imageUrl}
                       alt={data.coupon.partnerName}
@@ -195,7 +195,7 @@ function PartnerPortalContent() {
                 )}
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#174B3D] text-white font-mono text-xs font-bold">
+                    <span className="px-2.5 py-0.5 rounded-full bg-primary text-white font-mono text-xs font-bold">
                       {data.coupon.code}
                     </span>
                     <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-bold">
@@ -213,7 +213,7 @@ function PartnerPortalContent() {
                       </span>
                     )}
                   </div>
-                  <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#174B3D] truncate">
+                  <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#111816] truncate">
                     {data.coupon.partnerName}
                   </h1>
                   {data.coupon.description && (
@@ -228,16 +228,16 @@ function PartnerPortalContent() {
                 <button
                   type="button"
                   onClick={handleCopyReferralLink}
-                  className="px-4 py-2.5 rounded-full bg-[#174B3D] hover:bg-[#123B30] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-soft cursor-pointer transition-colors"
+                  className="px-4 py-2.5 rounded-full bg-primary hover:bg-primary-600 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-soft cursor-pointer transition-colors"
                 >
                   {copiedRef ? (
                     <>
-                      <Check className="w-3.5 h-3.5 text-[#c6a26c]" />
+                      <Check className="w-3.5 h-3.5 text-[#D99B26]" />
                       <span>Link copiado</span>
                     </>
                   ) : (
                     <>
-                      <Link2 className="w-3.5 h-3.5 text-[#c6a26c]" />
+                      <Link2 className="w-3.5 h-3.5 text-[#D99B26]" />
                       <span>Copiar mi link de campaña</span>
                     </>
                   )}
@@ -246,7 +246,7 @@ function PartnerPortalContent() {
                   type="button"
                   onClick={() => void loadPortal()}
                   disabled={isLoading}
-                  className="p-2.5 rounded-full bg-cream-50 hover:bg-cream-100 border border-[#E8DEC8] text-[#174B3D] cursor-pointer"
+                  className="p-2.5 rounded-full bg-cream-50 hover:bg-cream-100 border border-[#E6ECE9] text-primary cursor-pointer"
                   title="Actualizar datos"
                 >
                   <RefreshCw
@@ -258,7 +258,7 @@ function PartnerPortalContent() {
 
             {/* KPIs */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
-              <div className="bg-white border border-[#E8DEC8] rounded-2xl p-4 shadow-xs">
+              <div className="bg-white border border-[#E6ECE9] rounded-2xl p-4 shadow-xs">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500 block">
                   Conversiones válidas
                 </span>
@@ -272,7 +272,7 @@ function PartnerPortalContent() {
                 )}
               </div>
 
-              <div className="bg-white border border-[#E8DEC8] rounded-2xl p-4 shadow-xs">
+              <div className="bg-white border border-[#E6ECE9] rounded-2xl p-4 shadow-xs">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500 block">
                   Ventas netas
                 </span>
@@ -281,11 +281,11 @@ function PartnerPortalContent() {
                 </p>
               </div>
 
-              <div className="bg-white border border-[#E8DEC8] rounded-2xl p-4 shadow-xs">
+              <div className="bg-white border border-[#E6ECE9] rounded-2xl p-4 shadow-xs">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500 block">
                   Comisión total
                 </span>
-                <p className="font-serif text-2xl sm:text-3xl font-bold text-[#174B3D] mt-1">
+                <p className="font-serif text-2xl sm:text-3xl font-bold text-primary mt-1">
                   S/ {data.summary.totalCommissionEarnedPen.toFixed(2)}
                 </p>
               </div>
@@ -310,7 +310,7 @@ function PartnerPortalContent() {
             </div>
 
             {/* Filtro por fechas */}
-            <div className="bg-white border border-[#E8DEC8] rounded-2xl p-4 flex flex-wrap items-end justify-between gap-3 text-xs">
+            <div className="bg-white border border-[#E6ECE9] rounded-2xl p-4 flex flex-wrap items-end justify-between gap-3 text-xs">
               <div className="flex flex-wrap items-end gap-2.5">
                 <div>
                   <label className="text-[10px] font-bold uppercase tracking-wider text-stone-500 flex items-center gap-1 mb-1">
@@ -321,7 +321,7 @@ function PartnerPortalContent() {
                     type="date"
                     value={dateFrom}
                     onChange={(e) => setDateFrom(e.target.value)}
-                    className="px-3 py-1.5 rounded-xl bg-cream-50 border border-[#E8DEC8] text-xs"
+                    className="px-3 py-1.5 rounded-xl bg-cream-50 border border-[#E6ECE9] text-xs"
                   />
                 </div>
                 <div>
@@ -333,7 +333,7 @@ function PartnerPortalContent() {
                     type="date"
                     value={dateTo}
                     onChange={(e) => setDateTo(e.target.value)}
-                    className="px-3 py-1.5 rounded-xl bg-cream-50 border border-[#E8DEC8] text-xs"
+                    className="px-3 py-1.5 rounded-xl bg-cream-50 border border-[#E6ECE9] text-xs"
                   />
                 </div>
                 {(dateFrom || dateTo) && (
@@ -343,7 +343,7 @@ function PartnerPortalContent() {
                       setDateFrom("");
                       setDateTo("");
                     }}
-                    className="px-3 py-1.5 rounded-xl bg-cream-50 hover:bg-cream-100 border border-[#E8DEC8] text-stone-700 font-semibold cursor-pointer"
+                    className="px-3 py-1.5 rounded-xl bg-cream-50 hover:bg-cream-100 border border-[#E6ECE9] text-stone-700 font-semibold cursor-pointer"
                   >
                     Ver todo
                   </button>
@@ -355,7 +355,7 @@ function PartnerPortalContent() {
                 <button
                   type="button"
                   onClick={handleCopyReferralLink}
-                  className="text-[#174B3D] font-bold hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  className="text-primary font-bold hover:underline inline-flex items-center gap-1 cursor-pointer"
                 >
                   <span>{referralUrl}</span>
                   <Copy className="w-3 h-3" />
@@ -364,9 +364,9 @@ function PartnerPortalContent() {
             </div>
 
             {/* Tabla de Conversiones (Anonimizada, sin PII) */}
-            <div className="bg-white border border-[#E8DEC8] rounded-3xl p-5 sm:p-6 shadow-soft space-y-3 text-xs">
-              <h2 className="font-serif text-lg font-bold text-[#174B3D] flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-[#94713F]" />
+            <div className="bg-white border border-[#E6ECE9] rounded-3xl p-5 sm:p-6 shadow-soft space-y-3 text-xs">
+              <h2 className="font-serif text-lg font-bold text-[#111816] flex items-center gap-2">
+                <TrendingUp className="w-4 h-4 text-[#B87D14]" />
                 <span>Detalle de Conversiones ({data.conversions.length})</span>
               </h2>
 
@@ -377,9 +377,9 @@ function PartnerPortalContent() {
                   este periodo.
                 </p>
               ) : (
-                <div className="overflow-x-auto rounded-2xl border border-[#E8DEC8]">
+                <div className="overflow-x-auto rounded-2xl border border-[#E6ECE9]">
                   <table className="w-full text-left border-collapse">
-                    <thead className="bg-cream-50 text-[10px] uppercase tracking-wider text-stone-500 border-b border-[#E8DEC8]">
+                    <thead className="bg-cream-50 text-[10px] uppercase tracking-wider text-stone-500 border-b border-[#E6ECE9]">
                       <tr>
                         <th className="py-2.5 px-3 font-bold">Pedido</th>
                         <th className="py-2.5 px-3 font-bold">Fecha</th>
@@ -419,7 +419,7 @@ function PartnerPortalContent() {
                           <td className="py-2.5 px-3 text-right font-mono font-semibold text-stone-800 whitespace-nowrap">
                             S/ {row.netSalePen.toFixed(2)}
                           </td>
-                          <td className="py-2.5 px-3 text-right font-mono font-bold text-[#174B3D] whitespace-nowrap">
+                          <td className="py-2.5 px-3 text-right font-mono font-bold text-primary whitespace-nowrap">
                             S/ {row.commissionPen.toFixed(2)}
                           </td>
                           <td className="py-2.5 px-3">
@@ -454,23 +454,23 @@ function PartnerPortalContent() {
 
             {/* Historial de Pagos Recibidos */}
             {data.payouts.length > 0 && (
-              <div className="bg-white border border-[#E8DEC8] rounded-3xl p-5 sm:p-6 shadow-soft space-y-3 text-xs">
-                <h2 className="font-serif text-lg font-bold text-[#174B3D] flex items-center gap-2">
-                  <Receipt className="w-4 h-4 text-[#94713F]" />
+              <div className="bg-white border border-[#E6ECE9] rounded-3xl p-5 sm:p-6 shadow-soft space-y-3 text-xs">
+                <h2 className="font-serif text-lg font-bold text-[#111816] flex items-center gap-2">
+                  <Receipt className="w-4 h-4 text-[#B87D14]" />
                   <span>Historial de Pagos Recibidos ({data.payouts.length})</span>
                 </h2>
                 <div className="space-y-2">
                   {data.payouts.map((p) => (
                     <div
                       key={p.id}
-                      className="p-3.5 rounded-2xl bg-cream-50 border border-[#E8DEC8] flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                      className="p-3.5 rounded-2xl bg-cream-50 border border-[#E6ECE9] flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                     >
                       <div className="space-y-0.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono font-bold text-sm text-[#174B3D]">
+                          <span className="font-mono font-bold text-sm text-primary">
                             S/ {p.amountPaid.toFixed(2)}
                           </span>
-                          <span className="px-2 py-0.5 rounded-full bg-white border border-[#E8DEC8] text-[10px] font-semibold text-stone-700">
+                          <span className="px-2 py-0.5 rounded-full bg-white border border-[#E6ECE9] text-[10px] font-semibold text-stone-700">
                             {PAYOUT_METHOD_LABELS[p.paymentMethod] || p.paymentMethod}
                           </span>
                           <span className="text-[11px] text-stone-500">
@@ -494,7 +494,7 @@ function PartnerPortalContent() {
                         <button
                           type="button"
                           onClick={() => setVoucherPreview(p.proofImageUrl!)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white hover:bg-cream-100 border border-[#E8DEC8] text-[11px] font-semibold text-[#174B3D] self-start sm:self-auto cursor-pointer"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white hover:bg-cream-100 border border-[#E6ECE9] text-[11px] font-semibold text-primary self-start sm:self-auto cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>Ver comprobante</span>
@@ -528,7 +528,7 @@ function PartnerPortalContent() {
                   href={voucherPreview}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[11px] font-semibold text-[#174B3D] inline-flex items-center gap-1 hover:underline"
+                  className="text-[11px] font-semibold text-primary inline-flex items-center gap-1 hover:underline"
                 >
                   <span>Abrir</span>
                   <ExternalLink className="w-3 h-3" />
@@ -558,9 +558,9 @@ export default function PartnerPortalPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#FFFBF2] flex items-center justify-center p-6">
-          <div className="bg-white border border-[#E8DEC8] rounded-3xl p-10 text-center space-y-3 shadow-soft">
-            <Loader2 className="w-7 h-7 animate-spin text-[#174B3D] mx-auto" />
+        <div className="min-h-screen bg-white flex items-center justify-center p-6">
+          <div className="bg-white border border-[#E6ECE9] rounded-3xl p-10 text-center space-y-3 shadow-soft">
+            <Loader2 className="w-7 h-7 animate-spin text-primary mx-auto" />
             <p className="text-sm font-semibold text-stone-700">
               Cargando portal de socio...
             </p>

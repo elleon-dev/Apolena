@@ -25,6 +25,10 @@ import {
   isDuoCharacterId,
 } from "./duo-wall-art";
 import {
+  PENCIL_PORTRAIT_TEMPLATE_ID,
+  PENCIL_PORTRAIT_VIRTUAL_CHARACTER,
+} from "./pencil-portrait";
+import {
   inferCharacterCategory,
   resolveCatalogCategories,
 } from "@/lib/character-categories";
@@ -1507,8 +1511,10 @@ function mapCharacterTemplateRowToCharacter(
     is_featured?: boolean | null;
     is_new?: boolean | null;
     is_available: boolean;
+    position?: number | null;
   },
   showcaseMap?: Record<string, Array<{ imageUrl: string }>>,
+  catalogRank?: number,
 ): FamousCharacter {
   const variantUrls = parseCharacterVariantUrls(row.lifestyle_preview_url);
   const rawSlotLabels =
@@ -1587,10 +1593,17 @@ function mapCharacterTemplateRowToCharacter(
   };
 
   const resolvedMeta = resolveTemplateMeta(baseChar);
+  const resolvedRank =
+    typeof catalogRank === "number"
+      ? catalogRank
+      : typeof row.position === "number"
+        ? row.position
+        : undefined;
   return {
     ...baseChar,
     ...resolvedMeta,
     petSlots: subjectModeUsesDualSlots(resolvedMeta.subjectMode) ? 2 : 1,
+    ...(resolvedRank !== undefined ? { catalogPosition: resolvedRank } : {}),
   };
 }
 
@@ -1605,6 +1618,7 @@ function buildCharacterTemplateDbPayload(
     name: ch.name,
     character_title: ch.characterTitle || null,
     category: resolvedCategory,
+    collection_id: slugifyCatalogCategoryId(resolvedCategory),
     universe: ch.universe || "General",
     description: ch.description || null,
     character_image_url: ch.characterImageUrl,
@@ -1945,6 +1959,132 @@ function composeSizesForProduct(
   });
 }
 
+let coreTemplatesSeedChecked = false;
+
+/**
+ * Materializa de forma idempotente los diseños núcleo (`retrato-a-lapiz` y los
+ * 8 diseños base de Varias Mascotas / Dúo) en `character_templates` la primera
+ * vez para que el catálogo, el conteo del sidebar y el reordenamiento unificado
+ * siempre reflejen 100% la tabla maestra PostgreSQL sin resucitar diseños
+ * eliminados posteriormente por un administrador.
+ */
+export async function ensureCoreCharacterTemplatesSeeded(): Promise<boolean> {
+  if (coreTemplatesSeedChecked || !isDatabaseConfigured()) {
+    return false;
+  }
+  coreTemplatesSeedChecked = true;
+  let mutated = false;
+
+  try {
+    const [existingSlugsRows, seedFlagRow] = await Promise.all([
+      prisma.characterTemplate
+        .findMany({ select: { slug: true } })
+        .catch(() => []),
+      prisma.platformSetting
+        .findUnique({
+          where: { key: "CORE_TEMPLATES_SEEDED_V2" },
+          select: { key: true },
+        })
+        .catch(() => null),
+    ]);
+
+    const existingSlugs = new Set(existingSlugsRows.map((r) => r.slug));
+
+    // 1. Auto-seed idempotente de `retrato-a-lapiz` si nunca se sembró o falta antes del flag
+    if (!seedFlagRow && !existingSlugs.has(PENCIL_PORTRAIT_TEMPLATE_ID)) {
+      await prisma.portraitCollection
+        .upsert({
+          where: { id: "fine-art" },
+          update: {},
+          create: {
+            id: "fine-art",
+            name: "Fine Art",
+            description:
+              "Ilustraciones artísticas en grafito, carboncillo y estilos de galería.",
+            cover_image_url: "/images/services/retrato-a-lapiz.webp",
+            show_on_home: true,
+            position: 99,
+            is_active: true,
+          },
+        })
+        .catch(() => null);
+
+      const pencilPayload = buildCharacterTemplateDbPayload(
+        PENCIL_PORTRAIT_VIRTUAL_CHARACTER,
+        "Fine Art",
+        serializeCharacterVariantUrls(
+          PENCIL_PORTRAIT_VIRTUAL_CHARACTER.variantPreviewUrls,
+          PENCIL_PORTRAIT_VIRTUAL_CHARACTER.lifestylePreviewUrl,
+        ),
+        existingSlugs.size,
+      );
+      await prisma.characterTemplate.upsert({
+        where: { slug: PENCIL_PORTRAIT_TEMPLATE_ID },
+        update: {},
+        create: {
+          slug: PENCIL_PORTRAIT_TEMPLATE_ID,
+          ...pencilPayload,
+        },
+      });
+      existingSlugs.add(PENCIL_PORTRAIT_TEMPLATE_ID);
+      mutated = true;
+    }
+
+    // 2. Auto-seed idempotente de los diseños base Dúo (Varias Mascotas) una sola vez
+    if (!seedFlagRow) {
+      let nextPos = existingSlugs.size;
+      for (const duoChar of DEFAULT_DUO_CHARACTERS) {
+        if (existingSlugs.has(duoChar.id)) continue;
+        const resolvedCat = inferCharacterCategory({
+          category: duoChar.category,
+          slug: duoChar.id,
+          name: duoChar.name,
+          universe: duoChar.universe,
+        });
+        const duoPayload = buildCharacterTemplateDbPayload(
+          duoChar,
+          resolvedCat,
+          serializeCharacterVariantUrls(
+            duoChar.variantPreviewUrls,
+            duoChar.lifestylePreviewUrl,
+          ),
+          nextPos++,
+        );
+        await prisma.characterTemplate.upsert({
+          where: { slug: duoChar.id },
+          update: {},
+          create: {
+            slug: duoChar.id,
+            ...duoPayload,
+          },
+        });
+        existingSlugs.add(duoChar.id);
+        mutated = true;
+      }
+
+      await prisma.platformSetting
+        .upsert({
+          where: { key: "CORE_TEMPLATES_SEEDED_V2" },
+          update: {},
+          create: {
+            key: "CORE_TEMPLATES_SEEDED_V2",
+            value: { seededAt: new Date().toISOString() },
+          },
+        })
+        .catch(() => null);
+    }
+
+    if (mutated) {
+      invalidateProductsCache();
+    }
+  } catch (err) {
+    coreTemplatesSeedChecked = false;
+    console.warn("ensureCoreCharacterTemplatesSeeded warning:", err);
+  }
+
+  return mutated;
+}
+
 export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
   const now = Date.now();
   const cached = onlyActive ? memCache.productsActive : memCache.productsAll;
@@ -1954,9 +2094,11 @@ export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
 
   if (isDatabaseConfigured()) {
     try {
+      await ensureCoreCharacterTemplatesSeeded();
+
       // 1. Consulta paralela única a las tablas maestras normalizadas (cero duplicación JSONB)
       const [
-        charRows,
+        initialCharRows,
         engagementMap,
         pinnedSlugs,
         showcaseMap,
@@ -1980,11 +2122,13 @@ export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
         }),
       ]);
 
+      const charRows = initialCharRows;
+
       const allMappedChars = sortCharactersByPriority(
         charRows.map((c) => ({ ...c, id: c.slug, createdAt: c.created_at })),
         engagementMap,
         pinnedSlugs,
-      ).map((c) => mapCharacterTemplateRowToCharacter(c, showcaseMap));
+      ).map((c, idx) => mapCharacterTemplateRowToCharacter(c, showcaseMap, idx));
 
       const dbDuoCharacters = allMappedChars.filter(
         (c) => c.subjectMode === "duo_pets" || isDuoCharacterId(c.id),
@@ -2175,9 +2319,7 @@ export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
           const resolvedCharacters = isWallArtProductSlug(r.slug)
             ? dbUniversalCharacters
             : isDuoWallArtProductSlug(r.slug)
-              ? dbDuoCharacters.length > 0
-                ? dbDuoCharacters
-                : legacyNorm?.characters || DEFAULT_DUO_CHARACTERS
+              ? dbDuoCharacters
               : creationMode === "ai_templates" ||
                   creationMode === "artwork_reuse"
                 ? allMappedChars.filter((c) =>
@@ -2362,6 +2504,9 @@ export async function getWallArtCharacterById(
       if (found) return found;
     }
   } catch {}
+  if (characterId.toLowerCase() === PENCIL_PORTRAIT_TEMPLATE_ID) {
+    return PENCIL_PORTRAIT_VIRTUAL_CHARACTER;
+  }
   const defaultDuo = DEFAULT_DUO_CHARACTERS.find((c) => c.id === characterId);
   if (defaultDuo) return defaultDuo;
   return (
@@ -2445,7 +2590,12 @@ export async function upsertSingleCharacterTemplate(
     variantPreviewUrls: finalVariantUrls,
     isAvailable: character.isAvailable !== false,
   };
-  const dbPayload = buildCharacterTemplateDbPayload(
+  const dbUpdatePayload = buildCharacterTemplateDbPayload(
+    preparedChar,
+    resolvedCategory,
+    lifestyleVal,
+  );
+  const dbCreatePayload = buildCharacterTemplateDbPayload(
     preparedChar,
     resolvedCategory,
     lifestyleVal,
@@ -2455,10 +2605,10 @@ export async function upsertSingleCharacterTemplate(
   if (isDatabaseConfigured()) {
     await prisma.characterTemplate.upsert({
       where: { slug },
-      update: dbPayload,
+      update: dbUpdatePayload,
       create: {
         slug,
-        ...dbPayload,
+        ...dbCreatePayload,
       },
     });
   }
@@ -2471,6 +2621,57 @@ export async function upsertSingleCharacterTemplate(
     ...resolvedMeta,
     petSlots: subjectModeUsesDualSlots(resolvedMeta.subjectMode) ? 2 : 1,
   };
+}
+
+export async function toggleSingleCharacterTemplate(
+  slug: string,
+  isAvailable?: boolean,
+): Promise<FamousCharacter | null> {
+  const cleanSlug = String(slug || "").trim();
+  if (!cleanSlug || !isDatabaseConfigured()) return null;
+
+  const existing = await prisma.characterTemplate.findUnique({
+    where: { slug: cleanSlug },
+  });
+  if (!existing) return null;
+
+  const nextAvailable =
+    typeof isAvailable === "boolean" ? isAvailable : !existing.is_available;
+
+  const updated = await prisma.characterTemplate.update({
+    where: { slug: cleanSlug },
+    data: { is_available: nextAvailable },
+  });
+
+  invalidateProductsCache();
+  return mapCharacterTemplateRowToCharacter(updated);
+}
+
+export async function deleteSingleCharacterTemplate(
+  slug: string,
+): Promise<boolean> {
+  const cleanSlug = String(slug || "").trim();
+  if (!cleanSlug || !isDatabaseConfigured()) return false;
+
+  const deleted = await prisma.characterTemplate.deleteMany({
+    where: { slug: cleanSlug },
+  });
+
+  if (deleted.count > 0) {
+    // Limpiar también de la lista de pines manuales si estaba fijado
+    try {
+      const currentPinned = await getCharacterManualOrder();
+      if (currentPinned.includes(cleanSlug)) {
+        await saveCharacterManualOrder(
+          currentPinned.filter((id) => id !== cleanSlug),
+        );
+      }
+    } catch {}
+    invalidateProductsCache();
+    return true;
+  }
+
+  return false;
 }
 
 export async function updateProductCustomizationConfig(
@@ -2939,6 +3140,11 @@ export async function updateProductCustomizationConfig(
             const name = cleanCats[i];
             const id = slugifyCatalogCategoryId(name);
             keptIds.add(id);
+            await prisma.portraitCollection.upsert({
+              where: { id },
+              update: { name, position: i, is_active: true },
+              create: { id, name, position: i, is_active: true },
+            });
             await prisma.catalogCategory.upsert({
               where: { id },
               update: { name, position: i, is_active: true },
@@ -2946,6 +3152,9 @@ export async function updateProductCustomizationConfig(
             });
           }
           if (keptIds.size > 0) {
+            await prisma.portraitCollection.deleteMany({
+              where: { id: { notIn: Array.from(keptIds) } },
+            });
             await prisma.catalogCategory.deleteMany({
               where: { id: { notIn: Array.from(keptIds) } },
             });
@@ -3053,16 +3262,222 @@ export async function updateProductCustomizationConfig(
 }
 
 // ═══════════════════════════════════════════════════════════════════════
-// MULTI-CATEGORY CATALOG CRUD (catalog_categories, product_option_groups, nuevos productos)
+// PORTRAIT CATEGORIES (`portrait_categories`) & COLLECTIONS (`portrait_collections`)
 // ═══════════════════════════════════════════════════════════════════════
+
+export interface PortraitCategoryRecord {
+  id: string;
+  parent_id: string | null;
+  name: string;
+  description: string | null;
+  image_url: string | null;
+  image_position: string;
+  show_on_home: boolean;
+  position: number;
+  is_active: boolean;
+}
+
+export async function getPortraitCategories(
+  onlyActive = false,
+  options?: { includeSubcategories?: boolean },
+): Promise<PortraitCategoryRecord[]> {
+  if (!isDatabaseConfigured()) return [];
+  const includeSubcategories = options?.includeSubcategories ?? false;
+  try {
+    const where: Record<string, unknown> = {};
+    if (onlyActive) where.is_active = true;
+    if (!includeSubcategories) where.parent_id = null;
+
+    const rows = await prisma.portraitCategory.findMany({
+      where: Object.keys(where).length > 0 ? where : undefined,
+      orderBy: [{ position: "asc" }, { name: "asc" }],
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      parent_id: r.parent_id ?? null,
+      name: r.name,
+      description: r.description,
+      image_url: r.image_url ?? null,
+      image_position: r.image_position || "object-top",
+      show_on_home: r.show_on_home ?? true,
+      position: r.position,
+      is_active: r.is_active,
+    }));
+  } catch (err) {
+    console.warn("getPortraitCategories fallback:", err);
+    return [];
+  }
+}
+
+export async function upsertPortraitCategory(input: {
+  id?: string;
+  parent_id?: string | null;
+  name: string;
+  description?: string | null;
+  image_url?: string | null;
+  image_position?: string;
+  show_on_home?: boolean;
+  position?: number;
+  is_active?: boolean;
+}): Promise<PortraitCategoryRecord | null> {
+  if (!isDatabaseConfigured()) return null;
+  const cleanName = input.name.trim();
+  if (!cleanName) return null;
+
+  const slugId =
+    (input.id || "").trim() ||
+    cleanName
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "");
+  if (!slugId) return null;
+
+  let resolvedImage: string | null | undefined = input.image_url;
+  if (typeof resolvedImage === "string" && resolvedImage.startsWith("data:image/")) {
+    try {
+      resolvedImage = await externalizeBase64Image(resolvedImage, "categories", {
+        maxDimension: 640,
+        quality: 86,
+      });
+    } catch (err) {
+      console.warn("Could not externalize portrait category image:", err);
+    }
+  } else if (typeof resolvedImage === "string") {
+    resolvedImage = resolvedImage.trim() || null;
+  }
+
+  const existing = await prisma.portraitCategory.findUnique({
+    where: { id: slugId },
+  });
+  const nextPosition =
+    typeof input.position === "number"
+      ? input.position
+      : existing
+        ? existing.position
+        : await prisma.portraitCategory.count();
+
+  const resolvedParentId =
+    input.parent_id !== undefined
+      ? typeof input.parent_id === "string" && input.parent_id.trim()
+        ? input.parent_id.trim()
+        : null
+      : existing?.parent_id ?? null;
+
+  const updateData: Record<string, unknown> = {
+    name: cleanName,
+  };
+  if (input.parent_id !== undefined) {
+    updateData.parent_id = resolvedParentId;
+  }
+  if (input.description !== undefined) {
+    updateData.description =
+      typeof input.description === "string"
+        ? input.description.trim() || null
+        : null;
+  }
+  if (resolvedImage !== undefined) {
+    updateData.image_url = resolvedImage;
+  }
+  if (typeof input.image_position === "string" && input.image_position.trim()) {
+    updateData.image_position = input.image_position.trim();
+  }
+  if (typeof input.show_on_home === "boolean") {
+    updateData.show_on_home = input.show_on_home;
+  }
+  if (typeof input.position === "number") {
+    updateData.position = input.position;
+  }
+  if (typeof input.is_active === "boolean") {
+    updateData.is_active = input.is_active;
+  }
+
+  const row = await prisma.portraitCategory.upsert({
+    where: { id: slugId },
+    create: {
+      id: slugId,
+      parent_id: resolvedParentId,
+      name: cleanName,
+      description:
+        typeof input.description === "string"
+          ? input.description.trim() || null
+          : null,
+      image_url: resolvedImage ?? null,
+      image_position: input.image_position?.trim() || "object-top",
+      show_on_home:
+        input.show_on_home ?? (resolvedParentId ? false : true),
+      position: nextPosition,
+      is_active: input.is_active ?? true,
+    },
+    update: updateData,
+  });
+
+  invalidateProductsCache();
+
+  return {
+    id: row.id,
+    parent_id: row.parent_id ?? null,
+    name: row.name,
+    description: row.description,
+    image_url: row.image_url ?? null,
+    image_position: row.image_position || "object-top",
+    show_on_home: row.show_on_home ?? true,
+    position: row.position,
+    is_active: row.is_active,
+  };
+}
+
+export async function reorderPortraitCategories(
+  orderedIds: string[],
+): Promise<PortraitCategoryRecord[]> {
+  if (!isDatabaseConfigured() || orderedIds.length === 0) {
+    return getPortraitCategories(false, { includeSubcategories: true });
+  }
+  await prisma.$transaction(
+    orderedIds.map((id, idx) =>
+      prisma.portraitCategory.updateMany({
+        where: { id },
+        data: { position: idx },
+      }),
+    ),
+  );
+  invalidateProductsCache();
+  return getPortraitCategories(false, { includeSubcategories: true });
+}
+
+export async function deletePortraitCategory(id: string): Promise<boolean> {
+  if (!isDatabaseConfigured() || !id.trim()) return false;
+  const cleanId = id.trim();
+  await prisma.$transaction([
+    prisma.portraitCategory.deleteMany({ where: { parent_id: cleanId } }),
+    prisma.portraitCategory.delete({ where: { id: cleanId } }),
+  ]);
+  invalidateProductsCache();
+  return true;
+}
 
 export async function getCatalogCategories(): Promise<CatalogCategoryRecord[]> {
   if (!isDatabaseConfigured()) return [];
   try {
-    const rows = await prisma.catalogCategory.findMany({
+    const rows = await prisma.portraitCollection.findMany({
       orderBy: [{ position: "asc" }, { name: "asc" }],
     });
-    return rows.map((r) => ({
+    if (rows.length > 0) {
+      return rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        description: r.description,
+        cover_image_url: r.cover_image_url ?? null,
+        show_on_home: r.show_on_home ?? true,
+        position: r.position,
+        is_active: r.is_active,
+      }));
+    }
+    const legacyRows = await prisma.catalogCategory.findMany({
+      orderBy: [{ position: "asc" }, { name: "asc" }],
+    });
+    return legacyRows.map((r) => ({
       id: r.id,
       name: r.name,
       description: r.description,
@@ -3076,6 +3491,8 @@ export async function getCatalogCategories(): Promise<CatalogCategoryRecord[]> {
     return [];
   }
 }
+
+export const getPortraitCollections = getCatalogCategories;
 
 export async function updateCatalogCategoryMeta(input: {
   name: string;
@@ -3121,21 +3538,32 @@ export async function updateCatalogCategoryMeta(input: {
     updateData.show_on_home = input.show_on_home;
   }
 
-  const row = await prisma.catalogCategory.upsert({
+  const createPayload = {
+    id: slugId,
+    name: cleanName,
+    description:
+      typeof input.description === "string"
+        ? input.description.trim() || null
+        : null,
+    cover_image_url: resolvedCover ?? null,
+    show_on_home: input.show_on_home ?? true,
+    is_active: true,
+  };
+
+  const row = await prisma.portraitCollection.upsert({
     where: { id: slugId },
-    create: {
-      id: slugId,
-      name: cleanName,
-      description:
-        typeof input.description === "string"
-          ? input.description.trim() || null
-          : null,
-      cover_image_url: resolvedCover ?? null,
-      show_on_home: input.show_on_home ?? true,
-      is_active: true,
-    },
+    create: createPayload,
     update: updateData,
   });
+
+  // Dual-write retrocompatible a catalog_categories mientras producción siga en c9b9fc1
+  await prisma.catalogCategory
+    .upsert({
+      where: { id: slugId },
+      create: createPayload,
+      update: updateData,
+    })
+    .catch(() => {});
 
   return {
     id: row.id,

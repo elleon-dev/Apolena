@@ -78,7 +78,7 @@ export function FramePreviewModal({
                 onClick={() => setActiveImgIdx(idx)}
                 className={`w-14 h-14 rounded-xl overflow-hidden border-2 transition-all shrink-0 cursor-pointer ${
                   idx === activeImgIdx
-                    ? "border-[#174B3D] ring-2 ring-[#174B3D]/25"
+                    ? "border-primary ring-2 ring-primary/25"
                     : "border-cream-200 opacity-70 hover:opacity-100"
                 }`}
               >
@@ -103,7 +103,7 @@ export function FramePreviewModal({
                 {frame.name}
               </h3>
             </div>
-            <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#174B3D]/10 text-[#174B3D] border border-[#174B3D]/20 shrink-0">
+            <span className="text-xs font-bold px-3 py-1 rounded-full bg-primary/10 text-primary border border-primary/20 shrink-0">
               {frame.priceModifierPen === 0
                 ? "Incluido (S/ 0)"
                 : `+ S/ ${frame.priceModifierPen.toFixed(2)}`}
@@ -121,9 +121,9 @@ export function FramePreviewModal({
                 onSelect(frame);
                 onClose();
               }}
-              className="flex-1 py-3 px-5 rounded-full bg-[#174B3D] hover:bg-[#134034] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all cursor-pointer"
+              className="flex-1 py-3 px-5 rounded-full bg-primary hover:bg-primary-600 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-all cursor-pointer"
             >
-              <CheckCircle2 className="w-4 h-4 text-[#c6a26c]" />
+              <CheckCircle2 className="w-4 h-4 text-[#D99B26]" />
               <span>
                 {isCurrentlySelected
                   ? "Marco seleccionado actualmente"

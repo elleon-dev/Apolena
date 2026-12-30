@@ -436,9 +436,9 @@ export async function runAbandonedPortraitRecovery(
       templateId: j.template_id,
       petName: j.pet_name || "Mi Mascota",
       previewUrl: resolveSafeWatermarkedPreviewUrl(j, appUrl),
-      resumeUrl: `${appUrl}/products/cuadros-personalizados?job=${encodeURIComponent(
+      resumeUrl: `${appUrl}/preview/${encodeURIComponent(
         j.id,
-      )}&step=3&utm_source=email&utm_medium=abandoned_portrait&utm_campaign=recovery`,
+      )}?utm_source=email&utm_medium=abandoned_portrait&utm_campaign=recovery`,
       createdAt: j.created_at,
     });
   }
@@ -489,9 +489,9 @@ export async function runAbandonedPortraitRecovery(
       ),
       themeLabelOverride: themeLabel,
       previewUrl: safeCartPreview,
-      resumeUrl: `${appUrl}/checkout?recover=${encodeURIComponent(
+      resumeUrl: `${appUrl}/cart/${encodeURIComponent(
         cart.id,
-      )}&utm_source=email&utm_medium=abandoned_cart&utm_campaign=recovery`,
+      )}?utm_source=email&utm_medium=abandoned_cart&utm_campaign=recovery`,
       createdAt: cart.updated_at,
     });
   }

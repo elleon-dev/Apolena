@@ -6,6 +6,7 @@ import {
   signSessionToken,
 } from "@/lib/auth";
 import {
+  ensureCoreCharacterTemplatesSeeded,
   getAuthoritativeSessionUser,
   getAllOrdersForAdmin,
   getAllProfiles,
@@ -31,6 +32,7 @@ async function getSidebarCounts() {
       extraFamilies: [] as Array<{ category: string; count: number }>,
     };
   }
+  await ensureCoreCharacterTemplatesSeeded();
   const [
     emails,
     users,

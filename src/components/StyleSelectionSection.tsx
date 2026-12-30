@@ -3,7 +3,6 @@
 import React, { useMemo, useState, useEffect } from "react";
 import Link from "next/link";
 import {
-  Sparkles,
   ArrowRight,
   Gift,
   ChevronDown,
@@ -16,7 +15,11 @@ import {
   resolveCatalogCategories,
 } from "@/lib/character-categories";
 import { ENABLE_HOLIDAY_THEME } from "@/lib/seasonal-theme";
-import { GalleryPortraitCard } from "@/components/GalleryPortraitCard";
+import {
+  MinimalShelfPortraitCard,
+  resolveEngagementSlug,
+} from "@/components/HomeEditorialShelves";
+import { useCharacterEngagement } from "@/hooks/useCharacterEngagement";
 import { HorizontalScrollStrip } from "@/components/ui/HorizontalScrollStrip";
 import {
   buildCombinedHomeCatalogItems,
@@ -51,6 +54,7 @@ interface StyleSelectionSectionProps {
   fotolienzoFromPricePen?: number;
   fotolienzoOriginalFromPricePen?: number | null;
   combineProducts?: boolean;
+  fallbackDiscountText?: string | null;
 }
 
 const SKELETON_COUNT = 8;
@@ -88,7 +92,7 @@ export default function StyleSelectionSection({
   titleHighlight,
   subtitleText,
   ctaLabel = "Ver catálogo completo",
-  ctaHref = "/products",
+  ctaHref = "/productos",
   showCategoryFilters = true,
   variant = "default",
   fromPricePen = 160,
@@ -100,7 +104,9 @@ export default function StyleSelectionSection({
   fotolienzoFromPricePen,
   fotolienzoOriginalFromPricePen = null,
   combineProducts = true,
+  fallbackDiscountText = null,
 }: StyleSelectionSectionProps) {
+  const { getCounts, isLiked, toggleLike } = useCharacterEngagement();
   const initialFiltered =
     initialCharacters && initialCharacters.length > 0
       ? initialCharacters.filter((c) => matchesCategoryFilter(c, filterCategory))
@@ -333,74 +339,32 @@ export default function StyleSelectionSection({
   return (
     <section
       id={sectionId}
-      className={`relative py-10 sm:py-16 lg:py-20 text-[#141414] overflow-x-clip scroll-mt-20 ${
+      className={`relative py-10 sm:py-16 lg:py-20 text-[#111816] overflow-x-clip scroll-mt-20 ${
         isHolidayVariant
-          ? "bg-gradient-to-b from-[#FAF3E6] via-[#FFFBF2] to-[#FFFBF2] border-b border-[#E8DEC8]/70"
-          : "bg-[#FFFBF2]"
+          ? "bg-gradient-to-b from-[#FAF3E6] via-white to-white border-b border-[#E6ECE9]/70"
+          : "bg-white"
       }`}
     >
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Cabecera de Sección */}
-        <div className="text-left sm:text-center max-w-2xl sm:mx-auto mb-5 sm:mb-8">
-          <div
-            className={`inline-flex items-center gap-1.5 sm:gap-2 px-3 py-1 rounded-full text-[10px] sm:text-xs font-bold tracking-wider uppercase mb-2 sm:mb-3 ${
-              isHolidayVariant
-                ? "bg-[#9B1C24] text-[#FFFBF2] border border-[#e2c287]/70 shadow-xs"
-                : ENABLE_HOLIDAY_THEME
-                  ? "bg-gradient-to-r from-[#174B3D]/10 via-[#c6a26c]/20 to-[#174B3D]/10 border border-[#c6a26c]/55 text-[#174B3D] shadow-xs"
-                  : "bg-[#174B3D]/8 text-[#174B3D]"
-            }`}
-          >
-            {isHolidayVariant ? (
-              <Gift className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#f0d59c]" />
-            ) : (
-              <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#c6a26c]" />
-            )}
-            <span>{kickerText || "Colecciones Exclusivas"}</span>
-          </div>
-
-          <h2 className="font-serif text-[26px] sm:text-4xl lg:text-5xl font-bold text-[#174B3D] tracking-tight leading-[1.12]">
+        {/* Cabecera limpia estilo Apolena */}
+        <div className="text-center max-w-2xl mx-auto mb-6 sm:mb-8">
+          <h2 className="font-serif text-[28px] sm:text-4xl font-bold text-[#111816] tracking-tight leading-tight">
             {titlePrefix || titleHighlight ? (
               <>
-                {titlePrefix}{" "}
+                {titlePrefix}
                 {titleHighlight && (
-                  <span className="text-[#9B1C24]">{titleHighlight}</span>
+                  <>
+                    {" "}
+                    <span className="text-primary">{titleHighlight}</span>
+                  </>
                 )}
               </>
-            ) : ENABLE_HOLIDAY_THEME ? (
-              <>
-                Elige su{" "}
-                <span className="text-[#9B1C24]">retrato favorito</span>
-              </>
             ) : (
-              "Encuentra su estilo"
+              <>
+                Explora por <span className="text-primary">estilo y formato</span>
+              </>
             )}
           </h2>
-
-          <p className="mt-1.5 sm:mt-2.5 text-stone-600 text-[13px] sm:text-base font-normal leading-snug sm:leading-relaxed">
-            {subtitleText ||
-              "Estilos personalizados, Cuadros Dúo, Retrato a Lápiz y Fotolienzo. Toca tu favorito y mira la vista previa gratis en segundos."}
-          </p>
-
-          <div className="mt-2.5 inline-flex flex-wrap items-baseline gap-1.5 text-xs sm:text-sm font-semibold text-stone-700">
-            <span>Cuadros desde</span>
-            {hasDiscount && originalFromPricePen ? (
-              <>
-                <span className="line-through text-stone-400 tabular-nums">
-                  S/ {formatPenShort(originalFromPricePen)}
-                </span>
-                <strong className="text-[#DC2626] font-extrabold tabular-nums">
-                  S/ {formatPenShort(fromPricePen)}
-                </strong>
-              </>
-            ) : (
-              <strong className="text-[#174B3D] font-extrabold tabular-nums">
-                S/ {formatPenShort(fromPricePen)}
-              </strong>
-            )}
-            <span className="text-stone-400">·</span>
-            <span className="text-[#174B3D]">Delivery incluido Lima</span>
-          </div>
         </div>
 
         {/* Barra de Filtros de Productos y Categorías estilo Chips */}
@@ -409,8 +373,7 @@ export default function StyleSelectionSection({
             <HorizontalScrollStrip
               role="tablist"
               ariaLabel="Filtrar productos y estilos por categoría"
-              wrapOnDesktop
-              fadeFromClass="from-[#FFFBF2]"
+              fadeFromClass="from-white"
             >
               {filterTabs.map((tab) => {
                 const isSelected = activeTab === tab.label;
@@ -424,24 +387,24 @@ export default function StyleSelectionSection({
                     className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs sm:text-[13px] font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer border active:scale-95 ${
                       isSelected
                         ? tab.isHoliday && ENABLE_HOLIDAY_THEME
-                          ? "bg-[#9B1C24] text-white border-[#9B1C24] shadow-sm"
-                          : "bg-[#174B3D] text-white border-[#174B3D] shadow-sm"
+                          ? "bg-[#E11D48] text-white border-[#E11D48] shadow-sm"
+                          : "bg-primary text-white border-primary shadow-sm"
                         : tab.isHoliday && ENABLE_HOLIDAY_THEME
-                          ? "bg-[#9B1C24]/8 text-[#9B1C24] border-[#9B1C24]/30 hover:bg-[#9B1C24]/15"
-                          : "bg-white text-stone-700 border-[#E8DEC8] hover:border-[#174B3D]/45 hover:text-[#174B3D]"
+                          ? "bg-[#E11D48]/8 text-[#111816] border-[#E11D48]/30 hover:bg-[#E11D48]/15"
+                          : "bg-white text-stone-700 border-[#E6ECE9] hover:border-primary/45 hover:text-primary"
                     }`}
                   >
                     {tab.isHoliday && ENABLE_HOLIDAY_THEME && (
                       <Gift
                         className={`w-3.5 h-3.5 shrink-0 ${
-                          isSelected ? "text-[#f0d59c]" : "text-[#9B1C24]"
+                          isSelected ? "text-[#F5C451]" : "text-[#111816]"
                         }`}
                       />
                     )}
                     {tab.isDuo && (
                       <Users
                         className={`w-3.5 h-3.5 shrink-0 ${
-                          isSelected ? "text-[#f0d59c]" : "text-[#174B3D]"
+                          isSelected ? "text-[#F5C451]" : "text-primary"
                         }`}
                       />
                     )}
@@ -451,8 +414,8 @@ export default function StyleSelectionSection({
                         isSelected
                           ? "bg-white/20 text-white"
                           : tab.isHoliday && ENABLE_HOLIDAY_THEME
-                            ? "bg-[#9B1C24]/15 text-[#9B1C24]"
-                            : "bg-[#FAF0E4] text-stone-600"
+                            ? "bg-[#E11D48]/15 text-[#111816]"
+                            : "bg-[#F6F8F7] text-stone-600"
                       }`}
                     >
                       {tab.count}
@@ -473,56 +436,57 @@ export default function StyleSelectionSection({
                 aria-hidden="true"
                 className="space-y-3"
               >
-                <div className="relative aspect-square w-full bg-[#EFE6D5] rounded-2xl animate-pulse" />
+                <div className="relative aspect-square w-full bg-[#F2F5F3] rounded-2xl animate-pulse" />
                 <div className="space-y-1.5 px-0.5">
-                  <div className="h-4 w-3/4 rounded-full bg-[#EFE6D5]" />
-                  <div className="h-3 w-1/2 rounded-full bg-[#EFE6D5]/70" />
-                  <div className="h-3.5 w-2/5 rounded-full bg-[#EFE6D5]/80" />
+                  <div className="h-4 w-3/4 rounded-full bg-[#F2F5F3]" />
+                  <div className="h-3 w-1/2 rounded-full bg-[#F2F5F3]/70" />
+                  <div className="h-3.5 w-2/5 rounded-full bg-[#F2F5F3]/80" />
                 </div>
               </div>
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3.5 gap-y-6 sm:gap-x-5 sm:gap-y-8">
-            {renderedItems.map((item, idx) => (
-              <GalleryPortraitCard
-                key={item.id}
-                item={item}
-                priority={idx < 4}
-                deferPaint={idx >= 4}
-                hasSessionPhoto={hasSessionPhoto}
-                sizes={sharedSizes}
-              />
-            ))}
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-7 sm:gap-x-6 sm:gap-y-8">
+            {renderedItems.map((item, idx) => {
+              const slug = resolveEngagementSlug(item.id);
+              const { likes } = getCounts(slug);
+              return (
+                <MinimalShelfPortraitCard
+                  key={item.id}
+                  item={item}
+                  priority={idx < 4}
+                  deferPaint={idx >= 4}
+                  hasSessionPhoto={hasSessionPhoto}
+                  fallbackDiscountText={fallbackDiscountText}
+                  likesCount={likes}
+                  liked={isLiked(slug)}
+                  onToggleLike={() => void toggleLike(slug)}
+                  sizes={sharedSizes}
+                />
+              );
+            })}
           </div>
         )}
 
         {/* Expansión progresiva + Enlace al Catálogo Completo */}
-        <div className="mt-8 sm:mt-10 flex flex-col items-center justify-center gap-4 text-center">
-          {hiddenRemainingCount > 0 && (
+        <div className="mt-8 sm:mt-10 flex flex-col items-center justify-center gap-3.5 text-center">
+          {hiddenRemainingCount > 0 ? (
             <button
               type="button"
               onClick={() => setShowAllInGrid(true)}
-              className="inline-flex items-center gap-2 px-7 py-2.5 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] text-white text-xs sm:text-sm font-bold shadow-sm border border-[#e6c88e]/45 transition-all cursor-pointer active:scale-95"
+              className="inline-flex items-center gap-2 px-7 py-3 rounded-full bg-[#111816] hover:bg-primary text-white text-xs sm:text-sm font-bold shadow-xs transition-all cursor-pointer active:scale-95"
             >
               <span>Ver más ({hiddenRemainingCount} estilos restantes)</span>
-              <ChevronDown className="w-4 h-4 text-[#f0d59c]" />
+              <ChevronDown className="w-4 h-4 text-[#F5C451]" />
             </button>
-          )}
-
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-3">
-            <span className="text-xs font-semibold text-stone-600">
-              Vista previa 100% gratis
-            </span>
-            <span className="hidden sm:inline text-[#c6a26c]">·</span>
+          ) : (
             <Link
               href={ctaHref}
-              className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-[#174B3D] hover:text-[#0E2F26] border-b-2 border-[#c6a26c] pb-0.5 transition-all group"
+              className="inline-flex items-center justify-center gap-2 px-7 py-3 rounded-full bg-[#111816] hover:bg-primary text-white text-xs sm:text-sm font-bold shadow-xs transition-all"
             >
               <span>{ctaLabel}</span>
-              <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1 text-[#c6a26c]" />
             </Link>
-          </div>
+          )}
         </div>
       </div>
     </section>

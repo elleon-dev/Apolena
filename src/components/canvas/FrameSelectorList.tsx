@@ -40,7 +40,7 @@ export function FrameSelectorList({
       <div className="pt-4 border-t border-cream-200 space-y-3">
         <div>
           <h4 className="font-serif text-sm font-bold text-stone-900 flex items-center gap-1.5">
-            <Palette className="w-4 h-4 text-[#c6a26c]" />
+            <Palette className="w-4 h-4 text-[#D99B26]" />
             <span>Presentación y Marco del Cuadro</span>
           </h4>
           <p className="text-[11px] text-stone-500">
@@ -74,7 +74,7 @@ export function FrameSelectorList({
                 }}
                 className={`p-3 rounded-2xl border text-left transition-all flex items-center gap-3.5 cursor-pointer group ${
                   isFrameSelected
-                    ? "border-[#174B3D] bg-[#174B3D]/5 ring-1 ring-[#174B3D]/25 shadow-xs"
+                    ? "border-primary bg-primary/5 ring-1 ring-primary/25 shadow-xs"
                     : "border-cream-200 bg-cream-50/50 hover:border-stone-300 hover:bg-white"
                 }`}
               >
@@ -93,7 +93,7 @@ export function FrameSelectorList({
                       alt={frame.name}
                       className="w-full h-full object-cover transition-transform duration-300 group-hover/thumb:scale-105"
                     />
-                    <span className="absolute bottom-1 right-1 w-5 h-5 sm:w-6 sm:h-6 rounded-lg bg-stone-900/75 text-white flex items-center justify-center shadow-xs backdrop-blur-xs group-hover/thumb:bg-[#174B3D] transition-colors">
+                    <span className="absolute bottom-1 right-1 w-5 h-5 sm:w-6 sm:h-6 rounded-lg bg-stone-900/75 text-white flex items-center justify-center shadow-xs backdrop-blur-xs group-hover/thumb:bg-primary transition-colors">
                       <ZoomIn className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                     </span>
                     {allFrameImages.length > 1 && (
@@ -119,8 +119,8 @@ export function FrameSelectorList({
                       <span
                         className={`text-[11px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap ${
                           frame.priceModifierPen === 0
-                            ? "bg-sage-50 text-[#174B3D] border-sage-200"
-                            : "bg-white text-[#174B3D] border-[#c6a26c]/40"
+                            ? "bg-sage-50 text-primary border-sage-200"
+                            : "bg-white text-primary border-[#D99B26]/40"
                         }`}
                       >
                         {frame.priceModifierPen === 0
@@ -128,7 +128,7 @@ export function FrameSelectorList({
                           : `+ S/ ${frame.priceModifierPen.toFixed(2)}`}
                       </span>
                       {isFrameSelected && (
-                        <CheckCircle2 className="w-4 h-4 text-[#174B3D] shrink-0" />
+                        <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
                       )}
                     </div>
                   </div>
@@ -145,7 +145,7 @@ export function FrameSelectorList({
                           e.stopPropagation();
                           onPreviewFrame(frame);
                         }}
-                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#174B3D] hover:text-[#c6a26c] transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-primary hover:text-[#D99B26] transition-colors cursor-pointer"
                       >
                         <ZoomIn className="w-3 h-3" />
                         <span>
@@ -179,7 +179,7 @@ export function FrameSelectorList({
         <button
           type="button"
           onClick={() => onPreviewFrame(selectedFrame)}
-          className="text-xs font-semibold text-[#174B3D] underline underline-offset-2 hover:text-[#123B30] shrink-0 cursor-pointer"
+          className="text-xs font-semibold text-primary underline underline-offset-2 hover:text-primary-600 shrink-0 cursor-pointer"
         >
           Ver detalles
         </button>
@@ -215,7 +215,7 @@ export function FrameSelectorList({
               }}
               className={`w-[calc(33.333%-7px)] group flex flex-col items-center rounded-xl p-1.5 pb-2.5 text-center transition-all cursor-pointer ${
                 isSelected
-                  ? "border-2 border-[#174B3D] bg-[#174B3D]/[0.04] shadow-2xs"
+                  ? "border-2 border-primary bg-primary/[0.04] shadow-2xs"
                   : "border border-cream-200 bg-white hover:border-stone-300"
               }`}
             >
@@ -229,20 +229,20 @@ export function FrameSelectorList({
                 ) : (
                   <span
                     className="w-full h-full flex items-center justify-center"
-                    style={{ backgroundColor: frame.colorHex || "#174B3D" }}
+                    style={{ backgroundColor: frame.colorHex || "#174634" }}
                   >
                     <Frame className="w-6 h-6 text-white/80" />
                   </span>
                 )}
 
-                <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-white/95 text-[#174B3D] text-[10px] font-extrabold shadow-xs leading-none">
+                <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-white/95 text-primary text-[10px] font-extrabold shadow-xs leading-none">
                   {isCanvas3D
                     ? "Incluido"
                     : `+S/ ${frame.priceModifierPen.toFixed(0)}`}
                 </span>
 
                 {isPopularFrame && (
-                  <span className="absolute bottom-1.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#174B3D] text-white text-[8px] font-extrabold uppercase tracking-wider whitespace-nowrap shadow-xs">
+                  <span className="absolute bottom-1.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-primary text-white text-[8px] font-extrabold uppercase tracking-wider whitespace-nowrap shadow-xs">
                     Más pedido
                   </span>
                 )}
@@ -255,7 +255,7 @@ export function FrameSelectorList({
                       e.stopPropagation();
                       onPreviewFrame(frame);
                     }}
-                    className="absolute top-1.5 left-1.5 w-6 h-6 rounded-full bg-stone-900/70 hover:bg-[#174B3D] text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-zoom-in"
+                    className="absolute top-1.5 left-1.5 w-6 h-6 rounded-full bg-stone-900/70 hover:bg-primary text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-zoom-in"
                   >
                     <ZoomIn className="w-3 h-3" />
                   </button>
@@ -264,7 +264,7 @@ export function FrameSelectorList({
 
               <p
                 className={`text-xs font-bold leading-tight mt-2 ${
-                  isSelected ? "text-[#174B3D]" : "text-stone-900"
+                  isSelected ? "text-primary" : "text-stone-900"
                 }`}
               >
                 {shortName}

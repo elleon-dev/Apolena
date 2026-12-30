@@ -119,12 +119,12 @@ export function AdminCatalogInsightsModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-5xl max-h-[90vh] bg-[#FFFBF2] border border-[#E8DEC8] rounded-3xl shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-5xl max-h-[90vh] bg-white border border-[#E6ECE9] rounded-3xl shadow-2xl flex flex-col overflow-hidden"
       >
         {/* Cabecera */}
         <div className="px-5 sm:px-7 py-4 bg-white border-b border-cream-200 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-[#174B3D] text-[#f4dcab] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-primary text-[#F5C451] flex items-center justify-center shrink-0">
               <BarChart3 className="w-5 h-5" />
             </div>
             <div>
@@ -150,7 +150,7 @@ export function AdminCatalogInsightsModal({
                   onClick={() => setRange(opt.id)}
                   className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
                     range === opt.id
-                      ? "bg-[#174B3D] text-white shadow-2xs"
+                      ? "bg-primary text-white shadow-2xs"
                       : "text-stone-600 hover:text-stone-900"
                   }`}
                 >
@@ -192,7 +192,7 @@ export function AdminCatalogInsightsModal({
 
           {isLoading && !data ? (
             <div className="py-16 flex flex-col items-center justify-center gap-3 text-stone-500">
-              <Loader2 className="w-7 h-7 animate-spin text-[#174B3D]" />
+              <Loader2 className="w-7 h-7 animate-spin text-primary" />
               <span className="text-xs font-semibold">
                 Calculando insights reales desde PostgreSQL...
               </span>
@@ -204,7 +204,7 @@ export function AdminCatalogInsightsModal({
                 <div className="bg-white rounded-2xl border border-cream-200 p-4 shadow-2xs">
                   <div className="flex items-center justify-between text-stone-500 text-[11px] font-semibold">
                     <span>Pruebas generadas</span>
-                    <Sparkles className="w-3.5 h-3.5 text-[#c6a26c]" />
+                    <Sparkles className="w-3.5 h-3.5 text-[#D99B26]" />
                   </div>
                   <p className="text-2xl font-extrabold text-stone-900 mt-1 tabular-nums">
                     {data.summary.totalTested}
@@ -217,7 +217,7 @@ export function AdminCatalogInsightsModal({
                 <div className="bg-white rounded-2xl border border-cream-200 p-4 shadow-2xs">
                   <div className="flex items-center justify-between text-stone-500 text-[11px] font-semibold">
                     <span>Órdenes válidas</span>
-                    <ShoppingBag className="w-3.5 h-3.5 text-[#174B3D]" />
+                    <ShoppingBag className="w-3.5 h-3.5 text-primary" />
                   </div>
                   <p className="text-2xl font-extrabold text-stone-900 mt-1 tabular-nums">
                     {data.summary.totalOrders}
@@ -233,7 +233,7 @@ export function AdminCatalogInsightsModal({
                     <span>Conversión prueba → orden</span>
                     <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
                   </div>
-                  <p className="text-2xl font-extrabold text-[#174B3D] mt-1 tabular-nums">
+                  <p className="text-2xl font-extrabold text-primary mt-1 tabular-nums">
                     {data.summary.overallConversionRate}%
                   </p>
                   <p className="text-[10.5px] text-stone-400 mt-0.5">
@@ -244,7 +244,7 @@ export function AdminCatalogInsightsModal({
                 <div className="bg-white rounded-2xl border border-cream-200 p-4 shadow-2xs">
                   <div className="flex items-center justify-between text-stone-500 text-[11px] font-semibold">
                     <span>Ingresos del periodo</span>
-                    <BarChart3 className="w-3.5 h-3.5 text-[#94713F]" />
+                    <BarChart3 className="w-3.5 h-3.5 text-[#B87D14]" />
                   </div>
                   <p className="text-2xl font-extrabold text-stone-900 mt-1 tabular-nums">
                     S/ {data.summary.totalRevenuePen.toFixed(2)}
@@ -335,7 +335,7 @@ export function AdminCatalogInsightsModal({
                             </div>
                             <div className="w-full h-1.5 rounded-full bg-cream-100 overflow-hidden">
                               <div
-                                className="h-full rounded-full bg-[#174B3D]"
+                                className="h-full rounded-full bg-primary"
                                 style={{ width: `${barPct}%` }}
                               />
                             </div>
@@ -354,7 +354,7 @@ export function AdminCatalogInsightsModal({
                               <span className="block text-[10px] text-stone-400">
                                 Vendidos
                               </span>
-                              <span className="font-bold text-[#174B3D]">
+                              <span className="font-bold text-primary">
                                 {style.purchasedUnits}
                               </span>
                             </div>
@@ -385,7 +385,7 @@ export function AdminCatalogInsightsModal({
                 {/* Medidas más vendidas */}
                 <div className="bg-white rounded-2xl border border-cream-200 p-4 sm:p-5 shadow-2xs space-y-3">
                   <div className="flex items-center gap-2">
-                    <Ruler className="w-4 h-4 text-[#174B3D]" />
+                    <Ruler className="w-4 h-4 text-primary" />
                     <h3 className="text-sm font-bold text-stone-900">
                       Medidas más vendidas
                     </h3>
@@ -406,7 +406,7 @@ export function AdminCatalogInsightsModal({
                           </div>
                           <div className="w-full h-1.5 rounded-full bg-cream-100 overflow-hidden">
                             <div
-                              className="h-full rounded-full bg-[#c6a26c]"
+                              className="h-full rounded-full bg-[#D99B26]"
                               style={{ width: `${Math.max(4, s.sharePct)}%` }}
                             />
                           </div>
@@ -420,7 +420,7 @@ export function AdminCatalogInsightsModal({
                 <div className="bg-white rounded-2xl border border-cream-200 p-4 sm:p-5 shadow-2xs space-y-4">
                   <div className="space-y-3">
                     <div className="flex items-center gap-2">
-                      <Frame className="w-4 h-4 text-[#174B3D]" />
+                      <Frame className="w-4 h-4 text-primary" />
                       <h3 className="text-sm font-bold text-stone-900">
                         Marcos más elegidos
                       </h3>
@@ -441,7 +441,7 @@ export function AdminCatalogInsightsModal({
                             </div>
                             <div className="w-full h-1.5 rounded-full bg-cream-100 overflow-hidden">
                               <div
-                                className="h-full rounded-full bg-[#174B3D]"
+                                className="h-full rounded-full bg-primary"
                                 style={{ width: `${Math.max(4, f.sharePct)}%` }}
                               />
                             </div>
@@ -465,7 +465,7 @@ export function AdminCatalogInsightsModal({
                             <span className="block font-bold text-stone-900 truncate">
                               {p.label}
                             </span>
-                            <span className="text-[11px] text-[#174B3D] font-bold tabular-nums">
+                            <span className="text-[11px] text-primary font-bold tabular-nums">
                               {p.units} und. ({p.sharePct}%) · S/ {p.revenuePen.toFixed(0)}
                             </span>
                           </div>

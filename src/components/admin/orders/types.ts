@@ -48,9 +48,9 @@ export interface OrderProductVisualMeta {
 export const ORDER_PRODUCT_META: Record<ProductType, OrderProductVisualMeta> = {
   cuadros_personalizados: {
     type: "cuadros_personalizados",
-    label: "Estilos Personalizados",
-    shortLabel: "Cuadros",
-    supplierProductLabel: "Cuadro Personalizado",
+    label: "Retratos Artísticos",
+    shortLabel: "Retrato Artístico",
+    supplierProductLabel: "Retrato Artístico (Lienzo 300 DPI)",
     badgeClassName:
       "bg-amber-50 text-amber-900 border-amber-200/90",
     dotClassName: "bg-terracotta-500",
@@ -61,28 +61,112 @@ export const ORDER_PRODUCT_META: Record<ProductType, OrderProductVisualMeta> = {
     shortLabel: "Fotolienzo",
     supplierProductLabel: "Fotolienzo Personalizado",
     badgeClassName:
-      "bg-[#174B3D]/10 text-[#174B3D] border-[#174B3D]/25",
-    dotClassName: "bg-[#174B3D]",
+      "bg-primary/10 text-primary border-primary/25",
+    dotClassName: "bg-primary",
   },
   retrato_lapiz: {
     type: "retrato_lapiz",
-    label: "Retrato a Lápiz",
-    shortLabel: "Lápiz",
-    supplierProductLabel: "Retrato a Lápiz (Grafito 300 DPI)",
+    label: "Retratos Artísticos",
+    shortLabel: "Retrato Artístico",
+    supplierProductLabel: "Retrato Artístico (Lienzo 300 DPI)",
     badgeClassName:
       "bg-stone-100 text-stone-800 border-stone-300",
     dotClassName: "bg-stone-700",
   },
   cuadros_duo: {
     type: "cuadros_duo",
-    label: "Cuadro Dúo (2 Mascotas)",
-    shortLabel: "Dúo",
-    supplierProductLabel: "Cuadro Dúo 2 Mascotas (Lienzo 300 DPI)",
+    label: "Retratos Artísticos",
+    shortLabel: "Retrato Artístico",
+    supplierProductLabel: "Retrato Artístico (Lienzo 300 DPI)",
     badgeClassName:
-      "bg-amber-50 text-amber-900 border-amber-300",
-    dotClassName: "bg-amber-600",
+      "bg-amber-50 text-amber-900 border-amber-200/90",
+    dotClassName: "bg-terracotta-500",
   },
 };
+
+export function isWallArtProductType(productType?: string | null): boolean {
+  const clean = String(productType || "")
+    .trim()
+    .toLowerCase()
+    .replace(/-/g, "_");
+  return (
+    !clean ||
+    clean === "cuadros_personalizados" ||
+    clean === "cuadros_duo" ||
+    clean === "retrato_lapiz" ||
+    clean === "retrato_a_lapiz" ||
+    clean === "fotolienzo"
+  );
+}
+
+export function isArtisticPortraitProductType(
+  productType?: string | null,
+): boolean {
+  const clean = String(productType || "")
+    .trim()
+    .toLowerCase()
+    .replace(/-/g, "_");
+  return (
+    !clean ||
+    clean === "cuadros_personalizados" ||
+    clean === "cuadros_duo" ||
+    clean === "retrato_lapiz" ||
+    clean === "retrato_a_lapiz"
+  );
+}
+
+/**
+ * Normaliza un product_type al grupo comercial v2 del catálogo:
+ * - Todos los retratos IA (`cuadros_personalizados`, `cuadros_duo`, `retrato_lapiz`) -> `"retratos_artisticos"`
+ * - `fotolienzo` -> `"fotolienzo"`
+ * - Cualquier producto futuro (`tazas`, `almohadas`, `polos`, `digital`, etc.) -> su propia clave limpia.
+ */
+export function getOrderProductGroupKey(productType?: string | null): string {
+  const clean = String(productType || "")
+    .trim()
+    .toLowerCase()
+    .replace(/-/g, "_");
+  if (!clean || isArtisticPortraitProductType(clean)) {
+    return "retratos_artisticos";
+  }
+  if (clean === "fotolienzo") return "fotolienzo";
+  return clean;
+}
+
+export function getOrderProductGroupLabel(groupKey: string): string {
+  if (groupKey === "retratos_artisticos") return "Retratos Artísticos";
+  if (groupKey === "fotolienzo") return "Fotolienzo";
+  if (groupKey === "mixto") return "Mixto";
+  return getOrderProductMeta(groupKey).label;
+}
+
+export function getOrderProductGroupKeys(order: OrderRecord): string[] {
+  const types = getOrderProductTypes(order);
+  return Array.from(new Set(types.map((t) => getOrderProductGroupKey(t))));
+}
+
+export function resolveOrderFulfillmentMode(
+  order: OrderRecord,
+): "wall_art" | "physical_generic" | "digital_only" {
+  const items = getAllOrderItems(order);
+  if (items.length === 0) return "wall_art";
+  const allDigital = items.every((it) => {
+    const cust = it.customizations as unknown as
+      | Record<string, unknown>
+      | undefined;
+    const pt = getItemProductType(it);
+    return (
+      cust?.fulfillment_type === "digital_only" ||
+      pt === "digital" ||
+      pt.includes("digital")
+    );
+  });
+  if (allDigital) return "digital_only";
+  const allWallArt = items.every((it) =>
+    isWallArtProductType(getItemProductType(it)),
+  );
+  return allWallArt ? "wall_art" : "physical_generic";
+}
 
 export const ORIENTATION_LABELS: Record<string, string> = {
   portrait: "Vertical",

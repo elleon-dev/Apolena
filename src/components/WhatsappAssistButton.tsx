@@ -95,7 +95,7 @@ export function WhatsappAssistButton({
         target="_blank"
         rel="noopener noreferrer"
         onClick={onAssistClick}
-        className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-emerald-50/80 hover:bg-emerald-100/70 border border-emerald-200/80 text-[#174B3D] transition-colors ${className}`}
+        className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-emerald-50/80 hover:bg-emerald-100/70 border border-emerald-200/80 text-primary transition-colors ${className}`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <span className="w-7 h-7 rounded-full bg-[#25D366] text-white flex items-center justify-center shrink-0 shadow-2xs">
@@ -132,7 +132,7 @@ export function WhatsappAssistButton({
           <WhatsappIcon className="w-5 h-5" />
         </span>
         <div className="min-w-0">
-          <p className="text-xs font-bold text-[#174B3D] leading-snug">
+          <p className="text-xs font-bold text-primary leading-snug">
             {isCheckout
               ? "¿Prefieres pedirlo por WhatsApp? Te atendemos al instante"
               : "¿Dudas sobre medida o marco? Consultar por WhatsApp"}

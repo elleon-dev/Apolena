@@ -36,17 +36,17 @@ export default function HomeFormatsShowcaseSection({
     <section
       id="otros-formatos"
       aria-labelledby="home-formats-showcase-heading"
-      className="py-12 sm:py-16 bg-gradient-to-b from-[#FAF4E8] to-[#FFFBF2] border-y border-[#E8DEC8]"
+      className="py-12 sm:py-16 bg-gradient-to-b from-[#FAF4E8] to-white border-y border-[#E6ECE9]"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         <div className="text-center max-w-2xl mx-auto space-y-2.5">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#E6D7BE] text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#174B3D] shadow-2xs">
-            <Sparkles className="w-3.5 h-3.5 text-[#c6a26c]" />
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#E6ECE9] text-[10.5px] font-bold uppercase tracking-[0.14em] text-primary shadow-2xs">
+            <Sparkles className="w-3.5 h-3.5 text-[#D99B26]" />
             <span>Apolena Studio · Colección para tu pared</span>
           </span>
           <h2
             id="home-formats-showcase-heading"
-            className="font-serif text-2xl sm:text-4xl font-bold text-[#174B3D] tracking-tight leading-tight"
+            className="font-serif text-2xl sm:text-4xl font-bold text-[#111816] tracking-tight leading-tight"
           >
             Más formas de inmortalizar a tus mascotas
           </h2>
@@ -60,11 +60,11 @@ export default function HomeFormatsShowcaseSection({
           {items.map((item) => (
             <article
               key={item.slug}
-              className="group bg-white rounded-[26px] border border-[#E8DEC8] hover:border-[#c6a26c] shadow-soft hover:shadow-[0_18px_40px_rgba(23,75,61,0.1)] transition-all duration-300 overflow-hidden flex flex-col"
+              className="group bg-white rounded-[26px] border border-[#E6ECE9] hover:border-[#D99B26] shadow-soft hover:shadow-[0_18px_40px_rgba(23,75,61,0.1)] transition-all duration-300 overflow-hidden flex flex-col"
             >
               <Link
                 href={item.href}
-                className="relative aspect-[4/3] w-full overflow-hidden bg-[#F2E9D9] block"
+                className="relative aspect-[4/3] w-full overflow-hidden bg-[#F6F8F7] block"
               >
                 <Image
                   src={item.imageSrc}
@@ -81,10 +81,10 @@ export default function HomeFormatsShowcaseSection({
                   <span
                     className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider backdrop-blur-sm shadow-xs ${
                       item.badgeTone === "new"
-                        ? "bg-[#9B1C24] text-white"
+                        ? "bg-[#E11D48] text-white"
                         : item.badgeTone === "duo"
-                          ? "bg-[#174B3D] text-[#f4dcab]"
-                          : "bg-white/92 text-[#174B3D]"
+                          ? "bg-primary text-[#F5C451]"
+                          : "bg-white/92 text-primary"
                     }`}
                   >
                     {item.badge}
@@ -98,7 +98,7 @@ export default function HomeFormatsShowcaseSection({
 
                 <div className="absolute bottom-3 left-3 right-3 flex items-end justify-between gap-2">
                   <div className="text-white">
-                    <p className="text-[10px] uppercase tracking-wider font-semibold text-[#f4dcab]">
+                    <p className="text-[10px] uppercase tracking-wider font-semibold text-[#F5C451]">
                       {item.tagline}
                     </p>
                     <h3 className="font-serif text-xl font-bold leading-tight drop-shadow-xs">
@@ -106,7 +106,7 @@ export default function HomeFormatsShowcaseSection({
                     </h3>
                   </div>
 
-                  <div className="shrink-0 text-right bg-white/95 backdrop-blur-md rounded-xl px-2.5 py-1 shadow-xs border border-[#E8DEC8]">
+                  <div className="shrink-0 text-right bg-white/95 backdrop-blur-md rounded-xl px-2.5 py-1 shadow-xs border border-[#E6ECE9]">
                     <span className="block text-[8.5px] font-bold uppercase tracking-wider text-stone-500 leading-none">
                       Desde
                     </span>
@@ -117,7 +117,7 @@ export default function HomeFormatsShowcaseSection({
                             S/ {formatPen(item.originalFromPricePen)}
                           </span>
                         )}
-                      <span className="text-xs sm:text-sm font-extrabold text-[#174B3D] tabular-nums">
+                      <span className="text-xs sm:text-sm font-extrabold text-primary tabular-nums">
                         S/ {formatPen(item.fromPricePen)}
                       </span>
                     </div>
@@ -136,7 +136,7 @@ export default function HomeFormatsShowcaseSection({
                         key={hl}
                         className="flex items-start gap-2 text-xs text-stone-700 font-medium"
                       >
-                        <Check className="w-3.5 h-3.5 text-[#174B3D] shrink-0 mt-0.5" />
+                        <Check className="w-3.5 h-3.5 text-primary shrink-0 mt-0.5" />
                         <span>{hl}</span>
                       </li>
                     ))}
@@ -145,10 +145,10 @@ export default function HomeFormatsShowcaseSection({
 
                 <Link
                   href={item.href}
-                  className="w-full py-3 px-4 rounded-full bg-[#174B3D] hover:bg-[#0E2F26] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-xs transition-all"
+                  className="w-full py-3 px-4 rounded-full bg-primary hover:bg-primary-600 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-xs transition-all"
                 >
                   <span>{item.ctaLabel}</span>
-                  <ArrowRight className="w-3.5 h-3.5 text-[#f0d59c] transition-transform group-hover:translate-x-0.5" />
+                  <ArrowRight className="w-3.5 h-3.5 text-[#F5C451] transition-transform group-hover:translate-x-0.5" />
                 </Link>
               </div>
             </article>

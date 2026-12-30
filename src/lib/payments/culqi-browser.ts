@@ -149,13 +149,13 @@ export async function openCulqiTokenCheckout(params: {
     },
     style: {
       logo: `${window.location.origin}/logo.png`,
-      bannerColor: "#174B3D",
-      buttonBackground: "#174B3D",
-      menuColor: "#174B3D",
-      linksColor: "#174B3D",
+      bannerColor: "#174634",
+      buttonBackground: "#174634",
+      menuColor: "#174634",
+      linksColor: "#174634",
       buttonText: "Pagar ahora",
       buttonTextColor: "#FFFFFF",
-      priceColor: "#174B3D",
+      priceColor: "#174634",
     },
   });
 

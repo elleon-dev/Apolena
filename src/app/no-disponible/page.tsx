@@ -69,9 +69,9 @@ function UnavailableCountryContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FFFBF2] text-[#141414] flex flex-col justify-between">
+    <div className="min-h-screen bg-white text-[#111816] flex flex-col justify-between">
       {/* Barra superior */}
-      <div className="bg-[#0e362b] text-white py-2.5 px-4 text-center border-b border-[#174B3D]/40">
+      <div className="bg-primary-600 text-white py-2.5 px-4 text-center border-b border-primary/40">
         <p className="text-[11px] sm:text-xs font-bold tracking-[0.14em] uppercase">
           Apolena · Cobertura actual: {activeCountryNames}
         </p>
@@ -79,7 +79,7 @@ function UnavailableCountryContent() {
 
       {/* Contenido principal */}
       <main className="flex-1 flex items-center justify-center px-4 py-12 sm:py-16">
-        <div className="w-full max-w-xl bg-white border border-[#E8DEC8] rounded-3xl shadow-xl p-7 sm:p-10 space-y-7 text-center">
+        <div className="w-full max-w-xl bg-white border border-[#E6ECE9] rounded-3xl shadow-xl p-7 sm:p-10 space-y-7 text-center">
           {/* Logo */}
           <div className="flex justify-center">
             <div className="relative w-44 h-12">
@@ -94,8 +94,8 @@ function UnavailableCountryContent() {
             </div>
           </div>
 
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#174B3D]/10 text-[#174B3D] text-xs font-bold">
-            <Globe className="w-3.5 h-3.5 text-[#c6a26c]" />
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-bold">
+            <Globe className="w-3.5 h-3.5 text-[#D99B26]" />
             <span>
               {detectedCode
                 ? `Detectamos tu visita desde ${getCountryNameEs(detectedCode)}`
@@ -104,14 +104,14 @@ function UnavailableCountryContent() {
           </div>
 
           <div className="space-y-3">
-            <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-[#174B3D] leading-tight">
+            <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-[#111816] leading-tight">
               Próximamente en{" "}
-              <span className="text-[#94713F]">{displayCountryName}</span>
+              <span className="text-[#B87D14]">{displayCountryName}</span>
             </h1>
             <p className="text-sm sm:text-base text-stone-600 leading-relaxed max-w-md mx-auto">
               En este momento nuestros retratos personalizados en lienzo Fine Art
               están disponibles únicamente en{" "}
-              <strong className="text-[#174B3D]">{activeCountryNames}</strong>.
+              <strong className="text-primary">{activeCountryNames}</strong>.
               Estamos expandiendo nuestros envíos internacionales muy pronto.
             </p>
           </div>
@@ -131,9 +131,9 @@ function UnavailableCountryContent() {
           ) : (
             <form
               onSubmit={handleSubmit}
-              className="space-y-3.5 text-left bg-[#FFFBF2] border border-[#E8DEC8] rounded-2xl p-5"
+              className="space-y-3.5 text-left bg-white border border-[#E6ECE9] rounded-2xl p-5"
             >
-              <p className="text-xs font-bold uppercase tracking-wider text-[#174B3D]">
+              <p className="text-xs font-bold uppercase tracking-wider text-primary">
                 Avísenme cuando lleguen a {displayCountryName}
               </p>
 
@@ -144,7 +144,7 @@ function UnavailableCountryContent() {
                     value={selectedCountry}
                     onChange={(e) => setSelectedCountry(e.target.value)}
                     aria-label="País de interés"
-                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-white border border-[#E8DEC8] text-sm text-stone-800 focus:border-[#174B3D] focus:outline-none"
+                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-white border border-[#E6ECE9] text-sm text-stone-800 focus:border-primary focus:outline-none"
                   >
                     <option value="">Selecciona tu país</option>
                     {countryOptions.map(([code, name]) => (
@@ -163,7 +163,7 @@ function UnavailableCountryContent() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="tucorreo@ejemplo.com"
-                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-white border border-[#E8DEC8] text-sm text-stone-900 focus:border-[#174B3D] focus:outline-none"
+                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-white border border-[#E6ECE9] text-sm text-stone-900 focus:border-primary focus:outline-none"
                   />
                 </div>
               </div>
@@ -175,7 +175,7 @@ function UnavailableCountryContent() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full py-3.5 px-6 rounded-full bg-[#174B3D] hover:bg-[#123B30] disabled:opacity-60 text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                className="w-full py-3.5 px-6 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-60 text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 {isSubmitting ? (
                   <>
@@ -185,7 +185,7 @@ function UnavailableCountryContent() {
                 ) : (
                   <>
                     <span>Notificarme al abrir en mi país</span>
-                    <ArrowRight className="w-4 h-4 text-[#c6a26c]" />
+                    <ArrowRight className="w-4 h-4 text-[#D99B26]" />
                   </>
                 )}
               </button>
@@ -196,7 +196,7 @@ function UnavailableCountryContent() {
             ¿Tienes una consulta especial? Escríbenos a{" "}
             <a
               href="mailto:apolenaperu@gmail.com"
-              className="font-semibold text-[#174B3D] underline underline-offset-2"
+              className="font-semibold text-primary underline underline-offset-2"
             >
               apolenaperu@gmail.com
             </a>
@@ -205,12 +205,12 @@ function UnavailableCountryContent() {
       </main>
 
       {/* Footer discreto con acceso administrativo */}
-      <footer className="py-5 px-4 text-center border-t border-[#E8DEC8] text-xs text-stone-500 flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-4">
+      <footer className="py-5 px-4 text-center border-t border-[#E6ECE9] text-xs text-stone-500 flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-4">
         <span>© {new Date().getFullYear()} Apolena · Todos los derechos reservados</span>
         <span className="hidden sm:inline text-stone-300">·</span>
         <Link
           href="/auth/login"
-          className="text-stone-500 hover:text-[#174B3D] underline underline-offset-2 transition-colors"
+          className="text-stone-500 hover:text-primary underline underline-offset-2 transition-colors"
         >
           Acceso de administradores
         </Link>
@@ -223,8 +223,8 @@ export default function CountryUnavailablePage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#FFFBF2] flex items-center justify-center">
-          <Loader2 className="w-6 h-6 animate-spin text-[#174B3D]" />
+        <div className="min-h-screen bg-white flex items-center justify-center">
+          <Loader2 className="w-6 h-6 animate-spin text-primary" />
         </div>
       }
     >

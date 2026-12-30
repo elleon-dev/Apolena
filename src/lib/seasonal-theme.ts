@@ -1,5 +1,5 @@
 /**
  * Interruptor central de campaña estacional (Navidad y Año Nuevo).
- * Cambia a `false` en enero para retirar todos los acentos festivos de una sola vez.
+ * Desactivado para mantener el Design System moderno y claro de Apolena.
  */
-export const ENABLE_HOLIDAY_THEME = true;
+export const ENABLE_HOLIDAY_THEME = false;
