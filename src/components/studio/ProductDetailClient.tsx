@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -34,10 +34,243 @@ import {
   setActiveCreationId,
   upsertSavedCreation,
 } from "@/lib/studio-drafts";
+import { useInfiniteHorizontalTrack } from "@/lib/useInfiniteHorizontalTrack";
 import {
   PortraitGenerationError,
   startAndTrackPortraitGeneration,
 } from "@/lib/portrait-generation-client";
+
+const RELATED_AUTOPLAY_MS = 4200;
+
+function RelatedDesignsCarousel({
+  items,
+  hasSessionPhoto,
+  discountBadgeText,
+  getCounts,
+  isLiked,
+  onToggleLike,
+}: {
+  items: HomeUnifiedCatalogItem[];
+  hasSessionPhoto: boolean;
+  discountBadgeText?: string | null;
+  getCounts: (slug: string) => { likes: number };
+  isLiked: (slug: string) => boolean;
+  onToggleLike: (slug: string) => void;
+}) {
+  const visibleItems = items.slice(0, 10);
+  const itemCount = visibleItems.length;
+  const {
+    trackRef,
+    shouldLoop,
+    copies,
+    handleInfiniteScroll,
+    scrollByDirection,
+  } = useInfiniteHorizontalTrack({
+    itemCount,
+    resetKey: visibleItems.map((i) => i.id).join("|"),
+  });
+
+  const cardRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const isPausedRef = useRef(false);
+  const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+    };
+  }, []);
+
+  const pauseTemporarily = useCallback((ms = 6000) => {
+    isPausedRef.current = true;
+    if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+    resumeTimerRef.current = setTimeout(() => {
+      isPausedRef.current = false;
+    }, ms);
+  }, []);
+
+  useEffect(() => {
+    if (!shouldLoop) return;
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+
+    const interval = window.setInterval(() => {
+      if (isPausedRef.current || document.hidden) return;
+      const isMobile = window.innerWidth < 640;
+      scrollByDirection(1, isMobile ? 0.72 : 0.45, isMobile ? 220 : 260);
+    }, RELATED_AUTOPLAY_MS);
+
+    return () => window.clearInterval(interval);
+  }, [shouldLoop, scrollByDirection]);
+
+  const handleTrackScroll = () => {
+    handleInfiniteScroll();
+    const el = trackRef.current;
+    if (!el || itemCount === 0) return;
+
+    const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
+    const focusPoint = el.scrollLeft + el.clientWidth * (isMobile ? 0.5 : 0.25);
+    let closestIdx = 0;
+    let minDistance = Number.POSITIVE_INFINITY;
+
+    cardRefs.current.forEach((card, flatIdx) => {
+      if (!card) return;
+      const cardCenter = card.offsetLeft + card.offsetWidth / 2;
+      const dist = Math.abs(focusPoint - cardCenter);
+      if (dist < minDistance) {
+        minDistance = dist;
+        closestIdx = flatIdx;
+      }
+    });
+
+    setActiveIndex(closestIdx % itemCount);
+  };
+
+  const scrollToItem = (idx: number) => {
+    pauseTemporarily();
+    setActiveIndex(idx);
+    const targetFlatIdx = shouldLoop ? itemCount + idx : idx;
+    const card = cardRefs.current[targetFlatIdx];
+    if (card) {
+      const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
+      card.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+        inline: isMobile ? "center" : "start",
+      });
+    }
+  };
+
+  const handleArrowClick = (direction: -1 | 1) => {
+    pauseTemporarily();
+    scrollByDirection(direction, 0.7, 260);
+  };
+
+  if (itemCount === 0) return null;
+
+  return (
+    <section
+      aria-label="También te puede gustar"
+      className="w-full bg-[#F6F8F7] border-t border-[#E6ECE9] py-12 sm:py-16 overflow-hidden"
+      onMouseEnter={() => {
+        isPausedRef.current = true;
+      }}
+      onMouseLeave={() => {
+        isPausedRef.current = false;
+      }}
+    >
+      <div className="max-w-[1160px] mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-5 sm:mb-7">
+          <div className="space-y-1">
+            <h2 className="font-serif italic text-2xl sm:text-[32px] font-bold text-[#111816] text-left leading-tight">
+              También te puede gustar
+            </h2>
+            <span className="block text-[11px] font-bold uppercase tracking-[0.08em] text-stone-500">
+              Los más vendidos
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+            <Link
+              href="/productos"
+              className="text-xs font-semibold text-[#111816] hover:text-primary underline underline-offset-2"
+            >
+              Ver todo
+            </Link>
+
+            {shouldLoop && (
+              <div className="hidden sm:flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleArrowClick(-1)}
+                  aria-label="Ver diseños anteriores"
+                  className="w-9 h-9 rounded-full bg-white border border-[#D8E2DD] text-[#111816] hover:bg-[#111816] hover:text-white hover:border-[#111816] flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleArrowClick(1)}
+                  aria-label="Ver siguientes diseños"
+                  className="w-9 h-9 rounded-full bg-white border border-[#D8E2DD] text-[#111816] hover:bg-[#111816] hover:text-white hover:border-[#111816] flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="relative">
+          <div
+            ref={trackRef}
+            onScroll={handleTrackScroll}
+            onTouchStart={() => pauseTemporarily(6500)}
+            onPointerDown={() => pauseTemporarily(6500)}
+            className="flex items-stretch gap-3.5 sm:gap-5 overflow-x-auto snap-x snap-mandatory sm:snap-proximity no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-2 touch-pan-x"
+          >
+            {copies.flatMap((copyIdx) =>
+              visibleItems.map((item, idx) => {
+                const flatIdx = copyIdx * itemCount + idx;
+                const slug = resolveEngagementSlug(item.id);
+                return (
+                  <div
+                    key={`${copyIdx}-${item.id}`}
+                    ref={(el) => {
+                      cardRefs.current[flatIdx] = el;
+                    }}
+                    className="flex-none snap-center sm:snap-start w-[66vw] max-w-[248px] sm:w-[232px] sm:max-w-none lg:w-[258px]"
+                  >
+                    <MinimalShelfPortraitCard
+                      item={item}
+                      priority={false}
+                      deferPaint={false}
+                      hasSessionPhoto={hasSessionPhoto}
+                      fallbackDiscountText={discountBadgeText}
+                      likesCount={getCounts(slug).likes}
+                      liked={isLiked(slug)}
+                      onToggleLike={() => onToggleLike(slug)}
+                    />
+                  </div>
+                );
+              }),
+            )}
+          </div>
+        </div>
+
+        {/* Indicadores táctiles en móvil */}
+        {shouldLoop && (
+          <div
+            className="flex sm:hidden items-center justify-center gap-1.5 mt-4"
+            aria-label="Indicadores de diseños recomendados"
+          >
+            {visibleItems.map((item, idx) => {
+              const isCurrent = idx === activeIndex;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => scrollToItem(idx)}
+                  aria-label={`Ir al diseño ${idx + 1}`}
+                  aria-current={isCurrent ? "true" : undefined}
+                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                    isCurrent
+                      ? "w-6 bg-primary"
+                      : "w-1.5 bg-[#D3DDD8] hover:bg-[#9FB0A8]"
+                  }`}
+                />
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
 
 export interface ProductDetailData {
   id: string;
@@ -429,47 +662,17 @@ export function ProductDetailClient({
       />
 
       {/* ================================================================= */}
-      {/* 7. TAMBIÉN TE PUEDE GUSTAR                                        */}
+      {/* 7. TAMBIÉN TE PUEDE GUSTAR (CARRUSEL INFINITO HASTA 10 DISEÑOS)   */}
       {/* ================================================================= */}
       {relatedItems.length > 0 && (
-        <section className="w-full bg-[#F6F8F7] border-t border-[#E6ECE9] py-14 sm:py-16">
-          <div className="max-w-[1160px] mx-auto px-4 sm:px-6 lg:px-8">
-            <h2 className="font-serif italic text-2xl sm:text-[32px] font-bold text-[#111816] text-center">
-              También te puede gustar
-            </h2>
-
-            <div className="mt-7 mb-4 flex items-center justify-between gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-stone-500">
-                Los más vendidos
-              </span>
-              <Link
-                href="/productos"
-                className="text-xs font-semibold text-[#111816] hover:text-primary underline underline-offset-2"
-              >
-                Ver todo
-              </Link>
-            </div>
-
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-              {relatedItems.slice(0, 4).map((item) => {
-                const slug = resolveEngagementSlug(item.id);
-                return (
-                  <MinimalShelfPortraitCard
-                    key={item.id}
-                    item={item}
-                    priority={false}
-                    deferPaint={false}
-                    hasSessionPhoto={photos.length > 0}
-                    fallbackDiscountText={discountBadgeText}
-                    likesCount={getCounts(slug).likes}
-                    liked={isLiked(slug)}
-                    onToggleLike={() => void toggleLike(slug)}
-                  />
-                );
-              })}
-            </div>
-          </div>
-        </section>
+        <RelatedDesignsCarousel
+          items={relatedItems}
+          hasSessionPhoto={photos.length > 0}
+          discountBadgeText={discountBadgeText}
+          getCounts={getCounts}
+          isLiked={isLiked}
+          onToggleLike={(slug) => void toggleLike(slug)}
+        />
       )}
 
       <Footer />

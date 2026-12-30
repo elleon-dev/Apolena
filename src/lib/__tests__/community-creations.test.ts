@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isSafePublicCreationUrl,
+  MAX_COMMUNITY_CREATIONS_TO_DISPLAY,
   MIN_COMMUNITY_CREATIONS_TO_DISPLAY,
   sanitizeCommunityCreations,
 } from "@/lib/community-creations";
@@ -65,5 +66,23 @@ describe("community-creations helper", () => {
     });
     expect(sanitized).toHaveLength(4);
     expect(sanitized.map((i) => i.id)).toEqual(["1", "4", "5", "6"]);
+  });
+
+  it("caps returned user creations at the 10 most recent items", () => {
+    expect(MAX_COMMUNITY_CREATIONS_TO_DISPLAY).toBe(10);
+
+    const fourteenRecent = Array.from({ length: 14 }, (_, idx) => ({
+      id: `recent-${idx + 1}`,
+      imageUrl: `https://cdn.example.com/previews/pet-${idx + 1}.jpg`,
+      createdAt: new Date(Date.UTC(2026, 11, 30, 12, 0, 14 - idx)),
+    }));
+
+    const sanitized = sanitizeCommunityCreations(fourteenRecent, {
+      label: "Papá Noel",
+      limit: 20,
+    });
+    expect(sanitized).toHaveLength(10);
+    expect(sanitized[0].id).toBe("recent-1");
+    expect(sanitized[9].id).toBe("recent-10");
   });
 });

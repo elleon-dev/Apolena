@@ -4,7 +4,7 @@ import React from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
-import { BookOpen, Instagram } from "lucide-react";
+import { Instagram } from "lucide-react";
 
 const FooterNewsletterForm = dynamic(
   () => import("@/components/FooterNewsletterForm"),
@@ -15,8 +15,8 @@ const FooterNewsletterForm = dynamic(
         aria-hidden="true"
         className="flex flex-col sm:flex-row gap-2.5 opacity-60"
       >
-        <div className="w-full h-11 rounded-full bg-white/5 border border-white/20" />
-        <div className="h-11 w-32 rounded-full bg-[#D99B26]/70 shrink-0" />
+        <div className="w-full h-11 rounded-full bg-white/[0.06] border border-white/15" />
+        <div className="h-11 w-32 rounded-full bg-white/80 shrink-0" />
       </div>
     ),
   },
@@ -54,15 +54,15 @@ export function Footer() {
   const currentYear = new Date().getFullYear();
 
   return (
-    <footer className="cv-auto w-full bg-primary-600 text-white pt-12 sm:pt-16 pb-8 sm:pb-10">
+    <footer className="cv-auto w-full bg-[#0E1110] text-white pt-12 sm:pt-16 pb-[max(2rem,env(safe-area-inset-bottom))] sm:pb-10">
       <div className="max-w-7xl mx-auto px-4 sm:px-8 space-y-8 sm:space-y-10">
-        {/* Fila 1: Suscripción limpia estilo Frame & Tail */}
+        {/* Fila 1: Newsletter */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center">
           <div className="lg:col-span-5 space-y-2">
-            <h2 className="font-serif text-2xl sm:text-3xl font-bold text-white tracking-tight leading-tight">
+            <h2 className="font-serif italic text-2xl sm:text-3xl font-bold text-white tracking-tight leading-tight">
               Únete al club Apolena
             </h2>
-            <p className="text-xs sm:text-sm text-white/75 leading-relaxed max-w-md">
+            <p className="text-xs sm:text-sm text-white/65 leading-relaxed max-w-md">
               Entérate antes que nadie de nuevos diseños, descuentos especiales e
               ideas de regalo para quienes aman a sus mascotas.
             </p>
@@ -73,9 +73,10 @@ export function Footer() {
           </div>
         </div>
 
-        {/* Fila 2: Marca + Redes circulares + Enlaces esenciales inline */}
-        <div className="border-t border-white/15 pt-8 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-4">
+        {/* Fila 2: Marca + Redes + Columnas limpias de enlaces */}
+        <div className="border-t border-white/10 pt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
+          {/* Marca y redes */}
+          <div className="lg:col-span-4 flex flex-row lg:flex-col items-center lg:items-start justify-between lg:justify-start gap-4">
             <Link href="/" className="inline-block">
               <div className="relative w-24 h-12 sm:w-28 sm:h-14">
                 <Image
@@ -95,7 +96,7 @@ export function Footer() {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="Instagram @apolenastudio"
-                className="w-9 h-9 rounded-full border border-white/30 hover:border-[#F5C451] hover:text-[#F5C451] text-white/90 inline-flex items-center justify-center transition-colors"
+                className="w-9 h-9 rounded-full border border-white/20 hover:border-white hover:bg-white/10 text-white/85 hover:text-white inline-flex items-center justify-center transition-colors"
               >
                 <Instagram className="w-4 h-4" />
               </a>
@@ -105,7 +106,7 @@ export function Footer() {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="Facebook Apolena"
-                className="w-9 h-9 rounded-full border border-white/30 hover:border-[#F5C451] hover:text-[#F5C451] text-white/90 inline-flex items-center justify-center transition-colors"
+                className="w-9 h-9 rounded-full border border-white/20 hover:border-white hover:bg-white/10 text-white/85 hover:text-white inline-flex items-center justify-center transition-colors"
               >
                 <FacebookIcon className="w-4 h-4" />
               </a>
@@ -115,53 +116,138 @@ export function Footer() {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="TikTok @apolenastudio"
-                className="w-9 h-9 rounded-full border border-white/30 hover:border-[#F5C451] hover:text-[#F5C451] text-white/90 inline-flex items-center justify-center transition-colors"
+                className="w-9 h-9 rounded-full border border-white/20 hover:border-white hover:bg-white/10 text-white/85 hover:text-white inline-flex items-center justify-center transition-colors"
               >
                 <TikTokIcon className="w-4 h-4" />
               </a>
             </div>
           </div>
 
+          {/* Enlaces organizados */}
           <nav
-            aria-label="Enlaces legales y de soporte"
-            className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-white/80"
+            aria-label="Navegación del pie de página"
+            className="lg:col-span-8 grid grid-cols-2 sm:grid-cols-3 gap-6 sm:gap-8"
           >
-            <Link
-              href="/privacidad"
-              className="hover:text-[#F5C451] transition-colors"
-            >
-              Privacidad
-            </Link>
-            <Link
-              href="/terminos"
-              className="hover:text-[#F5C451] transition-colors"
-            >
-              Términos
-            </Link>
-            <Link
-              href="/contacto"
-              className="hover:text-[#F5C451] transition-colors"
-            >
-              Contacto
-            </Link>
-            <Link
-              href="/track"
-              className="hover:text-[#F5C451] transition-colors"
-            >
-              Rastrear pedido
-            </Link>
-            <Link
-              href="/libro-de-reclamaciones"
-              className="inline-flex items-center gap-1.5 text-[#F5C451] hover:text-white font-semibold transition-colors"
-            >
-              <BookOpen className="w-3.5 h-3.5 shrink-0" />
-              <span>Libro de Reclamaciones</span>
-            </Link>
+            {/* Tienda */}
+            <div className="space-y-3">
+              <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45">
+                Tienda
+              </h3>
+              <ul className="space-y-2 text-xs sm:text-[13px] text-white/80">
+                <li>
+                  <Link
+                    href="/productos/mas-vendidos"
+                    className="hover:text-white transition-colors"
+                  >
+                    Los más vendidos
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/productos"
+                    className="hover:text-white transition-colors"
+                  >
+                    Catálogo
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/productos/fotolienzo"
+                    className="hover:text-white transition-colors"
+                  >
+                    Fotolienzo
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            {/* Apolena y Soporte */}
+            <div className="space-y-3">
+              <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45">
+                Apolena
+              </h3>
+              <ul className="space-y-2 text-xs sm:text-[13px] text-white/80">
+                <li>
+                  <Link
+                    href="/quienes-somos"
+                    className="hover:text-white transition-colors"
+                  >
+                    Quiénes somos
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/track"
+                    className="hover:text-white transition-colors"
+                  >
+                    Rastrear pedido
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/orders"
+                    className="hover:text-white transition-colors"
+                  >
+                    Mis pedidos
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/contacto"
+                    className="hover:text-white transition-colors"
+                  >
+                    Contacto
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            {/* Legal + Libro de Reclamaciones */}
+            <div className="col-span-2 sm:col-span-1 space-y-3">
+              <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45">
+                Legal
+              </h3>
+              <ul className="space-y-2 text-xs sm:text-[13px] text-white/80">
+                <li>
+                  <Link
+                    href="/privacidad"
+                    className="hover:text-white transition-colors"
+                  >
+                    Política de privacidad
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/terminos"
+                    className="hover:text-white transition-colors"
+                  >
+                    Términos y condiciones
+                  </Link>
+                </li>
+              </ul>
+
+              <div className="pt-1">
+                <Link
+                  href="/libro-de-reclamaciones"
+                  aria-label="Libro de Reclamaciones"
+                  className="inline-flex items-center rounded-lg bg-white px-2 py-1 hover:opacity-90 transition-opacity shadow-xs"
+                >
+                  <Image
+                    src="/images/libro-reclamaciones.webp"
+                    alt="Libro de Reclamaciones"
+                    width={78}
+                    height={45}
+                    loading="lazy"
+                    className="h-7 w-auto object-contain"
+                  />
+                </Link>
+              </div>
+            </div>
           </nav>
         </div>
 
-        {/* Fila 3: Copyright e Información Fiscal Legal */}
-        <div className="border-t border-white/10 pt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] sm:text-xs text-white/60">
+        {/* Fila 3: Copyright e información fiscal */}
+        <div className="border-t border-white/10 pt-5 pr-14 sm:pr-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] sm:text-xs text-white/50">
           <p>
             © {currentYear} Apolena · RUC: 10487276958 · Jirón Vigil 265,
             Barranco, Lima, Perú

@@ -22,6 +22,7 @@ import ClaimRegisteredConsumerEmail from "@/emails/ClaimRegisteredConsumerEmail"
 import ClaimRegisteredAdminEmail from "@/emails/ClaimRegisteredAdminEmail";
 import ContactInquiryEmail from "@/emails/ContactInquiryEmail";
 import AbandonedPortraitRecoveryEmail from "@/emails/AbandonedPortraitRecoveryEmail";
+import { resolvePublicEmailAssetOrigin } from "@/emails/EmailLayout";
 
 export interface EmailAttachmentPayload {
   filename: string;
@@ -407,10 +408,11 @@ export async function renderEmailHtml(
     case "country_launch_notification": {
       const countryName = String(data.country_name || "tu país");
       const targetUrl = String(data.app_url || appUrl).replace(/\/$/, "");
+      const logoAssetOrigin = resolvePublicEmailAssetOrigin(targetUrl);
       return `
         <div style="background:#F6F8F7;padding:28px 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
           <div style="max-width:580px;margin:0 auto;background:#FFFFFF;padding:34px 28px;border-radius:20px;color:#111816;border:1px solid #E6ECE9;text-align:center;">
-            <img src="${targetUrl}/logos/square-primary.png" alt="Apolena" width="60" height="60" style="display:block;margin:0 auto 14px;" />
+            <img src="${logoAssetOrigin}/logos/square-primary.png" alt="Apolena" width="64" height="64" style="display:block;margin:0 auto 14px;" />
             <p style="display:inline-block;padding:4px 12px;border-radius:999px;background:#EEF5F2;border:1px solid #D5E6DF;font-size:10.5px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#174634;margin:0 0 12px;">
               Apolena · Nuevo destino
             </p>

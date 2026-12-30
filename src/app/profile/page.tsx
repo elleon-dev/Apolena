@@ -3,8 +3,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
+import { FormFieldError, FormInput } from "@/components/ui/FormFields";
 import {
   Camera,
   CheckCircle2,
@@ -18,7 +22,7 @@ import {
   Trash2,
   Lock,
   PackageCheck,
-  Sparkles,
+  Store,
   X,
 } from "lucide-react";
 import {
@@ -41,6 +45,33 @@ interface UserProfileData {
   created_at: string;
 }
 
+const profileSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "Ingresa tu nombre completo (mínimo 2 caracteres).")
+    .max(120, "El nombre es demasiado largo."),
+  phone: z.string().trim().max(30, "Ingresa un teléfono válido."),
+  department: z.string().trim().max(80, "Departamento demasiado largo."),
+  province: z.string().trim().max(80, "Provincia demasiado larga."),
+  district: z.string().trim().max(80, "Distrito demasiado largo."),
+  address: z.string().trim().max(240, "Dirección demasiado larga."),
+});
+
+type ProfileFormValues = z.infer<typeof profileSchema>;
+
+const deleteAccountSchema = z.object({
+  confirmation: z
+    .string()
+    .trim()
+    .refine(
+      (val) => val.toUpperCase() === "ELIMINAR",
+      'Escribe "ELIMINAR" para confirmar la baja definitiva.',
+    ),
+});
+
+type DeleteAccountFormValues = z.infer<typeof deleteAccountSchema>;
+
 function getInitials(name?: string | null, email?: string | null): string {
   const source = (name || email || "U").trim();
   const parts = source.split(/\s+/).filter(Boolean);
@@ -58,30 +89,52 @@ export default function ProfilePage() {
   const [profile, setProfile] = useState<UserProfileData | null>(null);
   const [stats, setStats] = useState({ ordersCount: 0, jobsCount: 0 });
 
-  // Form state
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [department, setDepartment] = useState("");
-  const [province, setProvince] = useState("");
-  const [district, setDistrict] = useState("");
-  const [address, setAddress] = useState("");
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [pendingAvatarDataUrl, setPendingAvatarDataUrl] = useState<
     string | null
   >(null);
   const [removeAvatar, setRemoveAvatar] = useState(false);
 
-  const [isSaving, setIsSaving] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
   } | null>(null);
 
-  // Self-deletion modal state
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [deleteConfirmText, setDeleteConfirmText] = useState("");
-  const [isDeleting, setIsDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteServerError, setDeleteServerError] = useState<string | null>(
+    null,
+  );
+
+  const profileForm = useForm<ProfileFormValues>({
+    resolver: zodResolver(profileSchema),
+    defaultValues: {
+      name: "",
+      phone: "",
+      department: "",
+      province: "",
+      district: "",
+      address: "",
+    },
+  });
+
+  const deleteForm = useForm<DeleteAccountFormValues>({
+    resolver: zodResolver(deleteAccountSchema),
+    defaultValues: { confirmation: "" },
+  });
+
+  const watchedName = profileForm.watch("name");
+  const watchedDeleteConfirm = deleteForm.watch("confirmation") || "";
+
+  useEffect(() => {
+    if (!showDeleteModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !deleteForm.formState.isSubmitting) {
+        setShowDeleteModal(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showDeleteModal, deleteForm.formState.isSubmitting]);
 
   useEffect(() => {
     let active = true;
@@ -99,12 +152,14 @@ export default function ProfilePage() {
         const p: UserProfileData = data.profile;
         setProfile(p);
         setStats(data.stats || { ordersCount: 0, jobsCount: 0 });
-        setName(p.name || "");
-        setPhone(p.phone || "");
-        setDepartment(p.department || "");
-        setProvince(p.province || "");
-        setDistrict(p.district || "");
-        setAddress(p.address || "");
+        profileForm.reset({
+          name: p.name || "",
+          phone: p.phone || "",
+          department: p.department || "",
+          province: p.province || "",
+          district: p.district || "",
+          address: p.address || "",
+        });
         setAvatarPreview(p.avatar_url || null);
       })
       .catch((err) => {
@@ -121,7 +176,7 @@ export default function ProfilePage() {
     return () => {
       active = false;
     };
-  }, [router]);
+  }, [router, profileForm]);
 
   const handleAvatarFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -147,7 +202,6 @@ export default function ProfilePage() {
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
 
-        // Recorte cuadrado centrado para avatar limpio
         const minSide = Math.min(img.width, img.height);
         const sx = (img.width - minSide) / 2;
         const sy = (img.height - minSide) / 2;
@@ -164,30 +218,19 @@ export default function ProfilePage() {
     reader.readAsDataURL(file);
   };
 
-  const handleSaveProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveProfile = async (values: ProfileFormValues) => {
     setFeedback(null);
-
-    if (name.trim().length < 2) {
-      setFeedback({
-        type: "error",
-        text: "Ingresa tu nombre completo (mínimo 2 caracteres).",
-      });
-      return;
-    }
-
-    setIsSaving(true);
     try {
       const res = await fetch("/api/account", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: name.trim(),
-          phone: phone.trim(),
-          department: department.trim(),
-          province: province.trim(),
-          district: district.trim(),
-          address: address.trim(),
+          name: values.name.trim(),
+          phone: values.phone.trim(),
+          department: values.department.trim(),
+          province: values.province.trim(),
+          district: values.district.trim(),
+          address: values.address.trim(),
           ...(pendingAvatarDataUrl
             ? { avatarDataUrl: pendingAvatarDataUrl }
             : {}),
@@ -217,32 +260,23 @@ export default function ProfilePage() {
 
       setFeedback({
         type: "success",
-        text: "Tu perfil y datos fueron actualizados correctamente.",
+        text: "Tu perfil fue actualizado correctamente.",
       });
     } catch {
       setFeedback({
         type: "error",
         text: "Error de conexión al guardar tu perfil.",
       });
-    } finally {
-      setIsSaving(false);
     }
   };
 
   const handleDeleteOwnAccount = async () => {
-    if (deleteConfirmText.trim().toUpperCase() !== "ELIMINAR") {
-      setDeleteError('Escribe "ELIMINAR" para confirmar la baja definitiva.');
-      return;
-    }
-
-    setDeleteError(null);
-    setIsDeleting(true);
+    setDeleteServerError(null);
     try {
       const res = await fetch("/api/account", { method: "DELETE" });
       const data = await res.json();
       if (!res.ok) {
-        setDeleteError(data?.error || "No se pudo eliminar tu cuenta.");
-        setIsDeleting(false);
+        setDeleteServerError(data?.error || "No se pudo eliminar tu cuenta.");
         return;
       }
 
@@ -257,90 +291,95 @@ export default function ProfilePage() {
 
       window.location.href = "/";
     } catch {
-      setDeleteError("Error de conexión al procesar la baja.");
-      setIsDeleting(false);
+      setDeleteServerError("Error de conexión al procesar la baja.");
     }
   };
 
   const isSuperAdmin = profile?.role === "super_admin";
+  const inputSurfaceClass =
+    "!bg-white !border-[#E6ECE9] focus:!border-primary !py-2.5";
 
   return (
-    <div className="min-h-screen flex flex-col bg-white text-[#111816]">
+    <div className="min-h-screen flex flex-col bg-[#F6F8F7] text-[#111816]">
       <Header />
 
-      <main className="flex-1 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 w-full space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 border-b border-[#E6ECE9]">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-[#B87D14]">
-              Cuenta Apolena
+      <main className="flex-1 max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 w-full space-y-6">
+        {/* Cabecera editorial limpia */}
+        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[#E6ECE9]">
+          <div className="space-y-1">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">
+              Mi cuenta
             </p>
-            <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#111816] mt-1">
+            <h1 className="font-serif text-3xl sm:text-4xl font-bold tracking-tight text-[#111816]">
               Mi Perfil
             </h1>
           </div>
-          <div className="flex items-center gap-2">
+
+          <div className="flex flex-wrap items-center gap-2">
             <Link
               href="/orders"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white border border-[#E6ECE9] hover:border-primary text-xs font-bold text-primary transition-colors"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white hover:border-primary/40 border border-[#E6ECE9] text-xs font-semibold text-[#111816] transition-colors"
             >
-              <PackageCheck className="w-3.5 h-3.5 text-[#D99B26]" />
-              <span>Mis Órdenes ({stats.ordersCount})</span>
+              <PackageCheck className="w-3.5 h-3.5 text-primary" />
+              <span>Mis pedidos ({stats.ordersCount})</span>
             </Link>
             <Link
               href="/productos"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-primary hover:bg-primary-600 text-xs font-bold text-white transition-colors"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-primary hover:bg-primary-600 text-xs font-semibold text-white transition-colors"
             >
-              <Sparkles className="w-3.5 h-3.5 text-[#D99B26]" />
-              <span>Estudio</span>
+              <Store className="w-3.5 h-3.5" />
+              <span>Catálogo</span>
             </Link>
           </div>
-        </div>
+        </header>
 
         {loading ? (
-          <div className="py-20 flex flex-col items-center justify-center gap-3 text-stone-500">
-            <Loader2 className="w-7 h-7 animate-spin text-primary" />
-            <span className="text-sm font-medium">Cargando tu perfil...</span>
+          <div className="bg-white border border-[#E6ECE9] rounded-3xl py-16 flex flex-col items-center justify-center gap-3 text-[#52605B] shadow-xs">
+            <Loader2 className="w-6 h-6 animate-spin text-primary" />
+            <span className="text-xs sm:text-sm">Cargando tu perfil...</span>
           </div>
         ) : !profile ? (
-          <div className="p-8 rounded-3xl bg-white border border-[#E6ECE9] text-center space-y-3">
-            <p className="text-sm text-stone-600">
+          <div className="p-8 rounded-3xl bg-white border border-[#E6ECE9] text-center space-y-3 shadow-xs">
+            <p className="text-sm text-[#52605B]">
               No pudimos cargar tu perfil. Intenta iniciar sesión nuevamente.
             </p>
             <Link
               href="/auth/login?callbackUrl=/profile"
-              className="inline-flex px-5 py-2.5 rounded-full bg-primary text-white text-xs font-bold"
+              className="inline-flex px-5 py-2.5 rounded-full bg-primary hover:bg-primary-600 text-white text-xs font-semibold transition-colors"
             >
-              Ir a Iniciar Sesión
+              Iniciar sesión
             </Link>
           </div>
         ) : (
-          <div className="space-y-6">
+          <div className="space-y-5">
             {feedback && (
               <div
+                role="status"
                 className={`p-4 rounded-2xl border text-xs sm:text-sm font-medium flex items-center gap-2.5 ${
                   feedback.type === "success"
-                    ? "bg-emerald-50 border-emerald-200 text-emerald-900"
-                    : "bg-red-50 border-red-200 text-red-900"
+                    ? "bg-[#EBF2EE] border-primary/20 text-primary"
+                    : "bg-red-50 border-red-200 text-red-800"
                 }`}
               >
                 {feedback.type === "success" ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
                 ) : (
-                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                  <AlertCircle className="w-4 h-4 shrink-0" />
                 )}
                 <span>{feedback.text}</span>
               </div>
             )}
 
-            {/* TARJETA PRINCIPAL DE PERFIL Y FORMULARIO */}
+            {/* Tarjeta principal de perfil */}
             <form
-              onSubmit={handleSaveProfile}
-              className="bg-white border border-[#E6ECE9] rounded-3xl p-6 sm:p-8 shadow-soft space-y-7"
+              onSubmit={profileForm.handleSubmit(handleSaveProfile)}
+              noValidate
+              className="bg-white border border-[#E6ECE9] rounded-3xl p-6 sm:p-8 shadow-xs space-y-7"
             >
-              {/* Sección Foto de Perfil */}
-              <div className="flex flex-col sm:flex-row items-center gap-5 pb-6 border-b border-[#E6ECE9]/80">
+              {/* Avatar */}
+              <div className="flex flex-col sm:flex-row items-center gap-5 pb-6 border-b border-[#E6ECE9]">
                 <div className="relative">
-                  <div className="w-24 h-24 rounded-full overflow-hidden border-4 border-[#D99B26]/70 bg-primary text-white flex items-center justify-center font-serif text-2xl font-bold shadow-md">
+                  <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full overflow-hidden ring-2 ring-[#E6ECE9] bg-[#111816] text-white flex items-center justify-center font-serif text-2xl font-bold">
                     {avatarPreview ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
@@ -350,16 +389,18 @@ export default function ProfilePage() {
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <span>{getInitials(name || profile.name, profile.email)}</span>
+                      <span>
+                        {getInitials(watchedName || profile.name, profile.email)}
+                      </span>
                     )}
                   </div>
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
                     aria-label="Cambiar foto de perfil"
-                    className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-primary hover:bg-primary-600 text-white border-2 border-white flex items-center justify-center shadow-md cursor-pointer transition-colors"
+                    className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-primary hover:bg-primary-600 text-white border-2 border-white flex items-center justify-center shadow-xs cursor-pointer transition-colors"
                   >
-                    <Camera className="w-4 h-4 text-[#D99B26]" />
+                    <Camera className="w-3.5 h-3.5" />
                   </button>
                   <input
                     ref={fileInputRef}
@@ -372,10 +413,10 @@ export default function ProfilePage() {
 
                 <div className="text-center sm:text-left space-y-1 flex-1 min-w-0">
                   <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                    <h2 className="font-serif text-xl font-bold text-stone-900 truncate">
+                    <h2 className="font-serif text-xl font-bold text-[#111816] truncate">
                       {profile.name || profile.email.split("@")[0]}
                     </h2>
-                    <span className="px-2.5 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-bold uppercase tracking-wider">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#F6F8F7] border border-[#E6ECE9] text-primary text-[10px] font-semibold uppercase tracking-wider">
                       {profile.role === "super_admin"
                         ? "Super Admin"
                         : profile.role === "admin"
@@ -383,12 +424,12 @@ export default function ProfilePage() {
                           : "Cliente"}
                     </span>
                   </div>
-                  <p className="text-xs text-stone-500">{profile.email}</p>
+                  <p className="text-xs text-[#52605B]">{profile.email}</p>
                   <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-2">
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="px-3.5 py-1.5 rounded-full bg-white hover:bg-[#F5EBD6] border border-[#E6ECE9] text-primary text-xs font-bold cursor-pointer transition-colors"
+                      className="px-3.5 py-1.5 rounded-full bg-[#F6F8F7] hover:bg-[#EBF2EE] border border-[#E6ECE9] text-[#111816] text-xs font-semibold cursor-pointer transition-colors"
                     >
                       Cambiar foto
                     </button>
@@ -400,7 +441,7 @@ export default function ProfilePage() {
                           setPendingAvatarDataUrl(null);
                           setRemoveAvatar(true);
                         }}
-                        className="px-3 py-1.5 rounded-full text-stone-500 hover:text-red-700 hover:bg-red-50 text-xs font-semibold cursor-pointer transition-colors"
+                        className="px-3 py-1.5 rounded-full text-[#52605B] hover:text-red-700 hover:bg-red-50 text-xs font-semibold cursor-pointer transition-colors"
                       >
                         Quitar foto
                       </button>
@@ -411,133 +452,105 @@ export default function ProfilePage() {
 
               {/* Datos personales */}
               <div className="space-y-4">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[#B87D14] flex items-center gap-1.5">
-                  <User className="w-3.5 h-3.5" />
-                  <span>Datos Personales</span>
+                <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#52605B] flex items-center gap-1.5">
+                  <User className="w-3.5 h-3.5 text-primary" />
+                  <span>Datos personales</span>
                 </h3>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                  <div className="space-y-1.5">
-                    <label className="font-semibold text-stone-800 block">
-                      Nombre completo *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="Ej. María Fernanda López"
-                      className="w-full px-3.5 py-3 rounded-xl bg-white border border-[#E6ECE9] text-sm text-stone-900 focus:border-primary focus:bg-white focus:outline-none"
-                    />
-                  </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <FormInput
+                    label="Nombre completo"
+                    required
+                    placeholder="Ej. María Fernanda López"
+                    className={inputSurfaceClass}
+                    error={profileForm.formState.errors.name?.message}
+                    {...profileForm.register("name")}
+                  />
 
-                  <div className="space-y-1.5">
-                    <label className="font-semibold text-stone-800 flex items-center gap-1">
-                      <Phone className="w-3.5 h-3.5 text-[#B87D14]" />
-                      <span>Teléfono / WhatsApp</span>
-                    </label>
-                    <input
-                      type="tel"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="Ej. 999 888 777"
-                      className="w-full px-3.5 py-3 rounded-xl bg-white border border-[#E6ECE9] text-sm text-stone-900 focus:border-primary focus:bg-white focus:outline-none"
-                    />
-                  </div>
+                  <FormInput
+                    label="Teléfono / WhatsApp"
+                    type="tel"
+                    icon={<Phone className="w-3.5 h-3.5 text-[#52605B]" />}
+                    placeholder="Ej. 999 888 777"
+                    className={inputSurfaceClass}
+                    error={profileForm.formState.errors.phone?.message}
+                    {...profileForm.register("phone")}
+                  />
 
-                  <div className="space-y-1.5 sm:col-span-2">
-                    <label className="font-semibold text-stone-800 flex items-center gap-1">
-                      <Mail className="w-3.5 h-3.5 text-[#B87D14]" />
-                      <span>Correo electrónico (identificador de cuenta)</span>
-                    </label>
-                    <input
-                      type="email"
-                      disabled
-                      value={profile.email}
-                      className="w-full px-3.5 py-3 rounded-xl bg-stone-100 border border-stone-200 text-sm text-stone-500 cursor-not-allowed"
-                    />
-                  </div>
+                  <FormInput
+                    label="Correo electrónico"
+                    type="email"
+                    icon={<Mail className="w-3.5 h-3.5 text-[#52605B]" />}
+                    value={profile.email}
+                    disabled
+                    readOnly
+                    containerClassName="sm:col-span-2"
+                    className="!bg-[#F6F8F7] !border-[#E6ECE9] !text-[#7E8B86] cursor-not-allowed !py-2.5"
+                    helperText="Identificador principal de tu cuenta Apolena."
+                  />
                 </div>
               </div>
 
-              {/* Dirección predeterminada de entrega */}
-              <div className="space-y-4 pt-2 border-t border-[#E6ECE9]/70">
+              {/* Dirección predeterminada */}
+              <div className="space-y-4 pt-5 border-t border-[#E6ECE9]">
                 <div>
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#B87D14] flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5" />
-                    <span>Dirección predeterminada de envío (Opcional)</span>
+                  <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#52605B] flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-primary" />
+                    <span>Dirección predeterminada de envío</span>
                   </h3>
-                  <p className="text-[11px] text-stone-500 mt-0.5">
-                    Se completará automáticamente al realizar tus próximos pedidos en el checkout.
+                  <p className="text-xs text-[#7E8B86] mt-0.5">
+                    Opcional. Se prellenará automáticamente en tus próximos
+                    pedidos.
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-                  <div className="space-y-1.5">
-                    <label className="font-semibold text-stone-800 block">
-                      Departamento
-                    </label>
-                    <input
-                      type="text"
-                      value={department}
-                      onChange={(e) => setDepartment(e.target.value)}
-                      placeholder="Ej. Lima"
-                      className="w-full px-3.5 py-3 rounded-xl bg-white border border-[#E6ECE9] text-sm text-stone-900 focus:border-primary focus:bg-white focus:outline-none"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="font-semibold text-stone-800 block">
-                      Provincia
-                    </label>
-                    <input
-                      type="text"
-                      value={province}
-                      onChange={(e) => setProvince(e.target.value)}
-                      placeholder="Ej. Lima"
-                      className="w-full px-3.5 py-3 rounded-xl bg-white border border-[#E6ECE9] text-sm text-stone-900 focus:border-primary focus:bg-white focus:outline-none"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="font-semibold text-stone-800 block">
-                      Distrito
-                    </label>
-                    <input
-                      type="text"
-                      value={district}
-                      onChange={(e) => setDistrict(e.target.value)}
-                      placeholder="Ej. Miraflores"
-                      className="w-full px-3.5 py-3 rounded-xl bg-white border border-[#E6ECE9] text-sm text-stone-900 focus:border-primary focus:bg-white focus:outline-none"
-                    />
-                  </div>
-                  <div className="space-y-1.5 sm:col-span-3">
-                    <label className="font-semibold text-stone-800 block">
-                      Dirección exacta
-                    </label>
-                    <input
-                      type="text"
-                      value={address}
-                      onChange={(e) => setAddress(e.target.value)}
-                      placeholder="Ej. Av. Larco 1234, Dpto. 502"
-                      className="w-full px-3.5 py-3 rounded-xl bg-white border border-[#E6ECE9] text-sm text-stone-900 focus:border-primary focus:bg-white focus:outline-none"
-                    />
-                  </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <FormInput
+                    label="Departamento"
+                    placeholder="Ej. Lima"
+                    className={inputSurfaceClass}
+                    error={profileForm.formState.errors.department?.message}
+                    {...profileForm.register("department")}
+                  />
+                  <FormInput
+                    label="Provincia"
+                    placeholder="Ej. Lima"
+                    className={inputSurfaceClass}
+                    error={profileForm.formState.errors.province?.message}
+                    {...profileForm.register("province")}
+                  />
+                  <FormInput
+                    label="Distrito"
+                    placeholder="Ej. Miraflores"
+                    className={inputSurfaceClass}
+                    error={profileForm.formState.errors.district?.message}
+                    {...profileForm.register("district")}
+                  />
+                  <FormInput
+                    label="Dirección exacta"
+                    placeholder="Ej. Av. Larco 1234, Dpto. 502"
+                    containerClassName="sm:col-span-3"
+                    className={inputSurfaceClass}
+                    error={profileForm.formState.errors.address?.message}
+                    {...profileForm.register("address")}
+                  />
                 </div>
               </div>
 
               <div className="flex justify-end pt-2">
                 <button
                   type="submit"
-                  disabled={isSaving}
-                  className="w-full sm:w-auto px-7 py-3.5 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-60 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-soft transition-colors cursor-pointer"
+                  disabled={profileForm.formState.isSubmitting}
+                  className="w-full sm:w-auto px-6 py-3 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
-                  {isSaving ? (
+                  {profileForm.formState.isSubmitting ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Guardando cambios...</span>
+                      <span>Guardando...</span>
                     </>
                   ) : (
                     <>
-                      <Save className="w-4 h-4 text-[#D99B26]" />
+                      <Save className="w-4 h-4" />
                       <span>Guardar cambios</span>
                     </>
                   )}
@@ -545,22 +558,21 @@ export default function ProfilePage() {
               </div>
             </form>
 
-            {/* ZONA DE PELIGRO: DARSE DE BAJA */}
-            <div className="bg-white border border-red-200 rounded-3xl p-6 sm:p-8 shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            {/* Zona de baja de cuenta */}
+            <section className="bg-white border border-[#E6ECE9] rounded-3xl p-6 sm:p-7 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">
-                <h3 className="font-serif text-lg font-bold text-red-900">
-                  Darse de baja de Apolena
+                <h3 className="text-sm font-bold text-[#111816]">
+                  Eliminar cuenta
                 </h3>
-                <p className="text-xs text-stone-600 leading-relaxed max-w-xl">
-                  Al eliminar tu cuenta se borrarán definitivamente tu perfil,
-                  todos tus retratos generados ({stats.jobsCount}), tus órdenes
-                  ({stats.ordersCount}) y los archivos asociados. Podrás volver
-                  a registrarte cuando desees como una cuenta nueva.
+                <p className="text-xs text-[#52605B] leading-relaxed max-w-lg">
+                  Se eliminarán definitivamente tu perfil, tus vistas previas (
+                  {stats.jobsCount}), tus pedidos ({stats.ordersCount}) y los
+                  archivos asociados.
                 </p>
               </div>
 
               {isSuperAdmin ? (
-                <div className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-stone-100 text-stone-500 text-xs font-semibold shrink-0">
+                <div className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F6F8F7] border border-[#E6ECE9] text-[#52605B] text-xs font-semibold shrink-0">
                   <Lock className="w-3.5 h-3.5" />
                   <span>Super Admin protegido</span>
                 </div>
@@ -568,92 +580,92 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={() => {
-                    setDeleteConfirmText("");
-                    setDeleteError(null);
+                    deleteForm.reset({ confirmation: "" });
+                    setDeleteServerError(null);
                     setShowDeleteModal(true);
                   }}
-                  className="inline-flex items-center justify-center gap-1.5 px-5 py-3 rounded-full bg-red-50 hover:bg-red-600 text-red-700 hover:text-white border border-red-200 hover:border-red-600 text-xs font-bold transition-colors shrink-0 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-white hover:bg-red-50 text-red-700 border border-red-200 text-xs font-semibold transition-colors shrink-0 cursor-pointer"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <Trash2 className="w-3.5 h-3.5" />
                   <span>Eliminar mi cuenta</span>
                 </button>
               )}
-            </div>
+            </section>
           </div>
         )}
       </main>
 
-      {/* MODAL DE CONFIRMACIÓN DE BAJA DEFINITIVA */}
+      {/* Modal de confirmación de baja */}
       {showDeleteModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
-          onClick={() => !isDeleting && setShowDeleteModal(false)}
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() =>
+            !deleteForm.formState.isSubmitting && setShowDeleteModal(false)
+          }
           role="dialog"
           aria-modal="true"
           aria-label="Confirmar eliminación de cuenta"
         >
-          <div
-            className="w-full max-w-md bg-white rounded-3xl p-6 sm:p-7 border border-red-200 shadow-2xl space-y-5"
+          <form
+            onSubmit={deleteForm.handleSubmit(handleDeleteOwnAccount)}
+            noValidate
+            className="w-full max-w-md bg-white rounded-3xl p-6 sm:p-7 border border-[#E6ECE9] shadow-2xl space-y-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-1">
-                <h3 className="font-serif text-xl font-bold text-red-900">
+                <h3 className="font-serif text-xl font-bold text-[#111816]">
                   ¿Eliminar tu cuenta definitivamente?
                 </h3>
-                <p className="text-xs text-stone-600 leading-relaxed">
-                  Esta acción no se puede deshacer. Se eliminarán todos tus
-                  datos personales, retratos guardados y archivos en Apolena.
+                <p className="text-xs text-[#52605B] leading-relaxed">
+                  Esta acción no se puede deshacer. Se borrarán tus datos
+                  personales, retratos guardados y archivos en Apolena.
                 </p>
               </div>
               <button
                 type="button"
-                disabled={isDeleting}
+                disabled={deleteForm.formState.isSubmitting}
                 onClick={() => setShowDeleteModal(false)}
-                className="w-8 h-8 rounded-full bg-stone-100 text-stone-600 flex items-center justify-center shrink-0"
+                aria-label="Cerrar modal"
+                className="p-2 rounded-full bg-[#F6F8F7] hover:bg-[#E6ECE9] text-[#52605B] shrink-0 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-stone-800 block">
-                Escribe <strong className="text-red-700">ELIMINAR</strong> para
-                confirmar:
-              </label>
-              <input
-                type="text"
-                value={deleteConfirmText}
-                onChange={(e) => setDeleteConfirmText(e.target.value)}
+            <div className="space-y-1.5">
+              <FormInput
+                label='Escribe "ELIMINAR" para confirmar'
+                required
                 placeholder="ELIMINAR"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-red-50/40 border border-red-200 text-sm font-mono uppercase text-stone-900 focus:border-red-500 focus:outline-none"
+                autoComplete="off"
+                className="!bg-white !border-red-200 focus:!border-red-500 font-mono uppercase"
+                error={deleteForm.formState.errors.confirmation?.message}
+                {...deleteForm.register("confirmation")}
               />
-              {deleteError && (
-                <p className="text-xs font-semibold text-red-700">
-                  {deleteError}
-                </p>
+              {deleteServerError && (
+                <FormFieldError message={deleteServerError} />
               )}
             </div>
 
-            <div className="flex items-center justify-end gap-2.5 pt-1">
+            <div className="flex items-center justify-end gap-2 pt-1">
               <button
                 type="button"
-                disabled={isDeleting}
+                disabled={deleteForm.formState.isSubmitting}
                 onClick={() => setShowDeleteModal(false)}
-                className="px-4 py-2.5 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold cursor-pointer"
+                className="px-4 py-2.5 rounded-full bg-white hover:bg-[#F6F8F7] border border-[#E6ECE9] text-[#52605B] text-xs font-semibold cursor-pointer transition-colors"
               >
                 Cancelar
               </button>
               <button
-                type="button"
+                type="submit"
                 disabled={
-                  isDeleting ||
-                  deleteConfirmText.trim().toUpperCase() !== "ELIMINAR"
+                  deleteForm.formState.isSubmitting ||
+                  watchedDeleteConfirm.trim().toUpperCase() !== "ELIMINAR"
                 }
-                onClick={handleDeleteOwnAccount}
-                className="px-5 py-2.5 rounded-full bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-5 py-2.5 rounded-full bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
-                {isDeleting ? (
+                {deleteForm.formState.isSubmitting ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     <span>Eliminando...</span>
@@ -666,7 +678,7 @@ export default function ProfilePage() {
                 )}
               </button>
             </div>
-          </div>
+          </form>
         </div>
       )}
 

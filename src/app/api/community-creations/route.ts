@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   getCommunityCreationsForTarget,
+  MAX_COMMUNITY_CREATIONS_TO_DISPLAY,
   MIN_COMMUNITY_CREATIONS_TO_DISPLAY,
 } from "@/lib/community-creations";
 
@@ -11,10 +12,15 @@ export async function GET(req: NextRequest) {
   const templateId = searchParams.get("templateId")?.trim() || null;
   const productType = searchParams.get("productType")?.trim() || null;
   const label = searchParams.get("label")?.trim() || undefined;
-  const rawLimit = Number(searchParams.get("limit") || "10");
+  const rawLimit = Number(
+    searchParams.get("limit") || String(MAX_COMMUNITY_CREATIONS_TO_DISPLAY),
+  );
   const limit = Number.isFinite(rawLimit)
-    ? Math.min(15, Math.max(4, Math.floor(rawLimit)))
-    : 10;
+    ? Math.min(
+        MAX_COMMUNITY_CREATIONS_TO_DISPLAY,
+        Math.max(MIN_COMMUNITY_CREATIONS_TO_DISPLAY, Math.floor(rawLimit)),
+      )
+    : MAX_COMMUNITY_CREATIONS_TO_DISPLAY;
 
   if (!templateId && !productType) {
     return NextResponse.json(

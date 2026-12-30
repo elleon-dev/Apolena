@@ -6,7 +6,7 @@ import Footer from "@/components/Footer";
 export const metadata: Metadata = {
   title: "Contacto y Atención al Cliente",
   description:
-    "Escríbenos por WhatsApp o mediante nuestro formulario para consultas sobre cuadros personalizados de mascotas, fotolienzos, medidas 300 DPI o envíos a todo el Perú.",
+    "Escríbenos por WhatsApp o correo para consultas sobre cuadros personalizados de mascotas, fotolienzos, medidas 300 DPI o envíos a todo el Perú.",
   alternates: {
     canonical: "/contacto",
   },
@@ -14,12 +14,12 @@ export const metadata: Metadata = {
 
 export default function ContactoPage() {
   return (
-    <main className="min-h-screen bg-white text-[#111816]">
+    <div className="min-h-screen flex flex-col bg-[#F6F8F7] text-[#111816]">
       <Header />
-      <div className="pt-4 sm:pt-6">
+      <main className="flex-1">
         <ContactSection headingAs="h1" />
-      </div>
+      </main>
       <Footer />
-    </main>
+    </div>
   );
 }

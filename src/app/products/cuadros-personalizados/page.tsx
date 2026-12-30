@@ -1641,7 +1641,7 @@ export default function personalizedWallArt() {
       ? "Referencia Personalizada"
       : targetChar.name;
 
-    // Invitados pueden generar hasta 5 creaciones gratuitas cada 24h (tope anti-abuso validado en servidor)
+    // Invitados pueden generar hasta 50 creaciones gratuitas cada 24h (tope anti-abuso validado en servidor)
     setIsGenerating(true);
     setFusionError(null);
     setErrorNotification(null);
@@ -4732,7 +4732,7 @@ export default function personalizedWallArt() {
                 <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
                   {authGateReason === "checkout"
                     ? "Para completar tu pedido, hacer seguimiento en vivo y desbloquear tu Recuerdo Digital HD sin marca al recibirlo, inicia sesión con tu cuenta."
-                    : "Alcanzaste tus 5 creaciones gratuitas de hoy como invitado. Inicia sesión gratis para seguir probando estilos sin límites y guardar todas tus obras en tu cuenta."}
+                    : "Alcanzaste tus 50 creaciones gratuitas de hoy como invitado. Inicia sesión gratis para seguir probando estilos sin límites y guardar todas tus obras en tu cuenta."}
                 </p>
               </div>
 

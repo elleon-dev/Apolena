@@ -1,7 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ChevronLeft,
+  ChevronRight,
   Frame,
   Gift,
   Minus,
@@ -18,6 +20,12 @@ import {
   HOME_HOW_IT_WORKS_STEPS,
   PORTRAIT_QUICK_FAQS,
 } from "@/data/home-social-proof";
+import { useInfiniteHorizontalTrack } from "@/lib/useInfiniteHorizontalTrack";
+
+type HowItWorksStepItem = (typeof HOME_HOW_IT_WORKS_STEPS)[number];
+
+const REVIEWS_AUTOPLAY_MS = 4200;
+const STEPS_MOBILE_AUTOPLAY_MS = 4600;
 
 export interface ProductTrustSectionsProps {
   /** `"portrait"` usa exactamente el contenido de la Home; `"fotolienzo"` adapta los textos de pasos/FAQ a foto directa HD. */
@@ -101,10 +109,491 @@ const FOTOLIENZO_COVERED_BENEFITS = [
   },
 ] as const;
 
+function ProductReviewsCarousel({
+  reviewsSectionId,
+}: {
+  reviewsSectionId: string;
+}) {
+  const itemCount = HOME_GOOGLE_REVIEWS.length;
+  const {
+    trackRef,
+    shouldLoop,
+    copies,
+    handleInfiniteScroll,
+    scrollByDirection,
+  } = useInfiniteHorizontalTrack({ itemCount });
+
+  const cardRefs = useRef<Array<HTMLElement | null>>([]);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const isPausedRef = useRef(false);
+  const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+    };
+  }, []);
+
+  const pauseTemporarily = useCallback((ms = 6000) => {
+    isPausedRef.current = true;
+    if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+    resumeTimerRef.current = setTimeout(() => {
+      isPausedRef.current = false;
+    }, ms);
+  }, []);
+
+  useEffect(() => {
+    if (!shouldLoop) return;
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+
+    const interval = window.setInterval(() => {
+      if (isPausedRef.current || document.hidden) return;
+      const isMobile = window.innerWidth < 640;
+      scrollByDirection(1, isMobile ? 0.8 : 0.45, isMobile ? 260 : 340);
+    }, REVIEWS_AUTOPLAY_MS);
+
+    return () => window.clearInterval(interval);
+  }, [shouldLoop, scrollByDirection]);
+
+  const handleTrackScroll = () => {
+    handleInfiniteScroll();
+    const el = trackRef.current;
+    if (!el || itemCount === 0) return;
+
+    const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
+    const focusPoint = el.scrollLeft + el.clientWidth * (isMobile ? 0.5 : 0.3);
+    let closestIdx = 0;
+    let minDistance = Number.POSITIVE_INFINITY;
+
+    cardRefs.current.forEach((card, flatIdx) => {
+      if (!card) return;
+      const cardCenter = card.offsetLeft + card.offsetWidth / 2;
+      const dist = Math.abs(focusPoint - cardCenter);
+      if (dist < minDistance) {
+        minDistance = dist;
+        closestIdx = flatIdx;
+      }
+    });
+
+    setActiveIndex(closestIdx % itemCount);
+  };
+
+  const scrollToReview = (idx: number) => {
+    pauseTemporarily();
+    setActiveIndex(idx);
+    const targetFlatIdx = shouldLoop ? itemCount + idx : idx;
+    const card = cardRefs.current[targetFlatIdx];
+    if (card) {
+      const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
+      card.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+        inline: isMobile ? "center" : "start",
+      });
+    }
+  };
+
+  const handleArrowClick = (direction: -1 | 1) => {
+    pauseTemporarily();
+    scrollByDirection(direction, 0.72, 340);
+  };
+
+  return (
+    <section
+      id={reviewsSectionId}
+      aria-label="Lo que opinan nuestros clientes"
+      className="w-full bg-[#F2F4F3] border-y border-stone-200/70 py-12 sm:py-16 scroll-mt-20 overflow-hidden"
+      onMouseEnter={() => {
+        isPausedRef.current = true;
+      }}
+      onMouseLeave={() => {
+        isPausedRef.current = false;
+      }}
+    >
+      <div className="max-w-[1160px] mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6 sm:mb-8">
+          <div className="text-center sm:text-left space-y-1.5">
+            <h2 className="font-serif italic text-2xl sm:text-[32px] font-bold text-[#111816] leading-tight">
+              Lo que opinan nuestros clientes
+            </h2>
+            <div className="inline-flex items-center justify-center sm:justify-start gap-2 text-xs font-semibold text-stone-600">
+              <GoogleLogoIcon className="w-4 h-4 shrink-0" />
+              <span className="font-bold text-[#111816] tabular-nums">5.0</span>
+              <span className="inline-flex items-center gap-0.5 text-[#D99B26]">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <Star
+                    key={i}
+                    className="w-3.5 h-3.5 fill-[#D99B26] text-[#D99B26]"
+                  />
+                ))}
+              </span>
+              <span>Reseñas en Google</span>
+            </div>
+          </div>
+
+          {shouldLoop && (
+            <div className="hidden sm:flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleArrowClick(-1)}
+                aria-label="Reseña anterior"
+                className="w-9 h-9 rounded-full bg-white border border-[#D8E2DD] text-[#111816] hover:bg-[#111816] hover:text-white hover:border-[#111816] flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleArrowClick(1)}
+                aria-label="Siguiente reseña"
+                className="w-9 h-9 rounded-full bg-white border border-[#D8E2DD] text-[#111816] hover:bg-[#111816] hover:text-white hover:border-[#111816] flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="relative">
+          <div
+            ref={trackRef}
+            onScroll={handleTrackScroll}
+            onTouchStart={() => pauseTemporarily(6500)}
+            onPointerDown={() => pauseTemporarily(6500)}
+            className="flex items-stretch gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory sm:snap-proximity no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-2 touch-pan-x"
+          >
+            {copies.flatMap((copyIdx) =>
+              HOME_GOOGLE_REVIEWS.map((rev, idx) => {
+                const flatIdx = copyIdx * itemCount + idx;
+                return (
+                  <article
+                    key={`${copyIdx}-${rev.id}`}
+                    ref={(el) => {
+                      cardRefs.current[flatIdx] = el;
+                    }}
+                    className="flex-none snap-center sm:snap-start w-[84vw] max-w-[340px] sm:w-[375px] sm:max-w-none lg:w-[410px] rounded-2xl bg-white border border-stone-200/80 p-4 flex items-stretch gap-3.5 shadow-[0_2px_10px_-6px_rgba(17,24,22,0.06)]"
+                  >
+                    {rev.photoUrl && (
+                      <div className="w-20 sm:w-24 aspect-square rounded-xl overflow-hidden bg-stone-100 shrink-0 self-start">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={rev.photoUrl}
+                          alt={
+                            rev.photoAlt || `Cuadro entregado a ${rev.author}`
+                          }
+                          loading="lazy"
+                          decoding="async"
+                          draggable={false}
+                          className="w-full h-full object-cover select-none"
+                        />
+                      </div>
+                    )}
+
+                    <div className="min-w-0 flex-1 flex flex-col justify-between py-0.5">
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            {!rev.photoUrl && (
+                              <span
+                                className={`w-8 h-8 rounded-full font-bold text-xs flex items-center justify-center shrink-0 ${rev.avatarBg}`}
+                              >
+                                {rev.initials}
+                              </span>
+                            )}
+                            <div className="min-w-0">
+                              <p className="text-sm font-bold text-[#111816] truncate leading-tight">
+                                {rev.author}
+                              </p>
+                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary mt-0.5">
+                                <ShieldCheck className="w-3 h-3 shrink-0" />
+                                <span>Cliente verificado</span>
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0 pt-0.5">
+                            <span className="inline-flex items-center gap-0.5 text-[#D99B26]">
+                              {Array.from({ length: rev.rating }).map((_, i) => (
+                                <Star
+                                  key={i}
+                                  className="w-3 h-3 fill-[#D99B26] text-[#D99B26]"
+                                />
+                              ))}
+                            </span>
+                            <GoogleLogoIcon className="w-3.5 h-3.5 opacity-90" />
+                          </div>
+                        </div>
+
+                        <p className="mt-2 text-xs sm:text-[13px] leading-relaxed text-stone-600">
+                          &ldquo;{rev.text}&rdquo;
+                        </p>
+                      </div>
+                    </div>
+                  </article>
+                );
+              }),
+            )}
+          </div>
+        </div>
+
+        {/* Indicadores en móvil */}
+        {shouldLoop && (
+          <div
+            className="flex sm:hidden items-center justify-center gap-1.5 mt-4"
+            aria-label="Indicadores de reseñas"
+          >
+            {HOME_GOOGLE_REVIEWS.map((rev, idx) => {
+              const isCurrent = idx === activeIndex;
+              return (
+                <button
+                  key={rev.id}
+                  type="button"
+                  onClick={() => scrollToReview(idx)}
+                  aria-label={`Ir a reseña ${idx + 1}`}
+                  aria-current={isCurrent ? "true" : undefined}
+                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                    isCurrent
+                      ? "w-6 bg-primary"
+                      : "w-1.5 bg-[#CBD5D0] hover:bg-[#9FB0A8]"
+                  }`}
+                />
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function ProductStepsCarousel({
+  steps,
+}: {
+  steps: ReadonlyArray<HowItWorksStepItem>;
+}) {
+  const itemCount = steps.length;
+  const {
+    trackRef,
+    shouldLoop,
+    copies,
+    handleInfiniteScroll,
+    scrollByDirection,
+  } = useInfiniteHorizontalTrack({
+    itemCount,
+    resetKey: steps.map((s) => s.title).join("|"),
+  });
+
+  const cardRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const isPausedRef = useRef(false);
+  const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+    };
+  }, []);
+
+  const pauseTemporarily = useCallback((ms = 6500) => {
+    isPausedRef.current = true;
+    if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+    resumeTimerRef.current = setTimeout(() => {
+      isPausedRef.current = false;
+    }, ms);
+  }, []);
+
+  // Autoplay suave en bucle infinito para el carrusel móvil (< 768px)
+  useEffect(() => {
+    if (!shouldLoop) return;
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+
+    const interval = window.setInterval(() => {
+      if (isPausedRef.current || document.hidden) return;
+      if (window.innerWidth >= 768) return;
+      scrollByDirection(1, 0.78, 250);
+    }, STEPS_MOBILE_AUTOPLAY_MS);
+
+    return () => window.clearInterval(interval);
+  }, [shouldLoop, scrollByDirection]);
+
+  const handleTrackScroll = () => {
+    handleInfiniteScroll();
+    const el = trackRef.current;
+    if (!el || itemCount === 0) return;
+
+    const center = el.scrollLeft + el.clientWidth * 0.5;
+    let closestIdx = 0;
+    let minDistance = Number.POSITIVE_INFINITY;
+
+    cardRefs.current.forEach((card, flatIdx) => {
+      if (!card) return;
+      const cardCenter = card.offsetLeft + card.offsetWidth / 2;
+      const dist = Math.abs(center - cardCenter);
+      if (dist < minDistance) {
+        minDistance = dist;
+        closestIdx = flatIdx;
+      }
+    });
+
+    setActiveIndex(closestIdx % itemCount);
+  };
+
+  const scrollToStep = (idx: number) => {
+    pauseTemporarily();
+    setActiveIndex(idx);
+    const targetFlatIdx = shouldLoop ? itemCount + idx : idx;
+    const card = cardRefs.current[targetFlatIdx];
+    if (card) {
+      card.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+        inline: "center",
+      });
+    }
+  };
+
+  const renderStepCard = (st: HowItWorksStepItem, extraClass = "") => (
+    <div
+      className={`rounded-2xl bg-[#F6F8F7] border border-[#E6ECE9] overflow-hidden flex flex-col ${extraClass}`}
+    >
+      <div className="relative aspect-[4/3] w-full bg-white border-b border-[#E6ECE9] overflow-hidden flex items-center justify-center p-4">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={st.imageSrc}
+          alt={st.imageAlt}
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          className="w-full h-full object-contain select-none"
+        />
+        <span className="absolute top-3 left-3 w-7 h-7 rounded-full bg-[#111816] text-white text-xs font-bold flex items-center justify-center shadow-sm">
+          {st.stepIndex}
+        </span>
+      </div>
+      <div className="p-4 sm:p-5 space-y-1 flex-1">
+        <h3 className="font-sans text-sm font-bold text-[#111816]">
+          {st.title}
+        </h3>
+        <p className="text-xs leading-relaxed text-stone-600">
+          {st.description}
+        </p>
+      </div>
+    </div>
+  );
+
+  return (
+    <section
+      aria-label="Cómo funciona en 3 pasos"
+      className="w-full bg-white py-12 sm:py-16 overflow-hidden"
+    >
+      <div className="max-w-[1040px] mx-auto px-4 sm:px-6 lg:px-8">
+        <h2 className="font-serif italic text-2xl sm:text-[32px] font-bold text-[#111816] text-center">
+          Cómo funciona en 3 pasos
+        </h2>
+
+        {/* Mobile (< md): Selector rápido + carrusel infinito fluido */}
+        <div className="md:hidden mt-6">
+          <div
+            role="tablist"
+            aria-label="Pasos del proceso"
+            className="flex items-center gap-2 mb-4"
+          >
+            {steps.map((st, idx) => {
+              const isCurrent = idx === activeIndex;
+              return (
+                <button
+                  key={st.number}
+                  type="button"
+                  role="tab"
+                  aria-selected={isCurrent}
+                  onClick={() => scrollToStep(idx)}
+                  className={`flex-1 py-1.5 px-2.5 rounded-full text-xs font-semibold transition-colors cursor-pointer border ${
+                    isCurrent
+                      ? "bg-primary text-white border-primary"
+                      : "bg-[#F6F8F7] text-[#52605B] border-[#E6ECE9]"
+                  }`}
+                >
+                  {st.shortLabel}
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            ref={trackRef}
+            onScroll={handleTrackScroll}
+            onTouchStart={() => pauseTemporarily(6500)}
+            onPointerDown={() => pauseTemporarily(6500)}
+            className="flex items-stretch gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar -mx-4 px-4 pb-2 touch-pan-x"
+          >
+            {copies.flatMap((copyIdx) =>
+              steps.map((st, idx) => {
+                const flatIdx = copyIdx * itemCount + idx;
+                return (
+                  <div
+                    key={`${copyIdx}-${st.number}`}
+                    ref={(el) => {
+                      cardRefs.current[flatIdx] = el;
+                    }}
+                    className="flex-none snap-center w-[78vw] max-w-[295px] flex"
+                  >
+                    {renderStepCard(st, "w-full")}
+                  </div>
+                );
+              }),
+            )}
+          </div>
+
+          {shouldLoop && (
+            <div
+              className="flex items-center justify-center gap-1.5 mt-3.5"
+              aria-label="Indicadores de pasos"
+            >
+              {steps.map((st, idx) => {
+                const isCurrent = idx === activeIndex;
+                return (
+                  <button
+                    key={st.number}
+                    type="button"
+                    onClick={() => scrollToStep(idx)}
+                    aria-label={`Ir al paso ${st.stepIndex}`}
+                    aria-current={isCurrent ? "true" : undefined}
+                    className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                      isCurrent
+                        ? "w-6 bg-primary"
+                        : "w-1.5 bg-[#D3DDD8] hover:bg-[#9FB0A8]"
+                    }`}
+                  />
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Desktop (md+): 3 columnas equilibradas */}
+        <div className="hidden md:grid md:grid-cols-3 gap-5 mt-8">
+          {steps.map((st) => (
+            <React.Fragment key={st.number}>{renderStepCard(st)}</React.Fragment>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /**
  * Bloque inferior reutilizable de confianza para páginas de producto:
- * 1) Lo que opinan nuestros clientes (mismas reseñas reales de Google que en la Home)
- * 2) Cómo funciona en 3 pasos (mismas ilustraciones y pasos que en la Home)
+ * 1) Lo que opinan nuestros clientes (carrusel infinito responsive con reseñas reales de Google)
+ * 2) Cómo funciona en 3 pasos (carrusel infinito táctil en móvil + 3 columnas en desktop)
  * 3) Te tenemos cubierto (4 garantías)
  * 4) Preguntas frecuentes (acordeón minimalista alineado con la Home)
  */
@@ -127,144 +616,9 @@ export function ProductTrustSections({
 
   return (
     <>
-      {/* ================================================================= */}
-      {/* 1. LO QUE OPINAN NUESTROS CLIENTES (MISMO CONTENIDO QUE HOME)     */}
-      {/* ================================================================= */}
-      <section
-        id={reviewsSectionId}
-        className="w-full bg-[#F2F4F3] border-y border-stone-200/70 py-14 sm:py-16 scroll-mt-20"
-      >
-        <div className="max-w-[1040px] mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center space-y-2">
-            <h2 className="font-serif italic text-2xl sm:text-[32px] font-bold text-[#111816]">
-              Lo que opinan nuestros clientes
-            </h2>
-            <div className="inline-flex items-center justify-center gap-2 text-xs font-semibold text-stone-600">
-              <GoogleLogoIcon className="w-4 h-4 shrink-0" />
-              <span className="font-bold text-[#111816] tabular-nums">5.0</span>
-              <span className="inline-flex items-center gap-0.5 text-[#D99B26]">
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <Star
-                    key={i}
-                    className="w-3.5 h-3.5 fill-[#D99B26] text-[#D99B26]"
-                  />
-                ))}
-              </span>
-              <span>Reseñas en Google</span>
-            </div>
-          </div>
+      <ProductReviewsCarousel reviewsSectionId={reviewsSectionId} />
 
-          <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4">
-            {HOME_GOOGLE_REVIEWS.map((rev, idx) => {
-              const isLastOdd =
-                HOME_GOOGLE_REVIEWS.length % 2 === 1 &&
-                idx === HOME_GOOGLE_REVIEWS.length - 1;
-              return (
-                <article
-                  key={rev.id}
-                  className={`rounded-2xl bg-white border border-stone-200/80 p-4 flex items-stretch gap-3.5 shadow-[0_2px_10px_-6px_rgba(17,24,22,0.06)] ${
-                    isLastOdd ? "md:col-span-2 md:max-w-[500px] md:mx-auto md:w-full" : ""
-                  }`}
-                >
-                  {rev.photoUrl && (
-                    <div className="w-24 sm:w-28 aspect-square rounded-xl overflow-hidden bg-stone-100 shrink-0">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={rev.photoUrl}
-                        alt={rev.photoAlt || `Cuadro entregado a ${rev.author}`}
-                        loading="lazy"
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                  )}
-
-                  <div className="min-w-0 flex-1 flex flex-col justify-between py-0.5">
-                    <div>
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          {!rev.photoUrl && (
-                            <span
-                              className={`w-9 h-9 rounded-full font-bold text-xs flex items-center justify-center shrink-0 ${rev.avatarBg}`}
-                            >
-                              {rev.initials}
-                            </span>
-                          )}
-                          <div className="min-w-0">
-                            <p className="text-sm font-bold text-[#111816] truncate leading-tight">
-                              {rev.author}
-                            </p>
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary mt-0.5">
-                              <ShieldCheck className="w-3 h-3 shrink-0" />
-                              <span>Cliente verificado</span>
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
-                          <span className="inline-flex items-center gap-0.5 text-[#D99B26]">
-                            {Array.from({ length: rev.rating }).map((_, i) => (
-                              <Star
-                                key={i}
-                                className="w-3 h-3 fill-[#D99B26] text-[#D99B26]"
-                              />
-                            ))}
-                          </span>
-                          <GoogleLogoIcon className="w-3.5 h-3.5 opacity-90" />
-                        </div>
-                      </div>
-
-                      <p className="mt-2.5 text-xs sm:text-[13px] leading-relaxed text-stone-600">
-                        &ldquo;{rev.text}&rdquo;
-                      </p>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* ================================================================= */}
-      {/* 2. CÓMO FUNCIONA EN 3 PASOS (MISMAS ILUSTRACIONES QUE HOME)       */}
-      {/* ================================================================= */}
-      <section className="w-full bg-white py-14 sm:py-16">
-        <div className="max-w-[1040px] mx-auto px-4 sm:px-6 lg:px-8">
-          <h2 className="font-serif italic text-2xl sm:text-[32px] font-bold text-[#111816] text-center">
-            Cómo funciona en 3 pasos
-          </h2>
-
-          <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-5">
-            {steps.map((st) => (
-              <div
-                key={st.number}
-                className="rounded-2xl bg-[#F6F8F7] border border-[#E6ECE9] overflow-hidden flex flex-col"
-              >
-                <div className="relative aspect-[4/3] w-full bg-white border-b border-[#E6ECE9] overflow-hidden flex items-center justify-center p-4">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={st.imageSrc}
-                    alt={st.imageAlt}
-                    loading="lazy"
-                    className="w-full h-full object-contain"
-                  />
-                  <span className="absolute top-3 left-3 w-7 h-7 rounded-full bg-[#111816] text-white text-xs font-bold flex items-center justify-center shadow-sm">
-                    {st.stepIndex}
-                  </span>
-                </div>
-                <div className="p-4 sm:p-5 space-y-1">
-                  <h3 className="font-sans text-sm font-bold text-[#111816]">
-                    {st.title}
-                  </h3>
-                  <p className="text-xs leading-relaxed text-stone-600">
-                    {st.description}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+      <ProductStepsCarousel steps={steps} />
 
       {/* ================================================================= */}
       {/* 3. TE TENEMOS CUBIERTO                                            */}

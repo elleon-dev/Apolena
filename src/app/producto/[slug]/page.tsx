@@ -253,7 +253,7 @@ async function loadProductDetailPageData(rawSlug: string) {
         item.kind !== "fotolienzo" &&
         !item.id.endsWith(`:${matchedChar!.id}`),
     )
-    .slice(0, 4);
+    .slice(0, 10);
 
   return {
     design: {

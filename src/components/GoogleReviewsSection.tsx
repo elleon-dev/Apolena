@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -55,6 +55,40 @@ export default function GoogleReviewsSection() {
   });
   const cardRefs = useRef<Array<HTMLElement | null>>([]);
   const [activeIndex, setActiveIndex] = useState(0);
+  const isPausedRef = useRef(false);
+  const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+    };
+  }, []);
+
+  const pauseTemporarily = useCallback((ms = 6000) => {
+    isPausedRef.current = true;
+    if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+    resumeTimerRef.current = setTimeout(() => {
+      isPausedRef.current = false;
+    }, ms);
+  }, []);
+
+  useEffect(() => {
+    if (!shouldLoop) return;
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+
+    const interval = window.setInterval(() => {
+      if (isPausedRef.current || document.hidden) return;
+      const isMobile = window.innerWidth < 640;
+      scrollByDirection(1, isMobile ? 0.8 : 0.45, isMobile ? 260 : 300);
+    }, 4200);
+
+    return () => window.clearInterval(interval);
+  }, [shouldLoop, scrollByDirection]);
 
   const handleTrackScroll = () => {
     handleInfiniteScroll();
@@ -77,10 +111,12 @@ export default function GoogleReviewsSection() {
   };
 
   const scrollTrackBy = (direction: -1 | 1) => {
+    pauseTemporarily();
     scrollByDirection(direction, 0.72, 280);
   };
 
   const scrollToReview = (idx: number) => {
+    pauseTemporarily();
     setActiveIndex(idx);
     const targetRefIdx = shouldLoop ? GOOGLE_REVIEWS.length + idx : idx;
     const card = cardRefs.current[targetRefIdx];
@@ -99,6 +135,12 @@ export default function GoogleReviewsSection() {
       id="resenas-google"
       aria-label="Reseñas de Apolena Studio en Google"
       className="cv-auto w-full py-10 sm:py-14 bg-white text-[#111816] border-b border-[#E6ECE9] overflow-hidden scroll-mt-20"
+      onMouseEnter={() => {
+        isPausedRef.current = true;
+      }}
+      onMouseLeave={() => {
+        isPausedRef.current = false;
+      }}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Cabecera limpia */}
@@ -151,7 +193,9 @@ export default function GoogleReviewsSection() {
         <div
           ref={trackRef}
           onScroll={handleTrackScroll}
-          className="flex gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory no-scrollbar -mx-4 px-[calc((100vw-min(82vw,320px))/2)] sm:mx-0 sm:px-0 pb-3 pt-1"
+          onTouchStart={() => pauseTemporarily(6500)}
+          onPointerDown={() => pauseTemporarily(6500)}
+          className="flex gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory sm:snap-proximity no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-3 pt-1 touch-pan-x"
         >
           {copies.flatMap((copyIdx) =>
             GOOGLE_REVIEWS.map((review, idx) => {

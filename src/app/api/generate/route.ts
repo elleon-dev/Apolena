@@ -7,11 +7,12 @@ import { externalizeBase64Image } from "@/lib/image-storage";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
 import { AIProviderId, ApiKeysOverride } from "@/lib/types";
 import { getSessionUser } from "@/lib/auth";
+import { resolveAutoDesignForPhotos } from "@/lib/auto-design-selector";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const GUEST_GENERATION_MAX_PER_24H = 5;
+const GUEST_GENERATION_MAX_PER_24H = 50;
 const GUEST_GENERATION_WINDOW_MS = 24 * 60 * 60 * 1000;
 const GUEST_WINDOW_COOKIE_NAME = "apolena_guest_gen_window";
 
@@ -62,6 +63,8 @@ export async function POST(req: NextRequest) {
     let guestEmail: string | null = null;
     let provider: AIProviderId = "openai";
     let apiKeys: ApiKeysOverride | undefined;
+    let fallbackCharacterId: string | null = null;
+    let excludeTemplateIds: string[] = [];
 
     if (contentType.includes("multipart/form-data")) {
       const formData = await req.formData();
@@ -128,6 +131,15 @@ export async function POST(req: NextRequest) {
           : null;
       provider = body.provider || "openai";
       apiKeys = body.apiKeys;
+      if (typeof body.fallbackCharacterId === "string" && body.fallbackCharacterId.trim()) {
+        fallbackCharacterId = body.fallbackCharacterId.trim();
+      }
+      if (Array.isArray(body.excludeTemplateIds)) {
+        excludeTemplateIds = body.excludeTemplateIds
+          .filter((id: unknown): id is string => typeof id === "string" && id.trim().length > 0)
+          .map((id: string) => id.trim())
+          .slice(0, 8);
+      }
     }
 
     if (!characterId) {
@@ -199,6 +211,32 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Modo "auto" (Hero Home): analiza 1..4 fotos con visión rápida para elegir el mejor diseño del catálogo
+    let autoSelectionMeta: {
+      templateId: string;
+      templateName: string;
+      primaryAudience: string;
+      detectedSummary: string;
+      usedVisionModel: boolean;
+    } | null = null;
+
+    if (characterId.trim().toLowerCase() === "auto") {
+      const autoResult = await resolveAutoDesignForPhotos({
+        photos: [petImageUrl, ...extraPetImageUrls],
+        excludeTemplateIds,
+        fallbackTemplateId: fallbackCharacterId || FAMOUS_CHARACTERS[0].id,
+      });
+      characterId = autoResult.templateId;
+      species = autoResult.species;
+      autoSelectionMeta = {
+        templateId: autoResult.templateId,
+        templateName: autoResult.templateName,
+        primaryAudience: autoResult.analysis.primaryAudience,
+        detectedSummary: autoResult.analysis.detectedSummary,
+        usedVisionModel: autoResult.usedVisionModel,
+      };
+    }
+
     // Externalizar fotos adicionales (2..4) en Storage para persistirlas en settings
     // y reutilizarlas también al hacer Reintentar / Editar en /preview/[jobId]
     let persistedExtraUrls: string[] = [];
@@ -228,6 +266,9 @@ export async function POST(req: NextRequest) {
     if (persistedExtraUrls.length > 0) {
       jobSettings.extra_pet_image_urls = persistedExtraUrls;
     }
+    if (autoSelectionMeta) {
+      jobSettings.auto_selected_design = autoSelectionMeta;
+    }
 
     const job = await enqueueJob({
       jobId,
@@ -253,6 +294,13 @@ export async function POST(req: NextRequest) {
         jobId: job.id,
         status: job.status,
         provider: job.provider,
+        selectedCharacterId: characterId,
+        ...(autoSelectionMeta
+          ? {
+              selectedCharacterName: autoSelectionMeta.templateName,
+              autoDetectedAudience: autoSelectionMeta.primaryAudience,
+            }
+          : {}),
         checkStatusUrl: `/api/jobs/${job.id}`,
         eventsUrl: `/api/jobs/${job.id}/events`,
         ...(guestRemainingAfter !== undefined

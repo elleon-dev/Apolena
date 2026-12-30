@@ -443,9 +443,14 @@ export default async function Home() {
     includeStandaloneProducts: true,
   });
 
-  const bestSellersShelfItems = homeCatalogAll
-    .filter((item) => item.isPopular)
-    .slice(0, 4);
+  const popularShelfItems = homeCatalogAll.filter((item) => item.isPopular);
+  const popularShelfIds = new Set(popularShelfItems.map((i) => i.id));
+  const bestSellersShelfItems = [
+    ...popularShelfItems,
+    ...homeCatalogAll.filter(
+      (item) => !popularShelfIds.has(item.id) && item.kind !== "fotolienzo",
+    ),
+  ].slice(0, 10);
 
   const heroDefaultDesign =
     bestSellersShelfItems.find((item) => item.kind !== "fotolienzo") ||
@@ -471,7 +476,7 @@ export default async function Home() {
   const newlyAddedShelfItems = [
     ...explicitNewItems,
     ...fallbackNewItems,
-  ].slice(0, 4);
+  ].slice(0, 10);
 
   const COLLECTION_SUBTITLE_MAP: Record<string, string> = {
     realeza: "Reyes, reinas y retratos nobles de galería",
@@ -483,11 +488,11 @@ export default async function Home() {
     tendencias: "Los estilos más virales de la temporada",
   };
 
-  const categoryFirstImageMap = new Map<
+  const categoryStatsMap = new Map<
     string,
     { label: string; imageSrc: string; count: number }
   >();
-  for (const ch of leanHomeCharacters || []) {
+  for (const ch of [...(leanHomeCharacters || []), ...(leanDuoCharacters || [])]) {
     const cat = inferCharacterCategory({
       category: ch.category,
       slug: ch.id,
@@ -496,91 +501,73 @@ export default async function Home() {
     });
     const key = cat.toLowerCase();
     const img = getCharacterPrimaryVariantUrl(ch);
-    const existing = categoryFirstImageMap.get(key);
+    const existing = categoryStatsMap.get(key);
     if (existing) {
       existing.count += 1;
-    } else if (img) {
-      categoryFirstImageMap.set(key, {
+      if (!existing.imageSrc && img) {
+        existing.imageSrc = img;
+      }
+    } else {
+      categoryStatsMap.set(key, {
         label: cat,
-        imageSrc: img,
+        imageSrc: img || "",
         count: 1,
       });
     }
   }
 
-  const dbCategoryMetaMap = new Map(
-    dbCatalogCategories.map((c) => [c.name.toLowerCase(), c]),
-  );
-
-  const dynamicStyleCollectionTiles: HomeCollectionTile[] = Array.from(
-    categoryFirstImageMap.values(),
-  )
-    .filter((entry) => {
-      const dbMeta = dbCategoryMetaMap.get(entry.label.toLowerCase());
-      return dbMeta ? dbMeta.show_on_home !== false : true;
-    })
-    .sort((a, b) => {
-      const aMeta = dbCategoryMetaMap.get(a.label.toLowerCase());
-      const bMeta = dbCategoryMetaMap.get(b.label.toLowerCase());
-      if (aMeta && bMeta && aMeta.position !== bMeta.position) {
-        return aMeta.position - bMeta.position;
+  // Fuente única de verdad: tabla `portrait_collections` en BD (ordenada por `position`)
+  const dbHomeCollections: HomeCollectionTile[] = dbCatalogCategories
+    .filter((col) => col.is_active !== false && col.show_on_home !== false)
+    .sort((a, b) => a.position - b.position)
+    .map((col): HomeCollectionTile | null => {
+      const stats = categoryStatsMap.get(col.name.toLowerCase());
+      const imageSrc =
+        col.cover_image_url?.trim() || stats?.imageSrc || "";
+      const count = stats?.count || 0;
+      if (!imageSrc || (count === 0 && !col.cover_image_url?.trim())) {
+        return null;
       }
-      return b.count - a.count;
-    })
-    .slice(0, 3)
-    .map((entry) => {
-      const dbMeta = dbCategoryMetaMap.get(entry.label.toLowerCase());
       return {
-        id: `col-cat-${entry.label.toLowerCase()}`,
-        title: entry.label,
+        id: `col-${col.id}`,
+        title: col.name,
         subtitle:
-          dbMeta?.description?.trim() ||
-          COLLECTION_SUBTITLE_MAP[entry.label.toLowerCase()] ||
-          `Explora ${entry.count} diseños listos para personalizar`,
-        tag: `${entry.count} estilos`,
-        href: `/productos/coleccion/${encodeURIComponent(entry.label.toLowerCase())}`,
-        imageSrc: dbMeta?.cover_image_url?.trim() || entry.imageSrc,
-        imageAlt: `Colección ${entry.label} de cuadros personalizados Apolena`,
+          col.description?.trim() ||
+          COLLECTION_SUBTITLE_MAP[col.name.toLowerCase()] ||
+          (count > 0
+            ? `Explora ${count} diseños listos para personalizar`
+            : "Colección curada de retratos personalizados"),
+        tag: count > 0 ? `${count} estilos` : "Colección",
+        href: `/productos/coleccion/${encodeURIComponent(col.name.toLowerCase())}`,
+        imageSrc,
+        imageAlt: `Colección ${col.name} de cuadros personalizados Apolena`,
         imagePosition: "object-top",
       };
-    });
+    })
+    .filter((tile): tile is HomeCollectionTile => tile !== null);
 
-  const homeCollectionTiles: HomeCollectionTile[] = [
-    ...dynamicStyleCollectionTiles,
-    {
-      id: "col-multi-pets",
-      title: "Varias mascotas",
-      subtitle: "Dos o más mascotas juntas en una sola obra de galería",
-      tag: "2+ Mascotas",
-      href: "/productos/multiples-mascotas",
-      imageSrc: "/images/services/cuadros-duo.webp",
-      imageAlt: "Cuadros personalizados para varias mascotas juntas en Apolena",
-      imagePosition: "object-top",
-    },
-    {
-      id: "col-retrato-lapiz",
-      title: "Retrato a Lápiz",
-      subtitle: "Grafito hiperrealista fiel a su foto + dedicatoria gratis",
-      tag: "Fine Art",
-      href: "/producto/retrato-a-lapiz",
-      imageSrc: "/images/services/retrato-a-lapiz.webp",
-      imageAlt: "Retrato a lápiz grafito con dedicatoria en Apolena",
-      imagePosition: "object-center",
-    },
-    {
-      id: "col-fotolienzo",
-      title: "Fotolienzo Real",
-      subtitle: "Tu fotografía original impresa en lienzo canvas 300 DPI",
-      tag: `Desde S/ ${fotolienzoEffectiveFromPrice}`,
-      href: "/productos/fotolienzo",
-      imageSrc: "/images/fotolienzo/fotolienzo-home.webp",
-      imageAlt: "Fotolienzo personalizado con tu foto real en lienzo",
-      imagePosition: "object-top",
-    },
-  ];
+  const homeCollectionTiles: HomeCollectionTile[] =
+    dbHomeCollections.length > 0
+      ? dbHomeCollections
+      : Array.from(categoryStatsMap.values())
+          .filter((entry) => Boolean(entry.imageSrc))
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 8)
+          .map((entry) => ({
+            id: `col-cat-${entry.label.toLowerCase()}`,
+            title: entry.label,
+            subtitle:
+              COLLECTION_SUBTITLE_MAP[entry.label.toLowerCase()] ||
+              `Explora ${entry.count} diseños listos para personalizar`,
+            tag: `${entry.count} estilos`,
+            href: `/productos/coleccion/${encodeURIComponent(entry.label.toLowerCase())}`,
+            imageSrc: entry.imageSrc,
+            imageAlt: `Colección ${entry.label} de cuadros personalizados Apolena`,
+            imagePosition: "object-top",
+          }));
 
   return (
-    <main className="min-h-screen bg-white text-[#111816] pb-16 lg:pb-0">
+    <main className="min-h-screen bg-white text-[#111816]">
       <Header promoBannerText={headerPromoBannerText} />
 
       {/* 1. Hero de Conversión Inmediata Upload-First (1 H1, 1 <picture> móvil, 5.0★) */}
@@ -615,7 +602,20 @@ export default async function Home() {
         fallbackDiscountText={heroDiscountText}
       />
 
-      {/* 2. Explora por estilo y formato */}
+      {/* 2. Recién añadido */}
+      <HomeCuratedPortraitRow
+        sectionId="recien-anadido"
+        title="Recién"
+        titleHighlight="añadido"
+        items={newlyAddedShelfItems}
+        ctaLabel="Ver todo el catálogo"
+        ctaHref="/productos"
+        surface="cream"
+        variant="minimal"
+        fallbackDiscountText={heroDiscountText}
+      />
+
+      {/* 3. Explora por estilo y formato */}
       <StyleSelectionSection
         initialCharacters={leanHomeCharacters}
         initialDuoCharacters={leanDuoCharacters}
@@ -633,31 +633,21 @@ export default async function Home() {
         fallbackDiscountText={heroDiscountText}
       />
 
-      {/* 3. Colecciones */}
+      {/* 4. Colecciones */}
       <HomeCollectionsGrid tiles={homeCollectionTiles} />
 
-      {/* 4. Recién añadido */}
-      <HomeCuratedPortraitRow
-        sectionId="recien-anadido"
-        title="Recién"
-        titleHighlight="añadido"
-        items={newlyAddedShelfItems}
-        ctaLabel="Ver todo el catálogo"
-        ctaHref="/productos"
-        surface="cream"
-        variant="minimal"
-        fallbackDiscountText={heroDiscountText}
-      />
-
-      {/* 5. Elegir por categoría (alimentada desde portrait_categories en BD) */}
+      {/* 5. Elegir por categoría (alimentada desde portrait_categories en BD, 6 principales) */}
       <HomeAudienceCategoryStrip
         title="Elegir por categoría"
         centered
         items={
-          dbPortraitCategories.filter((c) => c.show_on_home !== false).length >
-          0
+          dbPortraitCategories.filter(
+            (c) => c.show_on_home !== false && c.id !== "other_pets",
+          ).length > 0
             ? dbPortraitCategories
-                .filter((c) => c.show_on_home !== false)
+                .filter(
+                  (c) => c.show_on_home !== false && c.id !== "other_pets",
+                )
                 .map((cat) => ({
                   id: cat.id,
                   label: cat.name,
@@ -670,7 +660,9 @@ export default async function Home() {
                   imagePosition: cat.image_position || "object-top",
                   href: buildCatalogCategoryHref(cat.id),
                 }))
-            : PORTRAIT_AUDIENCE_NAV_ITEMS.map((item) => ({
+            : PORTRAIT_AUDIENCE_NAV_ITEMS.filter(
+                (item) => item.id !== "other_pets",
+              ).map((item) => ({
                 id: item.id,
                 label: item.label,
                 imageSrc: item.imageSrc,
@@ -767,7 +759,7 @@ export default async function Home() {
       <Footer />
 
       {/* Barra CTA flotante en móvil (se oculta en Hero y al llegar al Cierre Final / Footer) */}
-      <MobileStickyHomeCta promoBadge={heroPromo?.badgeLabel || null} />
+      <MobileStickyHomeCta />
 
       {/* Botón flotante de soporte por WhatsApp (número dinámico desde platform_settings) */}
       <FloatingWhatsappSupport supportWhatsapp={supportWhatsapp} />

@@ -250,21 +250,21 @@ export function CustomizeStepView({
     unitSystem === "cm" ? oriented.cmDimensions : oriented.inchDimensions;
 
   return (
-    <div className="flex flex-col flex-1 bg-[#F2F4F3] border-t border-stone-200/70">
+    <div className="flex flex-col flex-1 bg-[#F4F5F4] border-t border-stone-200/70">
       {/* ================================================================= */}
       {/* ZONA PRINCIPAL 2 COLUMNAS (ESTILO FRAME & TAIL)                    */}
       {/* ================================================================= */}
-      <section className="w-full max-w-[1160px] mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-10 sm:py-9 flex-1">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-11 items-start">
+      <section className="w-full max-w-[1160px] mx-auto px-4 sm:px-6 lg:px-8 pt-3.5 pb-24 sm:py-8 lg:pb-10 flex-1">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-7 lg:gap-11 items-start">
           {/* IZQUIERDA: VISTA CUADRO / VISTA EN SALA */}
-          <div className="lg:col-span-6 lg:sticky lg:top-24 space-y-3">
+          <div className="lg:col-span-6 lg:sticky lg:top-24 space-y-2.5 sm:space-y-3">
             {/* Selector compacto Vista Cuadro | Vista en Sala */}
             <div className="flex items-center justify-center lg:justify-start">
-              <div className="inline-flex items-center rounded-full bg-white p-1 border border-stone-200/80 shadow-2xs">
+              <div className="inline-flex items-center rounded-full bg-white p-0.5 sm:p-1 border border-stone-200/80 shadow-2xs">
                 <button
                   type="button"
                   onClick={() => setViewMode("canvas")}
-                  className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs sm:text-[13px] font-semibold transition-all cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-1 sm:py-1.5 rounded-full text-[11.5px] sm:text-[13px] font-semibold transition-all cursor-pointer ${
                     viewMode === "canvas"
                       ? "bg-[#111816] text-white shadow-2xs"
                       : "text-stone-600 hover:text-[#111816]"
@@ -276,7 +276,7 @@ export function CustomizeStepView({
                 <button
                   type="button"
                   onClick={() => setViewMode("room")}
-                  className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs sm:text-[13px] font-semibold transition-all cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-1 sm:py-1.5 rounded-full text-[11.5px] sm:text-[13px] font-semibold transition-all cursor-pointer ${
                     viewMode === "room"
                       ? "bg-[#111816] text-white shadow-2xs"
                       : "text-stone-600 hover:text-[#111816]"
@@ -290,22 +290,22 @@ export function CustomizeStepView({
 
             {/* Escenario limpio */}
             {viewMode === "canvas" ? (
-              <div className="relative rounded-2xl bg-white border border-stone-200/70 shadow-[0_10px_32px_-16px_rgba(17,24,22,0.14)] p-6 sm:p-10 min-h-[380px] sm:min-h-[500px] flex items-center justify-center overflow-hidden select-none">
+              <div className="relative rounded-2xl bg-[#FAFAFA] sm:bg-white border border-stone-200/70 shadow-[0_8px_28px_-16px_rgba(17,24,22,0.14)] p-3.5 sm:p-8 min-h-[360px] sm:min-h-[510px] flex items-center justify-center overflow-hidden select-none [--ap-canvas-h:355px] sm:[--ap-canvas-h:460px]">
                 {/* Botón flotante de zoom arriba a la derecha */}
                 <button
                   type="button"
                   onClick={() => setIsZoomOpen(true)}
                   aria-label="Ampliar vista previa"
-                  className="absolute top-4 right-4 z-20 w-9 h-9 rounded-full bg-white/95 hover:bg-stone-50 border border-stone-200/80 text-stone-700 shadow-xs flex items-center justify-center transition-colors cursor-pointer"
+                  className="absolute top-3 right-3 sm:top-4 sm:right-4 z-20 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/95 hover:bg-stone-50 border border-stone-200/80 text-stone-700 shadow-xs flex items-center justify-center transition-colors cursor-pointer"
                 >
-                  <ZoomIn className="w-4 h-4" />
+                  <ZoomIn className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </button>
 
                 {/* Cuadro con proporción física exacta y marco real */}
                 <div
                   style={{
                     ...frameVisual.outerStyle,
-                    width: `min(100%, calc(420px * ${aspectRatioValue.toFixed(6)} + ${framePadPx}px))`,
+                    width: `min(100%, calc(var(--ap-canvas-h) * ${aspectRatioValue.toFixed(6)} + ${framePadPx}px))`,
                   }}
                   className="relative transition-[width,padding,box-shadow] duration-300 select-none"
                 >
@@ -476,7 +476,7 @@ export function CustomizeStepView({
               /* VISTA EN SALA */
               <div
                 onClick={() => setIsZoomOpen(true)}
-                className="relative w-fit max-w-full mx-auto rounded-2xl overflow-hidden bg-[#E9E6E1] border border-stone-200/70 shadow-[0_10px_32px_-16px_rgba(17,24,22,0.14)] cursor-zoom-in select-none animate-in fade-in duration-200"
+                className="relative w-full sm:w-fit max-w-full mx-auto rounded-2xl overflow-hidden bg-[#E9E6E1] border border-stone-200/70 shadow-[0_10px_32px_-16px_rgba(17,24,22,0.14)] cursor-zoom-in select-none animate-in fade-in duration-200"
               >
                 <button
                   type="button"
@@ -495,7 +495,7 @@ export function CustomizeStepView({
                   src="/images/room-sizes-reference-2.png"
                   alt="Vista del cuadro personalizado en sala"
                   draggable={false}
-                  className="block w-auto max-w-full max-h-[540px] object-contain pointer-events-none select-none"
+                  className="block w-full sm:w-auto max-w-full max-h-[440px] sm:max-h-[540px] object-contain pointer-events-none select-none"
                 />
 
                 {/* Cuadro escalado en la pared */}
@@ -558,14 +558,14 @@ export function CustomizeStepView({
           </div>
 
           {/* DERECHA: CONTROLES MINIMALISTAS (MARCO · TAMAÑO · DIGITAL · NOMBRE) */}
-          <div className="lg:col-span-6 space-y-6">
-            {/* 1. ELIGE TU MARCO (CON NUESTRAS IMÁGENES REALES) */}
-            <div className="space-y-3">
-              <h2 className="font-sans text-[15px] font-bold text-[#111816]">
+          <div className="lg:col-span-6 space-y-4 sm:space-y-6">
+            {/* 1. ELIGE TU MARCO (COMPACTO HORIZONTAL EN MÓVIL + GRILLA EN DESKTOP) */}
+            <div className="space-y-2.5 sm:space-y-3">
+              <h2 className="font-sans text-[14.5px] sm:text-[15px] font-bold text-[#111816]">
                 Elige tu marco
               </h2>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              <div className="flex sm:grid sm:grid-cols-3 gap-2 sm:gap-2.5 overflow-x-auto pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {frames.map((frame) => {
                   const isSelected = selectedFrame.id === frame.id;
                   const frameImg = getFrameImage(frame);
@@ -586,14 +586,14 @@ export function CustomizeStepView({
                           onSelectFrame(frame);
                         }
                       }}
-                      className={`group relative rounded-xl overflow-hidden bg-white transition-all cursor-pointer text-center ${
+                      className={`group relative rounded-xl overflow-hidden bg-white transition-all cursor-pointer flex sm:block items-center gap-2.5 p-1.5 pr-3 sm:p-0 min-w-[146px] sm:min-w-0 shrink-0 text-left sm:text-center ${
                         isSelected
                           ? "border-2 border-primary bg-[#F2F8F5] shadow-xs"
                           : "border border-stone-200/90 hover:border-stone-400"
                       }`}
                     >
                       {/* Muestra visual del marco (imagen real de Apolena o swatch) */}
-                      <div className="relative h-24 sm:h-28 w-full overflow-hidden bg-stone-200">
+                      <div className="relative w-12 h-12 rounded-lg sm:w-full sm:h-28 sm:rounded-none overflow-hidden bg-stone-200 shrink-0">
                         {frameImg ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img
@@ -611,9 +611,9 @@ export function CustomizeStepView({
                         {isPopularFrame && (
                           <span
                             title="Más elegido"
-                            className="absolute top-1.5 left-1.5 w-5 h-5 rounded-full bg-[#D99B26] text-white flex items-center justify-center shadow-xs"
+                            className="absolute top-1 left-1 sm:top-1.5 sm:left-1.5 w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-[#D99B26] text-white flex items-center justify-center shadow-xs"
                           >
-                            <Star className="w-3 h-3 fill-white text-white" />
+                            <Star className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-white text-white" />
                           </span>
                         )}
 
@@ -625,19 +625,34 @@ export function CustomizeStepView({
                               onPreviewFrame(frame);
                             }}
                             aria-label={`Ver detalle de ${frame.name}`}
-                            className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-white/90 hover:bg-white text-stone-700 shadow-xs flex items-center justify-center opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity cursor-pointer"
+                            className="hidden sm:flex absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-white/90 hover:bg-white text-stone-700 shadow-xs items-center justify-center sm:opacity-0 sm:group-hover:opacity-100 transition-opacity cursor-pointer"
                           >
                             <ZoomIn className="w-3 h-3" />
                           </button>
                         )}
                       </div>
 
-                      <div className="px-2 py-2.5">
-                        <p className="text-[13px] font-bold text-[#111816] leading-tight truncate">
-                          {shortName}
-                        </p>
+                      <div className="min-w-0 sm:px-2 sm:py-2.5 flex-1">
+                        <div className="flex items-center justify-between gap-1 sm:block">
+                          <p className="text-[13px] font-bold text-[#111816] leading-tight truncate">
+                            {shortName}
+                          </p>
+                          {frameImg && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onPreviewFrame(frame);
+                              }}
+                              aria-label={`Ver detalle de ${frame.name}`}
+                              className="sm:hidden w-5 h-5 rounded-full text-stone-400 hover:text-stone-700 flex items-center justify-center shrink-0 cursor-pointer"
+                            >
+                              <ZoomIn className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
                         <p
-                          className={`mt-0.5 text-xs font-medium ${
+                          className={`mt-0.5 text-[11.5px] sm:text-xs font-medium ${
                             frame.priceModifierPen === 0
                               ? "text-primary"
                               : "text-stone-500"
@@ -654,10 +669,10 @@ export function CustomizeStepView({
               </div>
             </div>
 
-            {/* 2. ELIGE TU TAMAÑO (CON TOGGLE CM / PULG) */}
-            <div className="space-y-3">
+            {/* 2. ELIGE TU TAMAÑO (TIRA HORIZONTAL COMPACTA EN MÓVIL + GRILLA EN DESKTOP) */}
+            <div className="space-y-2 sm:space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="font-sans text-[15px] font-bold text-[#111816]">
+                <h2 className="font-sans text-[14.5px] sm:text-[15px] font-bold text-[#111816]">
                   Elige tu tamaño
                 </h2>
 
@@ -665,7 +680,7 @@ export function CustomizeStepView({
                   <button
                     type="button"
                     onClick={() => setUnitSystem("cm")}
-                    className={`px-2.5 py-1 rounded-full transition-colors cursor-pointer ${
+                    className={`px-2.5 py-0.5 sm:py-1 rounded-full transition-colors cursor-pointer ${
                       unitSystem === "cm"
                         ? "bg-[#111816] text-white"
                         : "text-stone-500 hover:text-[#111816]"
@@ -676,7 +691,7 @@ export function CustomizeStepView({
                   <button
                     type="button"
                     onClick={() => setUnitSystem("in")}
-                    className={`px-2.5 py-1 rounded-full transition-colors cursor-pointer ${
+                    className={`px-2.5 py-0.5 sm:py-1 rounded-full transition-colors cursor-pointer ${
                       unitSystem === "in"
                         ? "bg-[#111816] text-white"
                         : "text-stone-500 hover:text-[#111816]"
@@ -687,7 +702,7 @@ export function CustomizeStepView({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
+              <div className="flex sm:grid sm:grid-cols-3 gap-2 sm:gap-2.5 overflow-x-auto pt-3 pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {sizes.map((preset, idx) => {
                   const isSelected = selectedSize.id === preset.id;
                   const dimObj = formatOrientedDimensions(preset, orientation);
@@ -707,34 +722,34 @@ export function CustomizeStepView({
                       key={preset.id}
                       type="button"
                       onClick={() => onSelectSize(preset)}
-                      className={`relative rounded-xl px-3.5 py-3.5 text-left transition-all cursor-pointer ${
+                      className={`relative rounded-xl px-3 py-2.5 sm:px-3.5 sm:py-3.5 text-left transition-all cursor-pointer min-w-[118px] sm:min-w-0 shrink-0 ${
                         isSelected
                           ? "border-2 border-primary bg-[#F2F8F5] shadow-xs"
                           : "border border-stone-200/90 bg-white hover:border-stone-400"
                       }`}
                     >
                       {bestSeller && (
-                        <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 bg-[#D99B26] text-white text-[9.5px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full whitespace-nowrap shadow-2xs">
+                        <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 bg-[#D99B26] text-white text-[9px] sm:text-[9.5px] font-bold uppercase tracking-wider px-2 sm:px-2.5 py-0.5 rounded-full whitespace-nowrap shadow-2xs">
                           Más vendido
                         </span>
                       )}
 
-                      <p className="text-[14px] sm:text-[15px] font-bold text-[#111816] leading-tight">
+                      <p className="text-[13.5px] sm:text-[15px] font-bold text-[#111816] leading-tight whitespace-nowrap">
                         {dimLabel}
                         {unitSystem === "cm" && (
-                          <span className="text-xs font-medium text-stone-500 ml-1">
+                          <span className="text-[11px] sm:text-xs font-medium text-stone-500 ml-1">
                             cm
                           </span>
                         )}
                       </p>
 
-                      <div className="mt-1.5 flex items-baseline gap-1.5 flex-wrap tabular-nums">
+                      <div className="mt-1 sm:mt-1.5 flex items-baseline gap-1.5 whitespace-nowrap tabular-nums">
                         {hasDiscount && preset.originalPricePen && (
-                          <span className="text-xs text-stone-400 line-through">
+                          <span className="text-[11px] sm:text-xs text-stone-400 line-through">
                             S/ {formatPen(preset.originalPricePen)}
                           </span>
                         )}
-                        <span className="text-[13.5px] font-bold text-[#111816]">
+                        <span className="text-[13px] sm:text-[13.5px] font-bold text-[#111816]">
                           S/ {formatPen(preset.pricePen)}
                         </span>
                       </div>
@@ -746,30 +761,34 @@ export function CustomizeStepView({
 
             {/* 3. DESCARGA DIGITAL HD INCLUIDA (ESTILO FRAME & TAIL) */}
             {showDigitalDownloadCard && (
-              <div className="rounded-2xl bg-white border border-stone-200/80 px-4 py-3.5 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-9 h-9 rounded-full bg-[#F2F4F3] text-[#111816] flex items-center justify-center shrink-0">
+              <div className="rounded-2xl bg-white border border-stone-200/80 px-3.5 py-3 sm:px-4 sm:py-3.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                  <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#F2F4F3] text-[#111816] flex items-center justify-center shrink-0">
                     <Download className="w-4 h-4" />
                   </span>
                   <div className="min-w-0">
-                    <p className="text-sm font-bold text-[#111816] leading-tight">
+                    <p className="text-[13.5px] sm:text-sm font-bold text-[#111816] leading-tight">
                       Descarga digital HD
                     </p>
-                    <p className="text-xs text-stone-500 mt-0.5 truncate">
+                    <p className="text-[11.5px] sm:text-xs text-stone-500 mt-0.5 leading-snug line-clamp-2 sm:truncate">
                       Archivo de alta resolución, incluido con tu cuadro.
                     </p>
                   </div>
                 </div>
 
                 <div className="flex items-baseline gap-1.5 shrink-0 tabular-nums">
-                  <span className="text-xs text-stone-400 line-through">S/ 49</span>
-                  <span className="text-sm font-bold text-primary">Gratis</span>
+                  <span className="text-[11.5px] sm:text-xs text-stone-400 line-through">
+                    S/ 49
+                  </span>
+                  <span className="text-[13.5px] sm:text-sm font-bold text-primary">
+                    Gratis
+                  </span>
                 </div>
               </div>
             )}
 
             {/* 4. NOMBRE EN EL LIENZO (TOGGLE LIMPIO OPCIONAL) */}
-            <div className="rounded-2xl bg-white border border-stone-200/80 px-4 py-3.5 space-y-3">
+            <div className="rounded-2xl bg-white border border-stone-200/80 px-3.5 py-3 sm:px-4 sm:py-3.5 space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-xs text-stone-500">
@@ -838,9 +857,9 @@ export function CustomizeStepView({
       {/* ================================================================= */}
       {/* BARRA INFERIOR FIJA ESTILO FRAME & TAIL                           */}
       {/* ================================================================= */}
-      <div className="sticky bottom-0 z-30 w-full bg-white border-t border-stone-200/90 shadow-[0_-8px_24px_-12px_rgba(17,24,22,0.1)]">
-        <div className="max-w-[1160px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          <div className="min-w-0">
+      <div className="fixed bottom-0 inset-x-0 sm:sticky z-30 w-full bg-white/95 backdrop-blur-md sm:bg-white border-t border-stone-200/90 shadow-[0_-6px_22px_-10px_rgba(17,24,22,0.12)]">
+        <div className="max-w-[1160px] mx-auto px-4 sm:px-6 lg:px-8 pt-2.5 pb-[max(0.7rem,env(safe-area-inset-bottom))] sm:py-4 flex items-center justify-between gap-3">
+          <div className="hidden sm:block min-w-0">
             <p className="text-sm sm:text-[15px] font-bold text-[#111816] truncate">
               {shortFrameSummary}
             </p>
@@ -851,11 +870,11 @@ export function CustomizeStepView({
             </p>
           </div>
 
-          <div className="flex items-center shrink-0">
+          <div className="w-full sm:w-auto flex items-center shrink-0">
             <button
               type="button"
               onClick={() => onAddToCart(true)}
-              className="w-full sm:w-auto h-[50px] sm:h-[52px] px-8 sm:px-10 rounded-full bg-[#111816] hover:bg-primary text-white text-sm sm:text-[15px] font-semibold inline-flex items-center justify-center gap-2.5 shadow-sm transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap tabular-nums"
+              className="w-full sm:w-auto h-12 sm:h-[52px] px-7 sm:px-10 rounded-full bg-[#111816] hover:bg-primary text-white text-[14.5px] sm:text-[15px] font-semibold inline-flex items-center justify-center gap-2 shadow-sm transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap tabular-nums"
             >
               <ShoppingBag className="w-4 h-4" />
               <span>

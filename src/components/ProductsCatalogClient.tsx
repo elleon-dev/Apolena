@@ -11,7 +11,7 @@ import React, {
 } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
   MinimalShelfPortraitCard,
   resolveEngagementSlug,
@@ -28,6 +28,7 @@ import {
 } from "@/lib/studio-photo-cache";
 import {
   filterAndSortCatalogItems,
+  normalizeCatalogSearchText,
   type CatalogCollectionPreset,
   type HomeUnifiedCatalogItem,
 } from "@/lib/home-catalog-mix";
@@ -118,8 +119,25 @@ export default function ProductsCatalogClient({
   const deferredSearch = useDeferredValue(searchText);
   const [selectedCollection, setSelectedCollection] =
     useState<CatalogCollectionPreset>(initialCollection);
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(
-    initialCategory,
+  const resolveCanonicalThemeLabel = useCallback(
+    (raw: string | null | undefined): string | null => {
+      if (!raw) return null;
+      if (raw === "__collections__") {
+        return themeFacets[0]?.label || null;
+      }
+      const norm = normalizeCatalogSearchText(raw).replace(/-/g, " ").trim();
+      const matched = themeFacets.find(
+        (f) =>
+          normalizeCatalogSearchText(f.label).replace(/-/g, " ").trim() ===
+          norm,
+      );
+      return matched?.label || raw;
+    },
+    [themeFacets],
+  );
+
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(() =>
+    resolveCanonicalThemeLabel(initialCategory),
   );
   const [selectedAudience, setSelectedAudience] = useState<string | null>(
     initialAudience,
@@ -130,15 +148,21 @@ export default function ProductsCatalogClient({
 
   const [visibleCount, setVisibleCount] = useState(INITIAL_BATCH_SIZE);
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
+  const collectionPillsRef = useRef<HTMLDivElement | null>(null);
   const isFirstRenderRef = useRef(true);
 
-  const handleQueryFallback = useCallback((parsed: ParsedQueryFallback) => {
-    if (parsed.query) setSearchText(parsed.query);
-    if (parsed.collection) setSelectedCollection(parsed.collection);
-    if (parsed.category) setSelectedCategory(parsed.category);
-    if (parsed.audience) setSelectedAudience(parsed.audience);
-    if (parsed.subcategory) setSelectedSubcategory(parsed.subcategory);
-  }, []);
+  const handleQueryFallback = useCallback(
+    (parsed: ParsedQueryFallback) => {
+      if (parsed.query) setSearchText(parsed.query);
+      if (parsed.collection) setSelectedCollection(parsed.collection);
+      if (parsed.category) {
+        setSelectedCategory(resolveCanonicalThemeLabel(parsed.category));
+      }
+      if (parsed.audience) setSelectedAudience(parsed.audience);
+      if (parsed.subcategory) setSelectedSubcategory(parsed.subcategory);
+    },
+    [resolveCanonicalThemeLabel],
+  );
 
   // Sincroniza la URL limpia estilo Frame & Tail (/products/hombre-y-mascota/hombre-y-gato)
   useEffect(() => {
@@ -305,6 +329,51 @@ export default function ProductsCatalogClient({
     setSelectedSubcategory(null);
   };
 
+  const isCollectionView = Boolean(selectedCategory && !selectedAudience);
+
+  const activeThemeFacet = useMemo(() => {
+    if (!selectedCategory) return null;
+    const norm = normalizeCatalogSearchText(selectedCategory)
+      .replace(/-/g, " ")
+      .trim();
+    return (
+      themeFacets.find(
+        (f) =>
+          normalizeCatalogSearchText(f.label).replace(/-/g, " ").trim() ===
+          norm,
+      ) || null
+    );
+  }, [selectedCategory, themeFacets]);
+
+  const activeCollectionCoverUrl =
+    activeThemeFacet?.coverImageUrl ||
+    filteredItems[0]?.primaryImage ||
+    initialItems[0]?.primaryImage ||
+    "/samples/dog-sample.jpg";
+
+  const scrollCollectionPills = (direction: -1 | 1) => {
+    const el = collectionPillsRef.current;
+    if (!el) return;
+    el.scrollBy({ left: direction * 220, behavior: "smooth" });
+  };
+
+  // Centrar automáticamente la pill activa en la barra de colecciones (especialmente en móvil)
+  useEffect(() => {
+    if (!isCollectionView || !collectionPillsRef.current || !selectedCategory) {
+      return;
+    }
+    const activeBtn = collectionPillsRef.current.querySelector<HTMLButtonElement>(
+      '[aria-pressed="true"]',
+    );
+    if (activeBtn) {
+      activeBtn.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+        inline: "center",
+      });
+    }
+  }, [isCollectionView, selectedCategory]);
+
   return (
     <main className="flex-1 bg-[#F6F8F7] text-[#111816]">
       <Suspense fallback={null}>
@@ -323,8 +392,101 @@ export default function ProductsCatalogClient({
         );
       })()}
 
-      {/* Cabecera blanca minimalista: ← + "¿Quién sale en tu cuadro?" + Círculos + Subcategorías */}
-      <section className="bg-white border-b border-[#E6ECE9] pt-6 sm:pt-9 pb-6 sm:pb-8">
+      {isCollectionView ? (
+        /* =============================================================== */
+        /* VISTA COLECCIONES ESTILO FRAME & TAIL (BANNER + PILLS FLOTANTES)*/
+        /* =============================================================== */
+        <section className="bg-white border-b border-[#E6ECE9] pt-4 sm:pt-7 pb-0 sm:pb-7">
+          <div className="max-w-[1080px] mx-auto px-4 sm:px-6 space-y-4 sm:space-y-5">
+            {/* Cabecera izquierda: < Colecciones */}
+            <div className="flex items-center gap-3">
+              <Link
+                href="/"
+                aria-label="Volver al inicio"
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-[#E6ECE9] hover:border-[#111816] text-[#111816] inline-flex items-center justify-center transition-colors shrink-0"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </Link>
+              <h1 className="font-serif italic text-[24px] sm:text-[32px] font-bold text-[#111816] tracking-tight leading-none">
+                Colecciones
+              </h1>
+            </div>
+
+            {/* Banner hero de portada de colección + barra flotante de pills */}
+            <div className="relative -mx-4 sm:mx-0 h-[200px] sm:h-[240px] lg:h-[260px] sm:rounded-lg overflow-hidden bg-[#111816]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                key={activeCollectionCoverUrl}
+                src={activeCollectionCoverUrl}
+                alt={`Portada de colección ${activeThemeFacet?.label || selectedCategory}`}
+                className="w-full h-full object-cover object-center transition-opacity duration-300 animate-in fade-in"
+              />
+
+              {/* Degradado inferior para contraste nítido de las pills glass */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-black/5"
+              />
+
+              {/* Controles de desplazamiento y pills flotantes */}
+              {themeFacets.length > 0 && (
+                <div className="absolute inset-x-0 bottom-3.5 sm:bottom-5 z-10 flex items-center">
+                  <button
+                    type="button"
+                    onClick={() => scrollCollectionPills(-1)}
+                    aria-label="Ver colecciones anteriores"
+                    className="absolute left-2 sm:left-3 z-20 w-8 h-8 rounded-full bg-black/45 hover:bg-black/70 backdrop-blur-md border border-white/30 text-white flex items-center justify-center transition-colors cursor-pointer lg:hidden"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+
+                  <div
+                    ref={collectionPillsRef}
+                    className="w-full flex items-center gap-2 overflow-x-auto no-scrollbar px-12 lg:px-6 lg:justify-center scroll-smooth"
+                  >
+                    {themeFacets.map((facet) => {
+                      const isActive =
+                        normalizeCatalogSearchText(facet.label) ===
+                        normalizeCatalogSearchText(selectedCategory || "");
+                      return (
+                        <button
+                          key={facet.label}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={() => {
+                            setSelectedCollection("all");
+                            setSelectedAudience(null);
+                            setSelectedSubcategory(null);
+                            setSelectedCategory(facet.label);
+                          }}
+                          className={`px-4 py-1.5 rounded-full text-xs sm:text-[13px] whitespace-nowrap shrink-0 border transition-all cursor-pointer ${
+                            isActive
+                              ? "bg-white text-[#111816] border-white font-bold shadow-md"
+                              : "bg-black/35 hover:bg-black/55 backdrop-blur-md text-white border-white/45 font-medium"
+                          }`}
+                        >
+                          {facet.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => scrollCollectionPills(1)}
+                    aria-label="Ver más colecciones"
+                    className="absolute right-2 sm:right-3 z-20 w-8 h-8 rounded-full bg-black/45 hover:bg-black/70 backdrop-blur-md border border-white/30 text-white flex items-center justify-center transition-colors cursor-pointer lg:hidden"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+      ) : (
+        /* Cabecera blanca minimalista: ← + "¿Quién sale en tu cuadro?" + Círculos + Subcategorías */
+        <section className="bg-white border-b border-[#E6ECE9] pt-6 sm:pt-9 pb-6 sm:pb-8">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6 sm:space-y-8">
           <div className="relative flex items-center justify-center">
             <Link
@@ -423,9 +585,25 @@ export default function ProductsCatalogClient({
           ) : null}
         </div>
       </section>
+      )}
 
       {/* Galería limpia sobre fondo claro (#F6F8F7) */}
-      <section className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-7 sm:pt-10 pb-16 sm:pb-20">
+      <section
+        className={`${
+          isCollectionView
+            ? "max-w-[1080px] px-4 sm:px-6"
+            : "max-w-[1440px] px-4 sm:px-6 lg:px-8"
+        } mx-auto pt-5 sm:pt-8 pb-16 sm:pb-20`}
+      >
+        {isCollectionView && filteredItems.length > 0 && (
+          <p className="text-xs sm:text-[13px] text-stone-600 mb-4 sm:mb-5">
+            <strong className="font-bold text-[#111816] tabular-nums">
+              {filteredItems.length}
+            </strong>{" "}
+            {filteredItems.length === 1 ? "retrato" : "retratos"}
+          </p>
+        )}
+
         {/* Grilla de 4 columnas */}
         {visibleItems.length === 0 ? (
           <div className="py-16 text-center space-y-4 rounded-2xl bg-white border border-[#E6ECE9]">

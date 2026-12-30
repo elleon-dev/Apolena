@@ -242,18 +242,21 @@ const CART_EDIT_ROUTE_BY_PRODUCT_TYPE: Record<string, string> = {
  */
 export function getCartItemEditHref(item: CartItem): string {
   const productType = item.customizations?.product_type || "cuadros_personalizados";
-  const baseRoute =
-    CART_EDIT_ROUTE_BY_PRODUCT_TYPE[productType] ||
-    "/products/cuadros-personalizados";
   const params = new URLSearchParams();
   params.set("editCartItem", item.id);
+
+  // Flujo v2 unificado: los retratos IA editan directamente en `/personalizar/[jobId]`
   if (
     (productType === "cuadros_personalizados" ||
       productType === "cuadros_duo" ||
       productType === "retrato_lapiz") &&
     item.generation_job_id
   ) {
-    params.set("job", item.generation_job_id);
+    return `/personalizar/${encodeURIComponent(item.generation_job_id)}?${params.toString()}`;
   }
+
+  const baseRoute =
+    CART_EDIT_ROUTE_BY_PRODUCT_TYPE[productType] ||
+    "/products/cuadros-personalizados";
   return `${baseRoute}?${params.toString()}`;
 }

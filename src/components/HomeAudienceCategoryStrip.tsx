@@ -70,16 +70,6 @@ export function AudienceCategoryCarouselTrack({
         <ChevronRight className="w-4 h-4" />
       </button>
 
-      {/* Degradados laterales suaves */}
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none hidden sm:block absolute inset-y-0 left-0 w-12 bg-gradient-to-r ${fadeFromClass} to-transparent z-10`}
-      />
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none hidden sm:block absolute inset-y-0 right-0 w-12 bg-gradient-to-l ${fadeFromClass} to-transparent z-10`}
-      />
-
       {/* Track infinito sin `scroll-smooth` para salto imperceptible */}
       <div
         ref={trackRef}
@@ -199,7 +189,10 @@ interface HomeAudienceCategoryStripProps {
 }
 
 /**
- * Sección completa "Elegir por categoría" con carrusel infinito.
+ * Sección completa "Elegir por categoría":
+ * - Modo `centered` (Home): grilla limpia de 3 columnas en móvil (3×2) y fila centrada
+ *   simétrica en desktop estilo Frame & Tail, sin recortes laterales.
+ * - Modo strip (`!centered`): carrusel horizontal compacto.
  */
 export function HomeAudienceCategoryStrip({
   title = "Elegir por categoría",
@@ -216,7 +209,7 @@ export function HomeAudienceCategoryStrip({
       aria-label={title}
       className={
         centered
-          ? "bg-[#F6F8F7] border-y border-[#E6ECE9] py-14 sm:py-20"
+          ? "bg-[#F1F3F2] border-y border-[#E6ECE9] py-12 sm:py-16 lg:py-20"
           : compact
             ? "bg-white border-b border-[#E6ECE9] py-4 sm:py-5"
             : "bg-white border-b border-[#E6ECE9] py-6 sm:py-8"
@@ -265,14 +258,82 @@ export function HomeAudienceCategoryStrip({
           </div>
         )}
 
-        <AudienceCategoryCarouselTrack
-          items={items}
-          activeId={activeId}
-          onSelect={onSelect}
-          size={centered ? "lg" : "md"}
-          fadeFromClass={centered ? "from-[#F6F8F7]" : "from-white"}
-          activeRingStyle="emerald"
-        />
+        {centered ? (
+          <div className="grid grid-cols-3 gap-x-4 gap-y-6 max-w-[460px] mx-auto md:max-w-7xl md:flex md:flex-nowrap md:items-start md:justify-center md:gap-x-5 lg:gap-x-8 xl:gap-x-10">
+            {items.map((item) => {
+              const isActive = activeId === item.id;
+              const inner = (
+                <div className="group flex flex-col items-center text-center gap-2.5 sm:gap-3">
+                  <div
+                    className={`relative rounded-full transition-all duration-200 p-[3px] w-[92px] h-[92px] sm:w-[114px] sm:h-[114px] md:w-[122px] md:h-[122px] lg:w-[138px] lg:h-[138px] ${
+                      isActive
+                        ? "bg-primary shadow-md scale-[1.03]"
+                        : "bg-transparent group-hover:bg-[#D99B26] group-hover:scale-[1.03]"
+                    }`}
+                  >
+                    <div className="relative w-full h-full rounded-full overflow-hidden bg-white shadow-xs">
+                      <Image
+                        src={item.imageSrc}
+                        alt={item.imageAlt}
+                        fill
+                        sizes="(max-width: 640px) 96px, (max-width: 1024px) 124px, 140px"
+                        className={`object-cover ${item.imagePosition || "object-top"} transition-transform duration-300 group-hover:scale-105`}
+                      />
+                    </div>
+                    {item.badge && (
+                      <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap px-1.5 py-[1px] rounded-full bg-primary text-[#F5C451] text-[8.5px] sm:text-[9px] font-extrabold tracking-wide shadow-xs border border-white">
+                        {item.badge}
+                      </span>
+                    )}
+                  </div>
+
+                  <span
+                    className={`block max-w-[104px] sm:max-w-[128px] lg:max-w-[144px] text-[12.5px] sm:text-[13.5px] leading-snug transition-colors ${
+                      isActive
+                        ? "text-primary font-bold"
+                        : "text-[#111816] font-bold group-hover:text-primary"
+                    }`}
+                  >
+                    {item.label}
+                  </span>
+                </div>
+              );
+
+              if (onSelect) {
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onSelect(item.id)}
+                    aria-pressed={isActive}
+                    className="flex justify-center cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-2xl"
+                  >
+                    {inner}
+                  </button>
+                );
+              }
+
+              return (
+                <Link
+                  key={item.id}
+                  href={item.href || "/productos"}
+                  className="flex justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-2xl"
+                >
+                  {inner}
+                </Link>
+              );
+            })}
+          </div>
+        ) : (
+          <AudienceCategoryCarouselTrack
+            items={items}
+            activeId={activeId}
+            onSelect={onSelect}
+            size="md"
+            fadeFromClass="from-white"
+            activeRingStyle="emerald"
+          />
+        )}
       </div>
     </section>
   );

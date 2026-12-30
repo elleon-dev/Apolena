@@ -8,6 +8,8 @@ export interface StartPortraitGenerationOptions {
   species?: "dog" | "cat" | "both" | "other";
   provider?: "gemini" | "openai";
   customPrompt?: string | null;
+  fallbackCharacterId?: string;
+  excludeTemplateIds?: string[];
   onProgress?: (progress: number, stepLabel?: string) => void;
 }
 
@@ -38,6 +40,8 @@ export async function startAndTrackPortraitGeneration(
     species = "dog",
     provider = "gemini",
     customPrompt = null,
+    fallbackCharacterId,
+    excludeTemplateIds,
     onProgress,
   } = options;
 
@@ -48,13 +52,24 @@ export async function startAndTrackPortraitGeneration(
     );
   }
 
-  onProgress?.(6, "Subiendo tus fotos al estudio...");
+  const isAutoDesign = characterId.trim().toLowerCase() === "auto";
+  onProgress?.(
+    isAutoDesign ? 8 : 6,
+    isAutoDesign
+      ? "Analizando tu foto para elegir el estilo ideal..."
+      : "Subiendo tus fotos al estudio...",
+  );
 
   const response = await fetch("/api/generate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       characterId,
+      fallbackCharacterId: fallbackCharacterId || undefined,
+      excludeTemplateIds:
+        excludeTemplateIds && excludeTemplateIds.length > 0
+          ? excludeTemplateIds
+          : undefined,
       guestEmail: getKnownLeadEmail() || undefined,
       petImageUrl: primaryPhoto,
       extraPetImageUrls: photos.slice(1, 4),
@@ -90,7 +105,15 @@ export async function startAndTrackPortraitGeneration(
   }
 
   const jobId = String(data.jobId);
-  onProgress?.(14, "Pintando tu retrato...");
+  const selectedName =
+    typeof data.selectedCharacterName === "string" &&
+    data.selectedCharacterName.trim()
+      ? data.selectedCharacterName.trim()
+      : null;
+  onProgress?.(
+    14,
+    selectedName ? `Pintando estilo: ${selectedName}` : "Pintando tu retrato...",
+  );
 
   return waitForJobCompletion(jobId, onProgress);
 }

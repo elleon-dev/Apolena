@@ -1,5 +1,6 @@
 import {
   getPortraitCategories,
+  getPortraitCollections,
   getProducts,
   type PortraitCategoryRecord,
   type ProductRecord,
@@ -19,6 +20,7 @@ import type { AudienceCircleItem } from "@/components/HomeAudienceCategoryStrip"
 export interface CatalogThemeFacet {
   label: string;
   count: number;
+  coverImageUrl?: string | null;
 }
 
 export interface LoadedProductsCatalogData {
@@ -93,10 +95,12 @@ function toLeanCatalogCharacter(char: FamousCharacter): FamousCharacter {
 }
 
 export async function loadProductsCatalogData(): Promise<LoadedProductsCatalogData> {
-  const [products, dbPortraitCategories] = await Promise.all([
-    getProducts(true),
-    getPortraitCategories(true, { includeSubcategories: true }),
-  ]);
+  const [products, dbPortraitCategories, dbPortraitCollections] =
+    await Promise.all([
+      getProducts(true),
+      getPortraitCategories(true, { includeSubcategories: true }),
+      getPortraitCollections(),
+    ]);
 
   const wallArtProduct = products.find(
     (p) =>
@@ -145,21 +149,58 @@ export async function loadProductsCatalogData(): Promise<LoadedProductsCatalogDa
     },
   );
 
-  const facetMap = new Map<string, CatalogThemeFacet>();
+  // Estadísticas por colección desde los diseños activos
+  const designStatsByCollection = new Map<
+    string,
+    { label: string; count: number; fallbackImage: string | null }
+  >();
   for (const item of [...wallArtItems, ...duoItems]) {
     const label = item.category.trim();
     if (!label) continue;
     const key = normalizeCatalogSearchText(label);
-    const prev = facetMap.get(key);
+    const prev = designStatsByCollection.get(key);
     if (prev) {
       prev.count += 1;
+      if (!prev.fallbackImage && item.primaryImage) {
+        prev.fallbackImage = item.primaryImage;
+      }
     } else {
-      facetMap.set(key, { label, count: 1 });
+      designStatsByCollection.set(key, {
+        label,
+        count: 1,
+        fallbackImage: item.primaryImage || null,
+      });
     }
   }
-  const themeFacets = Array.from(facetMap.values()).sort(
-    (a, b) => b.count - a.count,
-  );
+
+  // Construir `themeFacets` desde `portrait_collections` en BD (orden editorial `position ASC`)
+  const seenCollectionKeys = new Set<string>();
+  const themeFacets: CatalogThemeFacet[] = [];
+
+  for (const col of dbPortraitCollections) {
+    if (col.is_active === false) continue;
+    const key = normalizeCatalogSearchText(col.name);
+    const stats = designStatsByCollection.get(key);
+    const count = stats?.count || 0;
+    if (count === 0) continue;
+    seenCollectionKeys.add(key);
+    themeFacets.push({
+      label: col.name,
+      count,
+      coverImageUrl:
+        col.cover_image_url?.trim() || stats?.fallbackImage || null,
+    });
+  }
+
+  // Respaldo: si algún diseño activo usa una colección aún no sembrada en `portrait_collections`
+  for (const [key, stats] of Array.from(designStatsByCollection.entries())) {
+    if (seenCollectionKeys.has(key)) continue;
+    themeFacets.push({
+      label: stats.label,
+      count: stats.count,
+      coverImageUrl: stats.fallbackImage,
+    });
+  }
 
   const hasAnyDiscount = combinedAll.some(
     (i) => i.originalFromPricePen && i.originalFromPricePen > i.fromPricePen,

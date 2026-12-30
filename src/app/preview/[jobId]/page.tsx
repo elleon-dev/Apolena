@@ -37,6 +37,7 @@ export default async function PreviewJobPage({
         framesByProductType={data.framesByProductType}
         promoTitle={data.promoTitle}
         promoSubtitle={data.promoSubtitle}
+        promoEndsAt={data.promoEndsAt}
         discountBadgeText={data.discountBadgeText}
         headerPromoBannerText={data.headerPromoBannerText}
         initialJobId={data.jobId}

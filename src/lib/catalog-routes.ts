@@ -142,14 +142,14 @@ export function resolveCatalogRouteFromSegments(
     };
   }
 
-  // /products/coleccion/<nombre>
-  if (first === "coleccion" && cleanSegs.length >= 2) {
+  // /productos/colecciones o /productos/coleccion/<nombre>
+  if (first === "colecciones" || first === "coleccion") {
     return {
       valid: true,
       collection: "all",
       audience: null,
       subcategory: null,
-      themeCategory: cleanSegs[1],
+      themeCategory: cleanSegs.length >= 2 ? cleanSegs[1] : "__collections__",
     };
   }
 

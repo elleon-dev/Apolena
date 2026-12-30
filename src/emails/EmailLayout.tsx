@@ -144,6 +144,23 @@ interface ApolenaEmailLayoutProps {
   children: React.ReactNode;
 }
 
+const PUBLIC_EMAIL_ASSET_ORIGIN = "https://www.apolena.shop";
+
+/**
+ * Resuelve un origen HTTPS públicamente accesible para imágenes estáticas en correos
+ * (Gmail/Outlook/Apple Mail bloquean imágenes en `localhost` o `http://`).
+ */
+export function resolvePublicEmailAssetOrigin(appUrl?: string | null): string {
+  const clean = (appUrl || "").trim().replace(/\/$/, "");
+  if (
+    clean.startsWith("https://") &&
+    !/(localhost|127\.0\.0\.1|0\.0\.0\.0|\.local)/i.test(clean)
+  ) {
+    return clean;
+  }
+  return PUBLIC_EMAIL_ASSET_ORIGIN;
+}
+
 export function ApolenaEmailLayout({
   preview,
   eyebrow,
@@ -157,7 +174,8 @@ export function ApolenaEmailLayout({
   children,
 }: ApolenaEmailLayoutProps) {
   const cleanAppUrl = appUrl.replace(/\/$/, "");
-  const logoSrc = `${cleanAppUrl}/logos/square-primary.png`;
+  const assetOrigin = resolvePublicEmailAssetOrigin(cleanAppUrl);
+  const logoSrc = `${assetOrigin}/logos/square-primary.png`;
 
   const eyebrowStyle =
     eyebrowTone === "danger"

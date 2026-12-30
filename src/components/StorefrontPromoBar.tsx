@@ -37,16 +37,19 @@ export function StorefrontPromoBar({
         className="pointer-events-none absolute inset-0 ap-promo-snow-layer-3"
       />
 
-      <div className="relative z-10 max-w-7xl mx-auto flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-center leading-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]">
-        <span className="font-sans italic font-semibold uppercase tracking-[0.04em] text-[14px] sm:text-[17px] lg:text-[18px] text-white">
+      <div className="relative z-10 max-w-7xl mx-auto flex flex-col sm:flex-row sm:flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-center drop-shadow-[0_1px_6px_rgba(8,24,18,0.85)]">
+        <span className="font-sans italic font-bold uppercase tracking-[0.04em] text-[22px] sm:text-[19px] lg:text-[20px] leading-[1.12] text-white">
           {title}
         </span>
         {subtitle && (
           <>
-            <span className="text-white/85 font-semibold text-sm sm:text-base">
+            <span
+              aria-hidden="true"
+              className="hidden sm:inline text-white/80 font-bold text-base"
+            >
               ·
             </span>
-            <span className="font-sans font-normal text-[13px] sm:text-[16px] lg:text-[17px] text-white/95">
+            <span className="font-sans font-medium text-[14px] sm:text-[16px] lg:text-[17px] leading-snug text-white">
               {subtitle}
             </span>
           </>
@@ -56,7 +59,7 @@ export function StorefrontPromoBar({
   );
 
   const sharedClassName =
-    "relative block w-full overflow-hidden bg-[#122E23] text-[#FDFCF8] py-2.5 sm:py-3 px-4 border-b border-white/10 transition-colors hover:bg-[#174634]";
+    "relative block w-full overflow-hidden bg-[#122E23] text-[#FDFCF8] py-3.5 sm:py-3 px-4 border-b border-white/10 transition-colors hover:bg-[#174634]";
 
   if (href) {
     return (

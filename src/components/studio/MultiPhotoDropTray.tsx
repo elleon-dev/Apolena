@@ -34,6 +34,8 @@ interface MultiPhotoDropTrayProps {
   isSubmitting?: boolean;
   alwaysShowTray?: boolean;
   emptyVariant?: "pill" | "dropzone";
+  /** Estilo del botón pill en estado vacío (`"overlay-mobile"` usa alto contraste blanco sobre foto oscura en móvil y verde oficial en desktop). */
+  pillTone?: "primary" | "overlay-mobile";
   maxPhotos?: number;
   className?: string;
 }
@@ -55,6 +57,7 @@ export function MultiPhotoDropTray({
   isSubmitting = false,
   alwaysShowTray = false,
   emptyVariant = "pill",
+  pillTone = "primary",
   maxPhotos = MAX_STUDIO_UPLOAD_PHOTOS,
   className = "",
 }: MultiPhotoDropTrayProps) {
@@ -173,14 +176,24 @@ export function MultiPhotoDropTray({
             </p>
           </div>
         ) : (
-          <div className="flex flex-col items-center gap-3 w-full">
+          <div className="flex flex-col items-center gap-2.5 sm:gap-3 w-full">
             <button
               type="button"
               disabled={isCompressing || isSubmitting}
               onClick={() => inputRef.current?.click()}
-              className="w-full h-[60px] inline-flex items-center justify-center gap-3.5 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-70 text-white px-7 font-bold text-[17px] shadow-[0_10px_24px_-8px_rgba(18, 46, 35,0.5)] hover:shadow-[0_14px_28px_-8px_rgba(18, 46, 35,0.6)] transition-all active:scale-[0.98] cursor-pointer"
+              className={`w-full h-[56px] sm:h-[60px] inline-flex items-center justify-center gap-3.5 rounded-full disabled:opacity-70 px-7 font-bold text-[16px] sm:text-[17px] transition-all active:scale-[0.98] cursor-pointer ${
+                pillTone === "overlay-mobile"
+                  ? "bg-white hover:bg-[#F6F8F7] text-[#111816] shadow-[0_14px_30px_-8px_rgba(0,0,0,0.45)] lg:bg-primary lg:hover:bg-primary-600 lg:text-white lg:shadow-[0_10px_24px_-8px_rgba(18,46,35,0.5)]"
+                  : "bg-primary hover:bg-primary-600 text-white shadow-[0_10px_24px_-8px_rgba(18,46,35,0.5)] hover:shadow-[0_14px_28px_-8px_rgba(18,46,35,0.6)]"
+              }`}
             >
-              <span className="w-8 h-8 rounded-full bg-white text-primary flex items-center justify-center shrink-0 shadow-2xs">
+              <span
+                className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 shadow-2xs ${
+                  pillTone === "overlay-mobile"
+                    ? "bg-primary text-white lg:bg-white lg:text-primary"
+                    : "bg-white text-primary"
+                }`}
+              >
                 {isCompressing ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
@@ -193,7 +206,13 @@ export function MultiPhotoDropTray({
             </button>
 
             {emptyHelperText && (
-              <p className="text-center text-[13px] sm:text-sm font-medium text-stone-700 tracking-tight">
+              <p
+                className={`text-center text-[12.5px] sm:text-sm font-medium tracking-tight ${
+                  pillTone === "overlay-mobile"
+                    ? "text-white/90 lg:text-stone-700"
+                    : "text-stone-700"
+                }`}
+              >
                 {emptyHelperText}
               </p>
             )}

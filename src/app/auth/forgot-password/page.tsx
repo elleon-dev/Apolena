@@ -2,146 +2,185 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { Mail, ArrowRight, ArrowLeft, CheckCircle2, AlertCircle, Loader2, KeyRound } from "lucide-react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import * as z from "zod";
+import { Header } from "@/components/Header";
+import { FormInput } from "@/components/ui/FormFields";
+import {
+  Mail,
+  ArrowRight,
+  ArrowLeft,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+} from "lucide-react";
+
+const forgotPasswordSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .min(1, "El correo electrónico es obligatorio.")
+    .email("Ingresa un correo electrónico válido."),
+});
+
+type ForgotPasswordFormData = z.infer<typeof forgotPasswordSchema>;
 
 export default function ForgotPasswordPage() {
-  const [email, setEmail] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<ForgotPasswordFormData>({
+    resolver: zodResolver(forgotPasswordSchema),
+    mode: "onTouched",
+    defaultValues: { email: "" },
+  });
+
+  const onSubmit = async (values: ForgotPasswordFormData) => {
     setError(null);
+    setErrorCode(null);
     setSuccessMessage(null);
-    setIsLoading(true);
 
     try {
       const res = await fetch("/api/auth/forgot-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim().toLowerCase() }),
+        body: JSON.stringify({ email: values.email.trim().toLowerCase() }),
       });
 
       const data = await res.json();
       if (!res.ok || !data.success) {
+        if (typeof data.code === "string") {
+          setErrorCode(data.code);
+        }
         throw new Error(data.error || "No se pudo procesar la solicitud.");
       }
 
       setSuccessMessage(
         data.message ||
-          "Si tu correo está registrado en Apolena, recibirás un enlace seguro para restablecer tu contraseña.",
+          "Te enviamos un enlace seguro a tu correo para restablecer tu contraseña.",
       );
-    } catch (err: any) {
-      setError(err?.message || "Ocurrió un error de conexión.");
-    } finally {
-      setIsLoading(false);
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : "Ocurrió un error de conexión.",
+      );
     }
   };
 
   return (
-    <div className="min-h-screen bg-white flex flex-col justify-center py-12 sm:px-6 lg:px-8">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 text-xs font-semibold text-primary hover:text-[#D99B26] transition-colors mb-6 mx-auto block w-fit"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Volver al inicio</span>
-        </Link>
+    <div className="min-h-screen flex flex-col bg-[#F6F8F7] text-[#111816]">
+      <Header />
 
-        <div className="bg-white border border-[#D99B26]/40 rounded-3xl p-8 shadow-soft space-y-6">
-          <div className="text-center space-y-2">
-            <div className="w-12 h-12 rounded-2xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center mx-auto">
-              <KeyRound className="w-5 h-5" />
-            </div>
-            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#111816]">
-              Recuperar Contraseña
+      <main className="flex-1 flex items-center justify-center px-4 py-10 sm:py-14">
+        <div className="w-full max-w-[420px] mx-auto bg-white border border-[#E6ECE9] rounded-3xl p-6 sm:p-8 shadow-xs space-y-6">
+          <div className="text-center space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">
+              Recuperar acceso
+            </p>
+            <h1 className="font-serif italic text-3xl font-bold text-[#111816] leading-tight">
+              Recuperar contraseña
             </h1>
-            <p className="text-xs text-[#111816]/70 max-w-sm mx-auto leading-relaxed">
-              Ingresa el correo electrónico asociado a tu cuenta de Apolena y te enviaremos un enlace para restablecerla.
+            <p className="text-xs sm:text-sm text-[#52605B] leading-relaxed">
+              Ingresa tu correo y te enviaremos un enlace para crear una nueva
+              contraseña.
             </p>
           </div>
 
           {error && (
-            <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2.5">
-              <AlertCircle className="w-4 h-4 flex-shrink-0" />
-              <span>{error}</span>
+            <div
+              role="alert"
+              className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-start gap-2.5"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <div className="space-y-1.5">
+                <p className="leading-relaxed">{error}</p>
+                {errorCode === "USER_NOT_FOUND" && (
+                  <Link
+                    href="/auth/register"
+                    className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
+                  >
+                    <span>Crear una cuenta gratis</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </Link>
+                )}
+              </div>
             </div>
           )}
 
           {successMessage ? (
             <div className="space-y-5">
-              <div className="p-4 rounded-2xl bg-sage-50 border border-sage-200 text-sage-900 text-xs space-y-2">
-                <div className="flex items-center gap-2 font-semibold text-sage-950">
-                  <CheckCircle2 className="w-4 h-4 text-sage-600" />
-                  <span>Solicitud enviada</span>
+              <div className="p-4 rounded-2xl bg-[#EBF2EE] border border-primary/20 text-primary text-xs space-y-1.5">
+                <div className="flex items-center gap-2 font-semibold">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>Enlace enviado</span>
                 </div>
-                <p className="text-sage-800 leading-relaxed">
+                <p className="text-[#111816]/80 leading-relaxed">
                   {successMessage}
                 </p>
               </div>
 
-              <div className="text-center pt-2">
-                <Link
-                  href="/auth/login"
-                  className="w-full py-3.5 px-6 rounded-full bg-primary hover:bg-primary-600 text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-soft transition-all"
-                >
-                  <ArrowLeft className="w-4 h-4 text-[#D99B26]" />
-                  <span>Volver a Iniciar Sesión</span>
-                </Link>
-              </div>
+              <Link
+                href="/auth/login"
+                className="w-full py-3.5 px-6 rounded-full bg-primary hover:bg-primary-600 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Volver a iniciar sesión</span>
+              </Link>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-primary block">
-                  Correo Electrónico
-                </label>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="tu@correo.com"
-                    className="w-full pl-10 pr-4 py-3 rounded-2xl bg-white border border-[#E6ECE9] text-xs text-[#111816] focus:border-primary focus:bg-white focus:outline-none transition-colors"
-                  />
-                </div>
-              </div>
+            <form
+              onSubmit={handleSubmit(onSubmit)}
+              className="space-y-4"
+              noValidate
+            >
+              <FormInput
+                label="Correo electrónico"
+                required
+                type="email"
+                autoComplete="email"
+                placeholder="tu@correo.com"
+                icon={<Mail className="w-3.5 h-3.5 text-[#52605B]" />}
+                className="!bg-white !border-[#E6ECE9] focus:!border-primary !py-2.5"
+                error={errors.email?.message}
+                {...register("email")}
+              />
 
               <button
                 type="submit"
-                disabled={isLoading}
-                className="w-full py-3.5 px-6 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-60 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-soft transition-all"
+                disabled={isSubmitting}
+                className="w-full py-3.5 px-6 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
-                {isLoading ? (
+                {isSubmitting ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin text-[#D99B26]" />
+                    <Loader2 className="w-4 h-4 animate-spin" />
                     <span>Enviando enlace...</span>
                   </>
                 ) : (
                   <>
-                    <span>Enviar enlace de recuperación</span>
-                    <ArrowRight className="w-4 h-4 text-[#D99B26]" />
+                    <span>Enviar enlace</span>
+                    <ArrowRight className="w-4 h-4" />
                   </>
                 )}
               </button>
 
-              <div className="text-center pt-2 border-t border-cream-200">
+              <div className="text-center pt-3 border-t border-[#E6ECE9]">
                 <Link
                   href="/auth/login"
-                  className="text-xs text-primary hover:text-[#D99B26] font-medium inline-flex items-center gap-1.5 transition-colors"
+                  className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1.5"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Recordé mi contraseña</span>
+                  <span>Volver a iniciar sesión</span>
                 </Link>
               </div>
             </form>
           )}
         </div>
-      </div>
+      </main>
     </div>
   );
 }

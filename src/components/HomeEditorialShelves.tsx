@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
   ArrowRight,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Frame,
   Heart,
   Sparkles,
@@ -20,6 +22,9 @@ import {
   SESSION_PHOTO_CHANGE_EVENT,
   loadSessionStudioPhoto,
 } from "@/lib/studio-photo-cache";
+import { useInfiniteHorizontalTrack } from "@/lib/useInfiniteHorizontalTrack";
+
+const HOME_CAROUSEL_AUTOPLAY_MS = 4400;
 
 export interface HomeCollectionTile {
   id: string;
@@ -181,9 +186,9 @@ export function MinimalShelfPortraitCard({
 }
 
 /**
- * Estante editorial curado de 4 tarjetas (4 cols desktop · 2 cols móvil).
- * Soporta modo `minimal` (estilo limpio Frame & Tail: título centrado, imagen,
- * badge de descuento, nombre y rating) y modo `full` (con precio y botón).
+ * Estante editorial en carrusel infinito responsive (hasta 10 tarjetas).
+ * En móvil muestra una tarjeta protagonista con peek de la siguiente + swipe e indicadores;
+ * en desktop muestra ~4 tarjetas visibles con flechas laterales y autoplay suave pausable.
  */
 export function HomeCuratedPortraitRow({
   sectionId,
@@ -216,20 +221,119 @@ export function HomeCuratedPortraitRow({
     skipFetch: !isMinimal,
   });
 
-  if (items.length === 0) return null;
+  const visibleItems = items.slice(0, 10);
+  const itemCount = visibleItems.length;
+  const {
+    trackRef,
+    shouldLoop,
+    copies,
+    handleInfiniteScroll,
+    scrollByDirection,
+  } = useInfiniteHorizontalTrack({
+    itemCount,
+    resetKey: `${sectionId}:${visibleItems.map((i) => i.id).join("|")}`,
+  });
+
+  const cardRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const isPausedRef = useRef(false);
+  const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+    };
+  }, []);
+
+  const pauseTemporarily = useCallback((ms = 6000) => {
+    isPausedRef.current = true;
+    if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+    resumeTimerRef.current = setTimeout(() => {
+      isPausedRef.current = false;
+    }, ms);
+  }, []);
+
+  useEffect(() => {
+    if (!shouldLoop) return;
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+
+    const interval = window.setInterval(() => {
+      if (isPausedRef.current || document.hidden) return;
+      const isMobile = window.innerWidth < 640;
+      scrollByDirection(1, isMobile ? 0.74 : 0.45, isMobile ? 240 : 300);
+    }, HOME_CAROUSEL_AUTOPLAY_MS);
+
+    return () => window.clearInterval(interval);
+  }, [shouldLoop, scrollByDirection]);
+
+  const handleTrackScroll = () => {
+    handleInfiniteScroll();
+    const el = trackRef.current;
+    if (!el || itemCount === 0) return;
+
+    const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
+    const focusPoint = el.scrollLeft + el.clientWidth * (isMobile ? 0.5 : 0.25);
+    let closestIdx = 0;
+    let minDistance = Number.POSITIVE_INFINITY;
+
+    cardRefs.current.forEach((card, flatIdx) => {
+      if (!card) return;
+      const cardCenter = card.offsetLeft + card.offsetWidth / 2;
+      const dist = Math.abs(focusPoint - cardCenter);
+      if (dist < minDistance) {
+        minDistance = dist;
+        closestIdx = flatIdx;
+      }
+    });
+
+    setActiveIndex(closestIdx % itemCount);
+  };
+
+  const scrollToItem = (idx: number) => {
+    pauseTemporarily();
+    setActiveIndex(idx);
+    const targetFlatIdx = shouldLoop ? itemCount + idx : idx;
+    const card = cardRefs.current[targetFlatIdx];
+    if (card) {
+      const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
+      card.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+        inline: isMobile ? "center" : "start",
+      });
+    }
+  };
+
+  const handleArrowClick = (direction: -1 | 1) => {
+    pauseTemporarily();
+    scrollByDirection(direction, 0.7, 300);
+  };
+
+  if (itemCount === 0) return null;
 
   return (
     <section
       id={sectionId}
-      className={`relative py-10 sm:py-16 text-[#111816] scroll-mt-20 ${
+      className={`relative py-10 sm:py-16 text-[#111816] scroll-mt-20 overflow-hidden ${
         surface === "warm"
           ? "bg-[#F6F8F7] border-y border-[#E6ECE9]"
           : "bg-white"
       }`}
+      onMouseEnter={() => {
+        isPausedRef.current = true;
+      }}
+      onMouseLeave={() => {
+        isPausedRef.current = false;
+      }}
     >
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
         {isMinimal ? (
-          <div className="text-center mb-7 sm:mb-9">
+          <div className="text-center mb-6 sm:mb-9">
             <h2 className="font-serif text-[28px] sm:text-4xl font-bold text-[#111816] tracking-tight leading-tight">
               {title}
               {titleHighlight && (
@@ -265,53 +369,129 @@ export function HomeCuratedPortraitRow({
 
             <Link
               href={ctaHref}
-              className="hidden sm:inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-primary hover:text-[#B87D14] border-b border-[#D99B26]/60 pb-0.5 shrink-0 transition-colors group"
+              className="hidden sm:inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-primary hover:underline underline-offset-4 shrink-0 transition-colors group"
             >
               <span>{ctaLabel}</span>
-              <ArrowRight className="w-3.5 h-3.5 text-[#D99B26] transition-transform group-hover:translate-x-0.5" />
+              <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
             </Link>
           </div>
         )}
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-7 sm:gap-x-6 sm:gap-y-8">
-          {items.slice(0, 4).map((item, idx) => {
-            if (isMinimal) {
-              const slug = resolveEngagementSlug(item.id);
-              const { likes } = getCounts(slug);
-              return (
-                <MinimalShelfPortraitCard
-                  key={item.id}
-                  item={item}
-                  priority={sectionId === "mas-vendidos" && idx < 4}
-                  deferPaint={sectionId !== "mas-vendidos"}
-                  hasSessionPhoto={hasSessionPhoto}
-                  fallbackDiscountText={fallbackDiscountText}
-                  likesCount={likes}
-                  liked={isLiked(slug)}
-                  onToggleLike={() => void toggleLike(slug)}
-                />
-              );
-            }
-            return (
-              <GalleryPortraitCard
-                key={item.id}
-                item={item}
-                priority={sectionId === "mas-vendidos" && idx < 4}
-                deferPaint={sectionId !== "mas-vendidos"}
-                hasSessionPhoto={hasSessionPhoto}
-              />
-            );
-          })}
+        {/* Carrusel Infinito Responsive */}
+        <div className="relative">
+          {shouldLoop && (
+            <>
+              <button
+                type="button"
+                onClick={() => handleArrowClick(-1)}
+                aria-label={`Ver anteriores en ${title}`}
+                className="hidden sm:inline-flex absolute left-1.5 top-[42%] -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white/95 hover:bg-[#111816] text-[#111816] hover:text-white border border-[#E2EAE6] shadow-md items-center justify-center transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleArrowClick(1)}
+                aria-label={`Ver siguientes en ${title}`}
+                className="hidden sm:inline-flex absolute right-1.5 top-[42%] -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white/95 hover:bg-[#111816] text-[#111816] hover:text-white border border-[#E2EAE6] shadow-md items-center justify-center transition-colors cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </>
+          )}
+
+          <div
+            ref={trackRef}
+            onScroll={handleTrackScroll}
+            onTouchStart={() => pauseTemporarily(6500)}
+            onPointerDown={() => pauseTemporarily(6500)}
+            className="flex items-stretch gap-3.5 sm:gap-5 lg:gap-6 overflow-x-auto snap-x snap-mandatory sm:snap-proximity no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-2 pt-1 touch-pan-x"
+          >
+            {copies.flatMap((copyIdx) =>
+              visibleItems.map((item, idx) => {
+                const flatIdx = copyIdx * itemCount + idx;
+                const isPriorityCard =
+                  sectionId === "mas-vendidos" && copyIdx === 1 && idx < 4;
+                if (isMinimal) {
+                  const slug = resolveEngagementSlug(item.id);
+                  const { likes } = getCounts(slug);
+                  return (
+                    <div
+                      key={`${copyIdx}-${item.id}`}
+                      ref={(el) => {
+                        cardRefs.current[flatIdx] = el;
+                      }}
+                      className="flex-none snap-center sm:snap-start w-[70vw] max-w-[268px] sm:w-[260px] sm:max-w-none lg:w-[295px] xl:w-[318px]"
+                    >
+                      <MinimalShelfPortraitCard
+                        item={item}
+                        priority={isPriorityCard}
+                        deferPaint={false}
+                        hasSessionPhoto={hasSessionPhoto}
+                        fallbackDiscountText={fallbackDiscountText}
+                        likesCount={likes}
+                        liked={isLiked(slug)}
+                        onToggleLike={() => void toggleLike(slug)}
+                        sizes="(min-width: 1280px) 320px, (min-width: 640px) 280px, 72vw"
+                      />
+                    </div>
+                  );
+                }
+                return (
+                  <div
+                    key={`${copyIdx}-${item.id}`}
+                    ref={(el) => {
+                      cardRefs.current[flatIdx] = el;
+                    }}
+                    className="flex-none snap-center sm:snap-start w-[70vw] max-w-[268px] sm:w-[260px] sm:max-w-none lg:w-[295px] xl:w-[318px]"
+                  >
+                    <GalleryPortraitCard
+                      item={item}
+                      priority={isPriorityCard}
+                      deferPaint={false}
+                      hasSessionPhoto={hasSessionPhoto}
+                    />
+                  </div>
+                );
+              }),
+            )}
+          </div>
         </div>
 
-        <div className="mt-8 sm:mt-10 flex justify-center">
+        {/* Indicadores táctiles en móvil */}
+        {shouldLoop && (
+          <div
+            className="flex sm:hidden items-center justify-center gap-1.5 mt-4"
+            aria-label={`Indicadores de ${title}`}
+          >
+            {visibleItems.map((item, idx) => {
+              const isCurrent = idx === activeIndex;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => scrollToItem(idx)}
+                  aria-label={`Ir al diseño ${idx + 1}`}
+                  aria-current={isCurrent ? "true" : undefined}
+                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                    isCurrent
+                      ? "w-6 bg-primary"
+                      : "w-1.5 bg-[#D3DDD8] hover:bg-[#9FB0A8]"
+                  }`}
+                />
+              );
+            })}
+          </div>
+        )}
+
+        <div className="mt-7 sm:mt-10 flex justify-center">
           <Link
             href={ctaHref}
             className="inline-flex items-center justify-center gap-2 px-7 py-3 rounded-full bg-[#111816] hover:bg-primary text-white text-xs sm:text-sm font-bold shadow-xs transition-all group"
           >
             <span>{ctaLabel}</span>
             {!isMinimal && (
-              <ArrowRight className="w-3.5 h-3.5 text-[#F5C451] transition-transform group-hover:translate-x-0.5" />
+              <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
             )}
           </Link>
         </div>
@@ -321,68 +501,232 @@ export function HomeCuratedPortraitRow({
 }
 
 /**
- * Grilla visual 3×2 de Colecciones y Formatos (estilo editorial Frame & Tail).
- * Combina los formatos exclusivos de Apolena (Cuadros Dúo, Retrato a Lápiz, Fotolienzo)
- * con las colecciones reales del catálogo en BD.
+ * Carrusel infinito responsive de Colecciones y Formatos de la Home.
+ * En móvil muestra tarjetas verticales 4:5 con peek + swipe + dots;
+ * en desktop muestra tarjetas editoriales 16:11 con flechas laterales y autoplay suave.
  */
 export function HomeCollectionsGrid({
   tiles,
 }: {
   tiles: HomeCollectionTile[];
 }) {
-  if (tiles.length === 0) return null;
+  const visibleTiles = tiles.slice(0, 10);
+  const itemCount = visibleTiles.length;
+  const {
+    trackRef,
+    shouldLoop,
+    copies,
+    handleInfiniteScroll,
+    scrollByDirection,
+  } = useInfiniteHorizontalTrack({
+    itemCount,
+    resetKey: visibleTiles.map((t) => t.id).join("|"),
+  });
+
+  const cardRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const isPausedRef = useRef(false);
+  const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+    };
+  }, []);
+
+  const pauseTemporarily = useCallback((ms = 6000) => {
+    isPausedRef.current = true;
+    if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+    resumeTimerRef.current = setTimeout(() => {
+      isPausedRef.current = false;
+    }, ms);
+  }, []);
+
+  useEffect(() => {
+    if (!shouldLoop) return;
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+
+    const interval = window.setInterval(() => {
+      if (isPausedRef.current || document.hidden) return;
+      const isMobile = window.innerWidth < 640;
+      scrollByDirection(1, isMobile ? 0.74 : 0.48, isMobile ? 240 : 360);
+    }, HOME_CAROUSEL_AUTOPLAY_MS + 400);
+
+    return () => window.clearInterval(interval);
+  }, [shouldLoop, scrollByDirection]);
+
+  const handleTrackScroll = () => {
+    handleInfiniteScroll();
+    const el = trackRef.current;
+    if (!el || itemCount === 0) return;
+
+    const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
+    const focusPoint = el.scrollLeft + el.clientWidth * (isMobile ? 0.5 : 0.25);
+    let closestIdx = 0;
+    let minDistance = Number.POSITIVE_INFINITY;
+
+    cardRefs.current.forEach((card, flatIdx) => {
+      if (!card) return;
+      const cardCenter = card.offsetLeft + card.offsetWidth / 2;
+      const dist = Math.abs(focusPoint - cardCenter);
+      if (dist < minDistance) {
+        minDistance = dist;
+        closestIdx = flatIdx;
+      }
+    });
+
+    setActiveIndex(closestIdx % itemCount);
+  };
+
+  const scrollToTile = (idx: number) => {
+    pauseTemporarily();
+    setActiveIndex(idx);
+    const targetFlatIdx = shouldLoop ? itemCount + idx : idx;
+    const card = cardRefs.current[targetFlatIdx];
+    if (card) {
+      const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
+      card.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+        inline: isMobile ? "center" : "start",
+      });
+    }
+  };
+
+  const handleArrowClick = (direction: -1 | 1) => {
+    pauseTemporarily();
+    scrollByDirection(direction, 0.7, 360);
+  };
+
+  if (itemCount === 0) return null;
 
   return (
     <section
       id="colecciones"
       aria-label="Colecciones de cuadros personalizados"
-      className="cv-auto py-10 sm:py-16 bg-[#F6F8F7] border-y border-[#E6ECE9] text-[#111816] scroll-mt-20"
+      className="cv-auto py-10 sm:py-16 bg-[#F6F8F7] border-y border-[#E6ECE9] text-[#111816] scroll-mt-20 overflow-hidden"
+      onMouseEnter={() => {
+        isPausedRef.current = true;
+      }}
+      onMouseLeave={() => {
+        isPausedRef.current = false;
+      }}
     >
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center mb-7 sm:mb-9">
+        <div className="text-center mb-6 sm:mb-9">
           <h2 className="font-serif text-[28px] sm:text-4xl font-bold text-[#111816] tracking-tight leading-tight">
             Nuestras <span className="text-primary">colecciones</span>
           </h2>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5">
-          {tiles.slice(0, 6).map((tile) => {
-            const isDataImage = tile.imageSrc.startsWith("data:");
-            return (
-              <Link
-                key={tile.id}
-                href={tile.href}
-                className="group relative block aspect-[4/5] sm:aspect-[16/11] rounded-2xl overflow-hidden bg-[#111816] shadow-[0_8px_24px_-10px_rgba(17,24,22,0.18)] hover:shadow-[0_14px_32px_-10px_rgba(18, 46, 35,0.24)] transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        <div className="relative">
+          {shouldLoop && (
+            <>
+              <button
+                type="button"
+                onClick={() => handleArrowClick(-1)}
+                aria-label="Ver colecciones anteriores"
+                className="hidden sm:inline-flex absolute left-1.5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white/95 hover:bg-[#111816] text-[#111816] hover:text-white border border-[#E2EAE6] shadow-md items-center justify-center transition-colors cursor-pointer"
               >
-                <Image
-                  src={tile.imageSrc}
-                  alt={tile.imageAlt}
-                  fill
-                  quality={82}
-                  loading="lazy"
-                  unoptimized={isDataImage}
-                  sizes="(min-width: 1024px) 32vw, 48vw"
-                  className={`object-cover ${tile.imagePosition || "object-top"} transition-transform duration-500 ease-out group-hover:scale-[1.04]`}
-                />
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleArrowClick(1)}
+                aria-label="Ver siguientes colecciones"
+                className="hidden sm:inline-flex absolute right-1.5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white/95 hover:bg-[#111816] text-[#111816] hover:text-white border border-[#E2EAE6] shadow-md items-center justify-center transition-colors cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </>
+          )}
 
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-transparent transition-opacity duration-300 group-hover:from-black/75"
-                />
+          <div
+            ref={trackRef}
+            onScroll={handleTrackScroll}
+            onTouchStart={() => pauseTemporarily(6500)}
+            onPointerDown={() => pauseTemporarily(6500)}
+            className="flex items-stretch gap-3.5 sm:gap-5 overflow-x-auto snap-x snap-mandatory sm:snap-proximity no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-2 pt-1 touch-pan-x"
+          >
+            {copies.flatMap((copyIdx) =>
+              visibleTiles.map((tile, idx) => {
+                const flatIdx = copyIdx * itemCount + idx;
+                const isDataImage = tile.imageSrc.startsWith("data:");
+                return (
+                  <div
+                    key={`${copyIdx}-${tile.id}`}
+                    ref={(el) => {
+                      cardRefs.current[flatIdx] = el;
+                    }}
+                    className="flex-none snap-center sm:snap-start w-[70vw] max-w-[268px] sm:w-[320px] sm:max-w-none lg:w-[385px] xl:w-[420px]"
+                  >
+                    <Link
+                      href={tile.href}
+                      className="group relative block aspect-[4/5] sm:aspect-[16/11] rounded-2xl overflow-hidden bg-[#111816] shadow-[0_8px_24px_-10px_rgba(17,24,22,0.18)] hover:shadow-[0_14px_32px_-10px_rgba(18,46,35,0.24)] transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    >
+                      <Image
+                        src={tile.imageSrc}
+                        alt={tile.imageAlt}
+                        fill
+                        quality={82}
+                        loading="lazy"
+                        unoptimized={isDataImage}
+                        sizes="(min-width: 1024px) 420px, (min-width: 640px) 320px, 72vw"
+                        className={`object-cover ${tile.imagePosition || "object-top"} transition-transform duration-500 ease-out group-hover:scale-[1.04]`}
+                      />
 
-                <div className="absolute inset-x-0 bottom-0 p-3.5 sm:p-5">
-                  <h3 className="font-sans text-base sm:text-xl font-bold text-white leading-tight drop-shadow-xs">
-                    {tile.title}
-                  </h3>
-                </div>
-              </Link>
-            );
-          })}
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent transition-opacity duration-300 group-hover:from-black/80"
+                      />
+
+                      <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5">
+                        <h3 className="font-sans text-lg sm:text-xl font-bold text-white leading-tight drop-shadow-xs">
+                          {tile.title}
+                        </h3>
+                      </div>
+                    </Link>
+                  </div>
+                );
+              }),
+            )}
+          </div>
         </div>
 
-        <div className="mt-8 sm:mt-10 flex justify-center">
+        {/* Indicadores táctiles en móvil */}
+        {shouldLoop && (
+          <div
+            className="flex sm:hidden items-center justify-center gap-1.5 mt-4"
+            aria-label="Indicadores de colecciones"
+          >
+            {visibleTiles.map((tile, idx) => {
+              const isCurrent = idx === activeIndex;
+              return (
+                <button
+                  key={tile.id}
+                  type="button"
+                  onClick={() => scrollToTile(idx)}
+                  aria-label={`Ir a colección ${tile.title}`}
+                  aria-current={isCurrent ? "true" : undefined}
+                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                    isCurrent
+                      ? "w-6 bg-primary"
+                      : "w-1.5 bg-[#D3DDD8] hover:bg-[#9FB0A8]"
+                  }`}
+                />
+              );
+            })}
+          </div>
+        )}
+
+        <div className="mt-7 sm:mt-10 flex justify-center">
           <Link
-            href="/productos"
+            href="/productos/colecciones"
             className="inline-flex items-center justify-center px-7 py-3 rounded-full bg-[#111816] hover:bg-primary text-white text-xs sm:text-sm font-bold shadow-xs transition-all"
           >
             <span>Ver todas las colecciones</span>

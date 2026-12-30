@@ -29,6 +29,7 @@ function resolvePromoSummary(product?: ProductRecord) {
       resolvedSizes,
       promoTitle: null,
       promoSubtitle: null,
+      promoEndsAt: null,
       discountBadgeText: null,
       headerPromoBannerText: null,
     };
@@ -48,6 +49,7 @@ function resolvePromoSummary(product?: ProductRecord) {
     resolvedSizes,
     promoTitle: title,
     promoSubtitle: subtitle,
+    promoEndsAt: cfg?.pricingDiscount?.endsAt || null,
     discountBadgeText: `${rawBadge} de descuento`,
     headerPromoBannerText: `${title} (${discounted.promoBadgeLabel || rawBadge}) · Delivery incluido Lima`,
   };
@@ -236,6 +238,7 @@ export async function resolveCreatorPageDataBySlug(rawSlug: string) {
     framesByProductType: bundle.framesByProductType,
     promoTitle: activePromo.promoTitle,
     promoSubtitle: activePromo.promoSubtitle,
+    promoEndsAt: activePromo.promoEndsAt,
     discountBadgeText: activePromo.discountBadgeText,
     headerPromoBannerText: activePromo.headerPromoBannerText,
   };
@@ -267,6 +270,7 @@ export async function resolveCreatorPageDataByJobId(rawJobId: string) {
     framesByProductType: bundle.framesByProductType,
     promoTitle: activePromo.promoTitle,
     promoSubtitle: activePromo.promoSubtitle,
+    promoEndsAt: activePromo.promoEndsAt,
     discountBadgeText: activePromo.discountBadgeText,
     headerPromoBannerText: activePromo.headerPromoBannerText,
   };

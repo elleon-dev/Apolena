@@ -180,6 +180,24 @@ const checkoutFormSchema = z
         message: "Ingresa un Carné de Extranjería válido (mínimo 6 caracteres).",
       });
     }
+
+    if (data.invoiceType === "factura") {
+      const cleanRuc = (data.rucNumber || "").replace(/\s+/g, "");
+      if (!/^\d{11}$/.test(cleanRuc)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["rucNumber"],
+          message: "Ingresa un RUC válido de 11 dígitos para emitir factura.",
+        });
+      }
+      if (!data.legalName || data.legalName.trim().length < 2) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["legalName"],
+          message: "Ingresa la razón social para emitir tu factura.",
+        });
+      }
+    }
   });
 
 type CheckoutFormValues = z.infer<typeof checkoutFormSchema>;

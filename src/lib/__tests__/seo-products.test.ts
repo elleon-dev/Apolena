@@ -116,16 +116,20 @@ describe("SEO products structured data and sitemap hygiene", () => {
     }
   });
 
-  it("keeps sitemap clean of noindex pages and non-HTML files", () => {
-    const entries = sitemap();
+  it("keeps sitemap clean of noindex pages and non-HTML files", async () => {
+    const entries = await sitemap();
     const urls = entries.map((e) => e.url);
 
     expect(urls.some((u) => u.includes("/libro-de-reclamaciones"))).toBe(false);
     expect(urls.some((u) => u.includes("/llms.txt"))).toBe(false);
-    expect(urls.some((u) => u.endsWith("/products/cuadros-personalizados"))).toBe(true);
-    expect(urls.some((u) => u.endsWith("/products/cuadros-duo"))).toBe(true);
-    expect(urls.some((u) => u.endsWith("/products/retrato-a-lapiz"))).toBe(true);
+    expect(urls.some((u) => u.includes("/cart"))).toBe(false);
+    expect(urls.some((u) => u.includes("/checkout"))).toBe(false);
+    expect(urls.some((u) => u.includes("/preview/"))).toBe(false);
+    expect(urls.some((u) => u.endsWith("/productos"))).toBe(true);
+    expect(urls.some((u) => u.endsWith("/productos/mas-vendidos"))).toBe(true);
+    expect(urls.some((u) => u.endsWith("/productos/colecciones"))).toBe(true);
     expect(urls.some((u) => u.endsWith("/productos/fotolienzo"))).toBe(true);
+    expect(urls.some((u) => u.endsWith("/producto/retrato-a-lapiz"))).toBe(true);
     expect(urls.some((u) => u.endsWith("/quienes-somos"))).toBe(true);
   });
 });

@@ -2,20 +2,14 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Sparkles } from "lucide-react";
-
-interface MobileStickyHomeCtaProps {
-  promoBadge?: string | null;
-}
+import { ArrowRight } from "lucide-react";
 
 /**
- * Barra CTA flotante exclusiva para móvil/tablet en el Home.
+ * Barra CTA flotante exclusiva para móvil/tablet en el Home (UI editorial v2).
  * Aparece al salir del Hero y se oculta automáticamente al llegar al cierre final / Footer
  * para no superponerse con los botones finales ni con el newsletter.
  */
-export default function MobileStickyHomeCta({
-  promoBadge = null,
-}: MobileStickyHomeCtaProps) {
+export default function MobileStickyHomeCta() {
   const [pastHero, setPastHero] = useState(false);
   const [nearBottomCta, setNearBottomCta] = useState(false);
 
@@ -57,7 +51,6 @@ export default function MobileStickyHomeCta({
   }, []);
 
   const isVisible = pastHero && !nearBottomCta;
-  const cleanBadge = promoBadge ? promoBadge.replace(/^-/, "") : null;
 
   return (
     <div
@@ -68,20 +61,14 @@ export default function MobileStickyHomeCta({
           : "translate-y-full opacity-0 pointer-events-none"
       }`}
     >
-      <div className="bg-white/95 backdrop-blur-md border-t border-[#E6ECE9] px-4 pt-2.5 pb-[max(0.7rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(23,75,61,0.12)]">
+      <div className="bg-white/95 backdrop-blur-md border-t border-[#E6ECE9] px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-6px_20px_rgba(17,24,22,0.06)]">
         <div className="max-w-lg mx-auto">
           <Link
             href="/productos"
             tabIndex={isVisible ? 0 : -1}
-            className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 rounded-full bg-primary hover:bg-primary-600 active:scale-[0.98] text-white px-5 py-2.5 text-sm font-bold shadow-md border border-[#F5C451]/70 transition-all"
+            className="w-full h-12 inline-flex items-center justify-center gap-2 rounded-full bg-[#111816] hover:bg-[#1D2824] active:scale-[0.985] text-white px-6 text-[14.5px] font-semibold tracking-[-0.01em] shadow-xs transition-all"
           >
-            <Sparkles className="w-4 h-4 text-[#F5C451] shrink-0" />
-            <span>Ver a mi mascota GRATIS</span>
-            {cleanBadge && (
-              <span className="px-2 py-0.5 rounded-full bg-[#DC2626] text-white text-[10px] font-extrabold leading-none">
-                -{cleanBadge}
-              </span>
-            )}
+            <span>Ver a mi mascota gratis</span>
             <ArrowRight className="w-4 h-4 shrink-0" />
           </Link>
         </div>

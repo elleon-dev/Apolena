@@ -5,6 +5,7 @@ import { isDatabaseConfigured, prisma } from "@/lib/prisma";
  * renderizar la sección "Mira lo que hicieron otros" ("más de 3" => al menos 4).
  */
 export const MIN_COMMUNITY_CREATIONS_TO_DISPLAY = 4;
+export const MAX_COMMUNITY_CREATIONS_TO_DISPLAY = 10;
 
 export interface CommunityCreationItem {
   id: string;
@@ -58,7 +59,13 @@ export function sanitizeCommunityCreations(
     1,
     options.minRequired ?? MIN_COMMUNITY_CREATIONS_TO_DISPLAY,
   );
-  const limit = Math.max(minRequired, options.limit ?? 10);
+  const limit = Math.max(
+    minRequired,
+    Math.min(
+      MAX_COMMUNITY_CREATIONS_TO_DISPLAY,
+      options.limit ?? MAX_COMMUNITY_CREATIONS_TO_DISPLAY,
+    ),
+  );
   const cleanLabel = options.label.trim() || "Apolena";
 
   const seenUrls = new Set<string>();
@@ -116,7 +123,10 @@ export async function getCommunityCreationsForTarget(params: {
   if (!templateId && !productType) return [];
 
   const label = params.label?.trim() || templateId || productType || "Apolena";
-  const limit = Math.min(20, Math.max(4, params.limit ?? 10));
+  const limit = Math.min(
+    MAX_COMMUNITY_CREATIONS_TO_DISPLAY,
+    Math.max(4, params.limit ?? MAX_COMMUNITY_CREATIONS_TO_DISPLAY),
+  );
   const minRequired =
     params.minRequired ?? MIN_COMMUNITY_CREATIONS_TO_DISPLAY;
 

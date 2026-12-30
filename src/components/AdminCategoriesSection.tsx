@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import type { FamousCharacter } from "@/data/characters";
+import { getCharacterPrimaryVariantUrl } from "@/lib/character-variants";
 import {
   inferCharacterCategory,
   normalizeCategoryName,
@@ -190,8 +191,9 @@ export function AdminCategoriesSection({
     defaultValues: { name: "" },
   });
 
-  const charCountByCategory = useMemo(() => {
+  const { charCountByCategory, autoCoverByCategory } = useMemo(() => {
     const counts = new Map<string, number>();
+    const covers = new Map<string, string>();
     for (const ch of characters) {
       const cat = inferCharacterCategory({
         category: ch.category,
@@ -201,8 +203,14 @@ export function AdminCategoriesSection({
       });
       const key = cat.toLowerCase();
       counts.set(key, (counts.get(key) || 0) + 1);
+      if (!covers.has(key)) {
+        const primaryUrl = getCharacterPrimaryVariantUrl(ch);
+        if (primaryUrl) {
+          covers.set(key, primaryUrl);
+        }
+      }
     }
-    return counts;
+    return { charCountByCategory: counts, autoCoverByCategory: covers };
   }, [characters]);
 
   const handleCreate = async (values: CreateCategoryValues) => {
@@ -413,6 +421,8 @@ export function AdminCategoriesSection({
           const count = charCountByCategory.get(cat.toLowerCase()) || 0;
           const isEditing = editingIndex === idx;
           const meta = metaByCat[cat.toLowerCase()];
+          const autoCover = autoCoverByCategory.get(cat.toLowerCase()) || null;
+          const previewCoverUrl = meta?.cover_image_url || autoCover;
           const isMetaExpanded = expandedMetaCat === cat;
 
           return (
@@ -426,20 +436,30 @@ export function AdminCategoriesSection({
                   #{idx + 1}
                 </span>
 
-                {meta?.cover_image_url ? (
-                  <div className="w-10 h-10 rounded-xl overflow-hidden border border-cream-200 bg-cream-100 shrink-0">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                <button
+                  type="button"
+                  onClick={() => openMetaEditor(cat)}
+                  title={
+                    meta?.cover_image_url
+                      ? "Editar portada de la colección"
+                      : "Subir o editar portada de la colección"
+                  }
+                  className="group/thumb relative w-14 h-11 rounded-xl overflow-hidden border border-cream-200 bg-cream-100 flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  {previewCoverUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={meta.cover_image_url}
+                      src={previewCoverUrl}
                       alt={cat}
-                      className="w-full h-full object-cover object-top"
+                      className="w-full h-full object-cover object-top group-hover/thumb:scale-105 transition-transform"
                     />
-                  </div>
-                ) : (
-                  <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                    <Tag className="w-4 h-4" />
-                  </div>
-                )}
+                  ) : (
+                    <Tag className="w-4 h-4 text-primary/70" />
+                  )}
+                  <span className="absolute inset-0 bg-black/40 opacity-0 group-hover/thumb:opacity-100 transition-opacity flex items-center justify-center text-white">
+                    <ImageIcon className="w-3.5 h-3.5" />
+                  </span>
+                </button>
 
                 {isEditing ? (
                   <div className="flex-1 max-w-md space-y-1">
@@ -603,11 +623,11 @@ export function AdminCategoriesSection({
                         Foto de portada (Colecciones Home)
                       </span>
                       <div className="flex items-center gap-3">
-                        <div className="w-16 h-16 rounded-2xl overflow-hidden border border-cream-300 bg-white flex items-center justify-center shrink-0">
-                          {draftCoverUrl ? (
+                        <div className="w-20 h-14 rounded-xl overflow-hidden border border-cream-300 bg-white flex items-center justify-center shrink-0">
+                          {draftCoverUrl || autoCover ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img
-                              src={draftCoverUrl}
+                              src={draftCoverUrl || autoCover || ""}
                               alt={`Portada ${cat}`}
                               className="w-full h-full object-cover object-top"
                             />

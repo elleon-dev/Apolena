@@ -15,7 +15,6 @@ import {
 } from "@/lib/in-app-browser";
 import { setCachedSessionUser } from "@/lib/client-session";
 import {
-  UserPlus,
   Mail,
   Lock,
   User,
@@ -157,39 +156,42 @@ function RegisterForm() {
 
   const isCheckoutFlow = callbackUrl?.includes("checkout");
   const trimmedEmail = currentEmail?.trim() || "";
-
   const loginLinkHref = callbackUrl
     ? `/auth/login?callbackUrl=${encodeURIComponent(callbackUrl)}${trimmedEmail ? `&email=${encodeURIComponent(trimmedEmail)}` : ""}`
     : "/auth/login";
+  const inputSurfaceClass =
+    "!bg-white !border-[#E6ECE9] focus:!border-primary !py-2.5";
 
   return (
-    <div className="max-w-md w-full mx-auto bg-white border border-[#D99B26]/40 rounded-3xl p-6 sm:p-8 shadow-soft space-y-5">
-      <div className="text-center space-y-2">
-        <div className="w-12 h-12 rounded-2xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center mx-auto">
-          <UserPlus className="w-5 h-5" />
-        </div>
-        <h1 className="font-serif text-3xl font-bold text-[#111816]">
-          Crea tu cuenta en Apolena
+    <div className="w-full max-w-[420px] mx-auto bg-white border border-[#E6ECE9] rounded-3xl p-6 sm:p-8 shadow-xs space-y-5">
+      <div className="text-center space-y-1.5">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">
+          Cuenta Apolena
+        </p>
+        <h1 className="font-serif italic text-3xl font-bold text-[#111816] leading-tight">
+          Crear cuenta
         </h1>
-        <p className="text-xs text-[#111816]/70">
-          Guarda tus retratos generados y haz seguimiento de tus cuadros
-          personalizados.
+        <p className="text-xs sm:text-sm text-[#52605B]">
+          Guarda tus diseños y sigue el estado de tus pedidos.
         </p>
       </div>
 
       {isCheckoutFlow && (
-        <div className="p-3.5 rounded-2xl bg-amber-50/90 border border-amber-200 text-amber-900 text-xs flex items-center gap-2.5">
-          <PackageCheck className="w-4 h-4 shrink-0 text-[#D99B26]" />
+        <div className="p-3.5 rounded-2xl bg-[#EBF2EE] border border-primary/20 text-primary text-xs flex items-start gap-2.5">
+          <PackageCheck className="w-4 h-4 shrink-0 mt-0.5" />
           <span>
-            <strong>¡Casi listo!</strong> Crea tu contraseña para asociar tu
-            pedido y recibir tu Tracking ID.
+            <strong>¡Casi listo!</strong> Crea tu cuenta para asociar tu pedido
+            y recibir tu Tracking ID.
           </span>
         </div>
       )}
 
       {error && (
-        <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2.5">
-          <AlertCircle className="w-4 h-4 flex-shrink-0" />
+        <div
+          role="alert"
+          className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-start gap-2.5"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>
       )}
@@ -205,7 +207,7 @@ function RegisterForm() {
             type="button"
             onClick={handleGoogleLogin}
             disabled={isGoogleLoading || isLoading}
-            className="w-full py-3.5 px-6 rounded-full bg-white hover:bg-white border border-[#E6ECE9] disabled:opacity-60 text-[#111816] text-xs font-semibold flex items-center justify-center gap-2.5 shadow-sm transition-all cursor-pointer"
+            className="w-full py-3 px-5 rounded-full bg-white hover:bg-[#F6F8F7] border border-[#E6ECE9] disabled:opacity-60 text-[#111816] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
           >
             {isGoogleLoading ? (
               <>
@@ -222,8 +224,8 @@ function RegisterForm() {
 
           <div className="relative flex items-center justify-center">
             <div className="border-t border-[#E6ECE9] w-full" />
-            <span className="bg-white px-3 text-[11px] font-medium text-stone-400 uppercase tracking-wider shrink-0">
-              o regístrate con tu correo
+            <span className="bg-white px-3 text-[11px] font-medium text-[#7E8B86] uppercase tracking-wider shrink-0">
+              o con tu correo
             </span>
             <div className="border-t border-[#E6ECE9] w-full" />
           </div>
@@ -237,7 +239,8 @@ function RegisterForm() {
           type="text"
           autoComplete="name"
           placeholder="Ej. Valeria Mendoza"
-          icon={<User className="w-3.5 h-3.5 text-primary" />}
+          icon={<User className="w-3.5 h-3.5 text-[#52605B]" />}
+          className={inputSurfaceClass}
           error={errors.name?.message}
           {...register("name")}
         />
@@ -248,7 +251,8 @@ function RegisterForm() {
           type="email"
           autoComplete="email"
           placeholder="tu@correo.com"
-          icon={<Mail className="w-3.5 h-3.5 text-primary" />}
+          icon={<Mail className="w-3.5 h-3.5 text-[#52605B]" />}
+          className={inputSurfaceClass}
           error={errors.email?.message}
           {...register("email")}
         />
@@ -259,7 +263,8 @@ function RegisterForm() {
           type="tel"
           autoComplete="tel"
           placeholder="999 888 777"
-          icon={<Phone className="w-3.5 h-3.5 text-primary" />}
+          icon={<Phone className="w-3.5 h-3.5 text-[#52605B]" />}
+          className={inputSurfaceClass}
           error={errors.phone?.message}
           {...register("phone")}
         />
@@ -270,7 +275,8 @@ function RegisterForm() {
           type="password"
           autoComplete="new-password"
           placeholder="••••••••"
-          icon={<Lock className="w-3.5 h-3.5 text-primary" />}
+          icon={<Lock className="w-3.5 h-3.5 text-[#52605B]" />}
+          className={inputSurfaceClass}
           error={errors.password?.message}
           {...register("password")}
         />
@@ -278,7 +284,7 @@ function RegisterForm() {
         <button
           type="submit"
           disabled={isLoading}
-          className="w-full py-3.5 px-6 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-60 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-soft transition-all mt-1 cursor-pointer"
+          className="w-full py-3.5 px-6 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors mt-1 cursor-pointer"
         >
           {isLoading ? (
             <>
@@ -287,18 +293,18 @@ function RegisterForm() {
             </>
           ) : (
             <>
-              <span>Registrarme en Apolena</span>
-              <ArrowRight className="w-4 h-4 text-[#D99B26]" />
+              <span>Crear cuenta</span>
+              <ArrowRight className="w-4 h-4" />
             </>
           )}
         </button>
       </form>
 
-      <p className="text-center text-xs text-stone-500">
+      <p className="text-center text-xs text-[#52605B] pt-1">
         ¿Ya tienes una cuenta?{" "}
         <Link
           href={loginLinkHref}
-          className="text-terracotta-600 font-semibold hover:underline"
+          className="text-primary font-semibold hover:underline"
         >
           Iniciar sesión
         </Link>
@@ -309,11 +315,16 @@ function RegisterForm() {
 
 export default function RegisterPage() {
   return (
-    <div className="min-h-screen flex flex-col bg-white text-[#111816]">
+    <div className="min-h-screen flex flex-col bg-[#F6F8F7] text-[#111816]">
       <Header />
-      <main className="flex-1 flex items-center justify-center px-4 py-12">
+      <main className="flex-1 flex items-center justify-center px-4 py-10 sm:py-14">
         <Suspense
-          fallback={<div className="text-xs text-stone-500">Cargando...</div>}
+          fallback={
+            <div className="flex items-center gap-2 text-xs text-[#52605B]">
+              <Loader2 className="w-4 h-4 animate-spin text-primary" />
+              <span>Cargando...</span>
+            </div>
+          }
         >
           <RegisterForm />
         </Suspense>

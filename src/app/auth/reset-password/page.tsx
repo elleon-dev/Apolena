@@ -2,46 +2,65 @@
 
 import React, { useState, Suspense } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Lock, ArrowRight, CheckCircle2, AlertCircle, Loader2, KeyRound } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import * as z from "zod";
+import { Header } from "@/components/Header";
+import { FormInput } from "@/components/ui/FormFields";
+import {
+  Lock,
+  ArrowRight,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+} from "lucide-react";
+
+const resetPasswordSchema = z
+  .object({
+    password: z
+      .string()
+      .min(6, "La contraseña debe tener al menos 6 caracteres."),
+    confirmPassword: z
+      .string()
+      .min(1, "Confirma tu nueva contraseña."),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    path: ["confirmPassword"],
+    message: "Las contraseñas no coinciden.",
+  });
+
+type ResetPasswordFormData = z.infer<typeof resetPasswordSchema>;
 
 function ResetPasswordForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const token = searchParams.get("token") || "";
 
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<ResetPasswordFormData>({
+    resolver: zodResolver(resetPasswordSchema),
+    mode: "onTouched",
+    defaultValues: { password: "", confirmPassword: "" },
+  });
 
+  const onSubmit = async (values: ResetPasswordFormData) => {
+    setError(null);
     if (!token) {
       setError("El enlace no contiene un token válido de recuperación.");
       return;
     }
 
-    if (password.length < 6) {
-      setError("La contraseña debe tener al menos 6 caracteres.");
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setError("Las contraseñas no coinciden.");
-      return;
-    }
-
-    setIsLoading(true);
-
     try {
       const res = await fetch("/api/auth/reset-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, password }),
+        body: JSON.stringify({ token, password: values.password }),
       });
 
       const data = await res.json();
@@ -50,130 +69,128 @@ function ResetPasswordForm() {
       }
 
       setIsSuccess(true);
-    } catch (err: any) {
-      setError(err?.message || "Ocurrió un error al restablecer la contraseña.");
-    } finally {
-      setIsLoading(false);
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Ocurrió un error al restablecer la contraseña.",
+      );
     }
   };
 
   if (!token) {
     return (
-      <div className="bg-white border border-[#D99B26]/40 rounded-3xl p-8 shadow-soft space-y-5 text-center">
-        <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center mx-auto">
+      <div className="w-full max-w-[420px] mx-auto bg-white border border-[#E6ECE9] rounded-3xl p-6 sm:p-8 shadow-xs space-y-5 text-center">
+        <div className="w-11 h-11 rounded-2xl bg-[#F6F8F7] border border-[#E6ECE9] text-primary flex items-center justify-center mx-auto">
           <AlertCircle className="w-5 h-5" />
         </div>
-        <h1 className="font-serif text-2xl font-bold text-[#111816]">
-          Enlace no válido
-        </h1>
-        <p className="text-xs text-stone-600 leading-relaxed">
-          No se encontró un token de recuperación en este enlace. Por favor solicita uno nuevo desde la página de recuperación.
-        </p>
+        <div className="space-y-1.5">
+          <h1 className="font-serif italic text-2xl sm:text-3xl font-bold text-[#111816]">
+            Enlace no válido
+          </h1>
+          <p className="text-xs sm:text-sm text-[#52605B] leading-relaxed">
+            No encontramos un token de recuperación válido. Solicita uno nuevo
+            para continuar.
+          </p>
+        </div>
         <Link
           href="/auth/forgot-password"
-          className="w-full py-3.5 px-6 rounded-full bg-primary hover:bg-primary-600 text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-soft transition-all"
+          className="w-full py-3.5 px-6 rounded-full bg-primary hover:bg-primary-600 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
         >
           <span>Solicitar nuevo enlace</span>
+          <ArrowRight className="w-4 h-4" />
         </Link>
       </div>
     );
   }
 
+  const inputSurfaceClass =
+    "!bg-white !border-[#E6ECE9] focus:!border-primary !py-2.5";
+
   return (
-    <div className="bg-white border border-[#D99B26]/40 rounded-3xl p-8 shadow-soft space-y-6">
-      <div className="text-center space-y-2">
-        <div className="w-12 h-12 rounded-2xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center mx-auto">
-          <KeyRound className="w-5 h-5" />
-        </div>
-        <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#111816]">
-          Nueva Contraseña
+    <div className="w-full max-w-[420px] mx-auto bg-white border border-[#E6ECE9] rounded-3xl p-6 sm:p-8 shadow-xs space-y-6">
+      <div className="text-center space-y-1.5">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">
+          Seguridad
+        </p>
+        <h1 className="font-serif italic text-3xl font-bold text-[#111816] leading-tight">
+          Nueva contraseña
         </h1>
-        <p className="text-xs text-[#111816]/70 max-w-sm mx-auto leading-relaxed">
-          Ingresa y confirma tu nueva contraseña para acceder a tu cuenta de Apolena.
+        <p className="text-xs sm:text-sm text-[#52605B] leading-relaxed">
+          Define y confirma tu nueva contraseña para acceder a Apolena.
         </p>
       </div>
 
       {error && (
-        <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2.5">
-          <AlertCircle className="w-4 h-4 flex-shrink-0" />
+        <div
+          role="alert"
+          className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-start gap-2.5"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>
       )}
 
       {isSuccess ? (
         <div className="space-y-5">
-          <div className="p-4 rounded-2xl bg-sage-50 border border-sage-200 text-sage-900 text-xs space-y-2">
-            <div className="flex items-center gap-2 font-semibold text-sage-950">
-              <CheckCircle2 className="w-4 h-4 text-sage-600" />
-              <span>Contraseña actualizada con éxito</span>
+          <div className="p-4 rounded-2xl bg-[#EBF2EE] border border-primary/20 text-primary text-xs space-y-1.5">
+            <div className="flex items-center gap-2 font-semibold">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>Contraseña actualizada</span>
             </div>
-            <p className="text-sage-800 leading-relaxed">
-              Tu contraseña ha sido restablecida correctamente. Ya puedes iniciar sesión y revisar tus cuadros y pedidos.
+            <p className="text-[#111816]/80 leading-relaxed">
+              Ya puedes iniciar sesión con tu nueva contraseña.
             </p>
           </div>
 
-          <div className="text-center pt-2">
-            <Link
-              href="/auth/login"
-              className="w-full py-3.5 px-6 rounded-full bg-primary hover:bg-primary-600 text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-soft transition-all"
-            >
-              <span>Iniciar Sesión Ahora</span>
-              <ArrowRight className="w-4 h-4 text-[#D99B26]" />
-            </Link>
-          </div>
+          <Link
+            href="/auth/login"
+            className="w-full py-3.5 px-6 rounded-full bg-primary hover:bg-primary-600 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+          >
+            <span>Iniciar sesión</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-primary block">
-              Nueva Contraseña
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Mínimo 6 caracteres"
-                className="w-full pl-10 pr-4 py-3 rounded-2xl bg-white border border-[#E6ECE9] text-xs text-[#111816] focus:border-primary focus:bg-white focus:outline-none transition-colors"
-              />
-            </div>
-          </div>
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+          <FormInput
+            label="Nueva contraseña"
+            required
+            type="password"
+            autoComplete="new-password"
+            placeholder="Mínimo 6 caracteres"
+            icon={<Lock className="w-3.5 h-3.5 text-[#52605B]" />}
+            className={inputSurfaceClass}
+            error={errors.password?.message}
+            {...register("password")}
+          />
 
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-primary block">
-              Confirmar Nueva Contraseña
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Repite tu nueva contraseña"
-                className="w-full pl-10 pr-4 py-3 rounded-2xl bg-white border border-[#E6ECE9] text-xs text-[#111816] focus:border-primary focus:bg-white focus:outline-none transition-colors"
-              />
-            </div>
-          </div>
+          <FormInput
+            label="Confirmar nueva contraseña"
+            required
+            type="password"
+            autoComplete="new-password"
+            placeholder="Repite tu contraseña"
+            icon={<Lock className="w-3.5 h-3.5 text-[#52605B]" />}
+            className={inputSurfaceClass}
+            error={errors.confirmPassword?.message}
+            {...register("confirmPassword")}
+          />
 
           <button
             type="submit"
-            disabled={isLoading}
-            className="w-full py-3.5 px-6 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-60 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-soft transition-all"
+            disabled={isSubmitting}
+            className="w-full py-3.5 px-6 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
           >
-            {isLoading ? (
+            {isSubmitting ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin text-[#D99B26]" />
-                <span>Actualizando contraseña...</span>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Actualizando...</span>
               </>
             ) : (
               <>
-                <span>Guardar Nueva Contraseña</span>
-                <ArrowRight className="w-4 h-4 text-[#D99B26]" />
+                <span>Guardar contraseña</span>
+                <ArrowRight className="w-4 h-4" />
               </>
             )}
           </button>
@@ -185,18 +202,20 @@ function ResetPasswordForm() {
 
 export default function ResetPasswordPage() {
   return (
-    <div className="min-h-screen bg-white flex flex-col justify-center py-12 sm:px-6 lg:px-8">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md">
+    <div className="min-h-screen flex flex-col bg-[#F6F8F7] text-[#111816]">
+      <Header />
+      <main className="flex-1 flex items-center justify-center px-4 py-10 sm:py-14">
         <Suspense
           fallback={
-            <div className="bg-white border border-[#D99B26]/40 rounded-3xl p-8 shadow-soft flex items-center justify-center py-12">
-              <Loader2 className="w-6 h-6 animate-spin text-primary" />
+            <div className="flex items-center gap-2 text-xs text-[#52605B]">
+              <Loader2 className="w-4 h-4 animate-spin text-primary" />
+              <span>Cargando...</span>
             </div>
           }
         >
           <ResetPasswordForm />
         </Suspense>
-      </div>
+      </main>
     </div>
   );
 }

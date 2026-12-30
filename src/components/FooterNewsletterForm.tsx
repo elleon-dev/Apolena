@@ -66,8 +66,8 @@ export default function FooterNewsletterForm() {
 
   if (isSubscribed) {
     return (
-      <div className="flex items-center gap-2 p-3 rounded-2xl bg-primary-600 border border-[#D99B26]/40 text-xs">
-        <CheckCircle2 className="w-4 h-4 text-[#D99B26] shrink-0" />
+      <div className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-white/[0.08] border border-white/15 text-xs">
+        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
         <span className="font-medium text-white/95">
           {responseMsg || "¡Gracias! Te avisaremos de promociones exclusivas."}
         </span>
@@ -78,7 +78,7 @@ export default function FooterNewsletterForm() {
   return (
     <form
       onSubmit={handleSubmit(onSubmit)}
-      className="space-y-2"
+      className="space-y-2.5"
       noValidate
     >
       <div className="flex flex-col sm:flex-row gap-2.5">
@@ -88,13 +88,13 @@ export default function FooterNewsletterForm() {
           disabled={isLoading}
           placeholder="Introduce tu correo electrónico"
           aria-invalid={Boolean(errors.email)}
-          className="w-full h-11 px-4 rounded-full bg-white/5 border border-white/25 text-xs sm:text-sm text-white placeholder-white/50 focus:outline-none focus:border-[#F5C451] disabled:opacity-60 transition-colors"
+          className="w-full h-11 px-4 rounded-full bg-white/[0.06] border border-white/15 text-xs sm:text-sm text-white placeholder-white/45 focus:outline-none focus:border-white/50 disabled:opacity-60 transition-colors"
           {...register("email")}
         />
         <button
           type="submit"
           disabled={isLoading}
-          className="h-11 px-6 rounded-full bg-[#D99B26] hover:bg-[#F5C451] text-[#111816] text-xs sm:text-sm font-bold shadow-sm transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60 flex items-center justify-center gap-1.5 shrink-0"
+          className="h-11 px-6 rounded-full bg-white hover:bg-[#EBF2EE] text-[#111816] text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60 flex items-center justify-center gap-1.5 shrink-0"
         >
           {isLoading ? (
             <Loader2 className="w-4 h-4 animate-spin" />
@@ -104,20 +104,20 @@ export default function FooterNewsletterForm() {
         </button>
       </div>
       {errors.email?.message ? (
-        <div className="[&_p]:text-amber-300 [&_svg]:text-amber-300">
+        <div className="[&_p]:text-rose-300 [&_svg]:text-rose-300">
           <FormFieldError message={errors.email.message} />
         </div>
       ) : serverError ? (
-        <p className="text-[11px] text-amber-300 font-medium pl-1">
+        <p className="text-[11px] text-rose-300 font-medium pl-1">
           {serverError}
         </p>
       ) : (
-        <p className="text-[11px] text-white/55 leading-snug pl-1">
+        <p className="text-[11px] text-white/50 leading-snug pl-1">
           Al suscribirte aceptas recibir novedades de Apolena. Puedes darte de
           baja cuando quieras.{" "}
           <Link
             href="/privacidad"
-            className="underline underline-offset-2 hover:text-white/85"
+            className="underline underline-offset-2 text-white/70 hover:text-white transition-colors"
           >
             Política de privacidad
           </Link>

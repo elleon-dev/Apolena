@@ -12,10 +12,8 @@ import {
   ShieldCheck,
   LogOut,
   ChevronDown,
-  ChevronRight,
   ChevronLeft,
   ShoppingBag,
-  Truck,
   ArrowRight,
 } from "lucide-react";
 import { useCart } from "@/components/CartProvider";
@@ -71,7 +69,9 @@ export function Header(_props: HeaderProps) {
 
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [drawerView, setDrawerView] = useState<"root" | "collections">("root");
+  const [drawerView, setDrawerView] = useState<"root" | "pets" | "collections">(
+    "root",
+  );
 
   const [catalog, setCatalog] = useState<HeaderCatalogSnapshot>(() =>
     getInitialHeaderCatalogSnapshot(),
@@ -396,7 +396,7 @@ export function Header(_props: HeaderProps) {
                 <Link
                   href={isAdmin ? "/dashboard" : "/orders"}
                   aria-label="Mi cuenta"
-                  className="w-8 h-8 rounded-full overflow-hidden border-2 border-[#D99B26] bg-primary text-white flex items-center justify-center text-[11px] font-bold"
+                  className="w-8 h-8 rounded-full overflow-hidden ring-1 ring-[#E6ECE9] bg-[#111816] text-white flex items-center justify-center text-[11px] font-bold"
                 >
                   {sessionUser.avatar_url && !avatarError ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -452,133 +452,274 @@ export function Header(_props: HeaderProps) {
         </div>
       </div>
 
-      {/* PANEL DESLIZABLE LIMPIO (Desktop + Móvil, estilo Frame & Tail) */}
+      {/* PANEL DESLIZABLE EDITORIAL (Móvil + Desktop) */}
       {isDrawerOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end">
+        <div
+          className="fixed inset-0 z-50 flex justify-end"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menú de navegación"
+        >
           <div
             className="fixed inset-0 bg-black/45 backdrop-blur-xs transition-opacity"
             onClick={() => setIsDrawerOpen(false)}
           />
-          <aside className="relative z-10 w-full max-w-sm bg-white h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-200">
-            <div className="px-5 h-16 border-b border-[#E6ECE9] flex items-center justify-between shrink-0">
-              {drawerView === "collections" ? (
+          <aside className="relative z-10 w-[86vw] max-w-[360px] bg-white h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-200">
+            {/* Cabecera del drawer */}
+            <div className="px-6 h-16 border-b border-[#E6ECE9] flex items-center justify-between shrink-0">
+              {drawerView === "pets" ? (
                 <button
                   type="button"
                   onClick={() => setDrawerView("root")}
-                  className="inline-flex items-center gap-2 text-sm font-bold text-[#111816] hover:text-primary cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#111816] hover:text-primary cursor-pointer"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  <span>Comprar por mascota</span>
+                </button>
+              ) : drawerView === "collections" ? (
+                <button
+                  type="button"
+                  onClick={() => setDrawerView("root")}
+                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#111816] hover:text-primary cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" />
                   <span>Colecciones</span>
                 </button>
               ) : (
-                <span className="font-serif text-lg font-bold text-[#111816]">
-                  Menú
-                </span>
+                <Link
+                  href="/"
+                  onClick={() => setIsDrawerOpen(false)}
+                  className="font-serif text-[18px] font-bold tracking-[0.16em] text-[#111816]"
+                >
+                  APOLENA
+                </Link>
               )}
+
               <button
                 type="button"
                 onClick={() => setIsDrawerOpen(false)}
                 aria-label="Cerrar menú"
-                className="w-9 h-9 rounded-full hover:bg-[#F6F8F7] text-[#111816] inline-flex items-center justify-center cursor-pointer"
+                className="w-9 h-9 -mr-1.5 rounded-full hover:bg-[#F6F8F7] text-[#111816] inline-flex items-center justify-center transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6">
+            {/* Contenido principal del drawer */}
+            <div className="flex-1 overflow-y-auto px-6 py-5">
               {drawerView === "root" ? (
-                <>
-                  {/* Categorías */}
-                  <div className="space-y-2">
-                    <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-stone-400">
-                      Categorías
-                    </span>
-                    <div className="space-y-1">
+                <div className="space-y-7">
+                  {/* CTA Principal */}
+                  <Link
+                    href="/productos"
+                    onClick={() => setIsDrawerOpen(false)}
+                    className="w-full py-3.5 px-5 rounded-full bg-[#111816] hover:bg-primary text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <span>Crear mi retrato</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </Link>
+
+                  {/* Sección TIENDA */}
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7E8B86] pb-2.5 border-b border-[#E6ECE9]">
+                      Tienda
+                    </p>
+                    <div className="pt-2 space-y-0.5">
                       <Link
                         href="/productos/mas-vendidos"
                         onClick={() => setIsDrawerOpen(false)}
-                        className="flex items-center justify-between py-2.5 text-[15px] font-semibold text-[#111816] hover:text-primary"
+                        className="group flex items-center justify-between py-3 text-[#111816] hover:text-primary transition-colors"
                       >
-                        <span>Los más vendidos</span>
-                        <ArrowRight className="w-4 h-4 text-stone-300" />
+                        <span className="font-serif italic text-[24px] font-bold leading-none">
+                          Los más vendidos
+                        </span>
+                        <ArrowRight className="w-4 h-4 text-[#52605B] group-hover:text-primary group-hover:translate-x-0.5 transition-all shrink-0" />
                       </Link>
-                      {PORTRAIT_AUDIENCE_NAV_ITEMS.map((item) => (
-                        <Link
-                          key={item.id}
-                          href={item.href}
-                          onClick={() => setIsDrawerOpen(false)}
-                          className="flex items-center justify-between py-2.5 text-[15px] font-medium text-[#111816] hover:text-primary"
-                        >
-                          <span>{item.label}</span>
-                          <ArrowRight className="w-4 h-4 text-stone-300" />
-                        </Link>
-                      ))}
+
+                      <button
+                        type="button"
+                        onClick={() => setDrawerView("pets")}
+                        className="group w-full flex items-center justify-between py-2.5 text-[#111816] hover:text-primary transition-colors cursor-pointer text-left"
+                      >
+                        <span className="font-serif italic text-[19px] font-semibold leading-snug">
+                          Comprar por mascota
+                        </span>
+                        <ArrowRight className="w-4 h-4 text-[#52605B] group-hover:text-primary group-hover:translate-x-0.5 transition-all shrink-0" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setDrawerView("collections")}
+                        className="group w-full flex items-center justify-between py-2.5 text-[#111816] hover:text-primary transition-colors cursor-pointer text-left"
+                      >
+                        <span className="font-serif italic text-[19px] font-semibold leading-snug">
+                          Colecciones
+                        </span>
+                        <ArrowRight className="w-4 h-4 text-[#52605B] group-hover:text-primary group-hover:translate-x-0.5 transition-all shrink-0" />
+                      </button>
+
+                      <Link
+                        href="/productos/fotolienzo"
+                        onClick={() => setIsDrawerOpen(false)}
+                        className="group flex items-center justify-between py-2.5 text-[#111816] hover:text-primary transition-colors"
+                      >
+                        <span className="font-serif italic text-[19px] font-semibold leading-snug">
+                          Fotolienzo
+                        </span>
+                        <ArrowRight className="w-4 h-4 text-[#52605B] group-hover:text-primary group-hover:translate-x-0.5 transition-all shrink-0" />
+                      </Link>
                     </div>
                   </div>
 
-                  {/* Colecciones y otros productos */}
-                  <div className="border-t border-[#E6ECE9] pt-5 space-y-1">
-                    <button
-                      type="button"
-                      onClick={() => setDrawerView("collections")}
-                      className="w-full flex items-center justify-between py-2.5 text-[15px] font-semibold text-[#111816] hover:text-primary cursor-pointer"
-                    >
-                      <span>Colecciones</span>
-                      <ChevronRight className="w-4 h-4 text-stone-400" />
-                    </button>
-                    <Link
-                      href="/productos/fotolienzo"
-                      onClick={() => setIsDrawerOpen(false)}
-                      className="flex items-center justify-between py-2.5 text-[15px] font-medium text-[#111816] hover:text-primary"
-                    >
-                      <span>Fotolienzo</span>
-                      <ArrowRight className="w-4 h-4 text-stone-300" />
-                    </Link>
+                  {/* Sección TU CUENTA */}
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7E8B86] pb-2.5 border-b border-[#E6ECE9]">
+                      Tu cuenta
+                    </p>
+                    <div className="pt-1.5 space-y-0.5">
+                      {sessionUser ? (
+                        <>
+                          <Link
+                            href="/profile"
+                            onClick={() => setIsDrawerOpen(false)}
+                            className="group flex items-center justify-between py-2.5 text-[15px] font-semibold text-[#111816] hover:text-primary transition-colors"
+                          >
+                            <span>Mi cuenta</span>
+                            <ArrowRight className="w-4 h-4 text-[#52605B] group-hover:text-primary transition-colors shrink-0" />
+                          </Link>
+
+                          <Link
+                            href="/orders"
+                            onClick={() => setIsDrawerOpen(false)}
+                            className="group flex items-center justify-between py-2.5 text-[15px] font-semibold text-[#111816] hover:text-primary transition-colors"
+                          >
+                            <span>Mis pedidos</span>
+                            <ArrowRight className="w-4 h-4 text-[#52605B] group-hover:text-primary transition-colors shrink-0" />
+                          </Link>
+
+                          {isAdmin && (
+                            <Link
+                              href="/dashboard"
+                              onClick={() => setIsDrawerOpen(false)}
+                              className="group flex items-center justify-between py-2.5 text-[15px] font-semibold text-primary transition-colors"
+                            >
+                              <span>Panel administrador</span>
+                              <ArrowRight className="w-4 h-4 text-primary shrink-0" />
+                            </Link>
+                          )}
+                        </>
+                      ) : (
+                        <Link
+                          href="/auth/login"
+                          onClick={() => setIsDrawerOpen(false)}
+                          className="group flex items-center justify-between py-2.5 text-[15px] font-semibold text-[#111816] hover:text-primary transition-colors"
+                        >
+                          <span>Iniciar sesión</span>
+                          <ArrowRight className="w-4 h-4 text-[#52605B] group-hover:text-primary transition-colors shrink-0" />
+                        </Link>
+                      )}
+
+                      <Link
+                        href="/track"
+                        onClick={() => setIsDrawerOpen(false)}
+                        className="group flex items-center justify-between py-2.5 text-[15px] font-semibold text-[#111816] hover:text-primary transition-colors"
+                      >
+                        <span>¿Dónde está mi pedido?</span>
+                        <ArrowRight className="w-4 h-4 text-[#52605B] group-hover:text-primary transition-colors shrink-0" />
+                      </Link>
+
+                      <Link
+                        href="/contacto"
+                        onClick={() => setIsDrawerOpen(false)}
+                        className="group flex items-center justify-between py-2.5 text-[15px] font-semibold text-[#111816] hover:text-primary transition-colors"
+                      >
+                        <span>Soporte</span>
+                        <ArrowRight className="w-4 h-4 text-[#52605B] group-hover:text-primary transition-colors shrink-0" />
+                      </Link>
+                    </div>
+                  </div>
+
+                  {/* País / Región + Cerrar sesión */}
+                  <div className="pt-4 border-t border-[#E6ECE9] space-y-3">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-[#52605B]">País / Región</span>
+                      <span className="font-medium text-[#111816] inline-flex items-center gap-1.5">
+                        <span>Perú</span>
+                        <span aria-hidden="true">🇵🇪</span>
+                      </span>
+                    </div>
+
+                    {sessionUser && (
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="w-full flex items-center justify-between pt-2 text-xs font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
+                      >
+                        <span>Cerrar sesión</span>
+                        <LogOut className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : drawerView === "pets" ? (
+                /* Sub-vista Comprar por mascota */
+                <div className="space-y-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7E8B86] pb-2 border-b border-[#E6ECE9]">
+                    ¿Quién sale en tu cuadro?
+                  </p>
+                  <div className="space-y-1">
+                    {PORTRAIT_AUDIENCE_NAV_ITEMS.map((item) => (
+                      <Link
+                        key={item.id}
+                        href={item.href}
+                        onClick={() => setIsDrawerOpen(false)}
+                        className="group flex items-center justify-between gap-3 py-2"
+                      >
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          <div className="relative w-11 h-11 rounded-full overflow-hidden bg-[#F6F8F7] border border-[#E6ECE9] shrink-0">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={item.imageSrc}
+                              alt={item.imageAlt}
+                              className={`w-full h-full object-cover ${item.imagePosition || "object-top"}`}
+                            />
+                          </div>
+                          <span className="font-serif text-[17px] font-semibold text-[#111816] group-hover:text-primary truncate">
+                            {item.label}
+                          </span>
+                        </div>
+                        <ArrowRight className="w-4 h-4 text-[#7E8B86] group-hover:text-primary shrink-0" />
+                      </Link>
+                    ))}
+                  </div>
+
+                  <div className="pt-3 border-t border-[#E6ECE9]">
                     <Link
                       href="/productos"
                       onClick={() => setIsDrawerOpen(false)}
-                      className="flex items-center justify-between py-2.5 text-[15px] font-medium text-[#111816] hover:text-primary"
+                      className="group flex items-center justify-between py-2 text-sm font-semibold text-primary"
                     >
                       <span>Ver todos los diseños</span>
-                      <ArrowRight className="w-4 h-4 text-stone-300" />
+                      <ArrowRight className="w-4 h-4" />
                     </Link>
                   </div>
-
-                  {/* Soporte */}
-                  <div className="border-t border-[#E6ECE9] pt-5 space-y-1">
-                    <Link
-                      href="/track"
-                      onClick={() => setIsDrawerOpen(false)}
-                      className="flex items-center gap-2.5 py-2 text-sm font-medium text-stone-600 hover:text-primary"
-                    >
-                      <Truck className="w-4 h-4 text-primary" />
-                      <span>Rastrear pedido</span>
-                    </Link>
-                    <Link
-                      href="/contacto"
-                      onClick={() => setIsDrawerOpen(false)}
-                      className="block py-2 text-sm font-medium text-stone-600 hover:text-primary"
-                    >
-                      Contacto
-                    </Link>
-                  </div>
-                </>
+                </div>
               ) : (
-                /* Sub-vista Colecciones (estilo Frame & Tail) */
+                /* Sub-vista Colecciones */
                 <div className="space-y-3">
-                  <span className="block text-[11px] font-bold uppercase tracking-[0.12em] text-stone-400">
-                    Compra por tema e historia
-                  </span>
-                  <div className="space-y-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7E8B86] pb-2 border-b border-[#E6ECE9]">
+                    Por temática
+                  </p>
+                  <div className="space-y-1">
                     {catalog.categories.map((cat) => (
                       <Link
                         key={cat.id}
-                        href={cat.href.replace("/products?", "/productos?")}
+                        href={`/productos/coleccion/${encodeURIComponent(cat.label.toLowerCase())}`}
                         onClick={() => setIsDrawerOpen(false)}
-                        className="group flex items-center justify-between gap-3 py-1.5"
+                        className="group flex items-center justify-between gap-3 py-2"
                       >
                         <div className="flex items-center gap-3.5 min-w-0">
-                          <div className="relative w-12 h-12 rounded-full overflow-hidden bg-[#F6F8F7] shrink-0">
+                          <div className="relative w-11 h-11 rounded-full overflow-hidden bg-[#F6F8F7] border border-[#E6ECE9] shrink-0">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
                               src={cat.imageSrc}
@@ -586,11 +727,11 @@ export function Header(_props: HeaderProps) {
                               className="w-full h-full object-cover object-top"
                             />
                           </div>
-                          <span className="font-serif text-lg font-semibold text-[#111816] group-hover:text-primary truncate">
+                          <span className="font-serif text-[17px] font-semibold text-[#111816] group-hover:text-primary truncate">
                             {cat.label}
                           </span>
                         </div>
-                        <ArrowRight className="w-4 h-4 text-stone-400 group-hover:text-primary shrink-0" />
+                        <ArrowRight className="w-4 h-4 text-[#7E8B86] group-hover:text-primary shrink-0" />
                       </Link>
                     ))}
                   </div>

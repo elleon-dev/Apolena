@@ -32,8 +32,13 @@ export async function generateMetadata({
         ?.name
     : null;
 
+  const resolvedThemeTitle =
+    resolved.themeCategory === "__collections__"
+      ? "Colecciones"
+      : resolved.themeCategory;
+
   const titleParts = [
-    subName || catName || resolved.themeCategory,
+    subName || catName || resolvedThemeTitle,
     resolved.collection === "bestsellers" ? "Los más vendidos" : null,
     "Cuadros Personalizados para Mascotas",
   ].filter(Boolean);
@@ -41,7 +46,7 @@ export async function generateMetadata({
   const canonicalPath = `/productos/${(params.slug || []).join("/")}`;
   return {
     title: titleParts.join(" — "),
-    description: `Explora nuestros retratos personalizados de ${(subName || catName || resolved.themeCategory || "mascotas").toLowerCase()} en Apolena Perú. Vista previa gratis y delivery incluido en Lima.`,
+    description: `Explora nuestros retratos personalizados de ${(subName || catName || resolvedThemeTitle || "mascotas").toLowerCase()} en Apolena Perú. Vista previa gratis y delivery incluido en Lima.`,
     alternates: { canonical: canonicalPath },
   };
 }

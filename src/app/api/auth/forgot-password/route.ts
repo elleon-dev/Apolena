@@ -19,27 +19,48 @@ export async function POST(req: NextRequest) {
 
     const profile = await findProfileByEmail(email);
 
-    if (profile && profile.is_active !== false) {
-      const token = await signPasswordResetToken(profile.email, profile.id);
-      const appUrl = getRequestOrigin(req);
-      const resetUrl = `${appUrl}/auth/reset-password?token=${encodeURIComponent(token)}`;
-
-      await enqueueEmail({
-        to_email: profile.email,
-        subject: "Recupera tu contraseña en Apolena",
-        template: "password_reset",
-        data: {
-          name: profile.name || "Cliente",
-          reset_url: resetUrl,
+    if (!profile) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "USER_NOT_FOUND",
+          error:
+            "No encontramos una cuenta registrada con ese correo electrónico. Verifica que esté bien escrito o crea una cuenta nueva.",
         },
-      });
+        { status: 404 },
+      );
     }
 
-    // Regla de seguridad: Responder siempre con mensaje genérico para evitar enumeración de cuentas
+    if (profile.is_active === false) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "ACCOUNT_INACTIVE",
+          error:
+            "Esta cuenta se encuentra desactivada. Contáctanos si necesitas ayuda para reactivarla.",
+        },
+        { status: 403 },
+      );
+    }
+
+    const token = await signPasswordResetToken(profile.email, profile.id);
+    const appUrl = getRequestOrigin(req);
+    const resetUrl = `${appUrl}/auth/reset-password?token=${encodeURIComponent(token)}`;
+
+    await enqueueEmail({
+      to_email: profile.email,
+      subject: "Recupera tu contraseña en Apolena",
+      template: "password_reset",
+      data: {
+        name: profile.name || "Cliente",
+        reset_url: resetUrl,
+      },
+    });
+
     return NextResponse.json({
       success: true,
       message:
-        "Si tu correo está registrado en Apolena, recibirás un enlace seguro para restablecer tu contraseña en los próximos minutos.",
+        "Te enviamos un enlace seguro a tu correo para restablecer tu contraseña. Revisa tu bandeja de entrada o carpeta de spam.",
     });
   } catch (error: any) {
     console.error("[forgot-password error]:", error);

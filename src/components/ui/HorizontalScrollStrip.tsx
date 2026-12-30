@@ -100,26 +100,6 @@ export function HorizontalScrollStrip({
         {children}
       </div>
 
-      {/* Indicador de degradado izquierdo */}
-      {canScrollLeft && (
-        <div
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-y-0 left-0 w-8 sm:w-11 bg-gradient-to-r ${fadeFromClass} via-white/75 to-transparent ${
-            edgeBleedMobile ? "-ml-4 sm:ml-0" : ""
-          } ${wrapOnDesktop ? "sm:hidden" : ""}`}
-        />
-      )}
-
-      {/* Indicador de degradado derecho */}
-      {canScrollRight && (
-        <div
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-y-0 right-0 w-9 sm:w-12 bg-gradient-to-l ${fadeFromClass} via-white/75 to-transparent ${
-            edgeBleedMobile ? "-mr-4 sm:mr-0" : ""
-          } ${wrapOnDesktop ? "sm:hidden" : ""}`}
-        />
-      )}
-
       {/* Flechas discretas para usuarios con mouse en desktop (solo cuando no envuelve y hay overflow) */}
       {!wrapOnDesktop && canScrollLeft && (
         <button
