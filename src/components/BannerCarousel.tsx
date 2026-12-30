@@ -194,6 +194,9 @@ export default function BannerCarousel({
         fallbackCharacterId: targetSlug,
         excludeTemplateIds: recentTemplateIds,
         photos: uploadedPhotos.map((p) => p.dataUrl),
+        onJobCreated: (newJobId) => {
+          router.prefetch(`/preview/${encodeURIComponent(newJobId)}`);
+        },
         onProgress: (pct) => {
           setGenerationProgress(pct);
           if (pct >= 14) {

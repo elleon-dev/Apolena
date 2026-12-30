@@ -10,6 +10,7 @@ export interface StartPortraitGenerationOptions {
   customPrompt?: string | null;
   fallbackCharacterId?: string;
   excludeTemplateIds?: string[];
+  onJobCreated?: (jobId: string) => void;
   onProgress?: (progress: number, stepLabel?: string) => void;
 }
 
@@ -38,10 +39,11 @@ export async function startAndTrackPortraitGeneration(
     photos,
     petName = "Mi Mascota",
     species = "dog",
-    provider = "gemini",
+    provider = "openai",
     customPrompt = null,
     fallbackCharacterId,
     excludeTemplateIds,
+    onJobCreated,
     onProgress,
   } = options;
 
@@ -105,6 +107,7 @@ export async function startAndTrackPortraitGeneration(
   }
 
   const jobId = String(data.jobId);
+  onJobCreated?.(jobId);
   const selectedName =
     typeof data.selectedCharacterName === "string" &&
     data.selectedCharacterName.trim()

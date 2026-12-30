@@ -366,6 +366,9 @@ export function ProductDetailClient({
       const completedJob = await startAndTrackPortraitGeneration({
         characterId: design.id,
         photos: photos.map((p) => p.dataUrl),
+        onJobCreated: (newJobId) => {
+          router.prefetch(`/preview/${encodeURIComponent(newJobId)}`);
+        },
         onProgress: (pct) => setGenerationProgress(pct),
       });
 

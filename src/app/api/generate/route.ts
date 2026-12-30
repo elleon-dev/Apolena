@@ -211,7 +211,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Modo "auto" (Hero Home): analiza 1..4 fotos con visión rápida para elegir el mejor diseño del catálogo
+    // Ejecutar en paralelo: (1) selección automática de estilo si characterId === "auto"
+    // y (2) externalización de fotos adicionales (2..4) en Storage para eliminar latencia secuencial
     let autoSelectionMeta: {
       templateId: string;
       templateName: string;
@@ -220,12 +221,30 @@ export async function POST(req: NextRequest) {
       usedVisionModel: boolean;
     } | null = null;
 
-    if (characterId.trim().toLowerCase() === "auto") {
-      const autoResult = await resolveAutoDesignForPhotos({
-        photos: [petImageUrl, ...extraPetImageUrls],
-        excludeTemplateIds,
-        fallbackTemplateId: fallbackCharacterId || FAMOUS_CHARACTERS[0].id,
-      });
+    const isAutoDesign = characterId.trim().toLowerCase() === "auto";
+    const [autoResult, uploadedExtrasRaw] = await Promise.all([
+      isAutoDesign
+        ? resolveAutoDesignForPhotos({
+            photos: [petImageUrl, ...extraPetImageUrls],
+            excludeTemplateIds,
+            fallbackTemplateId: fallbackCharacterId || FAMOUS_CHARACTERS[0].id,
+          })
+        : Promise.resolve(null),
+      extraPetImageUrls.length > 0
+        ? Promise.all(
+            extraPetImageUrls.map(async (rawUrl) => {
+              if (rawUrl.startsWith("http")) return rawUrl;
+              const uploaded = await externalizeBase64Image(rawUrl, "pets", {
+                maxDimension: 1080,
+                quality: 86,
+              }).catch(() => null);
+              return uploaded || null;
+            }),
+          )
+        : Promise.resolve([] as Array<string | null>),
+    ]);
+
+    if (autoResult) {
       characterId = autoResult.templateId;
       species = autoResult.species;
       autoSelectionMeta = {
@@ -237,26 +256,14 @@ export async function POST(req: NextRequest) {
       };
     }
 
-    // Externalizar fotos adicionales (2..4) en Storage para persistirlas en settings
-    // y reutilizarlas también al hacer Reintentar / Editar en /preview/[jobId]
-    let persistedExtraUrls: string[] = [];
-    if (extraPetImageUrls.length > 0) {
-      const uploadedExtras = await Promise.all(
-        extraPetImageUrls.map(async (rawUrl) => {
-          if (rawUrl.startsWith("http")) return rawUrl;
-          const uploaded = await externalizeBase64Image(rawUrl, "pets", {
-            maxDimension: 1080,
-            quality: 86,
-          }).catch(() => null);
-          return uploaded || null;
-        }),
-      );
-      persistedExtraUrls = uploadedExtras.filter(
-        (u): u is string => Boolean(u && u.startsWith("http")),
-      );
-      if (persistedExtraUrls.length === extraPetImageUrls.length) {
-        extraPetImageUrls = persistedExtraUrls;
-      }
+    const persistedExtraUrls = uploadedExtrasRaw.filter(
+      (u): u is string => Boolean(u && u.startsWith("http")),
+    );
+    if (
+      extraPetImageUrls.length > 0 &&
+      persistedExtraUrls.length === extraPetImageUrls.length
+    ) {
+      extraPetImageUrls = persistedExtraUrls;
     }
 
     const jobSettings: Record<string, any> = {};

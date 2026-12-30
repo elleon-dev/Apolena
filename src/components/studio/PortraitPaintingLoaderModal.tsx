@@ -112,9 +112,11 @@ export function PortraitPaintingLoaderModal({
     Math.min(45, Math.round(45 - elapsedSeconds * 0.85)),
   );
   const remainingText =
-    roundedPercent >= 94
-      ? "Dando los últimos retoques..."
-      : `Quedan aproximadamente ${estimatedRemaining} segundos`;
+    roundedPercent >= 100
+      ? "¡Listo! Abriendo tu vista previa..."
+      : roundedPercent >= 94
+        ? "Dando los últimos retoques..."
+        : `Quedan aproximadamente ${estimatedRemaining} segundos`;
   const activeReview = LOADER_REVIEWS[reviewIndex] || LOADER_REVIEWS[0];
 
   return createPortal(

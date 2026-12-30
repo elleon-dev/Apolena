@@ -2111,7 +2111,21 @@ export async function runMultiModelFusionPipeline(
         !eval1.isValidPetPortrait ||
         eval1.score <= 2.5;
 
-      if (!isFirstUnusable && (eval1.passed || !eval1.correctionNote)) {
+      // En modo interactivo `fast_single`, el usuario dispone de botón "Reintentar" en 1 clic:
+      // solo disparamos auto-reintento silencioso (+20 s) si la obra es realmente defectuosa
+      // (rechazo, sin mascota o puntaje crítico < 5.2 / fidelidad < 5.0), evitando duplicar
+      // latencia y costo por retratos buenos con puntaje 5.5–6.3.
+      const isCriticallyDefective =
+        isFirstUnusable ||
+        eval1.score < 5.2 ||
+        eval1.breakdown.petFidelity < 5.0;
+
+      if (
+        !isFirstUnusable &&
+        (generationMode === "fast_single"
+          ? !isCriticallyDefective
+          : eval1.passed || !eval1.correctionNote)
+      ) {
         return {
           ...first,
           qualityScore: eval1.score,
