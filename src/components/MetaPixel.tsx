@@ -30,8 +30,45 @@ function MetaPixelRouteTracker({ pixelId }: { pixelId: string }) {
     // 1. PageView híbrido (fbq + CAPI con el mismo event_id)
     trackMetaHybridEvent("PageView");
 
-    // 2. ViewContent automático en páginas de producto/estudio
-    if (pathname.startsWith("/products/")) {
+    // 2. ViewContent automático en páginas de producto, diseño v2 y catálogo
+    if (pathname.startsWith("/producto/")) {
+      const slug = decodeURIComponent(pathname.split("/")[2] || "retrato");
+      trackMetaHybridEvent("ViewContent", {
+        content_name: slug.replace(/-/g, " "),
+        content_category: "retratos-artisticos",
+        content_type: "product",
+        content_ids: [slug],
+        currency: "PEN",
+        value: 160,
+      });
+    } else if (
+      pathname === "/productos/fotolienzo" ||
+      pathname.startsWith("/productos/fotolienzo/")
+    ) {
+      trackMetaHybridEvent("ViewContent", {
+        content_name: "Fotolienzo Personalizado",
+        content_category: "fotolienzo",
+        content_type: "product",
+        content_ids: ["fotolienzo"],
+        currency: "PEN",
+        value: 91,
+      });
+    } else if (
+      pathname === "/productos" ||
+      pathname.startsWith("/productos/")
+    ) {
+      const segments = pathname.split("/").filter(Boolean).slice(1);
+      const groupSlug =
+        segments.length > 0 ? decodeURIComponent(segments.join("/")) : "catalogo";
+      trackMetaHybridEvent("ViewContent", {
+        content_name: `Catálogo Apolena — ${groupSlug.replace(/-/g, " ")}`,
+        content_category: "catalogo",
+        content_type: "product_group",
+        content_ids: [groupSlug],
+        currency: "PEN",
+        value: 160,
+      });
+    } else if (pathname.startsWith("/products/")) {
       const slug = pathname.split("/")[2] || "cuadros-personalizados";
       trackMetaHybridEvent("ViewContent", {
         content_name:

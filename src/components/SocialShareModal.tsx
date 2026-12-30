@@ -82,10 +82,10 @@ export default function SocialShareModal({
     typeof window !== "undefined"
       ? isFotolienzo
         ? `${window.location.origin}/productos/fotolienzo`
-        : `${window.location.origin}/products/cuadros-personalizados?character=${encodeURIComponent(characterId)}&step=2`
+        : `${window.location.origin}/producto/${encodeURIComponent(characterId)}`
       : isFotolienzo
         ? "https://www.apolena.shop/productos/fotolienzo"
-        : `https://www.apolena.shop/products/cuadros-personalizados?character=${encodeURIComponent(characterId)}&step=2`;
+        : `https://www.apolena.shop/producto/${encodeURIComponent(characterId)}`;
 
   const buildShareText = useCallback(
     (targetUrl: string) => {

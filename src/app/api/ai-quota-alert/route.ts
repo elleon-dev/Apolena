@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
+import { isAdminRole } from "@/lib/auth";
 import {
   getAuthoritativeSessionUser,
   getPlatformSettings,
@@ -8,6 +9,61 @@ import { dispatchEmailWithResend } from "@/lib/email-service";
 import { resolveAppUrl } from "@/lib/app-url";
 
 export const dynamic = "force-dynamic";
+
+const ALLOWED_PROVIDERS = new Set(["openai", "gemini", "google", "fal"]);
+const IP_RATE_WINDOW_MS = 15 * 60 * 1000;
+const MAX_REPORTS_PER_IP_WINDOW = 2;
+const RECENT_FAILURE_LOOKBACK_MS = 15 * 60 * 1000;
+const ipReportHistory = new Map<string, number[]>();
+
+function extractClientIp(request: NextRequest): string {
+  const fwd = request.headers.get("x-forwarded-for");
+  if (fwd) return fwd.split(",")[0]?.trim() || "unknown";
+  return request.headers.get("x-real-ip")?.trim() || "unknown";
+}
+
+function isSameOriginBrowserRequest(request: NextRequest): boolean {
+  const expectedHost = (
+    request.headers.get("x-forwarded-host") ||
+    request.headers.get("host") ||
+    ""
+  )
+    .split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  if (!expectedHost) return false;
+
+  const origin = request.headers.get("origin");
+  const referer = request.headers.get("referer");
+  const source = origin || referer;
+  if (!source) return false;
+
+  try {
+    return new URL(source).host.toLowerCase() === expectedHost;
+  } catch {
+    return false;
+  }
+}
+
+function isIpRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const recent = (ipReportHistory.get(ip) || []).filter(
+    (ts) => now - ts < IP_RATE_WINDOW_MS,
+  );
+  if (recent.length >= MAX_REPORTS_PER_IP_WINDOW) {
+    ipReportHistory.set(ip, recent);
+    return true;
+  }
+  recent.push(now);
+  ipReportHistory.set(ip, recent);
+  if (ipReportHistory.size > 500) {
+    Array.from(ipReportHistory.entries()).forEach(([key, timestamps]) => {
+      const alive = timestamps.filter((ts) => now - ts < IP_RATE_WINDOW_MS);
+      if (alive.length === 0) ipReportHistory.delete(key);
+    });
+  }
+  return false;
+}
 
 export interface AiProviderHealthState {
   activeAlert: boolean;
@@ -37,19 +93,68 @@ const EMAIL_COOLDOWN_MS = 15 * 60 * 1000; // 15 minutos entre correos para evita
 
 export async function POST(request: NextRequest) {
   try {
+    const sessionUser = await getAuthoritativeSessionUser(request).catch(
+      () => null,
+    );
+    const isAdmin = Boolean(sessionUser && isAdminRole(sessionUser.role));
+
+    if (!isAdmin) {
+      if (!isSameOriginBrowserRequest(request)) {
+        return NextResponse.json(
+          { error: "Solicitud no permitida desde origen externo." },
+          { status: 403 },
+        );
+      }
+      const clientIp = extractClientIp(request);
+      if (isIpRateLimited(clientIp)) {
+        return NextResponse.json(
+          {
+            error:
+              "Ya recibimos tu reporte hace unos minutos. Nuestro equipo lo está revisando.",
+          },
+          { status: 429 },
+        );
+      }
+    }
+
     const body = await request.json().catch(() => ({}));
-    const provider =
-      typeof body?.provider === "string" && body.provider.trim()
-        ? body.provider.trim()
+    const rawProvider =
+      typeof body?.provider === "string"
+        ? body.provider.trim().toLowerCase()
         : "openai";
+    const provider = ALLOWED_PROVIDERS.has(rawProvider)
+      ? rawProvider
+      : "openai";
     const reason =
       typeof body?.reason === "string" && body.reason.trim()
         ? body.reason.trim().slice(0, 300)
         : "Un usuario reportó que el servicio de generación alcanzó el límite de créditos (Error 429).";
 
-    const sessionUser = await getAuthoritativeSessionUser(request).catch(
-      () => null,
-    );
+    // Si el reporte no proviene de un Admin, verificamos en BD que realmente haya ocurrido
+    // un fallo reciente en generación para impedir falsas alertas o spam externo.
+    if (!isAdmin && isDatabaseConfigured()) {
+      const cutoff = new Date(Date.now() - RECENT_FAILURE_LOOKBACK_MS);
+      const recentFailedJob = await prisma.generationJob
+        .findFirst({
+          where: {
+            status: "failed",
+            updated_at: { gte: cutoff },
+          },
+          select: { id: true },
+        })
+        .catch(() => null);
+
+      if (!recentFailedJob) {
+        return NextResponse.json({
+          ok: true,
+          emailDispatched: false,
+          verified: false,
+          message:
+            "Gracias por avisarnos. Nuestro equipo revisará el estado del servicio.",
+        });
+      }
+    }
+
     const nowIso = new Date().toISOString();
 
     let currentState: AiProviderHealthState = { ...DEFAULT_HEALTH_STATE };

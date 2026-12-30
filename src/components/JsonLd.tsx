@@ -74,7 +74,7 @@ export function JsonLd() {
       "@type": "SearchAction",
       target: {
         "@type": "EntryPoint",
-        urlTemplate: `${baseUrl}/products?q={search_term_string}`,
+        urlTemplate: `${baseUrl}/productos?q={search_term_string}`,
       },
       "query-input": "required name=search_term_string",
     },
@@ -90,19 +90,19 @@ export function JsonLd() {
       {
         "@type": "ListItem",
         position: 1,
-        url: `${baseUrl}/products/cuadros-personalizados`,
-        name: "Estilos Personalizados (30+ Personajes Icónicos en Lienzo)",
+        url: `${baseUrl}/productos`,
+        name: "Retratos Artísticos Personalizados (30+ Estilos en Lienzo Fine Art)",
       },
       {
         "@type": "ListItem",
         position: 2,
-        url: `${baseUrl}/products/cuadros-duo`,
-        name: "Cuadros Dúo (2 Mascotas Juntas en un Solo Cuadro)",
+        url: `${baseUrl}/productos/multiples-mascotas`,
+        name: "Retratos de Múltiples Mascotas (2 o más Mascotas en un Solo Cuadro)",
       },
       {
         "@type": "ListItem",
         position: 3,
-        url: `${baseUrl}/products/retrato-a-lapiz`,
+        url: `${baseUrl}/producto/retrato-a-lapiz`,
         name: "Retrato a Lápiz (Grafito Hiperrealista con Dedicatoria)",
       },
       {

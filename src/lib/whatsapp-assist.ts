@@ -66,14 +66,12 @@ function resolveAssistPreviewLink(ctx: WhatsappAssistContext): string | null {
   const jobId = (ctx.jobId || "").trim();
   if (!jobId) return null;
   const baseUrl = "https://www.apolena.shop";
-  if (ctx.productType === "retrato_lapiz") {
-    return `${baseUrl}/products/retrato-a-lapiz?step=2&job=${encodeURIComponent(jobId)}`;
-  }
-  if (ctx.productType === "cuadros_duo") {
-    return `${baseUrl}/products/cuadros-duo?step=3&job=${encodeURIComponent(jobId)}`;
-  }
-  if (ctx.productType === "cuadros_personalizados") {
-    return `${baseUrl}/products/cuadros-personalizados?step=3&job=${encodeURIComponent(jobId)}`;
+  if (
+    ctx.productType === "retrato_lapiz" ||
+    ctx.productType === "cuadros_duo" ||
+    ctx.productType === "cuadros_personalizados"
+  ) {
+    return `${baseUrl}/preview/${encodeURIComponent(jobId)}`;
   }
   return null;
 }

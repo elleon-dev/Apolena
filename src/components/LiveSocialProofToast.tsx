@@ -19,6 +19,13 @@ const STUDIO_CHARACTERS_PATH = "/products/cuadros-personalizados";
 function isBasePathAllowed(pathname: string): boolean {
   if (ALLOWED_STATIC_PATHS.has(pathname)) return true;
   if (pathname.startsWith("/track/")) return true;
+  if (pathname === "/productos") return true;
+  if (
+    pathname.startsWith("/productos/") &&
+    !pathname.startsWith("/productos/fotolienzo")
+  ) {
+    return true;
+  }
   if (pathname === STUDIO_CHARACTERS_PATH) return true;
   return false;
 }

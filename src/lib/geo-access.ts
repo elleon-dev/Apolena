@@ -84,7 +84,7 @@ export function getWorldCountriesCatalog(): Array<{ code: string; name: string }
 }
 
 const TRUSTED_CRAWLER_PATTERN =
-  /googlebot|apis-google|google-safety|adsbot-google|googleother|google-inspectiontool|mediapartners-google|chrome-lighthouse|bingbot|slurp|duckduckbot|baiduspider|yandexbot|facebookexternalhit|facebot|whatsapp|twitterbot|linkedinbot|telegrambot|slackbot|discordbot|applebot|pinterest/i;
+  /googlebot|apis-google|google-safety|adsbot-google|googleother|google-inspectiontool|google-extended|mediapartners-google|chrome-lighthouse|bingbot|slurp|duckduckbot|baiduspider|yandexbot|facebookexternalhit|facebot|meta-externalagent|meta-externalfetcher|whatsapp|twitterbot|linkedinbot|telegrambot|slackbot|discordbot|applebot|pinterest|gptbot|oai-searchbot|chatgpt-user|claudebot|claude-web|anthropic-ai|perplexitybot|perplexity-user|amazonbot|cohere-ai|youbot/i;
 
 export function normalizeCountryCode(code?: string | null): string | null {
   if (!code) return null;

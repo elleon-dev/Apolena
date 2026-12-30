@@ -98,6 +98,8 @@ export async function middleware(request: NextRequest) {
 
   // 0. Restricción geográfica por país (por defecto solo Perú "PE", extensible vía NEXT_PUBLIC_ACTIVE_COUNTRIES)
   const isGeoBypassPath =
+    pathname === "/llms.txt" ||
+    pathname === "/llms-full.txt" ||
     pathname.startsWith("/no-disponible") ||
     pathname.startsWith("/privacidad") ||
     pathname.startsWith("/terminos") ||
@@ -263,6 +265,6 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|_vercel|favicon.ico|robots.txt|sitemap.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|woff|woff2|ttf|otf)$).*)",
+    "/((?!_next/static|_next/image|_vercel|favicon.ico|robots.txt|sitemap.xml|llms.txt|llms-full.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|woff|woff2|ttf|otf)$).*)",
   ],
 };

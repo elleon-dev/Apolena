@@ -5,6 +5,10 @@
       "schedule": "0 9 * * *"
     },
     {
+      "path": "/api/cron/email-worker",
+      "schedule": "0 14 * * *"
+    },
+    {
       "path": "/api/cron/abandoned-portraits",
       "schedule": "0 23 * * *"
     }

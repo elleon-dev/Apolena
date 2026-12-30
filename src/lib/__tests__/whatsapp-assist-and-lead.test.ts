@@ -35,7 +35,7 @@ describe("buildWhatsappAssistMessage", () => {
     expect(duoMsg).toContain("Yape, Plin, transferencia o tarjeta");
     expect(duoMsg).toContain("Cuadro Dúo (2 Mascotas)");
     expect(duoMsg).toContain(
-      "https://www.apolena.shop/products/cuadros-duo?step=3&job=abc-123",
+      "https://www.apolena.shop/preview/abc-123",
     );
 
     const pencilMsg = buildWhatsappAssistMessage({
@@ -47,7 +47,7 @@ describe("buildWhatsappAssistMessage", () => {
 
     expect(pencilMsg).toContain("Retrato a Lápiz");
     expect(pencilMsg).toContain(
-      "https://www.apolena.shop/products/retrato-a-lapiz?step=2&job=lapiz-77",
+      "https://www.apolena.shop/preview/lapiz-77",
     );
   });
 
@@ -62,7 +62,7 @@ describe("buildWhatsappAssistMessage", () => {
 
     expect(msg).not.toContain("/masters/");
     expect(msg).toContain(
-      "https://www.apolena.shop/products/cuadros-personalizados?step=3&job=safe-job-99",
+      "https://www.apolena.shop/preview/safe-job-99",
     );
 
     const waUrl = buildWhatsappAssistUrl(

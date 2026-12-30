@@ -704,10 +704,10 @@ export default async function Home() {
               },
               {
                 "@type": "Question",
-                name: "¿Puedo hacer un cuadro personalizado con 2 mascotas juntas?",
+                name: "¿Puedo hacer un cuadro personalizado con 2 o más mascotas juntas?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: `Sí. En Cuadros Dúo (${resolveAppUrl()}/products/cuadros-duo) puedes unir a 2 mascotas en un mismo lienzo eligiendo qué mascota va a la izquierda y cuál a la derecha, subiendo 2 fotos separadas o 1 foto grupal.`,
+                  text: `Sí. En nuestra categoría Múltiples Mascotas (${resolveAppUrl()}/productos/multiples-mascotas) puedes unir a 2 o más mascotas en un mismo lienzo subiendo fotos separadas o una foto grupal.`,
                 },
               },
               {
@@ -715,7 +715,7 @@ export default async function Home() {
                 name: "¿Hacen retratos a lápiz de perros o gatos con dedicatoria en Perú?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: `Sí. Retrato a Lápiz (${resolveAppUrl()}/products/retrato-a-lapiz) transforma la foto real de tu mascota en un dibujo hiperrealista a grafito sin disfraces, incluyendo nombre caligráfico y dedicatoria gratis a 300 DPI.`,
+                  text: `Sí. Retrato a Lápiz (${resolveAppUrl()}/producto/retrato-a-lapiz) transforma la foto real de tu mascota en un dibujo hiperrealista a grafito sin disfraces, incluyendo nombre caligráfico y dedicatoria gratis a 300 DPI.`,
                 },
               },
               {

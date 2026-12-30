@@ -9,6 +9,7 @@ import {
   buildResolvedProductSeoData,
 } from "@/lib/seo-products";
 import sitemap from "@/app/sitemap";
+import { isTrustedCrawler } from "@/lib/geo-access";
 import type { ProductRecord } from "@/lib/db-service";
 
 function makeMockProduct(
@@ -131,5 +132,19 @@ describe("SEO products structured data and sitemap hygiene", () => {
     expect(urls.some((u) => u.endsWith("/productos/fotolienzo"))).toBe(true);
     expect(urls.some((u) => u.endsWith("/producto/retrato-a-lapiz"))).toBe(true);
     expect(urls.some((u) => u.endsWith("/quienes-somos"))).toBe(true);
+  });
+
+  it("allows Google and AI search crawlers through geo-access while blocking normal browsers", () => {
+    expect(isTrustedCrawler("Googlebot/2.1 (+http://www.google.com/bot.html)")).toBe(true);
+    expect(isTrustedCrawler("Mozilla/5.0 AppleWebKit/537.36 (compatible; GPTBot/1.2)")).toBe(true);
+    expect(isTrustedCrawler("OAI-SearchBot/1.0")).toBe(true);
+    expect(isTrustedCrawler("ClaudeBot/1.0")).toBe(true);
+    expect(isTrustedCrawler("PerplexityBot/1.0")).toBe(true);
+    expect(isTrustedCrawler("Google-Extended")).toBe(true);
+    expect(
+      isTrustedCrawler(
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+      ),
+    ).toBe(false);
   });
 });
