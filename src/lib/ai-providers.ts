@@ -320,7 +320,68 @@ Output ONLY the factual physical description, nothing else.`;
     return text;
   };
 
-  // 1. Fast path: Gemini Flash Lite / Flash with thinkingBudget=0 (~0.8-1.4 s)
+  // 1. Primary path: OpenAI gpt-4o-mini (downscaled 512px, detail: "low")
+  if (openaiKey && !openaiKey.includes("your_")) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7000);
+    try {
+      const content: any[] = [
+        { type: "text", text: promptText },
+        {
+          type: "image_url",
+          image_url: {
+            url: `data:${img1Small.mimeType};base64,${img1Small.base64}`,
+            detail: "low",
+          },
+        },
+      ];
+      if (img2Small) {
+        content.push({
+          type: "image_url",
+          image_url: {
+            url: `data:${img2Small.mimeType};base64,${img2Small.base64}`,
+            detail: "low",
+          },
+        });
+      }
+      for (const extraSmall of extraSmallImgs) {
+        if (extraSmall) {
+          content.push({
+            type: "image_url",
+            image_url: {
+              url: `data:${extraSmall.mimeType};base64,${extraSmall.base64}`,
+              detail: "low",
+            },
+          });
+        }
+      }
+      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${openaiKey}`,
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model: "gpt-4o-mini",
+          messages: [{ role: "user", content }],
+          max_tokens: 180,
+          temperature: 0.1,
+        }),
+      });
+      clearTimeout(timer);
+      if (res.ok) {
+        const json = await res.json();
+        const text = json?.choices?.[0]?.message?.content?.trim();
+        if (text && !isVisionRefusal(text)) return remember(text);
+      }
+    } catch (e) {
+      clearTimeout(timer);
+      console.warn("[extractPetIdentityFingerprint OpenAI warning]:", e);
+    }
+  }
+
+  // 2. Fallback: Gemini Flash Lite / Flash with thinkingBudget=0
   if (geminiKey && !geminiKey.includes("your_")) {
     try {
       const parts: any[] = [
@@ -381,62 +442,6 @@ Output ONLY the factual physical description, nothing else.`;
       }
     } catch (e) {
       console.warn("[extractPetIdentityFingerprint Gemini warning]:", e);
-    }
-  }
-
-  // 2. Fallback: OpenAI gpt-4o-mini (downscaled 512px)
-  if (openaiKey && !openaiKey.includes("your_")) {
-    try {
-      const content: any[] = [
-        { type: "text", text: promptText },
-        {
-          type: "image_url",
-          image_url: {
-            url: `data:${img1Small.mimeType};base64,${img1Small.base64}`,
-            detail: "low",
-          },
-        },
-      ];
-      if (img2Small) {
-        content.push({
-          type: "image_url",
-          image_url: {
-            url: `data:${img2Small.mimeType};base64,${img2Small.base64}`,
-            detail: "low",
-          },
-        });
-      }
-      for (const extraSmall of extraSmallImgs) {
-        if (extraSmall) {
-          content.push({
-            type: "image_url",
-            image_url: {
-              url: `data:${extraSmall.mimeType};base64,${extraSmall.base64}`,
-              detail: "low",
-            },
-          });
-        }
-      }
-      const res = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${openaiKey}`,
-        },
-        body: JSON.stringify({
-          model: "gpt-4o-mini",
-          messages: [{ role: "user", content }],
-          max_tokens: 180,
-          temperature: 0.1,
-        }),
-      });
-      if (res.ok) {
-        const json = await res.json();
-        const text = json?.choices?.[0]?.message?.content?.trim();
-        if (text && !isVisionRefusal(text)) return remember(text);
-      }
-    } catch (e) {
-      console.warn("[extractPetIdentityFingerprint OpenAI warning]:", e);
     }
   }
 
@@ -2081,7 +2086,7 @@ export async function runMultiModelFusionPipeline(
       wasAutoRetried?: boolean;
     }> => {
       const first = await generator(baseInput);
-      if (!hasValidGemini || !sharedAssets?.pet1Data) {
+      if ((!hasValidOpenAI && !hasValidGemini) || !sharedAssets?.pet1Data) {
         return first;
       }
 
@@ -2089,7 +2094,8 @@ export async function runMultiModelFusionPipeline(
         pet1Data: sharedAssets.pet1Data,
         themeData: sharedAssets.themeData,
         generatedDataUrl: first.imageUrl,
-        geminiKey,
+        openaiKey: hasValidOpenAI ? openaiKey : undefined,
+        geminiKey: hasValidGemini ? geminiKey : undefined,
         characterName: character.name,
         isPencilPortrait,
         subjectMode: templateMeta.subjectMode,
@@ -2152,7 +2158,8 @@ export async function runMultiModelFusionPipeline(
           pet1Data: sharedAssets.pet1Data,
           themeData: sharedAssets.themeData,
           generatedDataUrl: second.imageUrl,
-          geminiKey,
+          openaiKey: hasValidOpenAI ? openaiKey : undefined,
+          geminiKey: hasValidGemini ? geminiKey : undefined,
           characterName: character.name,
           isPencilPortrait,
           subjectMode: templateMeta.subjectMode,
@@ -2216,31 +2223,51 @@ export async function runMultiModelFusionPipeline(
     const variants: GeneratedVariant[] = [];
 
     if (generationMode === "fast_single") {
-      // Modo Ultra-Rápido (~10-14 s): prioriza Gemini Image (más veloz) o el proveedor solicitado
-      // (ej. OpenAI cuando el cliente pide "Probar otra variación"), con failover automático al otro motor.
-      const primaryProvider: "gemini" | "openai" =
-        input.preferredProvider === "openai" && hasValidOpenAI
-          ? "openai"
-          : input.preferredProvider === "gemini" && hasValidGemini
-            ? "gemini"
-            : hasValidGemini
-              ? "gemini"
-              : "openai";
-      const secondaryProvider: "gemini" | "openai" | null =
-        primaryProvider === "gemini"
-          ? hasValidOpenAI
+      // Modo Principal (Opción A): prioriza OpenAI (máxima calidad artística) en la Propuesta 1,
+      // Editar y Reintentar, manteniendo Gemini Image como respaldo automático (failover)
+      // para garantizar continuidad sin cortes. Solo usa Gemini primero si se solicita explícitamente.
+      const primaryProvider: "openai" | "gemini" =
+        input.preferredProvider === "gemini" && hasValidGemini
+          ? "gemini"
+          : hasValidOpenAI
             ? "openai"
-            : null
-          : hasValidGemini
+            : "gemini";
+      const secondaryProvider: "openai" | "gemini" | null =
+        primaryProvider === "openai"
+          ? hasValidGemini
             ? "gemini"
+            : null
+          : hasValidOpenAI
+            ? "openai"
             : null;
 
       const variantIdx = Math.max(1, input.variationIndex || 1);
       const variantId = `variant-${variantIdx}`;
 
+      // En variaciones (Reintentar) sobre OpenAI rotamos la dirección artística para entregar
+      // propuestas genuinamente distintas manteniendo siempre el máximo estándar visual.
+      const resolveFastSingleInput = (
+        prov: "gemini" | "openai",
+      ): MultiModelFusionInput => {
+        if (prov === "gemini") return proposal2Input;
+        if (variantIdx === 2) return proposal2Input;
+        if (variantIdx >= 3) {
+          return {
+            ...proposal1Input,
+            customPrompt: [
+              proposal1Input.customPrompt?.trim(),
+              "FRESH VARIATION NOTE: Offer a subtly refreshed camera angle, warm luminous gallery lighting, and expressive natural pose while preserving 100% of the exact facial identity and template style.",
+            ]
+              .filter(Boolean)
+              .join("\n"),
+          };
+        }
+        return proposal1Input;
+      };
+
       const attemptProvider = async (prov: "gemini" | "openai") => {
         const isGemini = prov === "gemini";
-        const baseInput = isGemini ? proposal2Input : proposal1Input;
+        const baseInput = resolveFastSingleInput(prov);
         const primaryGen = isGemini ? runGeminiGenerator : runOpenAiGenerator;
         const fallbackGen =
           secondaryProvider && secondaryProvider !== prov

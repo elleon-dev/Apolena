@@ -380,7 +380,7 @@ async function resolveInlinePhotoPart(
 }
 
 /**
- * Analiza las 1..4 fotos subidas con Gemini Vision rápido (~0.8–1.8 s)
+ * Analiza las 1..4 fotos subidas con OpenAI Vision (primario) + Gemini Vision (respaldo)
  * para clasificar quién aparece (perro, gato, varias mascotas, hombre/mujer/pareja + mascota).
  */
 export async function analyzePhotosForAutoDesign(
@@ -394,12 +394,32 @@ export async function analyzePhotosForAutoDesign(
   });
 
   try {
-    const resolvedCred = await resolveIntegrationCredential("gemini").catch(
-      () => null,
+    const [openaiCred, geminiCred] = await Promise.all([
+      resolveIntegrationCredential("openai").catch(() => null),
+      resolveIntegrationCredential("gemini").catch(() => null),
+    ]);
+    const openaiKey = (
+      openaiCred?.apiKey?.trim() ||
+      process.env.OPENAI_API_KEY?.trim() ||
+      ""
+    ).trim();
+    const geminiKey = (
+      geminiCred?.apiKey?.trim() ||
+      process.env.GEMINI_API_KEY?.trim() ||
+      ""
+    ).trim();
+
+    const hasOpenAI = Boolean(
+      openaiKey &&
+        !openaiKey.includes("your_") &&
+        (openaiCred ? openaiCred.isEnabled : true),
     );
-    const apiKey =
-      resolvedCred?.apiKey?.trim() || process.env.GEMINI_API_KEY?.trim() || "";
-    if (!apiKey) {
+    const hasGemini = Boolean(
+      geminiKey &&
+        !geminiKey.includes("your_") &&
+        (geminiCred ? geminiCred.isEnabled : true),
+    );
+    if (!hasOpenAI && !hasGemini) {
       return { analysis: fallbackAnalysis, usedVisionModel: false };
     }
 
@@ -429,63 +449,121 @@ Rules:
 - If a rabbit, bird, hamster, horse, guinea pig, etc. appears: species = "other".
 - Keep it concise and accurate.`;
 
-    for (const model of AUTO_VISION_MODELS) {
+    const parseDetectionJson = (rawText: string) => {
+      const cleanedJson = rawText
+        .replace(/^```json\s*/i, "")
+        .replace(/^```\s*/i, "")
+        .replace(/\s*```$/i, "")
+        .trim();
+      const parsed = JSON.parse(cleanedJson) as Partial<RawPhotoDetection>;
+      return deriveAudienceFromDetection({
+        petCount: Number(parsed.petCount ?? 1),
+        species: (parsed.species as RawPhotoDetection["species"]) || "dog",
+        humanCount: Number(parsed.humanCount ?? 0),
+        humanComposition:
+          (parsed.humanComposition as RawPhotoDetection["humanComposition"]) ||
+          "none",
+        vibe: parsed.vibe,
+      });
+    };
+
+    // 1. Primario: OpenAI gpt-4o-mini Vision (detail: "low", respuesta JSON estricta)
+    if (hasOpenAI) {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), VISION_TIMEOUT_MS);
       try {
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: controller.signal,
-            body: JSON.stringify({
-              contents: [
-                {
-                  parts: [
-                    { text: promptText },
-                    ...parts.map((p) => ({
-                      inlineData: { mimeType: p.mimeType, data: p.data },
-                    })),
-                  ],
-                },
-              ],
-              generationConfig: {
-                temperature: 0.1,
-                maxOutputTokens: 180,
-                responseMimeType: "application/json",
-              },
-            }),
+        const res = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${openaiKey}`,
           },
-        );
+          signal: controller.signal,
+          body: JSON.stringify({
+            model: "gpt-4o-mini",
+            messages: [
+              {
+                role: "user",
+                content: [
+                  { type: "text", text: promptText },
+                  ...parts.map((p) => ({
+                    type: "image_url",
+                    image_url: {
+                      url: `data:${p.mimeType};base64,${p.data}`,
+                      detail: "low",
+                    },
+                  })),
+                ],
+              },
+            ],
+            temperature: 0.1,
+            max_tokens: 180,
+            response_format: { type: "json_object" },
+          }),
+        });
         clearTimeout(timeout);
 
-        if (!res.ok) continue;
-        const json = await res.json();
-        const rawText =
-          json?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
-        if (!rawText) continue;
-
-        const cleanedJson = rawText
-          .replace(/^```json\s*/i, "")
-          .replace(/^```\s*/i, "")
-          .replace(/\s*```$/i, "")
-          .trim();
-        const parsed = JSON.parse(cleanedJson) as Partial<RawPhotoDetection>;
-
-        const analysis = deriveAudienceFromDetection({
-          petCount: Number(parsed.petCount ?? 1),
-          species: (parsed.species as RawPhotoDetection["species"]) || "dog",
-          humanCount: Number(parsed.humanCount ?? 0),
-          humanComposition:
-            (parsed.humanComposition as RawPhotoDetection["humanComposition"]) ||
-            "none",
-          vibe: parsed.vibe,
-        });
-
-        return { analysis, usedVisionModel: true };
+        if (res.ok) {
+          const json = await res.json();
+          const rawText = json?.choices?.[0]?.message?.content?.trim() || "";
+          if (rawText) {
+            return {
+              analysis: parseDetectionJson(rawText),
+              usedVisionModel: true,
+            };
+          }
+        }
       } catch {
         clearTimeout(timeout);
+      }
+    }
+
+    // 2. Respaldo automático: Gemini Flash Lite
+    if (hasGemini) {
+      for (const model of AUTO_VISION_MODELS) {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), VISION_TIMEOUT_MS);
+        try {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiKey)}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              signal: controller.signal,
+              body: JSON.stringify({
+                contents: [
+                  {
+                    parts: [
+                      { text: promptText },
+                      ...parts.map((p) => ({
+                        inlineData: { mimeType: p.mimeType, data: p.data },
+                      })),
+                    ],
+                  },
+                ],
+                generationConfig: {
+                  temperature: 0.1,
+                  maxOutputTokens: 180,
+                  responseMimeType: "application/json",
+                },
+              }),
+            },
+          );
+          clearTimeout(timeout);
+
+          if (!res.ok) continue;
+          const json = await res.json();
+          const rawText =
+            json?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+          if (!rawText) continue;
+
+          return {
+            analysis: parseDetectionJson(rawText),
+            usedVisionModel: true,
+          };
+        } catch {
+          clearTimeout(timeout);
+        }
       }
     }
   } catch (err) {

@@ -104,44 +104,51 @@ async function validateWithOpenAI(
   apiKey: string,
   validationPrompt: string,
 ): Promise<PetValidationResult | null> {
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: "gpt-4o-mini",
-      messages: [
-        {
-          role: "user",
-          content: [
-            { type: "text", text: validationPrompt },
-            {
-              type: "image_url",
-              image_url: {
-                url: dataUrl,
-                detail: "low",
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: "gpt-4o-mini",
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "text", text: validationPrompt },
+              {
+                type: "image_url",
+                image_url: {
+                  url: dataUrl,
+                  detail: "low",
+                },
               },
-            },
-          ],
-        },
-      ],
-      response_format: { type: "json_object" },
-      max_tokens: 160,
-      temperature: 0,
-    }),
-  });
+            ],
+          },
+        ],
+        response_format: { type: "json_object" },
+        max_tokens: 160,
+        temperature: 0,
+      }),
+    });
 
-  if (!res.ok) {
-    console.warn("[validate-pet] OpenAI vision error status:", res.status);
-    return null;
+    if (!res.ok) {
+      console.warn("[validate-pet] OpenAI vision error status:", res.status);
+      return null;
+    }
+
+    const data = await res.json();
+    const content = data?.choices?.[0]?.message?.content;
+    if (typeof content !== "string") return null;
+    return normalizeValidationResult(extractJsonObject(content));
+  } finally {
+    clearTimeout(timeout);
   }
-
-  const data = await res.json();
-  const content = data?.choices?.[0]?.message?.content;
-  if (typeof content !== "string") return null;
-  return normalizeValidationResult(extractJsonObject(content));
 }
 
 const GEMINI_VISION_MODELS = [
@@ -237,25 +244,19 @@ export async function POST(req: Request) {
     const geminiKey = (
       geminiCred ? geminiCred.apiKey : process.env.GEMINI_API_KEY?.trim() || ""
     ).trim();
+    const hasOpenAI = Boolean(
+      openaiKey &&
+        !openaiKey.includes("your_") &&
+        (openaiCred ? openaiCred.isEnabled : true),
+    );
+    const hasGemini = Boolean(
+      geminiKey &&
+        !geminiKey.includes("your_") &&
+        (geminiCred ? geminiCred.isEnabled : true),
+    );
 
-    // 1. Intento ultrarrápido con Gemini Flash Lite (~0.5 s con thinkingBudget=0)
-    if (geminiKey && !geminiKey.includes("your_")) {
-      try {
-        const result = await validateWithGemini(
-          dataUrl,
-          geminiKey,
-          validationPrompt,
-        );
-        if (result) {
-          return NextResponse.json(result);
-        }
-      } catch (err) {
-        console.warn("[validate-pet] Gemini exception:", err);
-      }
-    }
-
-    // 2. Respaldo automático con OpenAI Vision
-    if (openaiKey && !openaiKey.includes("your_")) {
+    // 1. Primario: OpenAI Vision (gpt-4o-mini) para no depender de saldo de Gemini
+    if (hasOpenAI) {
       try {
         const result = await validateWithOpenAI(
           dataUrl,
@@ -267,6 +268,22 @@ export async function POST(req: Request) {
         }
       } catch (err) {
         console.warn("[validate-pet] OpenAI exception:", err);
+      }
+    }
+
+    // 2. Respaldo automático con Gemini Flash Lite
+    if (hasGemini) {
+      try {
+        const result = await validateWithGemini(
+          dataUrl,
+          geminiKey,
+          validationPrompt,
+        );
+        if (result) {
+          return NextResponse.json(result);
+        }
+      } catch (err) {
+        console.warn("[validate-pet] Gemini exception:", err);
       }
     }
 

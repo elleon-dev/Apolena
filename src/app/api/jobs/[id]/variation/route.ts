@@ -68,11 +68,9 @@ export async function POST(
       );
     }
 
-    // Alternar proveedor respecto a la última variante para ofrecer variedad artística real
-    const lastProvider =
-      existingVariants[existingVariants.length - 1]?.provider || job.provider;
-    const nextPreferredProvider: "gemini" | "openai" =
-      lastProvider === "gemini" ? "openai" : "gemini";
+    // Priorizamos OpenAI también en Reintentar para mantener el estándar artístico más alto
+    // (runMultiModelFusionPipeline aplica dirección visual fresca según variationIndex y failover automático a Gemini si falla)
+    const nextPreferredProvider: "openai" = "openai";
     const nextIndex = existingVariants.length + 1;
 
     const isPencil = isPencilPortraitTemplate(job.templateId);

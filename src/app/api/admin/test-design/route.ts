@@ -144,8 +144,8 @@ export async function POST(request: Request) {
         ...meta,
       },
       customPrompt: finalCustomPrompt,
-      provider: preferredProvider || "gemini",
-      preferredProvider,
+      provider: preferredProvider || "openai",
+      preferredProvider: preferredProvider || "openai",
       generationMode: "fast_single",
       species: incomingPhotos.length > 0 ? undefined : fallbackSample.species,
     });

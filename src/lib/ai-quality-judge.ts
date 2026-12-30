@@ -83,8 +83,80 @@ async function downscaleForFastJudge(
   }
 }
 
+function parseQualityJudgeEvaluation(
+  rawText: string,
+): PortraitQualityEvaluation | null {
+  try {
+    const cleaned = rawText
+      .replace(/^```json\s*/i, "")
+      .replace(/^```\s*/i, "")
+      .replace(/\s*```$/i, "")
+      .trim();
+    const parsed = JSON.parse(cleaned);
+    const isRefusalOrTextCard = Boolean(parsed.isRefusalOrTextCard);
+    const isValidPetPortrait =
+      !isRefusalOrTextCard && parsed.isValidPetPortrait !== false;
+
+    if (isRefusalOrTextCard || !isValidPetPortrait) {
+      return {
+        score: 1,
+        passed: false,
+        isValidPetPortrait: false,
+        isRefusalOrTextCard: true,
+        breakdown: {
+          petFidelity: 1,
+          proportions: 1,
+          characterMatch: 1,
+          framing: 1,
+        },
+        correctionNote:
+          "Previous attempt rendered a refusal or invalid graphic. Generate a warm, artistic fine-art oil portrait of the pet from Image 1 wearing the festive/royal costume inspired by Image 2.",
+      };
+    }
+
+    const breakdown: QualityBreakdown = {
+      petFidelity: clampScore(parsed.petFidelity, 8),
+      proportions: clampScore(parsed.proportions, 8),
+      characterMatch: clampScore(parsed.characterMatch, 8),
+      framing: clampScore(parsed.framing, 8),
+    };
+
+    // Weighted score: petFidelity (40%) + proportions (25%) + characterMatch (20%) + framing (15%)
+    const weighted =
+      breakdown.petFidelity * 0.4 +
+      breakdown.proportions * 0.25 +
+      breakdown.characterMatch * 0.2 +
+      breakdown.framing * 0.15;
+    const score = Math.round(weighted * 10) / 10;
+    const passed =
+      score >= 6.4 &&
+      breakdown.petFidelity >= 6.0 &&
+      breakdown.proportions >= 6.0 &&
+      breakdown.characterMatch >= 5.5;
+
+    const correctionNote =
+      typeof parsed.correctionNote === "string" &&
+      parsed.correctionNote.trim().length > 0
+        ? parsed.correctionNote.trim().slice(0, 260)
+        : !passed
+          ? "Preserve the customer's exact pet face and fur markings from Image A, keep realistic head-to-body proportions, and match the exact bright lighting and costume of the character reference."
+          : null;
+
+    return {
+      score,
+      passed,
+      isValidPetPortrait: true,
+      isRefusalOrTextCard: false,
+      breakdown,
+      correctionNote,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Juez Automático de Calidad con Gemini Vision (ultra rápido ~1.2 s y <$0.0002/eval).
+ * Juez Automático de Calidad con OpenAI Vision (primario) + Gemini Vision (respaldo).
  * Evalúa la obra generada frente a la foto original y la plantilla adaptándose a
  * cualquier técnica artística (escena, grafito, acuarela, óleo, pop art, dueño+mascota).
  * Diseño fail-open: si la API falla o excede el timeout, retorna null sin bloquear la generación.
@@ -93,7 +165,8 @@ export async function evaluatePortraitQuality(params: {
   pet1Data: JudgeImageInput;
   themeData?: JudgeImageInput | null;
   generatedDataUrl: string;
-  geminiKey: string;
+  openaiKey?: string;
+  geminiKey?: string;
   characterName: string;
   isPencilPortrait?: boolean;
   subjectMode?: SubjectMode;
@@ -103,14 +176,17 @@ export async function evaluatePortraitQuality(params: {
     pet1Data,
     themeData,
     generatedDataUrl,
-    geminiKey,
+    openaiKey = "",
+    geminiKey = "",
     characterName,
     isPencilPortrait = false,
     subjectMode = "single_pet",
     artMode,
   } = params;
 
-  if (!geminiKey || geminiKey.includes("your_")) return null;
+  const hasValidOpenAI = Boolean(openaiKey && !openaiKey.includes("your_"));
+  const hasValidGemini = Boolean(geminiKey && !geminiKey.includes("your_"));
+  if (!hasValidOpenAI && !hasValidGemini) return null;
   const generatedImgRaw = parseDataUrl(generatedDataUrl);
   if (!generatedImgRaw) return null;
 
@@ -157,40 +233,7 @@ Otherwise set "isRefusalOrTextCard": false, "isValidPetPortrait": true, and scor
 3. "characterMatch": Does IMAGE C match the outfits/costume, brightness, and color mood of "${characterName}"${themeSmall ? " in IMAGE B" : ""}?
 4. "framing": Is the full head/ears/headwear uncropped with clean headroom and NO picture frame, border, or wall?`;
 
-  const parts: any[] = [
-    {
-      text: "IMAGE A — ORIGINAL CUSTOMER PHOTO (ground truth for exact facial likeness, species, and markings):",
-    },
-    {
-      inlineData: {
-        mimeType: pet1Small.mimeType,
-        data: pet1Small.base64,
-      },
-    },
-    ...(themeSmall
-      ? [
-          {
-            text: `IMAGE B — DESIGN TEMPLATE "${characterName}" (ground truth for outfits, lighting, colors, and scene — IGNORE the sample subjects in Image B):`,
-          },
-          {
-            inlineData: {
-              mimeType: themeSmall.mimeType,
-              data: themeSmall.base64,
-            },
-          },
-        ]
-      : []),
-    {
-      text: "IMAGE C — GENERATED PORTRAIT TO EVALUATE:",
-    },
-    {
-      inlineData: {
-        mimeType: generatedSmall.mimeType,
-        data: generatedSmall.base64,
-      },
-    },
-    {
-      text: `${rubricPrompt}
+  const finalInstruction = `${rubricPrompt}
 
 Return STRICT JSON ONLY:
 {
@@ -202,101 +245,158 @@ Return STRICT JSON ONLY:
   "framing": number,
   "correctionNote": string | null
 }
-If any metric is below 6.5, write a concise English "correctionNote" (max 35 words) instructing the image model exactly what to fix on retry. Otherwise set "correctionNote" to null.`,
-    },
-  ];
+If any metric is below 6.5, write a concise English "correctionNote" (max 35 words) instructing the image model exactly what to fix on retry. Otherwise set "correctionNote" to null.`;
 
-  const models = ["gemini-flash-lite-latest", "gemini-flash-latest", "gemini-2.5-flash"];
-
-  for (const modelId of models) {
+  // 1. Primario: OpenAI gpt-4o-mini (miniaturas 512 px con detail: "low")
+  if (hasValidOpenAI) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 9500);
+    const timeoutId = setTimeout(() => controller.abort(), 8500);
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${encodeURIComponent(geminiKey)}`;
-      const res = await fetch(url, {
+      const content: any[] = [
+        {
+          type: "text",
+          text: "IMAGE A — ORIGINAL CUSTOMER PHOTO (ground truth for exact facial likeness, species, and markings):",
+        },
+        {
+          type: "image_url",
+          image_url: {
+            url: `data:${pet1Small.mimeType};base64,${pet1Small.base64}`,
+            detail: "low",
+          },
+        },
+        ...(themeSmall
+          ? [
+              {
+                type: "text",
+                text: `IMAGE B — DESIGN TEMPLATE "${characterName}" (ground truth for outfits, lighting, colors, and scene — IGNORE the sample subjects in Image B):`,
+              },
+              {
+                type: "image_url",
+                image_url: {
+                  url: `data:${themeSmall.mimeType};base64,${themeSmall.base64}`,
+                  detail: "low",
+                },
+              },
+            ]
+          : []),
+        {
+          type: "text",
+          text: "IMAGE C — GENERATED PORTRAIT TO EVALUATE:",
+        },
+        {
+          type: "image_url",
+          image_url: {
+            url: `data:${generatedSmall.mimeType};base64,${generatedSmall.base64}`,
+            detail: "low",
+          },
+        },
+        { type: "text", text: finalInstruction },
+      ];
+
+      const res = await fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${openaiKey}`,
+        },
         signal: controller.signal,
         body: JSON.stringify({
-          contents: [{ role: "user", parts }],
-          generationConfig: {
-            temperature: 0.1,
-            responseMimeType: "application/json",
-            thinkingConfig: { thinkingBudget: 0 },
-          },
+          model: "gpt-4o-mini",
+          messages: [{ role: "user", content }],
+          temperature: 0.1,
+          max_tokens: 260,
+          response_format: { type: "json_object" },
         }),
       });
       clearTimeout(timeoutId);
 
-      if (!res.ok) continue;
-      const json = await res.json();
-      const rawText = json?.candidates?.[0]?.content?.parts
-        ?.map((p: any) => p.text || "")
-        .join("")
-        .trim();
-      if (!rawText) continue;
-
-      const parsed = JSON.parse(rawText);
-      const isRefusalOrTextCard = Boolean(parsed.isRefusalOrTextCard);
-      const isValidPetPortrait =
-        !isRefusalOrTextCard && parsed.isValidPetPortrait !== false;
-
-      if (isRefusalOrTextCard || !isValidPetPortrait) {
-        return {
-          score: 1,
-          passed: false,
-          isValidPetPortrait: false,
-          isRefusalOrTextCard: true,
-          breakdown: {
-            petFidelity: 1,
-            proportions: 1,
-            characterMatch: 1,
-            framing: 1,
-          },
-          correctionNote:
-            "Previous attempt rendered a refusal or invalid graphic. Generate a warm, artistic fine-art oil portrait of the pet from Image 1 wearing the festive/royal costume inspired by Image 2.",
-        };
+      if (res.ok) {
+        const json = await res.json();
+        const rawText = json?.choices?.[0]?.message?.content?.trim();
+        if (rawText) {
+          const evaluated = parseQualityJudgeEvaluation(rawText);
+          if (evaluated) return evaluated;
+        }
       }
-
-      const breakdown: QualityBreakdown = {
-        petFidelity: clampScore(parsed.petFidelity, 8),
-        proportions: clampScore(parsed.proportions, 8),
-        characterMatch: clampScore(parsed.characterMatch, 8),
-        framing: clampScore(parsed.framing, 8),
-      };
-
-      // Weighted score: petFidelity (40%) + proportions (25%) + characterMatch (20%) + framing (15%)
-      const weighted =
-        breakdown.petFidelity * 0.4 +
-        breakdown.proportions * 0.25 +
-        breakdown.characterMatch * 0.2 +
-        breakdown.framing * 0.15;
-      const score = Math.round(weighted * 10) / 10;
-      const passed =
-        score >= 6.4 &&
-        breakdown.petFidelity >= 6.0 &&
-        breakdown.proportions >= 6.0 &&
-        breakdown.characterMatch >= 5.5;
-
-      const correctionNote =
-        typeof parsed.correctionNote === "string" &&
-        parsed.correctionNote.trim().length > 0
-          ? parsed.correctionNote.trim().slice(0, 260)
-          : !passed
-            ? "Preserve the customer's exact pet face and fur markings from Image A, keep realistic head-to-body proportions, and match the exact bright lighting and costume of the character reference."
-            : null;
-
-      return {
-        score,
-        passed,
-        isValidPetPortrait: true,
-        isRefusalOrTextCard: false,
-        breakdown,
-        correctionNote,
-      };
     } catch {
       clearTimeout(timeoutId);
-      // Fail-open to next model or null
+      // Fail-open al respaldo Gemini
+    }
+  }
+
+  // 2. Respaldo automático: Gemini Flash Lite
+  if (hasValidGemini) {
+    const parts: any[] = [
+      {
+        text: "IMAGE A — ORIGINAL CUSTOMER PHOTO (ground truth for exact facial likeness, species, and markings):",
+      },
+      {
+        inlineData: {
+          mimeType: pet1Small.mimeType,
+          data: pet1Small.base64,
+        },
+      },
+      ...(themeSmall
+        ? [
+            {
+              text: `IMAGE B — DESIGN TEMPLATE "${characterName}" (ground truth for outfits, lighting, colors, and scene — IGNORE the sample subjects in Image B):`,
+            },
+            {
+              inlineData: {
+                mimeType: themeSmall.mimeType,
+                data: themeSmall.base64,
+              },
+            },
+          ]
+        : []),
+      {
+        text: "IMAGE C — GENERATED PORTRAIT TO EVALUATE:",
+      },
+      {
+        inlineData: {
+          mimeType: generatedSmall.mimeType,
+          data: generatedSmall.base64,
+        },
+      },
+      { text: finalInstruction },
+    ];
+
+    const models = ["gemini-flash-lite-latest", "gemini-flash-latest", "gemini-2.5-flash"];
+
+    for (const modelId of models) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 9500);
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${encodeURIComponent(geminiKey)}`;
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            contents: [{ role: "user", parts }],
+            generationConfig: {
+              temperature: 0.1,
+              responseMimeType: "application/json",
+              thinkingConfig: { thinkingBudget: 0 },
+            },
+          }),
+        });
+        clearTimeout(timeoutId);
+
+        if (!res.ok) continue;
+        const json = await res.json();
+        const rawText = json?.candidates?.[0]?.content?.parts
+          ?.map((p: any) => p.text || "")
+          .join("")
+          .trim();
+        if (!rawText) continue;
+
+        const evaluated = parseQualityJudgeEvaluation(rawText);
+        if (evaluated) return evaluated;
+      } catch {
+        clearTimeout(timeoutId);
+        // Fail-open to next model or null
+      }
     }
   }
 
