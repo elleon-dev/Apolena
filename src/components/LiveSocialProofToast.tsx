@@ -179,7 +179,7 @@ export function LiveSocialProofToast() {
       role="status"
       aria-live="polite"
       aria-atomic="true"
-      className={`fixed bottom-20 left-2.5 sm:bottom-5 sm:left-5 z-40 w-[calc(100vw-88px)] max-w-[275px] sm:w-[320px] sm:max-w-[320px] transition-all duration-300 ease-out ${
+      className={`hidden sm:block fixed sm:bottom-5 sm:left-5 z-40 sm:w-[320px] sm:max-w-[320px] transition-all duration-300 ease-out ${
         isVisible
           ? "opacity-100 translate-y-0 pointer-events-auto"
           : "opacity-0 translate-y-3 pointer-events-none"

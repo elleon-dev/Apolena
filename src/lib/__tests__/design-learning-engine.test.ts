@@ -9,9 +9,11 @@ vi.mock("@/lib/integrations-service", () => ({
 }));
 
 import {
+  ADMIN_FEEDBACK_TAG_RULES,
   computeRollingAverage,
   deriveDeterministicRulesFromSignals,
   formatLearnedRulesPromptBlock,
+  sanitizeLearnedDirective,
   shouldRollbackLearnedRules,
 } from "@/lib/design-learning-engine";
 
@@ -99,5 +101,26 @@ describe("design-learning-engine (Closed-Loop Quality Learning)", () => {
     expect(rules.length).toBeGreaterThanOrEqual(1);
     expect(rules[0]).toContain("multi-panel");
     expect(rules[0]).toContain("never collapse a collage into a single portrait");
+  });
+
+  it("sanitizes leaked judge image labels and keeps tag rules index-agnostic", () => {
+    expect(
+      sanitizeLearnedDirective(
+        "Match colors from IMAGE B and keep fur from IMAGE A in IMAGE C.",
+      ),
+    ).toBe(
+      "Match colors from the design template and keep fur from the customer's photo in the generated portrait.",
+    );
+
+    const block = formatLearnedRulesPromptBlock([
+      "Preserve every prop from IMAGE B faithfully.",
+    ]);
+    expect(block).toContain("from the design template faithfully.");
+    expect(block).not.toMatch(/\bIMAGE\s*[ABC]\b/i);
+
+    for (const rule of Object.values(ADMIN_FEEDBACK_TAG_RULES)) {
+      expect(rule).not.toMatch(/\bImage\s*[12]\b/i);
+      expect(rule).not.toMatch(/\bIMAGE\s*[ABC]\b/i);
+    }
   });
 });

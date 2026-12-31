@@ -165,7 +165,7 @@ export default function StepsSection() {
             onScroll={handleTrackScroll}
             onTouchStart={() => pauseTemporarily(6500)}
             onPointerDown={() => pauseTemporarily(6500)}
-            className="flex items-stretch gap-3.5 overflow-x-auto snap-x snap-mandatory -mx-4 px-4 pb-2 no-scrollbar touch-pan-x"
+            className="flex items-stretch gap-3.5 overflow-x-auto snap-x snap-mandatory -mx-4 px-4 pb-2 no-scrollbar touch-manipulation"
           >
             {copies.flatMap((copyIdx) =>
               STEPS.map((step, idx) => {

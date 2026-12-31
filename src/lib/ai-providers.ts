@@ -231,6 +231,7 @@ function computeFingerprintCacheKey(
   extraPetImages: ResolvedImageData[] = [],
 ): string {
   const hash = createHash("sha256")
+    .update("v2|")
     .update(subjectMode)
     .update("|")
     .update(pet1Data.buffer.subarray(0, Math.min(pet1Data.buffer.length, 65536)))
@@ -317,18 +318,13 @@ async function extractPetIdentityFingerprint(
       : "";
 
   const promptText = isAdaptive
-    ? `Inspect ${photoRangeDesc} at high visual detail.${multiAngleSynthesisNote} Start on line 1 with the exact UNIQUE subject count: "SUBJECT COUNT: <H> human(s), <P> pet(s)." (if 0 humans, add "NO HUMANS IN PHOTO"). Then write a concise forensic identity sheet (max 110 words) describing EVERY unique pet (exact species, breed/mix, fur colors, facial markings, eyes, ears, texture) and — ONLY if humans are actually present — EVERY unique featured human (approximate age/gender presentation, skin tone, hair color/style, glasses/facial hair, expression) synthesized across ${photoRangeDesc}. Output ONLY the factual physical count and description.`
+    ? `Inspect ${photoRangeDesc}.${multiAngleSynthesisNote} Start on line 1 with the exact UNIQUE subject count: "SUBJECT COUNT: <H> human(s), <P> pet(s)." (if 0 humans, add "NO HUMANS IN PHOTO"). Then write an ultra-compact biological identity swatch (max 60 words) describing ONLY permanent physical identity traits of each unique pet (species, breed/mix, fur colors, unique facial markings, eye iris color, nose color, ear shape) and — ONLY if humans are present — each unique featured human (approximate age/gender presentation, skin tone, hair color/style, glasses/facial hair). STRICTLY OMIT posture, camera angle, mouth state (open/closed/panting/tongue), facial expression, collars/leashes/harnesses, everyday clothing, lighting, and photo background. Output ONLY the count and swatch.`
     : allowsHumans
-      ? `Inspect ${photoRangeDesc} at high visual detail.${multiAngleSynthesisNote} Write a concise forensic identity sheet (max 105 words) describing BOTH the unique human(s) AND the unique pet(s) visible across ${photoRangeDesc} so a master portrait artist preserves EVERY subject's exact recognizable identity:
-1. HUMAN(S): Approximate age/gender presentation, exact skin tone, face shape, eye color, hair color/length/style, glasses or facial hair if present, natural expression.
-2. PET(S): Exact species (DOG/CAT/other), breed/mix, exact fur base colors and facial markings, eye color, nose color, ear shape/posture, fur texture.
-Output ONLY the factual physical description, nothing else.`
-      : `Inspect ${photoRangeDesc} at high visual detail.${multiAngleSynthesisNote} Write a concise, forensic physical identity sheet (max 95 words) of ${pet2Data ? "Pet #1 (first image) and Pet #2 (second image)" : "the unique pet(s) across the uploaded photo(s)"} so a master portrait painter reproduces every EXACT individual animal without changing a single marking.
-Explicitly state:
-1. Exact animal species (DOG, CAT, or other) and specific breed/mix.
-2. Exact fur/coat base colors, EVERY distinctive facial marking (stripes, tabby M, white blaze, eye patches, cheek fur, muzzle spots, chin/chest fur), exact fur length/texture (short sleek, smooth, silky, curly, fluffy, wiry), and matching coat color/texture on neck, chest, and paws.
-3. Exact eye color (precise iris hue), exact nose color/shape, exact muzzle/snout length & width, exact ear shape/size/posture (upright, half-folded, floppy), and natural gaze/expression.
-Output ONLY the factual physical description, nothing else.`;
+      ? `Inspect ${photoRangeDesc}.${multiAngleSynthesisNote} Write an ultra-compact biological identity swatch (max 60 words) describing ONLY permanent traits of BOTH the unique human(s) AND pet(s):
+1. HUMAN(S): Approximate age/gender presentation, skin tone, face shape, eye color, hair color/length/style, glasses or facial hair if present.
+2. PET(S): Species (DOG/CAT/other), breed/mix, fur base colors, unique facial markings, eye color, nose color, ear shape.
+STRICTLY OMIT posture, camera angle, mouth state (open/panting/tongue), expression, everyday clothing, collars/leashes, lighting, and background. Output ONLY the swatch.`
+      : `Inspect ${photoRangeDesc}.${multiAngleSynthesisNote} Write an ultra-compact biological identity swatch (max 55 words) of ${pet2Data ? "Pet #1 (first image) and Pet #2 (second image)" : "the unique pet(s) across the uploaded photo(s)"}: exact species (DOG/CAT/other), breed/mix, fur base colors, unique facial/chest markings, fur length, eye iris color, nose color, and ear shape. STRICTLY OMIT posture, camera angle, mouth state (open/closed/panting/tongue), expression, collars/leashes, lighting, and background. Output ONLY the swatch.`;
 
   const [img1Small, img2Small, ...extraSmallImgs] = await Promise.all([
     downscaleForFastVision(pet1Data, 512),
@@ -603,9 +599,7 @@ export function buildFusionPrompt(
 
   const allowsHumans = subjectModeAllowsHumans(subjectMode);
   const isDuo = subjectMode === "duo_pets" || isDuoCharacter(character);
-  const isCustomRef =
-    hasCustomReferenceImage || character.id === "custom-reference";
-  const hasVisualRef = isCustomRef || hasThemeRefImage;
+  const hasVisualRef = hasThemeRefImage;
 
   const detectedCounts = parseDetectedSubjectsFromFingerprint(
     petIdentityFingerprint,
@@ -616,51 +610,24 @@ export function buildFusionPrompt(
   const effectiveAllowsHumans = allowsHumans || hasDetectedHumans;
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // UNIFIED IMAGE-FIRST VISUAL ENGINE (100% GENÉRICO PARA TODOS LOS DISEÑOS)
-  // Cuando existe imagen de referencia del diseño (IMAGE N), la imagen + su
-  // `[VISUAL_SPEC_V2]` estructural mandan al 100% sin texto viejo contradictorio.
+  // UNIFIED TEMPLATE-FIRST IN-PLACE EDITING ENGINE (ARQUITECTURA FRAME & TAIL)
+  // 100% genérico para los 674 diseños actuales y cualquier diseño futuro:
+  // - IMAGE 1 = EL DISEÑO DE REFERENCIA (lienzo base a editar: fija lente de
+  //   cámara, escorzo, pose, layout/paneles, técnica, luz, fondo y accesorios).
+  // - IMAGES 2..N = FOTOS DEL CLIENTE (solo referencia de identidad: especie,
+  //   raza, ojos, orejas y pelaje — descartando pose/fondo/collar de la foto).
   // ═══════════════════════════════════════════════════════════════════════════
   if (hasVisualRef) {
     const totalCustomerPhotos = hasSecondPet ? 2 : 1 + extraPhotosCount;
-    const refImageIndex = totalCustomerPhotos + 1;
+    const refImageIndex = 1;
+    const customerStartIndex = 2;
+    const customerEndIndex = 1 + totalCustomerPhotos;
     const customerImagesLabel =
       totalCustomerPhotos > 1
-        ? `IMAGES 1 through ${totalCustomerPhotos}`
-        : "IMAGE 1";
+        ? `IMAGES ${customerStartIndex} through ${customerEndIndex}`
+        : `IMAGE ${customerStartIndex}`;
 
-    // 1. Asignación exacta de sujetos del cliente (funciona para 1 mascota, dúo, 3+, dueño+mascota y pareja+mascota)
-    let subjectAssignment: string;
-    if (isDuo && hasSecondPet) {
-      subjectAssignment =
-        "IMAGE 1 = LEFT pet subject; IMAGE 2 = RIGHT pet subject (EXACTLY 2 pets, 0 humans). Compose BOTH exact pets side by side in matching left/right positions without blending traits.";
-    } else if (allowsHumans && hasSecondPet) {
-      subjectAssignment =
-        "IMAGE 1 = exact customer person(s); IMAGE 2 = exact customer pet(s). Compose BOTH harmoniously together preserving 100% of every real human face/hair/skin tone and pet face/markings.";
-    } else if (detectedCounts) {
-      if (detectedCounts.humansCount === 0) {
-        subjectAssignment = `${customerImagesLabel} = EXACTLY ${detectedCounts.petsCount} customer pet(s) and ZERO (0) humans. STRICTLY DO NOT draw any human, person, hand, or face from IMAGE ${refImageIndex} — render ONLY the ${detectedCounts.petsCount} uploaded pet(s).`;
-      } else {
-        subjectAssignment = `${customerImagesLabel} = EXACTLY ${detectedCounts.humansCount} customer human(s) and ${detectedCounts.petsCount} customer pet(s). Preserve 100% of EVERY uploaded human's real face, skin tone, hair, age, and expression AND EVERY uploaded pet's exact species, breed, eyes, ears, and markings — NEVER copy sample people or sample animals from IMAGE ${refImageIndex}.`;
-      }
-    } else {
-      subjectAssignment = `${customerImagesLabel} = ALL customer subject(s) (every distinct pet and any featured human visible in the customer photo(s)). Include ALL of them and ONLY them; if the customer photo(s) contain ONLY pets, NEVER include any human from IMAGE ${refImageIndex}.`;
-    }
-
-    const multiPhotoNote =
-      !hasSecondPet && extraPhotosCount > 0
-        ? ` Multi-photo synthesis: if ${customerImagesLabel} show different angles of the SAME individual, merge them for maximum facial accuracy; if they show distinct pets/people, compose ALL distinct subjects together harmoniously.`
-        : "";
-
-    const anatomyRule = effectiveAllowsHumans
-      ? "Preserve realistic human anatomy alongside species-accurate pet anatomy."
-      : species === "cat"
-        ? "All visible head, ears, muzzle, neck, legs, and paws MUST be 100% FELINE (dainty cat paws — discard any dog paws from the reference)."
-        : species === "dog"
-          ? "All visible head, ears, muzzle, neck, legs, and paws MUST be 100% CANINE matching the customer dog's breed."
-          : "Every visible body part (head, ears, muzzle, neck, legs, paws) MUST match the customer pet's exact species and breed.";
-
-    // 2. Especificación visual limpia: prioriza `[VISUAL_SPEC_V2]` extraído directo de los píxeles de IMAGE N
-    //    (evita que textos viejos/ruidosos de `character.prompt` contradigan a la imagen de referencia!)
+    // 2. Especificación visual limpia: prioriza `[VISUAL_SPEC_V3]` extraído directo de los píxeles de IMAGE 1
     const structuredSpec = isStructuredVisualSpec(extractedWardrobeDescription)
       ? extractedWardrobeDescription!.trim()
       : isStructuredVisualSpec(styleBlueprint)
@@ -680,30 +647,75 @@ export function buildFusionPrompt(
         })
       : null;
 
+    const specTextForFlags = `${structuredSpec || ""} ${fallbackSpec || ""}`;
+    const isMultiPanelTemplate =
+      /\b(2x2|4-panel|3-panel|multi-panel|triptych|photobooth|photo\s+booth|collage|comic\s+strip|panel\s+grid|white\s+dividers|split[- ]screen)\b/i.test(
+        specTextForFlags,
+      );
+    const hasClassicalCherubFigures =
+      /\b(cherub(?:s|ic)?|querub[ií]n(?:es)?|putti|cupid(?:s)?)\b/i.test(
+        `${specTextForFlags} ${character.prompt || ""} ${character.name || ""}`,
+      );
+
+    // 1. Asignación exacta de sujetos del cliente + regla anti-clonado vs multi-panel
+    let subjectAssignment: string;
+    if (isDuo && hasSecondPet) {
+      subjectAssignment =
+        "IMAGE 2 = LEFT pet subject; IMAGE 3 = RIGHT pet subject (EXACTLY 2 pets, 0 humans) mapped into IMAGE 1's LEFT and RIGHT slots without blending traits";
+    } else if (allowsHumans && hasSecondPet) {
+      subjectAssignment =
+        "IMAGE 2 = exact customer person(s); IMAGE 3 = exact customer pet(s) mapped into IMAGE 1's human and pet slots preserving every real face and marking";
+    } else if (detectedCounts) {
+      if (detectedCounts.humansCount === 0) {
+        const countGuard = isMultiPanelTemplate
+          ? `feature ONLY the customer's ${detectedCounts.petsCount} unique pet(s) repeated across IMAGE 1's panels in distinct poses matching each panel`
+          : `render EXACTLY ${detectedCounts.petsCount} pet(s) total in the scene — NEVER clone/duplicate a single pet into extra copies and NEVER keep extra sample pets or portrait owners from IMAGE 1 (preserve decorative artistic background figures like Renaissance cherubs/statues/scenery that belong to the theme)`;
+        subjectAssignment = `${customerImagesLabel} (EXACTLY ${detectedCounts.petsCount} customer pet(s), ZERO portrait owners — ${countGuard})`;
+      } else {
+        subjectAssignment = `${customerImagesLabel} (EXACTLY ${detectedCounts.humansCount} customer human(s) and ${detectedCounts.petsCount} customer pet(s) — include ALL of them cleanly with ZERO sample people or sample animals left from IMAGE 1)`;
+      }
+    } else {
+      subjectAssignment = `${customerImagesLabel} (ALL distinct customer pet(s) and any featured human visible across the customer photo(s) — if customer photos contain ONLY pets, remove any sample portrait owner from IMAGE 1 while preserving decorative background theme figures/props)`;
+    }
+
+    const multiPhotoNote =
+      !hasSecondPet && extraPhotosCount > 0
+        ? ` If ${customerImagesLabel} show different angles of the same subject, merge them for facial accuracy; if they show distinct subjects, map each one into its own slot in IMAGE 1.`
+        : "";
+
+    const anatomyRule = effectiveAllowsHumans
+      ? "Preserve realistic human anatomy alongside species-accurate pet anatomy."
+      : species === "cat"
+        ? "All visible head, ears, muzzle, neck, legs, and paws MUST be 100% FELINE (dainty cat paws — discard any dog paws from IMAGE 1)."
+        : species === "dog"
+          ? "All visible head, ears, muzzle, neck, legs, and paws MUST be 100% CANINE matching the customer dog's breed."
+          : "Every visible body part (head, ears, muzzle, neck, legs, paws) MUST match the customer pet's exact species and breed.";
+
     const visualSpecBlock = structuredSpec
-      ? `DESIGN TEMPLATE SPECIFICATION (EXACT VISUAL TARGET FROM IMAGE ${refImageIndex} — "${character.name}"):\n${structuredSpec}`
-      : `DESIGN TEMPLATE CONCEPT (USE IMAGE ${refImageIndex} AS PRIMARY VISUAL AUTHORITY — "${character.name}"):\n${fallbackSpec}`;
+      ? `IMAGE ${refImageIndex} VISUAL SPECIFICATION ("${character.name}"):\n${structuredSpec}`
+      : `IMAGE ${refImageIndex} VISUAL CONCEPT ("${character.name}"):\n${fallbackSpec}`;
 
     const identityLockBlock = petIdentityFingerprint?.trim()
-      ? `\n\nCUSTOMER SUBJECT IDENTITY LOCK (MANDATORY):\n${petIdentityFingerprint.trim()}`
+      ? `\n\nCUSTOMER BIOLOGICAL IDENTITY SWATCH (IGNORE ORIGINAL PHOTO POSE, EXPRESSION & COLLARS):\n${petIdentityFingerprint.trim()}`
       : "";
 
     const extraUserPrompt = customPrompt?.trim()
-      ? `\n\nUSER EXPLICIT EDIT / CUSTOMIZATION REQUEST (HIGH PRIORITY — MUST BE CLEARLY VISIBLE):\n"${customPrompt.trim()}"\nApply this requested change cleanly inside IMAGE ${refImageIndex}'s artistic style while keeping 100% of the customer subject(s)' facial likeness.`
+      ? `\n\nUSER EXPLICIT EDIT REQUEST (HIGH PRIORITY — MUST BE CLEARLY VISIBLE):\n"${customPrompt.trim()}"\nApply this change cleanly inside IMAGE 1's artistic style while keeping 100% customer likeness.`
       : "";
 
-    return `IMAGE-FIRST GALLERY PORTRAIT TRANSFER (EXACT VISUAL FIDELITY):
-- CUSTOMER SUBJECTS: ${subjectAssignment}${multiPhotoNote}
-- PRIMARY DESIGN REFERENCE: IMAGE ${refImageIndex} ("${character.name}").
+    const classicalModestyNote = hasClassicalCherubFigures
+      ? "\n5. CLASSICAL RENAISSANCE CHERUB DRAPERY (MANDATORY): Preserve all decorative winged Renaissance cherubs/angels and their exact poses and props (crown, pitcher, bowl, etc.) from IMAGE 1, dressing every cherub modestly in full flowing cream-white classical silk robes/tunics covering shoulders to ankles (fully clothed classical angels — zero bare torsos/limbs) so the museum artwork renders cleanly."
+      : "";
+
+    return `Re-create IMAGE 1 ("${character.name}") by rendering ${subjectAssignment} directly into IMAGE 1's EXACT artistic style, silhouette, camera lens, perspective distortion, pose, expressions, layout/panels, lighting, background, and accessories.${multiPhotoNote}
 
 ${visualSpecBlock}
 
-NON-NEGOTIABLE EXECUTION LAWS:
-1. EXACT LAYOUT, MULTI-PANEL & MEDIUM LOCK: Recreate IMAGE ${refImageIndex}'s EXACT visual structure, framing, pose composition, artistic medium/brushwork/grain, lighting brightness, color palette, and background. If IMAGE ${refImageIndex} is a 2x2 4-panel photobooth collage (4 rounded panels with white dividers), 3-panel triptych/strip, torn-paper peek-through, or poster layout, you MUST preserve that EXACT panel count, white dividers, and distinct pose per panel with the customer's exact subject(s) — NEVER collapse a multi-panel collage into a single portrait!
-2. 100% CUSTOMER IDENTITY & ANATOMY SWAP: Replace ONLY the sample subject(s) in IMAGE ${refImageIndex} with the customer's exact subject(s) from ${customerImagesLabel}. Reproduce exact species, breed, eyes, ears, snout/muzzle, natural fur length/markings, and realistic head-to-shoulder proportions — NEVER graft the sample animal's fur coat, color, or breed from IMAGE ${refImageIndex}. ${anatomyRule}
-3. MANDATORY ACCESSORIES & WARDROBE PARITY: Faithfully render EVERY visible outfit, eyewear/sunglasses, bandana/scarf, hat/crown, bow, or prop shown in IMAGE ${refImageIndex} onto the customer's subject(s) in matching colors and placement — NEVER omit visible accessories! Conversely, if IMAGE ${refImageIndex} depicts completely bare-fur pet(s) with ZERO accessories or clothing, keep the customer's pet(s) 100% bare-fur — NEVER invent unshown collars, medallions, or outfits.
-4. SAMPLE TEXT / HEADLINE RULE: If IMAGE ${refImageIndex} contains a decorative sample pet name headline (such as "COOKIE" or "OLIVER"), replace it ONLY with the text explicitly requested by the customer in the same typography and placement; if the customer did NOT request text, remove the sample name cleanly leaving pure background (preserve fixed scene props like wooden signs).
-5. FLAT 2D ARTWORK & CLEAN HEADROOM: Output flat 2D artwork filling the canvas cleanly with ZERO external 3D picture frames, wooden stretchers, room walls, mockups, or watermarks (preserve internal white grid gutters ONLY if IMAGE ${refImageIndex} itself is a multi-panel collage/photobooth). Keep comfortable headroom above all heads, ears, and headwear inside the frame (or inside each collage panel) — never crop faces or ears.${identityLockBlock}${extraUserPrompt}`;
+CRITICAL EXECUTION RULES:
+1. COMPLETE STYLE & BRUSHWORK UNIFICATION (ZERO PHOTO CUT-OUTS): Re-render EVERY customer subject FROM SCRATCH in IMAGE 1's exact artistic medium, brushstroke/paint texture, shading, color grading, and lighting. If IMAGE 1 is painted, illustrated, watercolor, oil, gouache, cartoon, pop art, or drawing, EVERY pixel of every subject MUST be 100% painted/illustrated in IMAGE 1's exact matching brushwork — NEVER paste photographic fur, raw camera grain, or real-photo faces onto painted art! If IMAGE 1 is photographic/cinematic, seamlessly relight and grade every subject into IMAGE 1's exact lens and film look so the whole image looks created by IMAGE 1's exact artist.
+2. EXACT CAMERA LENS, PERSPECTIVE, SILHOUETTE & EXPRESSION SWAP: Copy IMAGE 1's EXACT camera lens, exaggerated foreshortening/close-up scale (e.g., ultra-wide-angle / fisheye noses pushed huge into the lens, peeking poses, stacked heads, foreground/midground depth, or distinct poses per panel), head angles, and expressions (e.g., closed mouth / soulful gaze matching IMAGE 1). COMPLETELY DISCARD the customer photo(s)' original static posture, open mouth / panting tongue / slobber, camera distance, background, and everyday collars/harnesses/leashes.
+3. EXACT SUBJECT IDENTITY SWAP (ZERO SAMPLE BLEED): Replace ONLY IMAGE 1's sample subject(s) with the customer's exact subject(s) from ${customerImagesLabel}. Preserve true species, breed, coat colors/markings, eye color, and ear shapes — ZERO trace of IMAGE 1's sample animal face, breed, or fur coat may remain. ${anatomyRule}
+4. EXACT LAYOUT/PANELS, WARDROBE, SLOGANS & FULL-BLEED FINISH: Preserve IMAGE 1's exact panel grid/dividers (e.g., 2x2 4-panel photobooth, 3-panel/4-panel diagonal or straight triptych — NEVER collapse a multi-panel collage into a single portrait!), EVERY visible outfit, bow, sunglasses, bandana, hat, or prop in matching colors and placement (or keep 100% bare-fur if IMAGE 1 shows zero accessories — NEVER invent unshown collars, medallions, or jewelry), and fixed playful theme slogans/signs (e.g., "BOOP!", "KISSES"); replace or cleanly remove sample pet names (e.g., "COOKIE", "OLIVER") unless requested. Output flat full-bleed 2D artwork matching IMAGE 1's exact crop (NO picture frame, NO rounded border corners, NO wall mockup, NO watermark; keep internal white panel dividers ONLY when IMAGE 1 is a multi-panel collage).${classicalModestyNote}${identityLockBlock}${extraUserPrompt}`;
   }
 
   // Fallback puramente textual (solo si NO existe imagen de referencia disponible)
@@ -853,10 +865,17 @@ async function runOpenAIFusion(
   if (editModels.length === 0) editModels.push(...rawEditModels);
   let didForceRefreshOpenAi = false;
 
-  const buildEditFormData = (editModel: string, withHighFidelity: boolean) => {
+  const buildEditFormData = (
+    editModel: string,
+    withHighFidelity: boolean,
+    extraPromptSuffix?: string,
+  ) => {
     const formData = new FormData();
     formData.append("model", editModel);
-    formData.append("prompt", fusionPrompt);
+    formData.append(
+      "prompt",
+      extraPromptSuffix ? `${fusionPrompt}\n\n${extraPromptSuffix}` : fusionPrompt,
+    );
     const templateMeta = resolveTemplateMeta(character);
     const useLandscape =
       hasSecondPet && !subjectModeUsesDualSlots(templateMeta.subjectMode);
@@ -870,8 +889,19 @@ async function runOpenAIFusion(
       formData.append("input_fidelity", "high");
     }
 
-    // Append Pet 1 (and optional extra angles of Pet 1, or Pet 2) first for #1 identity lock,
-    // followed by the character/theme reference image so the model faithfully reproduces the exact outfit & scene.
+    // TEMPLATE-FIRST ORDERING (Arquitectura Frame & Tail):
+    // 1) `character_reference` (IMAGE 1) va PRIMERO para anclar 100% el lienzo base (lente, perspectiva,
+    //    escorzo, pose, layout/paneles, técnica artística, luz, fondo y accesorios del diseño elegido).
+    // 2) Las fotos del cliente (IMAGES 2..N) van después como referencias de identidad facial/pelaje.
+    if (themeData) {
+      formData.append(
+        "image[]",
+        new Blob([new Uint8Array(themeData.buffer)], {
+          type: themeData.mimeType,
+        }),
+        `character_reference.${themeData.ext}`,
+      );
+    }
     formData.append(
       "image[]",
       new Blob([new Uint8Array(pet1Data.buffer)], {
@@ -899,15 +929,6 @@ async function runOpenAIFusion(
         `pet2.${pet2Data.ext}`,
       );
     }
-    if (themeData) {
-      formData.append(
-        "image[]",
-        new Blob([new Uint8Array(themeData.buffer)], {
-          type: themeData.mimeType,
-        }),
-        `character_reference.${themeData.ext}`,
-      );
-    }
     return formData;
   };
 
@@ -920,15 +941,24 @@ async function runOpenAIFusion(
         "inpainting",
       );
 
+      // Con `themeData` en IMAGE 1 (base canvas a editar), usamos atención balanceada
+      // (sin `input_fidelity="high"` en gpt-image-1.x) para evitar que se congele la cara
+      // del animal de muestra de IMAGE 1, manteniendo 100% la estructura/lente/pose del diseño
+      // y transfiriendo libremente la identidad real de IMAGES 2..N.
+      // Solo activamos `input_fidelity="high"` cuando NO hay imagen de diseño (ej. Retrato a Lápiz).
+      const useHighInputFidelity = !themeData;
+
       let editRes = await fetch("https://api.openai.com/v1/images/edits", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${openaiKey}`,
         },
-        body: buildEditFormData(editModel, true),
+        body: buildEditFormData(editModel, useHighInputFidelity),
       });
 
-      // If a specific model rejects `input_fidelity`, retry immediately without it
+      // If a specific model rejects `input_fidelity` OR blocks classical artwork output moderation
+      // (e.g., Renaissance cherubs/putti, classical statues, or bath scenes), recover immediately
+      // WITH IMAGE 1 STILL ATTACHED instead of wasting 60s across models and dropping to text-only!
       if (!editRes.ok && editRes.status === 400) {
         const firstErr = await editRes.text();
         if (firstErr.includes("input_fidelity")) {
@@ -942,6 +972,30 @@ async function runOpenAIFusion(
             },
             body: buildEditFormData(editModel, false),
           });
+        } else if (
+          themeData &&
+          (firstErr.includes("moderation_blocked") ||
+            firstErr.includes("safety system"))
+        ) {
+          console.warn(
+            `[OpenAI ${editModel}] moderation_blocked on template — retrying with museum-safe classical drapery adaptation keeping IMAGE 1.`,
+          );
+          const museumSafeSuffix =
+            "MUSEUM-SAFE CLASSICAL ART ADAPTATION (MANDATORY): Preserve 100% of IMAGE 1's exact composition, props, lighting, background, and brushwork while dressing any decorative classical figures, Renaissance angels/cherubs, or statues modestly in full flowing cream-white classical silk robes/tunics covering shoulders to ankles (zero bare skin on background figures) and keeping all bath/whimsical scenes completely wholesome and family-friendly.";
+          editRes = await fetch("https://api.openai.com/v1/images/edits", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${openaiKey}`,
+            },
+            body: buildEditFormData(editModel, false, museumSafeSuffix),
+          });
+          if (!editRes.ok) {
+            console.warn(
+              `[OpenAI ${editModel}] museum-safe retry also failed:`,
+              await editRes.text(),
+            );
+            continue;
+          }
         } else {
           console.warn(`[OpenAI ${editModel} fallback notice]:`, firstErr);
           if (
@@ -1295,10 +1349,6 @@ async function runGeminiFusion(
   const isPureMediumNoTheme =
     !themeData && !artModeUsesReferenceScene(templateMeta.artMode);
   const isDualSlotVertical = subjectModeUsesDualSlots(templateMeta.subjectMode);
-  const totalCustomerPhotosForGemini = hasSecondPet
-    ? 2
-    : 1 + extraPetImages.length;
-  const geminiRefImageIndex = totalCustomerPhotosForGemini + 1;
 
   const parts: any[] = isPencilPortrait
     ? [
@@ -1386,8 +1436,21 @@ async function runGeminiFusion(
           },
         ]
       : [
+          ...(themeData
+            ? [
+                {
+                  text: `IMAGE 1 — BASE DESIGN TEMPLATE TO EDIT IN-PLACE (KEEP THIS EXACT CAMERA LENS, PERSPECTIVE/FORESHORTENING, POSE CHOREOGRAPHY, LAYOUT/PANELS, ARTISTIC MEDIUM, LIGHTING, BACKGROUND, WARDROBE, AND ACCESSORIES — REPLACE ONLY THE SAMPLE SUBJECT(S) WITH THE CUSTOMER SUBJECT(S) BELOW):`,
+                },
+                {
+                  inlineData: {
+                    mimeType: themeData.mimeType,
+                    data: themeData.base64,
+                  },
+                },
+              ]
+            : []),
           {
-            text: `IMAGE 1 — CUSTOMER SUBJECT PHOTO #1 (PRESERVE 100% REAL FACIAL LIKENESS, SPECIES/BREED, EYES, EARS, AND NATURAL MARKINGS):`,
+            text: `${themeData ? "IMAGE 2" : "IMAGE 1"} — CUSTOMER SUBJECT IDENTITY REFERENCE #1 (EXTRACT ONLY REAL SPECIES/BREED, FACE, EYES, EARS, AND NATURAL FUR MARKINGS${themeData ? " — RE-POSE INTO IMAGE 1'S EXACT CAMERA LENS & POSE" : ""}):`,
           },
           {
             inlineData: {
@@ -1398,7 +1461,7 @@ async function runGeminiFusion(
           ...(!hasSecondPet && extraPetImages.length > 0
             ? extraPetImages.flatMap((extraImg, idx) => [
                 {
-                  text: `IMAGE ${idx + 2} — CUSTOMER SUBJECT PHOTO #${idx + 2} (SAME SUBJECT ANGLE FOR HIGHER ACCURACY, OR ADDITIONAL DISTINCT SUBJECT TO INCLUDE HARMONIOUSLY):`,
+                  text: `IMAGE ${(themeData ? 3 : 2) + idx} — CUSTOMER SUBJECT IDENTITY REFERENCE #${idx + 2} (SAME SUBJECT ANGLE FOR HIGHER ACCURACY, OR ADDITIONAL DISTINCT SUBJECT TO ${themeData ? "MAP INTO IMAGE 1'S SLOTS" : "INCLUDE HARMONIOUSLY"}):`,
                 },
                 {
                   inlineData: {
@@ -1411,7 +1474,7 @@ async function runGeminiFusion(
           ...(pet2Data
             ? [
                 {
-                  text: `IMAGE 2 — CUSTOMER SUBJECT PHOTO #2 (INCLUDE THIS EXACT SECOND SUBJECT HARMONIOUSLY WITH IMAGE 1):`,
+                  text: `${themeData ? "IMAGE 3" : "IMAGE 2"} — CUSTOMER SUBJECT IDENTITY REFERENCE #2 (${themeData ? "MAP THIS EXACT SECOND SUBJECT INTO IMAGE 1'S CORRESPONDING SLOT" : "INCLUDE THIS EXACT SECOND SUBJECT HARMONIOUSLY WITH IMAGE 1"}):`,
                 },
                 {
                   inlineData: {
@@ -1421,21 +1484,8 @@ async function runGeminiFusion(
                 },
               ]
             : []),
-          ...(themeData
-            ? [
-                {
-                  text: `IMAGE ${geminiRefImageIndex} — PRIMARY DESIGN TEMPLATE TO RECREATE (MIRROR THIS EXACT LAYOUT/PANELS, ARTISTIC MEDIUM, LIGHTING, BACKGROUND, WARDROBE, AND ACCESSORIES — REPLACE ONLY THE SAMPLE SUBJECT(S) WITH THE CUSTOMER SUBJECT(S) ABOVE):`,
-                },
-                {
-                  inlineData: {
-                    mimeType: themeData.mimeType,
-                    data: themeData.base64,
-                  },
-                },
-              ]
-            : []),
           {
-            text: `${fusionPrompt}\n\nOutput a ${hasSecondPet && !isDualSlotVertical ? "HORIZONTAL 3:2" : "VERTICAL 2:3"} flat 2D artwork following every rule above cleanly.`,
+            text: `${fusionPrompt}\n\nOutput a ${hasSecondPet && !isDualSlotVertical ? "HORIZONTAL 3:2" : "VERTICAL 2:3"} flat 2D artwork ${themeData ? "editing IMAGE 1 directly while " : ""}following every rule above cleanly.`,
           },
         ];
 
@@ -2032,12 +2082,12 @@ export async function runMultiModelFusionPipeline(
 
       // En modo interactivo `fast_single`, disparamos auto-reintento silencioso si la obra
       // tiene un defecto serio: rechazo, baja calidad general (< 5.2), baja fidelidad al sujeto
-      // (< 5.0) o desvío visible respecto al diseño elegido (characterMatch < 5.0).
+      // (< 5.0) o desvío visible respecto al estilo/perspectiva/diseño elegido (characterMatch < 5.5).
       const isCriticallyDefective =
         isFirstUnusable ||
         eval1.score < 5.2 ||
         eval1.breakdown.petFidelity < 5.0 ||
-        (usesReferenceScene && eval1.breakdown.characterMatch < 5.0);
+        (usesReferenceScene && eval1.breakdown.characterMatch < 5.5);
 
       if (
         !isFirstUnusable &&
@@ -2180,8 +2230,8 @@ export async function runMultiModelFusionPipeline(
       const variantIdx = Math.max(1, input.variationIndex || 1);
       const variantId = `variant-${variantIdx}`;
 
-      // En variaciones (Reintentar) sobre OpenAI rotamos la dirección artística para entregar
-      // propuestas genuinamente distintas manteniendo siempre el máximo estándar visual.
+      // En variaciones (Reintentar) sobre OpenAI mantenemos 100% bloqueado el lente de cámara,
+      // pose, estilo artístico y layout de IMAGE 1 — solo refrescamos pincelada, brillos y equilibrio.
       const resolveFastSingleInput = (
         prov: "gemini" | "openai",
       ): MultiModelFusionInput => {
@@ -2192,7 +2242,7 @@ export async function runMultiModelFusionPipeline(
             ...proposal1Input,
             internalArtDirection: [
               proposal1Input.internalArtDirection?.trim(),
-              "FRESH VARIATION NOTE: Offer a subtly refreshed camera angle, warm luminous gallery lighting, and expressive natural pose while preserving 100% of the exact facial identity and template style.",
+              "FRESH VARIATION NOTE: Strictly preserve 100% of IMAGE 1's exact camera lens, perspective distortion, pose, expressions, layout, and artistic brushwork while delivering a fresh, cleaner painterly execution with crisp eye catchlights and exact customer likeness.",
             ]
               .filter(Boolean)
               .join("\n"),

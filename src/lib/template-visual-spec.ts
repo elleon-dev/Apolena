@@ -2,10 +2,12 @@ import { createHash } from "crypto";
 import sharp from "sharp";
 import { isDatabaseConfigured, prisma } from "@/lib/prisma";
 
-export const VISUAL_SPEC_PREFIX = "[VISUAL_SPEC_V2]";
+export const VISUAL_SPEC_PREFIX = "[VISUAL_SPEC_V3]";
+const LEGACY_VISUAL_SPEC_PREFIXES = ["[VISUAL_SPEC_V3]", "[VISUAL_SPEC_V2]"];
 
 export interface TemplateVisualSpec {
   layout: string;
+  cameraPose?: string;
   medium: string;
   background: string;
   wardrobeAccessories: string;
@@ -30,7 +32,28 @@ export function invalidateTemplateVisualSpecCache(slug?: string): void {
 }
 
 export function isStructuredVisualSpec(raw?: string | null): boolean {
+  const trimmed = raw?.trim() || "";
+  return LEGACY_VISUAL_SPEC_PREFIXES.some((p) => trimmed.startsWith(p));
+}
+
+export function isLatestVisualSpec(raw?: string | null): boolean {
   return Boolean(raw && raw.trim().startsWith(VISUAL_SPEC_PREFIX));
+}
+
+/**
+ * Detecta de forma 100% genérica si el diseño requiere re-posar activamente
+ * al sujeto o aplicar una perspectiva/lente de cámara marcada (ej. fisheye / gran angular
+ * con hocico cerca al lente tipo BOOP!, multi-panel 2x2 / tríptico, asomándose por papel
+ * rasgado, cabezas apiladas, acción en piscina/surf, inclinación marcada de cabeza).
+ * Cuando devuelve `true`, liberamos `input_fidelity="high"` en modelos legacy gpt-image-1.x
+ * para evitar que congelen la pose estática de la foto original del cliente.
+ */
+export function requiresDynamicReposing(visualSpec?: string | null): boolean {
+  const text = String(visualSpec || "").toLowerCase();
+  if (!text) return false;
+  return /\b(fisheye|wide[- ]?angle|0\.5x|foreshorten|exaggerated\s+(?:nose|snout|muzzle)|nose\s+(?:close|pushed|pressed|right\s+up|toward|into)\s+(?:the\s+)?(?:camera|lens)|snout\s+(?:close|pushed|pressed|toward|into)|extreme\s+close[- ]?up|macro\s+close[- ]?up|boop|2x2|4[- ]?panel|3[- ]?panel|four[- ]?panel|three[- ]?panel|photobooth|photo[- ]?booth|collage\s+grid|triptych|torn[- ]?paper|peek(?:ing)?\s+(?:through|over|out)|stacked\s+vertically|leaning\s+(?:forward|inward|closely|toward)|worm['’]?s[- ]?eye|top[- ]?down|overhead\s+view|low[- ]?angle|high[- ]?angle|side\s+profile|floating|surf(?:ing|board)|bathtub|jumping|lying\s+down|hugging|covering\s+eyes|paw\s+raised|tongue\s+out)\b/i.test(
+    text,
+  );
 }
 
 /**
@@ -84,21 +107,35 @@ export function formatTemplateVisualSpec(spec: TemplateVisualSpec): string {
   const layout =
     sanitizeVisualSpecField(spec.layout) ||
     "Single vertical studio portrait matching the reference framing.";
+  const cameraPose =
+    sanitizeVisualSpecField(spec.cameraPose || "") ||
+    "Match the exact camera angle, lens perspective, head tilt, facial expression, and foreground/background slot placement shown in the reference image.";
   const medium =
     sanitizeVisualSpecField(spec.medium) ||
     "Faithfully mirror the exact artistic medium, brushwork, grain, and lighting of the reference image.";
   const background =
     sanitizeVisualSpecField(spec.background) ||
     "Mirror the exact background colors, scenery, and ambient lighting of the reference image.";
-  const wardrobeAccessories =
+  let wardrobeAccessories =
     sanitizeVisualSpecField(spec.wardrobeAccessories) ||
     "None — completely natural bare-fur subject(s) with zero clothing, collars, medallions, or props.";
+  // Prevent accidental contradiction where concrete accessories + "None — completely bare-fur..." appear together
+  if (
+    wardrobeAccessories.length > 95 &&
+    !/^none\b/i.test(wardrobeAccessories) &&
+    /\bnone\s*[—-]\s*completely\s+bare-fur/i.test(wardrobeAccessories)
+  ) {
+    wardrobeAccessories = wardrobeAccessories
+      .replace(/\s*none\s*[—-]\s*completely\s+bare-fur[^.]*\.?/gi, "")
+      .trim();
+  }
   const sampleText =
     sanitizeVisualSpecField(spec.sampleText) || "None.";
 
   return [
     VISUAL_SPEC_PREFIX,
     `LAYOUT: ${layout}`,
+    `CAMERA_POSE: ${cameraPose}`,
     `MEDIUM: ${medium}`,
     `BACKGROUND: ${background}`,
     `WARDROBE_ACCESSORIES: ${wardrobeAccessories}`,
@@ -114,7 +151,7 @@ export function parseTemplateVisualSpec(
   const map: Record<string, string> = {};
   for (const line of lines) {
     const match = line.match(
-      /^(LAYOUT|MEDIUM|BACKGROUND|WARDROBE_ACCESSORIES|SAMPLE_TEXT)\s*:\s*(.+)$/i,
+      /^(LAYOUT|CAMERA_POSE|MEDIUM|BACKGROUND|WARDROBE_ACCESSORIES|SAMPLE_TEXT)\s*:\s*(.+)$/i,
     );
     if (match) {
       map[match[1].toUpperCase()] = match[2].trim();
@@ -123,6 +160,7 @@ export function parseTemplateVisualSpec(
   if (!map.LAYOUT && !map.MEDIUM && !map.WARDROBE_ACCESSORIES) return null;
   return {
     layout: map.LAYOUT || "",
+    cameraPose: map.CAMERA_POSE || "",
     medium: map.MEDIUM || "",
     background: map.BACKGROUND || "",
     wardrobeAccessories: map.WARDROBE_ACCESSORIES || "",
@@ -130,21 +168,23 @@ export function parseTemplateVisualSpec(
   };
 }
 
-const VISUAL_SPEC_EXTRACTION_PROMPT = `You are a precision visual design analyst for a fine-art custom portrait studio.
-Inspect this design reference image carefully and output STRICT JSON with 5 purely structural, species-neutral English fields so an image generator can recreate THIS EXACT DESIGN for ANY customer pet(s) or person(s):
+const VISUAL_SPEC_EXTRACTION_PROMPT = `You are a precision visual design & cinematography analyst for a fine-art custom portrait studio.
+Inspect this design reference image carefully and output STRICT JSON with 6 purely structural, species-neutral English fields so an image generator can recreate THIS EXACT DESIGN (including its exact camera lens, foreshortening, and poses) for ANY customer pet(s) or person(s):
 
 {
-  "layout": "Exact framing, composition, pose geometry, and multi-panel structure. Explicitly state if it is a single portrait, a 2x2 4-panel photobooth collage grid with rounded corners and crisp white dividers, a 3-panel vertical triptych/strip with dividers, a torn-paper peek-through effect, a magazine cover, a polaroid frame, etc. Use neutral labels ('subject', 'front-left subject', 'back-right subject', 'owner and pet').",
+  "layout": "Exact framing, subject count/arrangement, and multi-panel structure. Explicitly state if it is a single portrait, a 2x2 4-panel photobooth collage grid with rounded corners and crisp white dividers, a 3-panel vertical triptych/strip with dividers, a torn-paper peek-through effect, a magazine cover, a polaroid frame, etc. Use neutral labels ('subject', 'left subject', 'center subject', 'right subject', 'owner and pet').",
+  "cameraPose": "Exact camera lens, perspective distortion, head/body posture, spatial depth, and playful action. CRITICAL: Explicitly detect and describe signature visual hooks such as: ultra-wide-angle / fisheye 0.5x macro close-up pushing exaggerated foreshortened noses/snouts right up into the camera lens, peeking through torn paper or over a wall, stacked heads vertically, side-by-side leaning tightly inward into the lens, head tilt, paw raised/covering eyes, looking up from low angle, sitting in pool/tub, or 4 distinct candid poses. State exact foreground/midground depth per slot (e.g. 'ultra-wide-angle fisheye close-up lens; center subject pushed closest to camera with giant foreshortened nose filling foreground; left and right subjects tucked tightly on either side leaning noses inward toward the lens').",
   "medium": "Exact artistic rendering technique, brushwork/grain, color mode, and lighting finish (e.g. 'high-contrast black-and-white studio photography with soft flash', 'contemporary painterly oil painting with visible brushstrokes', 'flat graphic pop-art poster illustration', 'delicate watercolor wash on textured paper', 'crisp editorial studio photography'). NEVER write 'oil painting' unless the image is genuinely painted in oil.",
   "background": "Exact background color(s), stripes/patterns, scenery, furniture, studio curtain, or environment and overall lighting brightness.",
-  "wardrobeAccessories": "List EVERY visible garment, costume, headwear, hat, crown, bow, eyewear/sunglasses, bandana/scarf, collar, necklace, drink, float, or prop with exact colors and placement (e.g. 'Front subject wears brown rectangular sunglasses; back subject wears dark navy sunglasses and a dark navy tied bandana'). If the subject(s) are completely bare-fur with ZERO clothing or accessories, write EXACTLY: 'None — completely bare-fur subject(s) with zero clothing, collars, medallions, or props.'",
-  "sampleText": "If decorative text/headline/name appears (e.g. 'COOKIE', 'OLIVER', 'VOGUE', 'KISSES'), describe exact color, font style, placement, and whether it is a sample pet name to remove/replace or a fixed scene sign (e.g. wooden 'KISSES' booth). If no text appears, write 'None.'"
+  "wardrobeAccessories": "List EVERY visible garment, costume, headwear, hat, crown, bow, eyewear/sunglasses, bandana/scarf, collar, necklace, drink, float, or prop with exact colors and placement (e.g. 'Right subject wears a pink ribbon bow on top of the head and a denim collar; left and center subjects are bare-fur'). ONLY if ALL subjects are completely bare-fur with ZERO clothing/accessories, write EXACTLY: 'None — completely bare-fur subject(s) with zero clothing, collars, medallions, or props.' Never mix both.",
+  "sampleText": "If decorative text appears, specify exact color, font style, placement, and whether it is a FIXED playful theme slogan/sign to KEEP (e.g. 'BOOP!', 'KISSES', 'VOGUE') OR a sample pet name to remove/replace (e.g. 'COOKIE', 'OLIVER', 'LUNA'). If no text appears, write 'None.'"
 }
 
 STRICT RULES:
-- NEVER mention any animal species, breed, fur color, coat length, eye color, or sample human hair/skin/gender.
-- Be 100% visually truthful to what is actually in the pixels.
-- Keep each field concise (10 to 32 words). Return ONLY valid JSON.`;
+- NEVER mention any animal species, breed, fur color, coat length, eye color, or a featured portrait owner's hair/skin/gender.
+- HOWEVER, if the scene contains decorative classical/mythological background figures (such as winged Renaissance cherubs/angels holding a crown or pouring milk, or marble statues), ALWAYS name them explicitly as decorative scene elements in "background"/"wardrobeAccessories" (e.g., "three winged Renaissance cherubs in classical drapery lowering a golden crown and pouring milk from a terracotta pitcher into a golden basin") — NEVER call decorative cherubs or statues "smaller subjects" or "bare".
+- Be 100% visually truthful to the pixels — NEVER gloss over fisheye/wide-angle snout distortion or dynamic poses as a generic 'close-up portrait'.
+- Keep each field concise (10 to 38 words). Return ONLY valid JSON.`;
 
 async function downscaleTemplateForVision(
   buffer: Buffer,
@@ -197,7 +237,7 @@ export async function extractTemplateVisualSpecFromImage(params: {
         body: JSON.stringify({
           model: "gpt-4o-mini",
           temperature: 0.1,
-          max_tokens: 340,
+          max_tokens: 420,
           response_format: { type: "json_object" },
           messages: [
             {
@@ -224,6 +264,7 @@ export async function extractTemplateVisualSpecFromImage(params: {
           if (parsed.layout || parsed.medium || parsed.wardrobeAccessories) {
             return formatTemplateVisualSpec({
               layout: String(parsed.layout || ""),
+              cameraPose: String(parsed.cameraPose || ""),
               medium: String(parsed.medium || ""),
               background: String(parsed.background || ""),
               wardrobeAccessories: String(parsed.wardrobeAccessories || ""),
@@ -268,7 +309,7 @@ export async function extractTemplateVisualSpecFromImage(params: {
             ],
             generationConfig: {
               temperature: 0.1,
-              maxOutputTokens: 380,
+              maxOutputTokens: 460,
               responseMimeType: "application/json",
               thinkingConfig: { thinkingBudget: 0 },
             },
@@ -287,6 +328,7 @@ export async function extractTemplateVisualSpecFromImage(params: {
             if (parsed.layout || parsed.medium || parsed.wardrobeAccessories) {
               return formatTemplateVisualSpec({
                 layout: String(parsed.layout || ""),
+                cameraPose: String(parsed.cameraPose || ""),
                 medium: String(parsed.medium || ""),
                 background: String(parsed.background || ""),
                 wardrobeAccessories: String(parsed.wardrobeAccessories || ""),
@@ -348,15 +390,15 @@ export async function resolveOrExtractTemplateVisualSpec(params: {
     return cached.value;
   }
 
-  // 2. Use persisted `[VISUAL_SPEC_V2]` on template if available (0 ms, $0)
+  // 2. Use persisted `[VISUAL_SPEC_V3]` on template if available (0 ms, $0)
   if (
     !params.isCustomReference &&
-    isStructuredVisualSpec(params.existingStyleBlueprint)
+    isLatestVisualSpec(params.existingStyleBlueprint)
   ) {
     return rememberVisualSpec(cacheKey, params.existingStyleBlueprint!.trim());
   }
 
-  // 3. Check DB directly in case the client sent a stale character payload while DB already has `[VISUAL_SPEC_V2]`
+  // 3. Check DB directly in case the client sent a stale character payload while DB already has `[VISUAL_SPEC_V3]`
   if (
     !params.isCustomReference &&
     slug &&
@@ -373,7 +415,7 @@ export async function resolveOrExtractTemplateVisualSpec(params: {
         LIMIT 1
       `;
       const dbSpec = rows[0]?.style_blueprint;
-      if (isStructuredVisualSpec(dbSpec)) {
+      if (isLatestVisualSpec(dbSpec)) {
         return rememberVisualSpec(cacheKey, dbSpec!.trim());
       }
     } catch {

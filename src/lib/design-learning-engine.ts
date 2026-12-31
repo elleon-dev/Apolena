@@ -52,21 +52,21 @@ export interface DesignLearningProfileDTO {
 
 export const ADMIN_FEEDBACK_TAG_RULES: Record<AdminFeedbackTag, string> = {
   no_match_pet:
-    "Strictly preserve the customer pet's exact species, snout geometry, eye iris color, ear shape, and every unique facial marking from Image 1.",
+    "Strictly preserve the customer pet's exact species, snout geometry, eye iris color, ear shape, and every unique facial marking from the customer's reference photo(s).",
   bad_proportions:
     "Maintain 100% realistic head-to-neck and head-to-shoulder proportions matching natural anatomy — never draw an oversized head or shrunken torso.",
   invented_accessory:
-    "Render ONLY clothing, collars, or accessories visibly present in the design reference — strictly never invent collars, medallions, jewelry, or hats.",
+    "Render ONLY clothing, collars, or accessories visibly present in the design template — strictly never invent collars, medallions, jewelry, or hats.",
   sample_fur_bleed:
-    "Paint 100% the customer pet's own natural coat color, fur length, and chest/shoulder fur — strictly never graft the sample animal's fur coat from Image 2.",
+    "Paint 100% the customer pet's own natural coat color, fur length, and chest/shoulder fur — strictly never graft the sample animal's fur coat from the design template.",
   cropped_ears:
-    "Leave 20% open background headroom above the highest ear tip or headwear so heads and ears are never cropped or crowded against the top edge.",
+    "Leave comfortable open background headroom above the highest ear tip or headwear matching the design template's framing so heads and ears are never awkwardly cropped.",
   too_dark:
-    "Preserve the exact bright, luminous color palette and ambient lighting of the design reference — never darken the background or add gloomy shadows.",
+    "Preserve the exact bright, luminous color palette and ambient lighting of the design template — never darken the background or add gloomy shadows.",
   wrong_style:
-    "Mirror the exact artistic rendering medium, brushwork, grain, and color finish of the design reference without switching to another medium.",
+    "Mirror the exact artistic rendering medium, brushwork, grain, and color finish of the design template without switching to another medium.",
   wrong_layout:
-    "Strictly reproduce the exact layout and multi-panel structure of Image 2 (e.g., 2x2 4-panel photobooth grid with white dividers or 3-panel strip) — never collapse a collage into a single portrait.",
+    "Strictly reproduce the exact layout, camera lens/perspective, and multi-panel structure of the design template (e.g., 2x2 4-panel photobooth grid with white dividers, 3-panel strip, or wide-angle close-up) — never collapse a collage into a single portrait.",
 };
 
 const MAX_RECENT_SIGNALS = 20;
@@ -180,9 +180,18 @@ export function deriveDeterministicRulesFromSignals(params: {
   return rules.slice(0, MAX_ACTIVE_RULES);
 }
 
+export function sanitizeLearnedDirective(rule: string): string {
+  return String(rule || "")
+    .replace(/\bIMAGE\s*B\b/gi, "the design template")
+    .replace(/\bIMAGE\s*A\b/gi, "the customer's photo")
+    .replace(/\bIMAGE\s*C\b/gi, "the generated portrait")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function formatLearnedRulesPromptBlock(rules: string[]): string | null {
   const clean = rules
-    .map((r) => String(r || "").trim())
+    .map((r) => sanitizeLearnedDirective(r))
     .filter((r) => r.length >= 10)
     .slice(0, MAX_ACTIVE_RULES);
   if (clean.length === 0) return null;
@@ -541,7 +550,8 @@ Recent signals:
 ${compactNotes}
 
 Distill 1 to 3 ultra-specific, actionable English prompt directives (max 24 words each) that fix the recurring issues for THIS design WITHOUT breaking species-neutrality, WITHOUT forcing oil painting on non-oil designs, and WITHOUT inventing clothing/collars.
-Whenever an explicit admin improvement note (admin="...") or admin tag is present in Recent signals, you MUST include a crystal-clear English directive fixing that exact admin note (translate Spanish admin notes into concise, unambiguous English image-generation rules, e.g., preserving a 2x2 4-panel photobooth grid).
+NEVER reference raw internal labels like "IMAGE A", "IMAGE B", "IMAGE C", "Image 1", or "Image 2" — ALWAYS refer to "the design template" and "the customer's photo(s)".
+Whenever an explicit admin improvement note (admin="...") or admin tag is present in Recent signals, you MUST include a crystal-clear English directive fixing that exact admin note (translate Spanish admin notes into concise, unambiguous English image-generation rules, e.g., preserving a 2x2 4-panel photobooth grid or wide-angle foreshortened noses).
 Only return {"rules": []} if performance is already consistently >= 8.4 across all metrics AND no admin improvement feedback exists.
 Return STRICT JSON: { "rules": ["...", "..."] }`;
 
@@ -576,7 +586,7 @@ Return STRICT JSON: { "rules": ["...", "..."] }`;
     if (!Array.isArray(parsed.rules)) return null;
 
     return parsed.rules
-      .map((r: unknown) => String(r || "").trim())
+      .map((r: unknown) => sanitizeLearnedDirective(String(r || "")))
       .filter((r: string) => r.length >= 12 && r.length <= 220)
       .slice(0, MAX_ACTIVE_RULES);
   } catch {

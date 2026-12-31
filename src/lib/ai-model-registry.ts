@@ -44,8 +44,8 @@ export const DEFAULT_AI_MODEL_CONFIG: AiModelConfigSetting = {
 };
 
 export const FALLBACK_OPENAI_IMAGE_MODELS: string[] = [
-  "gpt-image-2.6-flare",
   "gpt-image-2.6-sunburst",
+  "gpt-image-2.6-flare",
   "gpt-image-2",
 ];
 
@@ -147,10 +147,11 @@ function scoreOpenAiImageModel(m: DiscoveredAiModel): number {
   if (!m.shutdownDate) score += 200;
   // Priorizar alias estables sobre snapshots con fecha
   if (!isDatedSnapshot(id)) score += 120;
-  // Priorizar flare sobre sunburst: en ediciones multi-imagen de mascotas con vestuario,
-  // flare responde más rápido y sin falsos positivos de moderación que sí aparecen en sunburst.
-  if (id.includes("flare")) score += 60;
-  else if (id.includes("sunburst")) score += 45;
+  // Priorizar sunburst (máxima fidelidad artística, pincelada, geometría multi-panel y
+  // perspectiva de cámara tipo Frame & Tail); flare queda inmediatamente detrás como failover
+  // automático instantáneo ante cualquier error o falso positivo de moderación.
+  if (id.includes("sunburst")) score += 65;
+  else if (id.includes("flare")) score += 50;
   else if (id.includes("mini")) score -= 40;
 
   // Desempate por fecha de creación

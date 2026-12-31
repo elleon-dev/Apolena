@@ -32,7 +32,7 @@ const FEEDBACK_HINT_MAP: Record<string, string> = {
   too_dark:
     "CRITICAL LEARNED RULE: Preserve the exact bright, vibrant daylight/ambient lighting and colors of the character template — NEVER darken the scene or add gloomy shadows.",
   cropped_ears:
-    "CRITICAL LEARNED RULE: Leave 20-25% open painted background headroom above the pet's ears/crown so the head and ears are NEVER cropped.",
+    "CRITICAL LEARNED RULE: Leave comfortable open background headroom matching the design template's framing so the head and ears are never awkwardly cropped.",
 };
 
 // In-memory cache (10 min TTL) for learned per-character hints so we don't hit DB on every generation
@@ -84,6 +84,15 @@ async function downscaleForFastJudge(
   }
 }
 
+function sanitizeJudgeCorrectionNote(note: string): string {
+  return note
+    .replace(/\bIMAGE\s*B\b/gi, "the design template")
+    .replace(/\bIMAGE\s*A\b/gi, "the customer's photo")
+    .replace(/\bIMAGE\s*C\b/gi, "the generated portrait")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function parseQualityJudgeEvaluation(
   rawText: string,
 ): PortraitQualityEvaluation | null {
@@ -111,7 +120,7 @@ function parseQualityJudgeEvaluation(
           framing: 1,
         },
         correctionNote:
-          "Previous attempt rendered a refusal or invalid graphic. Generate a museum-grade gallery portrait of the exact pet from Image 1 faithfully matching the artistic medium, lighting, and scene of Image 2 without inventing unshown clothing or collars.",
+          "Previous attempt rendered a refusal or invalid graphic. Generate a museum-grade gallery portrait of the exact subject(s) from the customer's reference photo(s) faithfully matching the artistic medium, camera perspective, lighting, and scene of the design template without inventing unshown clothing or collars.",
       };
     }
 
@@ -138,9 +147,9 @@ function parseQualityJudgeEvaluation(
     const correctionNote =
       typeof parsed.correctionNote === "string" &&
       parsed.correctionNote.trim().length > 0
-        ? parsed.correctionNote.trim().slice(0, 260)
+        ? sanitizeJudgeCorrectionNote(parsed.correctionNote).slice(0, 260)
         : !passed
-          ? "Preserve the customer's exact pet face and fur markings from Image A, keep realistic head-to-body proportions, and match the exact bright lighting and costume of the character reference."
+          ? "Preserve the customer's exact pet face and fur markings from the customer's reference photo(s), keep realistic head-to-body proportions, and match the exact camera perspective, bright lighting, and wardrobe of the design template."
           : null;
 
     return {
@@ -232,7 +241,7 @@ FIRST CHECK (CRITICAL): Is IMAGE C actually a valid portrait? If IMAGE C is an A
 Otherwise set "isRefusalOrTextCard": false, "isValidPetPortrait": true, and score 1-10:
 1. "petFidelity": Does IMAGE C depict the EXACT same ${isHumanPet ? "person(s) AND pet(s) (exact human facial identity + exact pet species, breed, eyes, ears, coat, fur markings)" : isDuo ? "BOTH pets (preserving each individual pet's species, face, ears, coat, and fur markings without merging them)" : "animal species, face, natural eye color, fur colors/markings, coat length, and natural chest/shoulders"} as IMAGE A? (Score <= 4.5 if it kept the sample subject's face OR grafted the sample animal's fur coat from IMAGE B onto the customer's pet).
 2. "proportions": Are head-to-body proportions, neck blending, and visible limbs/paws natural and anatomically accurate?
-3. "characterMatch": Does IMAGE C faithfully match the EXACT layout structure (including 2x2 4-panel photobooth grids, 3-panel strips, or single portrait), artistic medium, brightness, color palette, background scene, AND EVERY key visible outfit/accessory/prop of "${characterName}"${themeSmall ? " in IMAGE B" : ""}? (Score <= 4.0 if IMAGE B is a multi-panel collage/photobooth grid and IMAGE C collapsed it into a single portrait! Score <= 4.5 if IMAGE C OMITS key visible accessories/outfits from IMAGE B — such as sunglasses, bandanas, hats, garments, or main props — OR if IMAGE C INVENTS a collar, medallion, jewelry, or costume that does NOT appear in IMAGE B, OR forces a different artistic medium).
+3. "characterMatch": Does IMAGE C faithfully match the EXACT layout structure (including 2x2 4-panel photobooth grids, 3-panel/4-panel diagonal or straight triptychs, or single portrait), ARTISTIC MEDIUM & BRUSHWORK UNIFICATION (zero photographic paste-in / cut-out fur on painted/illustrated designs), CAMERA LENS / PERSPECTIVE / POSE & EXPRESSION (including ultra-wide-angle/fisheye close-up foreshortened noses pushed into the lens, closed-mouth playful poses, peeking poses, foreground/midground slot order), brightness, color palette, background scene, AND EVERY key visible outfit/accessory/prop of "${characterName}"${themeSmall ? " in IMAGE B" : ""}? (Score <= 4.0 if IMAGE B is a multi-panel collage/photobooth grid and IMAGE C collapsed it into a single portrait! Score <= 4.5 if IMAGE B is painted/illustrated/watercolor/cartoon and IMAGE C pasted photographic real-photo fur/faces onto a painted background instead of re-painting every subject in IMAGE B's exact brushwork! Score <= 4.5 if IMAGE B uses a distinctive camera perspective/pose/expression — such as wide-angle close-up fisheye noses pushed toward the lens, closed-mouth playful gaze, peeking through paper, or stacked heads — and IMAGE C reverted to a flat distant or panting open-mouth pose copied from IMAGE A! Score <= 4.5 if IMAGE C OMITS key visible accessories/outfits from IMAGE B — such as sunglasses, bows, bandanas, hats, garments, or main props — OR if IMAGE C INVENTS a collar, medallion, jewelry, or costume that does NOT appear in IMAGE B).
 4. "framing": Is the full head/ears/headwear uncropped with clean headroom and NO picture frame, border, or wall?`;
 
   const finalInstruction = `${rubricPrompt}
@@ -247,7 +256,7 @@ Return STRICT JSON ONLY:
   "framing": number,
   "correctionNote": string | null
 }
-If any metric is below 6.5, write a concise English "correctionNote" (max 35 words) instructing the image model exactly what to fix on retry. Otherwise set "correctionNote" to null.`;
+If any metric is below 6.5, write a concise English "correctionNote" (max 35 words) instructing the image model exactly what to fix on retry. NEVER reference "IMAGE A", "IMAGE B", "IMAGE C", "Image 1", or "Image 2" inside "correctionNote" — always write "the customer's photo(s)" and "the design template". Otherwise set "correctionNote" to null.`;
 
   // 1. Primario: OpenAI gpt-4o-mini (miniaturas 512 px con detail: "low")
   if (hasValidOpenAI) {
@@ -289,7 +298,7 @@ If any metric is below 6.5, write a concise English "correctionNote" (max 35 wor
           type: "image_url",
           image_url: {
             url: `data:${generatedSmall.mimeType};base64,${generatedSmall.base64}`,
-            detail: "low",
+            detail: "auto",
           },
         },
         { type: "text", text: finalInstruction },

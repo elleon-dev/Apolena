@@ -211,7 +211,7 @@ function RelatedDesignsCarousel({
             onScroll={handleTrackScroll}
             onTouchStart={() => pauseTemporarily(6500)}
             onPointerDown={() => pauseTemporarily(6500)}
-            className="flex items-stretch gap-3.5 sm:gap-5 overflow-x-auto snap-x snap-mandatory sm:snap-proximity no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-2 touch-pan-x"
+            className="flex items-stretch gap-3.5 sm:gap-5 overflow-x-auto snap-x snap-mandatory sm:snap-proximity no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-2 touch-manipulation"
           >
             {copies.flatMap((copyIdx) =>
               visibleItems.map((item, idx) => {

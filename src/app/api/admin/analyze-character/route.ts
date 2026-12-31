@@ -102,6 +102,7 @@ function normalizeAnalyzedResult(
         raw.visualSpec.wardrobeAccessories)
         ? formatTemplateVisualSpec({
             layout: String(raw.visualSpec.layout || ""),
+            cameraPose: String(raw.visualSpec.cameraPose || ""),
             medium: String(raw.visualSpec.medium || ""),
             background: String(raw.visualSpec.background || ""),
             wardrobeAccessories: String(raw.visualSpec.wardrobeAccessories || ""),
@@ -360,11 +361,12 @@ Devuelve EXCLUSIVAMENTE un objeto JSON válido con estas claves:
   "slotLabels": { "left": "Etiqueta lado izquierdo (ej. Izquierda / Persona)", "right": "Etiqueta lado derecho (ej. Derecha / Mascota)" },
   "styleBlueprint": "Concise English lighting, art medium, color palette, background, and ONLY actual clothing/props visible (NEVER describe the sample pet's breed, fur color, eye color, or coat length).",
   "visualSpec": {
-    "layout": "Exact framing, pose geometry, and multi-panel structure (explicitly state if single portrait, 2x2 4-panel photobooth collage with white dividers, 3-panel vertical triptych, torn-paper peek-through, magazine cover, etc.).",
+    "layout": "Exact framing, subject count/arrangement, and multi-panel structure (explicitly state if single portrait, 2x2 4-panel photobooth collage with white dividers, 3-panel vertical triptych, torn-paper peek-through, magazine cover, etc.).",
+    "cameraPose": "Exact camera lens, perspective distortion, head/body posture, spatial depth, and playful action (explicitly detect ultra-wide-angle / fisheye 0.5x close-ups with exaggerated foreshortened noses/snouts pushed into the lens, peeking poses, stacked heads, foreground/midground slot order, head tilt, paw raised, etc.).",
     "medium": "Exact artistic rendering technique, brushwork/grain, color mode, and lighting finish (NEVER say 'oil painting' unless genuinely painted in oil).",
-    "background": "Exact background color(s), stripes/patterns, scenery, studio curtain, and brightness.",
-    "wardrobeAccessories": "EVERY visible garment, sunglasses/eyewear, bandana, hat, bow, or prop with exact colors and placement — OR write 'None — completely bare-fur subject(s) with zero clothing, collars, medallions, or props.' if bare-fur.",
-    "sampleText": "Describe any decorative headline/sample name (e.g. 'COOKIE', 'OLIVER') or fixed prop sign (e.g. 'KISSES'), or write 'None.' if no text."
+    "background": "Exact background color(s), stripes/patterns, scenery, studio curtain, decorative Renaissance cherubs/statues if present (never call decorative cherubs 'smaller subjects'), and brightness.",
+    "wardrobeAccessories": "EVERY visible garment, sunglasses/eyewear, bow, bandana, hat, or prop with exact colors and placement — OR write 'None — completely bare-fur subject(s) with zero clothing, collars, medallions, or props.' if bare-fur.",
+    "sampleText": "Specify if text is a FIXED playful theme slogan/sign to KEEP (e.g. 'BOOP!', 'KISSES') or a sample pet name to remove/replace (e.g. 'COOKIE', 'OLIVER'), or write 'None.' if no text."
   },
   "prompt": "Master synthesis prompt in English using 'the pet' (NEVER describe the sample pet's breed, fur color, eye color, or coat length).",
   "negativePrompt": "Negative constraints in English (if owner_pet/couple_pet do NOT ban human faces)."

@@ -195,7 +195,7 @@ export default function GoogleReviewsSection() {
           onScroll={handleTrackScroll}
           onTouchStart={() => pauseTemporarily(6500)}
           onPointerDown={() => pauseTemporarily(6500)}
-          className="flex gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory sm:snap-proximity no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-3 pt-1 touch-pan-x"
+          className="flex gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory sm:snap-proximity no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-3 pt-1 touch-manipulation"
         >
           {copies.flatMap((copyIdx) =>
             GOOGLE_REVIEWS.map((review, idx) => {
