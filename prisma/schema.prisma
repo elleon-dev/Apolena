@@ -149,27 +149,6 @@ model CatalogFinish {
 }
 
 // ═══════════════════════════════════════════════════════════════════════
-// CATALOG CATEGORIES — Categorías relacionales de diseños/colecciones
-// ═══════════════════════════════════════════════════════════════════════
-
-model CatalogCategory {
-  id              String   @id // Slug normalizado (legacy — reemplazada por portrait_collections al finalizar migración)
-  name            String   @unique
-  description     String?
-  cover_image_url String?
-  show_on_home    Boolean  @default(true)
-  position        Int      @default(0)
-  is_active       Boolean  @default(true)
-  created_at      DateTime @default(now()) @db.Timestamptz
-  updated_at      DateTime @default(now()) @updatedAt @db.Timestamptz
-
-  @@index([is_active])
-  @@index([show_on_home])
-  @@index([position])
-  @@map("catalog_categories")
-}
-
-// ═══════════════════════════════════════════════════════════════════════
 // PORTRAIT CATEGORIES — Categorías principales ("Elegir por categoría")
 // Ej: Perros, Gatos, Múltiples mascotas, Hombre y mascota, Mujer y mascota, Pareja y mascota
 // ═══════════════════════════════════════════════════════════════════════

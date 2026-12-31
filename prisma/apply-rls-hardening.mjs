@@ -13,10 +13,10 @@ const prisma = new PrismaClient();
 const PRIVATE_SERVICE_ONLY_TABLES = [
   "lead_recovery_carts",
   "payment_intents",
+  "design_learning_profiles",
 ];
 
 const PUBLIC_READ_CATALOG_TABLES = [
-  "catalog_categories",
   "catalog_sizes",
   "catalog_frames",
   "catalog_finishes",

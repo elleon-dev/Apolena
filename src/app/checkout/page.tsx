@@ -41,6 +41,7 @@ import {
   CreditCard,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   Download,
   Loader2,
@@ -287,6 +288,7 @@ function CheckoutContent() {
   const [deliveryPin, setDeliveryPin] = useState<DeliveryPinLocation | null>(
     null,
   );
+  const [isCartItemsOpen, setIsCartItemsOpen] = useState(false);
 
   // User Session State
   const [currentUser, setCurrentUser] = useState<{
@@ -2280,25 +2282,64 @@ function CheckoutContent() {
                 </div>
               )}
 
-              {/* BLOQUE A: TU CARRITO (ESTILO FRAME & TAIL) */}
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <h1 className="font-sans text-base sm:text-[17px] font-bold text-[#111816]">
-                      Tu carrito ({totalItemCount})
-                    </h1>
-                    {isMultiItemCart && (
-                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-primary/10 text-primary">
-                        Envío único consolidado
-                      </span>
-                    )}
-                  </div>
+              {/* BLOQUE A: TU CARRITO COLAPSABLE (EVITA SCROLL EXCESIVO ANTES DE DATOS DE ENTREGA) */}
+              <div className="bg-white border border-stone-200/80 rounded-xl shadow-[0_1px_6px_-3px_rgba(17,24,22,0.06)] overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5 sm:py-3.5">
+                  <button
+                    type="button"
+                    onClick={() => setIsCartItemsOpen((prev) => !prev)}
+                    aria-expanded={isCartItemsOpen}
+                    className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer group"
+                  >
+                    {/* Miniaturas apiladas de los cuadros en el carrito */}
+                    <div className="flex items-center -space-x-2 shrink-0">
+                      {effectiveItems.slice(0, 4).map((item, i) => (
+                        <img
+                          key={item.id || i}
+                          src={item.generated_art_url}
+                          alt={getCartItemDisplayTitle(item)}
+                          className="w-9 h-10 rounded-md object-cover border-2 border-white shadow-xs bg-[#F4F5F4]"
+                        />
+                      ))}
+                      {effectiveItems.length > 4 && (
+                        <span className="w-9 h-10 rounded-md bg-[#F4F5F4] border-2 border-white shadow-xs flex items-center justify-center text-[11px] font-bold text-[#111816]">
+                          +{effectiveItems.length - 4}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h1 className="font-sans text-base sm:text-[17px] font-bold text-[#111816]">
+                          Tu carrito ({totalItemCount})
+                        </h1>
+                        {isMultiItemCart && (
+                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-primary/10 text-primary">
+                            Envío único consolidado
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-stone-500 mt-0.5">
+                        {isCartItemsOpen
+                          ? "Ocultar detalle de productos"
+                          : "Ver, editar o ajustar cantidades"}
+                      </p>
+                    </div>
+
+                    <span className="w-8 h-8 rounded-full bg-stone-100 group-hover:bg-stone-200/80 flex items-center justify-center text-stone-600 transition-colors shrink-0">
+                      <ChevronDown
+                        className={`w-4 h-4 transition-transform duration-200 ${
+                          isCartItemsOpen ? "rotate-180" : ""
+                        }`}
+                      />
+                    </span>
+                  </button>
 
                   {recoveryCartId && (
                     <button
                       type="button"
                       onClick={() => void handleCopyShareableCartUrl()}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-stone-200/90 bg-white hover:bg-stone-50 px-3 py-1 text-xs font-semibold text-[#111816] transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-stone-200/90 bg-white hover:bg-stone-50 px-3 py-1.5 text-xs font-semibold text-[#111816] transition-colors cursor-pointer shrink-0"
                     >
                       {copiedCartLink ? (
                         <>
@@ -2315,7 +2356,11 @@ function CheckoutContent() {
                   )}
                 </div>
 
-                {renderCartItemsList()}
+                {isCartItemsOpen && (
+                  <div className="px-3 pb-3 sm:px-4 sm:pb-4 pt-3 border-t border-stone-100 bg-[#FAFBF9]">
+                    {renderCartItemsList()}
+                  </div>
+                )}
               </div>
 
               {/* BLOQUE B: DATOS DE CONTACTO Y ENTREGA */}

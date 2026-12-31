@@ -1838,7 +1838,7 @@ async function loadSharedCatalogTables(): Promise<{
       prisma.catalogFinish
         .findMany({ orderBy: [{ position: "asc" }, { id: "asc" }] })
         .catch(() => []),
-      prisma.catalogCategory
+      prisma.portraitCollection
         .findMany({
           where: { is_active: true },
           orderBy: [{ position: "asc" }, { name: "asc" }],
@@ -3141,7 +3141,7 @@ export async function updateProductCustomizationConfig(
         }
       }
 
-      // 4b. Persistencia normalizada de categorías de diseños en tabla relacional `catalog_categories`
+      // 4b. Persistencia normalizada de colecciones de diseños en tabla relacional `portrait_collections`
       if (
         !isTargetFotolienzoOrPencil &&
         Array.isArray(updates.customization_config?.categories) &&
@@ -3165,27 +3165,19 @@ export async function updateProductCustomizationConfig(
               update: { name, position: i, is_active: true },
               create: { id, name, position: i, is_active: true },
             });
-            await prisma.catalogCategory.upsert({
-              where: { id },
-              update: { name, position: i, is_active: true },
-              create: { id, name, position: i, is_active: true },
-            });
           }
           if (keptIds.size > 0) {
             await prisma.portraitCollection.deleteMany({
               where: { id: { notIn: Array.from(keptIds) } },
             });
-            await prisma.catalogCategory.deleteMany({
-              where: { id: { notIn: Array.from(keptIds) } },
-            });
           }
         } catch (catSyncErr) {
-          console.warn("Error syncing catalogCategory:", catSyncErr);
+          console.warn("Error syncing portraitCollection:", catSyncErr);
         }
       }
 
       // 5. En `products.customization_config` persistir SOLO configuración liviana específica del producto (cero redundancia;
-      //    las promociones viven en `promotional_campaigns`, las categorías en `catalog_categories` y los marcos/medidas/acabados en sus tablas maestras).
+      //    las promociones viven en `promotional_campaigns`, las colecciones en `portrait_collections` y los marcos/medidas/acabados en sus tablas maestras).
       const leanCustomizationConfig =
         updates.customization_config !== undefined
           ? {
@@ -3494,18 +3486,7 @@ export async function getCatalogCategories(): Promise<CatalogCategoryRecord[]> {
         is_active: r.is_active,
       }));
     }
-    const legacyRows = await prisma.catalogCategory.findMany({
-      orderBy: [{ position: "asc" }, { name: "asc" }],
-    });
-    return legacyRows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      description: r.description,
-      cover_image_url: r.cover_image_url ?? null,
-      show_on_home: r.show_on_home ?? true,
-      position: r.position,
-      is_active: r.is_active,
-    }));
+    return [];
   } catch (err) {
     console.warn("getCatalogCategories fallback:", err);
     return [];
@@ -3575,15 +3556,6 @@ export async function updateCatalogCategoryMeta(input: {
     create: createPayload,
     update: updateData,
   });
-
-  // Dual-write retrocompatible a catalog_categories mientras producción siga en c9b9fc1
-  await prisma.catalogCategory
-    .upsert({
-      where: { id: slugId },
-      create: createPayload,
-      update: updateData,
-    })
-    .catch(() => {});
 
   return {
     id: row.id,
