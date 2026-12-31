@@ -110,7 +110,7 @@ function parseQualityJudgeEvaluation(
           framing: 1,
         },
         correctionNote:
-          "Previous attempt rendered a refusal or invalid graphic. Generate a warm, artistic fine-art oil portrait of the pet from Image 1 wearing the festive/royal costume inspired by Image 2.",
+          "Previous attempt rendered a refusal or invalid graphic. Generate a museum-grade gallery portrait of the exact pet from Image 1 faithfully matching the artistic medium, lighting, and scene of Image 2 without inventing unshown clothing or collars.",
       };
     }
 
@@ -202,11 +202,12 @@ export async function evaluatePortraitQuality(params: {
     subjectMode === "owner_pet" || subjectMode === "couple_pet";
   const isDuo = subjectMode === "duo_pets";
   const isPureMedium =
-    effectiveArtMode === "pencil_graphite" ||
-    effectiveArtMode === "watercolor" ||
-    effectiveArtMode === "oil_classic" ||
-    effectiveArtMode === "pop_art" ||
-    effectiveArtMode === "name_drop";
+    !themeSmall &&
+    (effectiveArtMode === "pencil_graphite" ||
+      effectiveArtMode === "watercolor" ||
+      effectiveArtMode === "oil_classic" ||
+      effectiveArtMode === "pop_art" ||
+      effectiveArtMode === "name_drop");
 
   const rubricPrompt =
     effectiveArtMode === "pencil_graphite"
@@ -228,9 +229,9 @@ Otherwise set "isRefusalOrTextCard": false, "isValidPetPortrait": true, and scor
         : `You are a strict art quality inspector for luxury custom portraits${isHumanPet ? " featuring BOTH owner(s) and pet(s)" : isDuo ? " featuring TWO pets side-by-side" : " of pets"}. Evaluate IMAGE C against IMAGE A${themeSmall ? " and IMAGE B" : ""}.
 FIRST CHECK (CRITICAL): Is IMAGE C actually a valid portrait? If IMAGE C is an AI policy refusal graphic, a text card, an error screen, blank/corrupted, or missing the subject(s) from IMAGE A, set "isRefusalOrTextCard": true, "isValidPetPortrait": false, and set all 4 scores to 1.
 Otherwise set "isRefusalOrTextCard": false, "isValidPetPortrait": true, and score 1-10:
-1. "petFidelity": Does IMAGE C depict the EXACT same ${isHumanPet ? "person(s) AND pet(s) (exact human facial identity + exact pet species, breed, eyes, ears, fur markings)" : isDuo ? "BOTH pets (preserving each individual pet's species, face, ears, and fur markings without merging them)" : "animal species, face, natural eye color, fur colors/markings, and ears"} as IMAGE A? (Score <= 5 if it kept the sample subject from Image B or distorted faces).
+1. "petFidelity": Does IMAGE C depict the EXACT same ${isHumanPet ? "person(s) AND pet(s) (exact human facial identity + exact pet species, breed, eyes, ears, coat, fur markings)" : isDuo ? "BOTH pets (preserving each individual pet's species, face, ears, coat, and fur markings without merging them)" : "animal species, face, natural eye color, fur colors/markings, coat length, and natural chest/shoulders"} as IMAGE A? (Score <= 4.5 if it kept the sample subject's face OR grafted the sample animal's fur coat from IMAGE B onto the customer's pet).
 2. "proportions": Are head-to-body proportions, neck blending, and visible limbs/paws natural and anatomically accurate?
-3. "characterMatch": Does IMAGE C match the outfits/costume, brightness, and color mood of "${characterName}"${themeSmall ? " in IMAGE B" : ""}?
+3. "characterMatch": Does IMAGE C faithfully match the artistic medium, brightness, color palette, background scene, and ONLY the actual outfits/accessories of "${characterName}"${themeSmall ? " in IMAGE B" : ""}? (Score <= 4.5 if IMAGE C invented a collar, medallion, jewelry, or costume that does NOT appear in IMAGE B, or forced a different artistic medium).
 4. "framing": Is the full head/ears/headwear uncropped with clean headroom and NO picture frame, border, or wall?`;
 
   const finalInstruction = `${rubricPrompt}

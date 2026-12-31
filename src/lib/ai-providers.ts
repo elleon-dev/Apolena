@@ -170,8 +170,26 @@ export function sanitizeCharacterPromptToSpeciesNeutral(
 
   // Replace specific multi-word animal subject phrases first
   cleaned = cleaned.replace(
-    /\b(?:a|an|the)\s+(?:majestic\s+|regal\s+|noble\s+|cute\s+|adorable\s+|photorealistic\s+)*(?:portrait\s+of\s+(?:a|an|the)\s+)?(?:orange\s+tabby\s+|black\s+and\s+white\s+|tuxedo\s+|siamese\s+|persian\s+|tabby\s+|ginger\s+|golden\s+retriever\s+|french\s+bulldog\s+|pug\s+)*(?:cat|cats|kitten|kittens|feline|felines|dog|dogs|puppy|puppies|canine|canines)\b/gi,
-    `a majestic portrait of ${replacementSubject}`,
+    /\b(?:a|an|the)\s+(?:majestic\s+|regal\s+|noble\s+|cute\s+|adorable\s+|photorealistic\s+|fluffy\s+|charming\s+|happy\s+|playful\s+|small\s+|large\s+|young\s+|long[- ]haired\s+|short[- ]haired\s+|curly[- ]haired\s+|white\s+|black\s+|brown\s+|golden\s+|orange\s+|ginger\s+|grey\s+|gray\s+|cream\s+|beige\s+|spotted\s+|striped\s+|calico\s+|tortoiseshell\s+|tuxedo\s+|tabby\s+)*(?:portrait\s+of\s+(?:a|an|the)\s+)?(?:orange\s+tabby\s+|black\s+and\s+white\s+|orange\s+and\s+black\s+|tuxedo\s+|siamese\s+|persian\s+|tabby\s+|ginger\s+|golden\s+retriever\s+|french\s+bulldog\s+|pug\s+)*(?:cat|cats|kitten|kittens|feline|felines|dog|dogs|puppy|puppies|canine|canines|pet|pets)\b/gi,
+    `a portrait of ${replacementSubject}`,
+  );
+
+  // Strip sample-animal fur/coat color, coat length, and eye color leaks so they never graft onto the customer's pet
+  cleaned = cleaned.replace(
+    /\b(?:with|featuring|showing|having|and)\s+(?:striking\s+|bright\s+|piercing\s+|vivid\s+|soft\s+|long\s+|short\s+|thick\s+|fluffy\s+|silky\s+|curly\s+|glossy\s+|vibrant\s+)*(?:(?:orange|black|white|brown|golden|ginger|grey|gray|cream|tan|yellow|amber|blue|green|hazel|dark|light|spotted|striped|calico|tortoiseshell|tabby)(?:\s+and\s+(?:orange|black|white|brown|golden|ginger|grey|gray|cream|tan))?\s+)+(?:fur|coat|eyes|ears|pelage|plumage)\b/gi,
+    "",
+  );
+  cleaned = cleaned.replace(
+    /\b(?:striking\s+|bright\s+|piercing\s+|vivid\s+|soft\s+)*(?:blue|green|amber|hazel|yellow|brown)\s+eyes\b/gi,
+    "expressive eyes",
+  );
+  cleaned = cleaned.replace(
+    /\b(?:fluffy|long[- ]haired|short[- ]haired|curly[- ]haired)\s+(?:fur|coat|body|chest)\b/gi,
+    "natural coat",
+  );
+  cleaned = cleaned.replace(
+    /\b(?:a|an|the)\s+(?:fluffy|white|black|brown|golden|orange|ginger|grey|gray|cream|spotted|striped)\s+(?:pet|animal)\b/gi,
+    replacementSubject,
   );
 
   // Replace remaining standalone species terms (English & Spanish) that might bias generation
@@ -180,11 +198,13 @@ export function sanitizeCharacterPromptToSpeciesNeutral(
     replacementSubject,
   );
 
-  // Clean up accidental duplicate "of a majestic portrait of"
-  cleaned = cleaned.replace(
-    /portrait\s+of\s+a\s+majestic\s+portrait\s+of/gi,
-    "portrait of",
-  );
+  // Clean up accidental duplicate "of a portrait of" and extra whitespace/punctuation
+  cleaned = cleaned
+    .replace(/portrait\s+of\s+a\s+portrait\s+of/gi, "portrait of")
+    .replace(/\s+,/g, ",")
+    .replace(/\s+\./g, ".")
+    .replace(/\s{2,}/g, " ")
+    .trim();
 
   return cleaned;
 }
@@ -469,7 +489,7 @@ function parseDetectedSubjectsFromFingerprint(
  * - scene_fusion / editorial_portrait (automatically adapts to 1 pet, multiple pets, or humans + pets!)
  * - pencil_graphite, watercolor, oil_classic, pop_art, name_drop (pure mediums)
  */
-function buildFusionPrompt(
+export function buildFusionPrompt(
   character: FamousCharacter,
   hasSecondPet: boolean,
   customPrompt?: string | null,
@@ -541,12 +561,16 @@ function buildFusionPrompt(
       totalCustomerPhotos > 1
         ? `IMAGES 1 through ${totalCustomerPhotos}`
         : "IMAGE 1";
-    const adaptiveConcept =
+    const rawAdaptiveConcept =
       styleBlueprint ||
       extractedWardrobeDescription ||
       character.prompt?.trim() ||
       (character.description || "").trim() ||
       character.name;
+    const adaptiveConcept = sanitizeCharacterPromptToSpeciesNeutral(
+      rawAdaptiveConcept,
+      hasSecondPet || (detectedCounts?.petsCount ?? 1) > 1,
+    );
 
     const detectedSubjects = detectedCounts
       ? {
@@ -564,8 +588,10 @@ function buildFusionPrompt(
 
     const refRoleBlock = hasVisualRef
       ? `STUDIO ART DIRECTION — UNIVERSAL ADAPTIVE ROLES (STRICT VISUAL REFERENCE MATCH):
-- ${customerImagesRange}: ALL CUSTOMER SUBJECTS. Render EVERY distinct pet and EVERY featured human actually present across the customer photo(s) with 100% recognizable facial likeness, species/breed anatomy, markings, hair, and expression. If multiple photos show different angles of the same subject, synthesize them for higher accuracy; if they show distinct subjects, compose all of them together harmoniously.
-- IMAGE ${refImageIndex}: PRIMARY DESIGN REFERENCE ("${character.name}"). FAITHFULLY RECREATE the EXACT scene, background setting, wardrobe/outfit, headwear, props, accessories, artistic medium, brushwork/texture, lighting mood, color palette, and compositional layout shown in Image ${refImageIndex}. Replace ONLY the sample animal(s)/person(s) from Image ${refImageIndex} with the EXACT customer subject(s) from ${customerImagesRange} — NEVER copy the sample animal's breed/face or sample human's face from Image ${refImageIndex}.\n\n`
+- ${customerImagesRange}: ALL CUSTOMER SUBJECTS. Render EVERY distinct pet and EVERY featured human actually present across the customer photo(s) with 100% recognizable facial likeness, species/breed anatomy, coat length, natural chest/neck/shoulder fur, markings, hair, and expression. If multiple photos show different angles of the same subject, synthesize them for higher accuracy; if they show distinct subjects, compose all of them together harmoniously.
+- IMAGE ${refImageIndex}: PRIMARY DESIGN REFERENCE ("${character.name}"). FAITHFULLY RECREATE the EXACT scene, background setting, artistic medium, brushwork/texture, lighting mood, color palette, and compositional layout shown in Image ${refImageIndex}.
+- CONDITIONAL WARDROBE RULE (CRITICAL): Include clothing, collars, headwear, jewelry, or props ONLY IF THEY ARE ACTUALLY PRESENT in Image ${refImageIndex}. If Image ${refImageIndex} depicts a natural bare-fur pet with NO clothes/collar, render 100% the customer pet's OWN natural neck, chest, shoulders, and fur texture/color from ${customerImagesRange} painted in the exact brushwork of Image ${refImageIndex} — STRICTLY NEVER invent costumes, collars, or medallions, and STRICTLY NEVER graft the sample animal's fur coat/color from Image ${refImageIndex} onto the customer's pet.
+- POSTER TEXT RULE: If Image ${refImageIndex} contains decorative headline typography (such as a sample pet name), replace it ONLY with the name/text explicitly requested by the user in the EXACT same font, color, and placement; if the user did NOT request any name or text, remove the sample name cleanly and leave pure background.\n\n`
       : "";
 
     const extraAdaptivePrompt = customPrompt?.trim()
@@ -611,30 +637,38 @@ function buildFusionPrompt(
         hasSecondPet,
       );
 
+  const safeStyleBlueprint = allowsHumans
+    ? styleBlueprint
+    : styleBlueprint
+      ? sanitizeCharacterPromptToSpeciesNeutral(styleBlueprint, hasSecondPet)
+      : styleBlueprint;
+
   const themeGuideText = isCustomRef
     ? extractedWardrobeDescription ||
       customPrompt?.trim() ||
-      `Copy 100% of the exact clothing, headwear, accessories, lighting mood, and exact background architecture/scenery shown in Image ${refImageIndex} (the user's custom reference image).`
-    : styleBlueprint ||
+      `Copy 100% of the exact visual style, lighting mood, exact background scenery, and ONLY any clothing/headwear/accessories actually shown in Image ${refImageIndex} (the user's custom reference image).`
+    : safeStyleBlueprint ||
       extractedWardrobeDescription ||
-      `Theme: ${character.name} (${character.characterTitle || character.universe}). Wardrobe and atmosphere: ${safeCatalogDescription}`;
+      `Theme: ${character.name} (${character.characterTitle || character.universe}). Scene and atmosphere: ${safeCatalogDescription}`;
 
   const multiImageAssignment = hasVisualRef
     ? allowsHumans
       ? `STUDIO ART DIRECTION — OWNER & PET REFERENCE ROLES:
-- ${hasSecondPet ? "IMAGE 1 (PERSON) & IMAGE 2 (PET)" : "IMAGE 1 (OWNER & PET TOGETHER)"}: THE EXACT CUSTOMER SUBJECTS. Faithfully preserve BOTH the exact human face(s), skin tone, hair, age, and natural expression AND the exact pet species, breed, face, eyes, ears, and fur markings.
-- IMAGE ${refImageIndex}: THE OUTFIT, LIGHTING, ARTISTIC MEDIUM & SCENE STYLE REFERENCE ONLY. Recreate the artistic atmosphere, attire styling, color palette, and background from Image ${refImageIndex}, replacing the sample people/pets with the exact customer subjects.\n\n`
+- ${hasSecondPet ? "IMAGE 1 (PERSON) & IMAGE 2 (PET)" : "IMAGE 1 (OWNER & PET TOGETHER)"}: THE EXACT CUSTOMER SUBJECTS. Faithfully preserve BOTH the exact human face(s), skin tone, hair, age, and natural expression AND the exact pet species, breed, face, eyes, ears, coat length, and fur markings.
+- IMAGE ${refImageIndex}: THE PRIMARY DESIGN REFERENCE (artistic medium, lighting, color palette, background scene, and composition). Include outfits/accessories ONLY if actually present in Image ${refImageIndex}; replace ONLY the sample people/pets with the exact customer subjects without cloning the sample animal's fur or inventing unshown accessories.\n\n`
       : isDuo
         ? `STUDIO ART DIRECTION — DUO REFERENCE ROLES (2 PETS):
-- ${hasSecondPet ? "IMAGE 1 (LEFT PET) & IMAGE 2 (RIGHT PET)" : "IMAGE 1 (BOTH PETS IN GROUP PHOTO)"}: THE TWO BELOVED PET SUBJECTS. Faithfully paint BOTH exact pets' individual species, breeds, facial structures, muzzle/snout shapes, fur colors, natural markings, eye colors, nose colors, ear shapes, and coat textures without blending or swapping traits between them.
-- IMAGE ${refImageIndex}: THE DUO COSTUME, HEADWEAR, LIGHTING & BACKGROUND STYLE REFERENCE ONLY. Recreate both outfits, fabric textures, embroidery, props, studio lighting, and background scenery from Image ${refImageIndex}, replacing BOTH sample animals (LEFT and RIGHT) with the customer's two pets.\n\n`
-        : `STUDIO ART DIRECTION — REFERENCE ROLES:
-- IMAGE 1${hasSecondPet ? " & IMAGE 2" : ""}: THE BELOVED PET SUBJECT. Faithfully paint this exact pet's species, breed, facial structure, muzzle/snout shape, fur colors, natural markings/spots/stripes, eye color, nose color, ear shape/posture, and coat texture across head, neck, chest, and visible paws.
-- IMAGE ${refImageIndex}: THE COSTUME, HEADWEAR, LIGHTING & BACKGROUND STYLE REFERENCE ONLY. Recreate the outfit design, fabric textures, embroidery, jewelry, headwear style, warm color palette, studio lighting, and background scenery inspired by Image ${refImageIndex}, tailored naturally onto the pet from Image 1. The animal depicted in the final painting must be solely the pet from Image 1 (do not depict the sample animal from Image ${refImageIndex}).\n\n`
+- ${hasSecondPet ? "IMAGE 1 (LEFT PET) & IMAGE 2 (RIGHT PET)" : "IMAGE 1 (BOTH PETS IN GROUP PHOTO)"}: THE TWO BELOVED PET SUBJECTS. Faithfully paint BOTH exact pets' individual species, breeds, facial structures, muzzle/snout shapes, fur colors, natural markings, eye colors, nose colors, ear shapes, and full coat textures (head, neck, chest, shoulders) without blending or swapping traits between them.
+- IMAGE ${refImageIndex}: THE PRIMARY DUO DESIGN REFERENCE (artistic medium, brushwork, lighting, color palette, background scenery, and composition). Recreate outfits, headwear, or props ONLY if visibly present in Image ${refImageIndex}; if Image ${refImageIndex} shows bare-fur pets without clothes, render ONLY each customer pet's own natural body/fur in the exact painterly style of Image ${refImageIndex} — NEVER invent collars/costumes or copy the sample animals' fur.\n\n`
+        : `STUDIO ART DIRECTION — REFERENCE ROLES (STRICT VISUAL FIDELITY):
+- IMAGE 1${hasSecondPet ? " & IMAGE 2" : ""}: THE BELOVED PET SUBJECT. Faithfully paint this exact pet's species, breed, facial structure, muzzle/snout shape, fur colors, coat length/texture, natural markings/spots/stripes, eye color, nose color, ear shape/posture, AND natural neck, chest, shoulders, and visible paws.
+- IMAGE ${refImageIndex}: THE PRIMARY DESIGN REFERENCE (artistic medium, brushwork/rendering technique, color palette, lighting, background scenery, and framing).
+  * CONDITIONAL WARDROBE RULE (CRITICAL): Include clothing, collars, headwear, jewelry, or props ONLY IF THEY ARE VISIBLY PRESENT in Image ${refImageIndex}. If Image ${refImageIndex} shows a natural bare-fur pet with NO clothes or collar, render 100% the customer pet's OWN natural neck, chest, shoulders, and coat from Image 1 painted in the EXACT brushwork/style of Image ${refImageIndex} — STRICTLY NEVER invent costumes, collars, or medallions, and STRICTLY NEVER copy or graft the sample animal's fur coat/color from Image ${refImageIndex} onto the customer's pet.
+  * POSTER TEXT RULE: If Image ${refImageIndex} contains decorative headline typography (such as a sample pet name), replace it ONLY with the name/text explicitly requested by the customer in the EXACT same font, color, and placement; if the customer did NOT request any name or text, remove the sample name cleanly and leave pure background.\n\n`
     : "";
 
-  const protagonistSection = `${multiImageAssignment}PRIMARY SUBJECT (FINE ART STUDIO PORTRAIT):
-Create an ultra-realistic 8K fine art studio portrait of ${petCountText}.${
+  const protagonistSection = `${multiImageAssignment}PRIMARY SUBJECT (GALLERY STUDIO PORTRAIT):
+Create a museum-grade 8K gallery portrait of ${petCountText}.${
     petIdentityFingerprint
       ? `\nSUBJECT IDENTITY LOCK (PRESERVE ACCURATELY): ${petIdentityFingerprint}`
       : ""
@@ -642,23 +676,23 @@ Create an ultra-realistic 8K fine art studio portrait of ${petCountText}.${
 
   const themeGuideSection = hasVisualRef
     ? `
-COSTUME, ACCESSORIES & BACKGROUND STYLE (INSPIRED BY IMAGE ${refImageIndex}):
-Style ${allowsHumans ? "the person(s) and pet(s)" : isDuo ? (hasSecondPet ? "BOTH pets (Image 1 on the LEFT and Image 2 on the RIGHT)" : "BOTH pets from Image 1") : "the pet from Image 1"} in the outfit, lighting mood, artistic texture, and background setting shown in Image ${refImageIndex} ("${character.name}"):
+DESIGN STYLE, SCENE & CONDITIONAL ACCESSORIES (STRICTLY MATCH IMAGE ${refImageIndex}):
+Place ${allowsHumans ? "the person(s) and pet(s)" : isDuo ? (hasSecondPet ? "BOTH pets (Image 1 on the LEFT and Image 2 on the RIGHT)" : "BOTH pets from Image 1") : "the pet from Image 1"} into the EXACT artistic medium, brushwork/texture, lighting mood, color palette, and background setting shown in Image ${refImageIndex} ("${character.name}"):
 ${themeGuideText}
-CONSISTENCY NOTE: Match Image ${refImageIndex}'s palette, garments, props, and background scenery faithfully while keeping the customer's exact natural faces, markings, and proportions 100% faithful to the uploaded photo(s).`
+CONSISTENCY NOTE: Match Image ${refImageIndex}'s artistic technique, background scenery, and ONLY any garments/props actually visible in Image ${refImageIndex}. Do NOT invent unshown collars, jewelry, or costumes, and do NOT graft the sample animal's fur/body onto the customer's pet — keep the customer subject's entire head, neck, chest, coat, and proportions 100% faithful to the uploaded photo(s).`
     : `
-THEMATIC WARDROBE & SCENE GUIDE (USE "${character.name}" AS COSTUME & ENVIRONMENT GUIDE):
-Adapt the following thematic attire, accessories, lighting mood, and background setting onto the subject(s):
+THEMATIC WARDROBE & SCENE GUIDE (USE "${character.name}" AS DESIGN & ENVIRONMENT GUIDE):
+Adapt the following thematic setting, lighting mood, and any explicitly described attire/accessories onto the subject(s):
 ${themeGuideText}`;
 
   const identityRules = `
 MANDATORY IDENTITY, CONSISTENCY & FULL-BLEED PORTRAIT RULES:
-1. 100% FACIAL & MARKINGS FIDELITY: The generated portrait MUST unmistakably depict the EXACT subject(s) from the uploaded photo(s). Lock exact species/breed, facial proportions, eye iris color, fur shades, markings${allowsHumans ? ", and exact human facial features, hair, and skin tone" : ""}.
-2. FULL-BLEED EDGE-TO-EDGE ARTWORK ONLY (CRITICAL): Render a flat, full-bleed 2D portrait filling 100% of the image rectangle edge-to-edge. NEVER draw a picture frame, 3D canvas edge, wooden stretcher, white border, margin, mat, wall, or product mockup around the portrait.
-3. COMPLETE UNCROPPED HEAD, EARS & 20% HEADROOM: NEVER crop or cut off the top of the head, forehead, ears, crown/hat, or chin! Maintain balanced medium-wide framing with 20% open background headroom above the highest point and 15% breathing room on both sides.
-4. UNOBSTRUCTED FACES: Any headwear or props must sit naturally without hiding recognizable facial features or eyes.
-5. NATURAL ANATOMICAL PROPORTIONS & SEAMLESS FIT: Realistic head-to-shoulder proportions with soft natural contact shadows (NEVER a pasted cutout head). ${speciesAnatomyRule} Never look cartoon, plastic, or 3D-rendered.
-6. PHOTOGRAPHY SPECS: Medium-wide half-body fine-art portrait (35mm full-frame, 50mm lens), museum-grade lighting matching Image ${refImageIndex}, crisp eye catchlights. Strictly NO watermarks, NO text, NO borders, NO frames.`;
+1. 100% FACIAL, BODY & MARKINGS FIDELITY: The generated portrait MUST unmistakably depict the EXACT subject(s) from the uploaded photo(s) — head, eyes, ears, muzzle, neck, chest, and coat texture/length${allowsHumans ? ", plus exact human facial features, hair, and skin tone" : ""}. NEVER graft the sample animal's fur coat from Image ${refImageIndex} onto the customer's pet.
+2. ZERO HALLUCINATED CLOTHING OR COLLARS: NEVER invent collars, medallions, jewelry, capes, hats, or outfits that are NOT visibly present in Image ${refImageIndex} (unless explicitly requested by the customer).
+3. FULL-BLEED EDGE-TO-EDGE ARTWORK ONLY (CRITICAL): Render a flat, full-bleed 2D portrait filling 100% of the image rectangle edge-to-edge. NEVER draw a picture frame, 3D canvas edge, wooden stretcher, white border, margin, mat, wall, or product mockup around the portrait.
+4. COMPLETE UNCROPPED HEAD, EARS & GENEROUS HEADROOM: NEVER crop or cut off the top of the head, forehead, ears, headwear, or chin! Maintain balanced framing matching Image ${refImageIndex} with comfortable headroom above the highest point.
+5. NATURAL ANATOMICAL PROPORTIONS & SEAMLESS INTEGRATION: Realistic head-to-shoulder proportions with soft natural integration (NEVER a pasted cutout head). ${speciesAnatomyRule}
+6. ARTISTIC FINISH: Mirror Image ${refImageIndex}'s EXACT artistic medium, lighting, and color vibrancy, with crisp eye catchlights. Strictly NO watermarks, NO borders, NO frames (and NO text unless replacing poster typography with a customer-requested name).`;
 
   const extraUserPrompt = customPrompt?.trim()
     ? `\n\nUSER EXPLICIT EDIT / CUSTOMIZATION REQUEST (HIGH PRIORITY — MUST BE CLEARLY VISIBLE):\n"${customPrompt.trim()}"\nVisibly apply this exact customer request in the portrait (adjusting accessories, props, colors, expression, or background as requested) while preserving 100% of the subject(s)' exact facial likeness and full-bleed framing.`

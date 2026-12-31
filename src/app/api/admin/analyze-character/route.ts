@@ -322,7 +322,7 @@ Examina la imagen de referencia con precisión visual total:
    - "editorial_portrait": retrato editorial / moda / dueño+mascota / cinematográfico
    - "scene_fusion": mascota(s) con vestuario, disfraz o escenario icónico (realeza, cine, profesiones, culturas, navidad, deportes)
 3. NEUTRALIDAD DE ESPECIE: En diseños solo de mascotas ("single_pet", "duo_pets", "multi_pets"), NUNCA escribas especies específicas ("cat", "dog", "gato", "perro", "felino", "canino") en "description", "prompt" ni "styleBlueprint" porque cualquier mascota podrá usar este estilo.
-4. "styleBlueprint": En inglés (50-85 palabras), describe EXCLUSIVAMENTE el vestuario, accesorios, técnica de pincelada/iluminación, paleta cromática y fondo exactos (sin bordes ni marcos) para que el motor de imagen reproduzca este estilo al instante sin re-analizarlo.
+4. "styleBlueprint": En inglés (50-85 palabras), describe EXCLUSIVAMENTE la técnica artística/pincelada, iluminación, paleta cromática, fondo y ÚNICAMENTE el vestuario/accesorios que SÍ aparezcan en la imagen (si la mascota está al natural sin ropa, indica "natural bare-fur portrait with no clothing or collar"). PROHIBIDO mencionar raza, especie, color de ojos, color de pelaje ni largo de pelo ("fluffy", "white fur", "orange fur") del animal de muestra.
 
 Devuelve EXCLUSIVAMENTE un objeto JSON válido con estas claves:
 {
@@ -338,8 +338,8 @@ Devuelve EXCLUSIVAMENTE un objeto JSON válido con estas claves:
   "supportsPetName": true,
   "priceTier": "standard | duo | owner_pet",
   "slotLabels": { "left": "Etiqueta lado izquierdo (ej. Izquierda / Persona)", "right": "Etiqueta lado derecho (ej. Derecha / Mascota)" },
-  "styleBlueprint": "Concise English wardrobe, lighting, art medium, color palette and background blueprint (no animal species unless owner_pet/couple_pet).",
-  "prompt": "Master synthesis prompt in English (no specific pet species).",
+  "styleBlueprint": "Concise English lighting, art medium, color palette, background, and ONLY actual clothing/props visible (NEVER describe the sample pet's breed, fur color, eye color, or coat length).",
+  "prompt": "Master synthesis prompt in English using 'the pet' (NEVER describe the sample pet's breed, fur color, eye color, or coat length).",
   "negativePrompt": "Negative constraints in English (if owner_pet/couple_pet do NOT ban human faces)."
 }
 Devuelve SOLO el JSON sin explicaciones adicionales.`;
