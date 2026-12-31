@@ -13,16 +13,19 @@ import type { FamousCharacter } from "@/data/characters";
 
 export interface AdminRegenerateDesignImageModalProps {
   character: FamousCharacter;
+  persistOnApply?: boolean;
   onClose: () => void;
   onApplied: (payload: {
     slug: string;
     imageUrl: string;
     lifestylePreviewUrl?: string;
+    persisted: boolean;
   }) => void;
 }
 
 export function AdminRegenerateDesignImageModal({
   character,
+  persistOnApply = true,
   onClose,
   onApplied,
 }: AdminRegenerateDesignImageModalProps) {
@@ -111,6 +114,15 @@ export function AdminRegenerateDesignImageModal({
 
   const handleApply = async () => {
     if (!previewDataUrl || isApplying) return;
+    if (!persistOnApply) {
+      onApplied({
+        slug: character.id,
+        imageUrl: previewDataUrl,
+        persisted: false,
+      });
+      onClose();
+      return;
+    }
     setIsApplying(true);
     setErrorMsg(null);
     try {
@@ -136,6 +148,7 @@ export function AdminRegenerateDesignImageModal({
           typeof data.lifestylePreviewUrl === "string"
             ? data.lifestylePreviewUrl
             : undefined,
+        persisted: true,
       });
       onClose();
     } catch (err: any) {

@@ -202,6 +202,11 @@ export async function loadProductsCatalogData(): Promise<LoadedProductsCatalogDa
     });
   }
 
+  // Ordenar colecciones de mayor a menor cantidad de diseños disponibles
+  themeFacets.sort(
+    (a, b) => b.count - a.count || a.label.localeCompare(b.label, "es"),
+  );
+
   const hasAnyDiscount = combinedAll.some(
     (i) => i.originalFromPricePen && i.originalFromPricePen > i.fromPricePen,
   );

@@ -265,15 +265,23 @@ export default function StyleSelectionSection({
       }
     }
 
+    const todosTab = withCounts.find((t) => t.label === "Todos");
+    const restTabs = withCounts
+      .filter((t) => t.label !== "Todos")
+      .sort(
+        (a, b) =>
+          b.count - a.count || a.label.localeCompare(b.label, "es"),
+      );
+
     if (ENABLE_HOLIDAY_THEME) {
-      const holidayIdx = withCounts.findIndex((t) => t.isHoliday);
-      if (holidayIdx > 1) {
-        const [holidayTab] = withCounts.splice(holidayIdx, 1);
-        withCounts.splice(1, 0, holidayTab);
+      const holidayIdx = restTabs.findIndex((t) => t.isHoliday);
+      if (holidayIdx > 0) {
+        const [holidayTab] = restTabs.splice(holidayIdx, 1);
+        restTabs.unshift(holidayTab);
       }
     }
 
-    return withCounts;
+    return todosTab ? [todosTab, ...restTabs] : restTabs;
   }, [
     showCategoryFilters,
     filterCategory,

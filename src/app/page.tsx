@@ -7,7 +7,6 @@ import {
   HomeCuratedPortraitRow,
   type HomeCollectionTile,
 } from "@/components/HomeEditorialShelves";
-import StyleSelectionSection from "@/components/StyleSelectionSection";
 import HomeFinalCtaSection from "@/components/HomeFinalCtaSection";
 import HomePaymentMethodsSection from "@/components/HomePaymentMethodsSection";
 import Footer from "@/components/Footer";
@@ -24,10 +23,7 @@ import {
   type ProductRecord,
 } from "@/lib/db-service";
 import { applyPricingDiscountToSizes } from "@/lib/pricing-discounts";
-import {
-  inferCharacterCategory,
-  resolveCatalogCategories,
-} from "@/lib/character-categories";
+import { inferCharacterCategory } from "@/lib/character-categories";
 import { buildCombinedHomeCatalogItems } from "@/lib/home-catalog-mix";
 import { getCharacterPrimaryVariantUrl } from "@/lib/character-variants";
 import { DEFAULT_DUO_CHARACTERS } from "@/lib/duo-wall-art";
@@ -336,11 +332,6 @@ export default async function Home() {
     rawDuoCharacters.length > 0 ? rawDuoCharacters : DEFAULT_DUO_CHARACTERS
   ).map(toLeanHomeCharacter);
 
-  const catalogCategories = resolveCatalogCategories(
-    wallArtProduct?.customization_config?.categories,
-    rawCharacters,
-  );
-
   const activePromos = extractHomeActivePromos(products);
   const wallArtPromo =
     activePromos.find((p) => p.slug === "cuadros-personalizados") || null;
@@ -479,13 +470,27 @@ export default async function Home() {
   ].slice(0, 10);
 
   const COLLECTION_SUBTITLE_MAP: Record<string, string> = {
-    realeza: "Reyes, reinas y retratos nobles de galería",
+    lindo: "Ternura, gestos dulces y calidez diaria",
+    divertido: "Escenas originales, humor y pura alegría",
+    "bellas artes": "Pincelada clásica y estética de museo",
+    moda: "Lujo sutil, editorial y poses con actitud",
+    naturaleza: "Playas, montañas, flores y aire libre",
     culturas: "Identidad peruana, andina e histórica",
-    personajes: "Íconos épicos, cine, fantasía y héroes",
-    profesiones: "Policías, chefs, médicos y oficios icónicos",
-    navidad: "Edición festiva lista para regalar",
+    realeza: "Reyes, reinas y retratos nobles de galería",
+    navidad: "Regalos festivos, magia y espíritu navideño",
+    "cine y series": "Íconos épicos de pantalla y culto",
+    baño: "Spa, burbujas y momentos de relax",
+    profesiones: "Chefs, oficiales, astronautas y oficios",
     deportes: "Hinchas, camisetas y pasión deportiva",
-    tendencias: "Los estilos más virales de la temporada",
+    acogedor: "Mantas, café y rincones llenos de calma",
+    barra: "Brindis elegantes, cócteles y sobremesa",
+    personajes: "Aventuras, héroes y figuras memorables",
+    urbano: "Estilo callejero, ciudad y cultura pop",
+    fantasía: "Magia, cuentos y mundos imaginarios",
+    clásico: "Retratos atemporales y sobriedad fina",
+    "fine art": "Grafito, carboncillo y arte minimalista",
+    tradición: "Raíces andinas y herencia cultural",
+    tendencias: "Los estilos más pedidos de la temporada",
   };
 
   const categoryStatsMap = new Map<
@@ -516,35 +521,32 @@ export default async function Home() {
     }
   }
 
-  // Fuente única de verdad: tabla `portrait_collections` en BD (ordenada por `position`)
+  // Fuente única de verdad: tabla `portrait_collections` en BD,
+  // ordenadas de mayor a menor cantidad de diseños (desempatando por `position`).
   const dbHomeCollections: HomeCollectionTile[] = dbCatalogCategories
     .filter((col) => col.is_active !== false && col.show_on_home !== false)
-    .sort((a, b) => a.position - b.position)
-    .map((col): HomeCollectionTile | null => {
+    .map((col) => {
       const stats = categoryStatsMap.get(col.name.toLowerCase());
       const imageSrc =
         col.cover_image_url?.trim() || stats?.imageSrc || "";
       const count = stats?.count || 0;
-      if (!imageSrc || (count === 0 && !col.cover_image_url?.trim())) {
-        return null;
-      }
-      return {
-        id: `col-${col.id}`,
-        title: col.name,
-        subtitle:
-          col.description?.trim() ||
-          COLLECTION_SUBTITLE_MAP[col.name.toLowerCase()] ||
-          (count > 0
-            ? `Explora ${count} diseños listos para personalizar`
-            : "Colección curada de retratos personalizados"),
-        tag: count > 0 ? `${count} estilos` : "Colección",
-        href: `/productos/coleccion/${encodeURIComponent(col.name.toLowerCase())}`,
-        imageSrc,
-        imageAlt: `Colección ${col.name} de cuadros personalizados Apolena`,
-        imagePosition: "object-top",
-      };
+      return { col, imageSrc, count };
     })
-    .filter((tile): tile is HomeCollectionTile => tile !== null);
+    .filter((entry) => Boolean(entry.imageSrc) && entry.count > 0)
+    .sort((a, b) => b.count - a.count || a.col.position - b.col.position)
+    .map(({ col, imageSrc, count }): HomeCollectionTile => ({
+      id: `col-${col.id}`,
+      title: col.name,
+      subtitle:
+        col.description?.trim() ||
+        COLLECTION_SUBTITLE_MAP[col.name.toLowerCase()] ||
+        `Explora ${count} diseños listos para personalizar`,
+      tag: `${count} estilos`,
+      href: `/productos/coleccion/${encodeURIComponent(col.name.toLowerCase())}`,
+      imageSrc,
+      imageAlt: `Colección ${col.name} de cuadros personalizados Apolena`,
+      imagePosition: "object-top",
+    }));
 
   const homeCollectionTiles: HomeCollectionTile[] =
     dbHomeCollections.length > 0
@@ -615,25 +617,7 @@ export default async function Home() {
         fallbackDiscountText={heroDiscountText}
       />
 
-      {/* 3. Explora por estilo y formato */}
-      <StyleSelectionSection
-        initialCharacters={leanHomeCharacters}
-        initialDuoCharacters={leanDuoCharacters}
-        initialCategories={catalogCategories}
-        titlePrefix="Explora por"
-        titleHighlight="estilo y formato"
-        fromPricePen={wallArtEffectiveFromPrice}
-        originalFromPricePen={wallArtOriginalFromPrice}
-        duoFromPricePen={duoEffectiveFromPrice}
-        duoOriginalFromPricePen={duoOriginalFromPrice}
-        pencilFromPricePen={pencilEffectiveFromPrice}
-        pencilOriginalFromPricePen={pencilOriginalFromPrice}
-        fotolienzoFromPricePen={fotolienzoEffectiveFromPrice}
-        fotolienzoOriginalFromPricePen={fotolienzoOriginalFromPrice}
-        fallbackDiscountText={heroDiscountText}
-      />
-
-      {/* 4. Colecciones */}
+      {/* 3. Nuestras colecciones */}
       <HomeCollectionsGrid tiles={homeCollectionTiles} />
 
       {/* 5. Elegir por categoría (alimentada desde portrait_categories en BD, 6 principales) */}

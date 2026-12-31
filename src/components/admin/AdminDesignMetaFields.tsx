@@ -67,28 +67,40 @@ export function AdminDesignMetaFields({
       : AUDIENCE_CATEGORY_CHIPS.map((c) => ({ id: c.id, label: c.label }));
 
   const meta = resolveTemplateMeta(value);
+  // Respetar explícitamente `value.audienceTags` (incluyendo `[]` en Nuevo Diseño o al limpiar)
+  // para que las subcategorías solo aparezcan cuando el admin selecciona la categoría padre.
+  const selectedTags: AudienceCategoryId[] = Array.isArray(value.audienceTags)
+    ? value.audienceTags
+    : meta.audienceTags;
 
-  const subcategoryGroups = parentChips
+  const visibleSubcategoryGroups = parentChips
     .map((parent) => ({
       parent,
       subs: resolvedCategories.filter((c) => c.parent_id === parent.id),
     }))
-    .filter((group) => group.subs.length > 0);
+    .filter(
+      (group) =>
+        group.subs.length > 0 &&
+        (selectedTags.includes(group.parent.id) ||
+          group.subs.some((s) =>
+            selectedTags.includes(s.id as AudienceCategoryId),
+          )),
+    );
 
   const toggleSubcategoryTag = (
     subId: AudienceCategoryId,
     parentId: AudienceCategoryId,
   ) => {
-    const exists = meta.audienceTags.includes(subId);
+    const exists = selectedTags.includes(subId);
     let nextTags: AudienceCategoryId[];
     if (exists) {
-      nextTags = meta.audienceTags.filter((t) => t !== subId);
+      nextTags = selectedTags.filter((t) => t !== subId);
     } else {
-      nextTags = Array.from(new Set([...meta.audienceTags, parentId, subId]));
+      nextTags = Array.from(new Set([...selectedTags, parentId, subId]));
     }
     onChange({
       ...value,
-      audienceTags: nextTags.length > 0 ? nextTags : [parentId],
+      audienceTags: nextTags,
     });
   };
 
@@ -103,35 +115,48 @@ export function AdminDesignMetaFields({
   };
 
   const toggleAudienceTag = (tag: AudienceCategoryId) => {
-    const exists = meta.audienceTags.includes(tag);
+    const exists = selectedTags.includes(tag);
     if (exists) {
-      const childIds = new Set(
+      const childIds = new Set<string>(
         resolvedCategories
           .filter((c) => c.parent_id === tag)
           .map((c) => c.id),
       );
-      const nextTags = meta.audienceTags.filter(
+      if (tag === "multi_pets") childIds.add("duo_pets");
+      if (tag === "man_pet" || tag === "woman_pet") childIds.add("owner_pet");
+      const nextTags = selectedTags.filter(
         (t) => t !== tag && !childIds.has(t),
       );
       onChange({
         ...value,
-        audienceTags: nextTags.length > 0 ? nextTags : [tag],
+        audienceTags: nextTags,
       });
       return;
     }
     onChange({
       ...value,
-      audienceTags: [...meta.audienceTags, tag],
+      audienceTags: Array.from(new Set([...selectedTags, tag])),
     });
   };
 
   const selectAllAudiences = () => {
     const allParentIds = parentChips.map((c) => c.id);
+    const baseParents =
+      allParentIds.length > 0 ? allParentIds : [...ALL_SIX_AUDIENCES];
+    const preservedSubs = selectedTags.filter((t) =>
+      resolvedCategories.some((c) => Boolean(c.parent_id) && c.id === t),
+    );
     onChange({
       ...value,
       subjectMode: "adaptive",
-      audienceTags:
-        allParentIds.length > 0 ? allParentIds : [...ALL_SIX_AUDIENCES],
+      audienceTags: Array.from(new Set([...baseParents, ...preservedSubs])),
+    });
+  };
+
+  const clearAllAudiences = () => {
+    onChange({
+      ...value,
+      audienceTags: [],
     });
   };
 
@@ -141,11 +166,10 @@ export function AdminDesignMetaFields({
         <div>
           <p className="font-semibold text-stone-900 text-sm flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-primary" />
-            <span>4. Técnica IA y Audiencia</span>
+            <span>4. Estilo y Categorías</span>
           </p>
           <p className="text-[11px] text-stone-500">
-            La IA siempre se adapta automáticamente a cualquier foto que suba el
-            cliente (1 mascota, varias mascotas o personas + mascotas).
+            La IA adapta el diseño a las fotos del cliente.
           </p>
         </div>
         <button
@@ -155,14 +179,14 @@ export function AdminDesignMetaFields({
           className="px-3.5 py-1.5 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-45 text-[#F5C451] font-bold text-[11px] inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed shadow-xs"
         >
           <FlaskConical className="w-3.5 h-3.5" />
-          <span>Probar diseño (Test IA)</span>
+          <span>Probar diseño</span>
         </button>
       </div>
 
       {/* Técnica artística del motor */}
       <div className="space-y-1">
         <label className="font-semibold text-stone-800 block text-xs">
-          Técnica artística del motor
+          Técnica artística
         </label>
         <select
           value={meta.artMode}
@@ -186,19 +210,30 @@ export function AdminDesignMetaFields({
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="font-semibold text-[#111816] block text-xs">
-            Categorías (Dónde mostrar este diseño en Home, Menú y Tienda)
+            Categorías
           </label>
-          <button
-            type="button"
-            onClick={selectAllAudiences}
-            className="text-[10px] font-bold text-primary hover:underline cursor-pointer"
-          >
-            Marcar todas
-          </button>
+          <div className="flex items-center gap-3">
+            {selectedTags.length > 0 && (
+              <button
+                type="button"
+                onClick={clearAllAudiences}
+                className="text-[10px] font-semibold text-stone-500 hover:text-stone-900 hover:underline cursor-pointer"
+              >
+                Limpiar
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={selectAllAudiences}
+              className="text-[10px] font-bold text-primary hover:underline cursor-pointer"
+            >
+              Marcar todas
+            </button>
+          </div>
         </div>
         <div className="flex flex-wrap gap-1.5">
           {parentChips.map((chip) => {
-            const active = meta.audienceTags.includes(chip.id);
+            const active = selectedTags.includes(chip.id);
             return (
               <button
                 key={chip.id}
@@ -216,14 +251,19 @@ export function AdminDesignMetaFields({
           })}
         </div>
 
-        {subcategoryGroups.length > 0 && (
-          <div className="pt-2.5 space-y-2 rounded-2xl bg-[#F6F8F7] border border-[#E6ECE9] p-3">
+        {selectedTags.length === 0 && (
+          <p className="text-[11px] text-amber-700 font-medium pt-0.5">
+            Elige al menos una categoría.
+          </p>
+        )}
+
+        {visibleSubcategoryGroups.length > 0 && (
+          <div className="pt-2.5 space-y-2 rounded-2xl bg-[#F6F8F7] border border-[#E6ECE9] p-3 animate-in fade-in duration-150">
             <label className="font-semibold text-[#111816] block text-[11px]">
-              Subcategorías (al seleccionar una, se marca automáticamente su
-              categoría padre)
+              Subcategorías
             </label>
             <div className="space-y-2">
-              {subcategoryGroups.map(({ parent, subs }) => (
+              {visibleSubcategoryGroups.map(({ parent, subs }) => (
                 <div
                   key={parent.id}
                   className="flex flex-wrap items-center gap-1.5"
@@ -232,7 +272,7 @@ export function AdminDesignMetaFields({
                     {parent.label}:
                   </span>
                   {subs.map((sub) => {
-                    const active = meta.audienceTags.includes(
+                    const active = selectedTags.includes(
                       sub.id as AudienceCategoryId,
                     );
                     return (

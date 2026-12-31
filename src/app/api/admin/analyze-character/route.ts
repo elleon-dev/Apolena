@@ -329,11 +329,11 @@ Devuelve EXCLUSIVAMENTE un objeto JSON válido con estas claves:
   "name": "Nombre comercial conciso en español (ej. 'Sapa Inca Imperial', 'Noir Companions', 'Acuarela Botánica')",
   "characterTitle": "Subtítulo breve en español",
   "universe": "Colección o universo editorial en español",
-  "category": "Una colección limpia entre: Fine Art | Tradición | Culturas | Personajes | Cine y Series | Realeza | Profesiones | Deportes | Divertidos | Moda y Editorial | Fantasía | Navidad | Tendencias",
+  "category": "Una colección exacta entre: Navidad | Culturas | Personajes | Realeza | Profesiones | Tradición | Deportes | Cine y Series | Fantasía | Baño | Naturaleza | Clásico | Moda | Urbano | Barra | Bellas artes | Lindo | Divertido | Acogedor | Fine Art",
   "description": "1 o 2 oraciones atractivas en español describiendo vestuario/estilo/atmósfera.",
   "subjectMode": "adaptive | single_pet | duo_pets | multi_pets | owner_pet | couple_pet",
   "artMode": "scene_fusion | editorial_portrait | pencil_graphite | watercolor | oil_classic | pop_art | name_drop",
-  "audienceTags": ["dogs", "cats", "multi_pets", "man_pet", "woman_pet", "couple_pet"],
+  "audienceTags": ["Solo las categorías y subcategorías que correspondan VISUALMENTE a la imagen: si es 1 perro -> ['dogs']; si es 1 gato -> ['cats']; si son 2+ perros -> ['multi_pets','multi_dogs']; si son 2+ gatos -> ['multi_pets','multi_cats']; si son perro+gato -> ['multi_pets','multi_mixed']; si es hombre+perro -> ['man_pet','man_dog']; hombre+gato -> ['man_pet','man_cat']; hombre+varias mascotas -> ['man_pet','man_multi']; mujer+perro -> ['woman_pet','woman_dog']; mujer+gato -> ['woman_pet','woman_cat']; mujer+varias mascotas -> ['woman_pet','woman_multi']; pareja+perro -> ['couple_pet','couple_dog']; pareja+gato -> ['couple_pet','couple_cat']; pareja+varias mascotas -> ['couple_pet','couple_multi']; otra mascota -> ['other_pets']"],
   "supportsDedication": false,
   "supportsPetName": true,
   "priceTier": "standard | duo | owner_pet",
@@ -344,8 +344,83 @@ Devuelve EXCLUSIVAMENTE un objeto JSON válido con estas claves:
 }
 Devuelve SOLO el JSON sin explicaciones adicionales.`;
 
-    // 1. Intentar con modelos de Google Gemini (ultrarrápido con thinkingBudget=0)
-    if (geminiKey && geminiKey.length > 5 && base64Data) {
+    const hasOpenAI = Boolean(
+      openAiKey &&
+        openAiKey.length > 5 &&
+        !openAiKey.includes("your_") &&
+        (openaiCred ? openaiCred.isEnabled : true),
+    );
+    const hasGemini = Boolean(
+      geminiKey &&
+        geminiKey.length > 5 &&
+        !geminiKey.includes("your_") &&
+        (geminiCred ? geminiCred.isEnabled : true),
+    );
+
+    // 1. Primario: OpenAI gpt-4o-mini Vision (con timeout de 15 s)
+    if (hasOpenAI && base64Data) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15000);
+      try {
+        const oRes = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${openAiKey}`,
+          },
+          signal: controller.signal,
+          body: JSON.stringify({
+            model: "gpt-4o-mini",
+            response_format: { type: "json_object" },
+            messages: [
+              {
+                role: "system",
+                content: systemInstruction,
+              },
+              {
+                role: "user",
+                content: [
+                  {
+                    type: "text",
+                    text: "Analiza esta imagen y responde con el JSON requerido.",
+                  },
+                  {
+                    type: "image_url",
+                    image_url: {
+                      url: `data:${mimeType};base64,${base64Data}`,
+                      detail: "low",
+                    },
+                  },
+                ],
+              },
+            ],
+            max_tokens: 950,
+          }),
+        });
+        clearTimeout(timer);
+
+        if (oRes.ok) {
+          const oJson = await oRes.json();
+          const content = oJson.choices?.[0]?.message?.content;
+          if (content) {
+            const parsedData: CharacterAnalysisResult = JSON.parse(content);
+            if (parsedData.name) {
+              return NextResponse.json({
+                success: true,
+                data: normalizeAnalyzedResult(parsedData),
+                source: "openai-mini-vision",
+              });
+            }
+          }
+        }
+      } catch (oErr) {
+        clearTimeout(timer);
+        console.warn("Error probando OpenAI analyze-character:", oErr);
+      }
+    }
+
+    // 2. Respaldo automático con Google Gemini Flash
+    if (hasGemini && base64Data) {
       const geminiCandidateModels = [
         "gemini-flash-lite-latest",
         "gemini-flash-latest",
@@ -412,62 +487,6 @@ Devuelve SOLO el JSON sin explicaciones adicionales.`;
         } catch (mErr) {
           console.warn(`Error probando modelo ${modelId}:`, mErr);
         }
-      }
-    }
-
-    // 2. Respaldo automático con OpenAI gpt-4o-mini Vision
-    if (openAiKey && openAiKey.length > 5 && base64Data) {
-      try {
-        const oRes = await fetch("https://api.openai.com/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${openAiKey}`,
-          },
-          body: JSON.stringify({
-            model: "gpt-4o-mini",
-            response_format: { type: "json_object" },
-            messages: [
-              {
-                role: "system",
-                content: systemInstruction,
-              },
-              {
-                role: "user",
-                content: [
-                  {
-                    type: "text",
-                    text: "Analiza esta imagen y responde con el JSON requerido.",
-                  },
-                  {
-                    type: "image_url",
-                    image_url: {
-                      url: `data:${mimeType};base64,${base64Data}`,
-                    },
-                  },
-                ],
-              },
-            ],
-            max_tokens: 950,
-          }),
-        });
-
-        if (oRes.ok) {
-          const oJson = await oRes.json();
-          const content = oJson.choices?.[0]?.message?.content;
-          if (content) {
-            const parsedData: CharacterAnalysisResult = JSON.parse(content);
-            if (parsedData.name) {
-              return NextResponse.json({
-                success: true,
-                data: normalizeAnalyzedResult(parsedData),
-                source: "openai-mini-vision",
-              });
-            }
-          }
-        }
-      } catch (oErr) {
-        console.warn("Error probando OpenAI fallback:", oErr);
       }
     }
 

@@ -302,15 +302,14 @@ export async function POST(req: Request) {
     const action = body.action === "apply" ? "apply" : "generate";
     const slug = typeof body.slug === "string" ? body.slug.trim() : "";
 
-    if (!slug) {
-      return NextResponse.json(
-        { error: "Falta el identificador (slug) del diseño." },
-        { status: 400 },
-      );
-    }
-
     // ─── ACTION 1: APLICAR IMAGEN REGENERADA EN STORAGE + BD ─────────────────
     if (action === "apply") {
+      if (!slug) {
+        return NextResponse.json(
+          { error: "Falta el identificador (slug) del diseño." },
+          { status: 400 },
+        );
+      }
       const previewDataUrl =
         typeof body.previewDataUrl === "string"
           ? body.previewDataUrl.trim()
@@ -430,19 +429,20 @@ export async function POST(req: Request) {
 
     // ─── ACTION 2: GENERAR NUEVA VARIANTE SUTIL (SIN GUARDAR AÚN EN BD) ──────
     const startTime = Date.now();
-    const existingRow = isDatabaseConfigured()
-      ? await prisma.characterTemplate
-          .findUnique({
-            where: { slug },
-            select: {
-              name: true,
-              category: true,
-              description: true,
-              character_image_url: true,
-            },
-          })
-          .catch(() => null)
-      : null;
+    const existingRow =
+      slug && isDatabaseConfigured()
+        ? await prisma.characterTemplate
+            .findUnique({
+              where: { slug },
+              select: {
+                name: true,
+                category: true,
+                description: true,
+                character_image_url: true,
+              },
+            })
+            .catch(() => null)
+        : null;
 
     const sourceImageUrl =
       (typeof body.sourceImageUrl === "string" && body.sourceImageUrl.trim()) ||

@@ -510,7 +510,7 @@ export function HomeCollectionsGrid({
 }: {
   tiles: HomeCollectionTile[];
 }) {
-  const visibleTiles = tiles.slice(0, 10);
+  const visibleTiles = tiles.slice(0, 12);
   const itemCount = visibleTiles.length;
   const {
     trackRef,
@@ -609,7 +609,7 @@ export function HomeCollectionsGrid({
     <section
       id="colecciones"
       aria-label="Colecciones de cuadros personalizados"
-      className="cv-auto py-10 sm:py-16 bg-[#F6F8F7] border-y border-[#E6ECE9] text-[#111816] scroll-mt-20 overflow-hidden"
+      className="cv-auto py-12 sm:py-18 bg-white text-[#111816] scroll-mt-20 overflow-hidden"
       onMouseEnter={() => {
         isPausedRef.current = true;
       }}
@@ -618,10 +618,13 @@ export function HomeCollectionsGrid({
       }}
     >
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center mb-6 sm:mb-9">
+        <div className="text-center mb-7 sm:mb-10 space-y-1.5">
           <h2 className="font-serif text-[28px] sm:text-4xl font-bold text-[#111816] tracking-tight leading-tight">
             Nuestras <span className="text-primary">colecciones</span>
           </h2>
+          <p className="text-xs sm:text-sm text-stone-500 max-w-md mx-auto">
+            Estilos curados de galería para cada personalidad e historia.
+          </p>
         </div>
 
         <div className="relative">
@@ -663,32 +666,55 @@ export function HomeCollectionsGrid({
                     ref={(el) => {
                       cardRefs.current[flatIdx] = el;
                     }}
-                    className="flex-none snap-center sm:snap-start w-[70vw] max-w-[268px] sm:w-[320px] sm:max-w-none lg:w-[385px] xl:w-[420px]"
+                    className="flex-none snap-center sm:snap-start w-[75vw] max-w-[292px] sm:w-[320px] sm:max-w-none lg:w-[368px] xl:w-[396px]"
                   >
                     <Link
                       href={tile.href}
-                      className="group relative block aspect-[4/5] sm:aspect-[16/11] rounded-2xl overflow-hidden bg-[#111816] shadow-[0_8px_24px_-10px_rgba(17,24,22,0.18)] hover:shadow-[0_14px_32px_-10px_rgba(18,46,35,0.24)] transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      className="group relative block aspect-[4/4.6] sm:aspect-square rounded-2xl overflow-hidden bg-[#111816] ring-1 ring-inset ring-black/10 shadow-[0_12px_30px_-14px_rgba(17,24,22,0.28)] hover:shadow-[0_20px_42px_-14px_rgba(23,70,52,0.34)] transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                     >
                       <Image
                         src={tile.imageSrc}
                         alt={tile.imageAlt}
                         fill
-                        quality={82}
+                        quality={84}
                         loading="lazy"
                         unoptimized={isDataImage}
-                        sizes="(min-width: 1024px) 420px, (min-width: 640px) 320px, 72vw"
-                        className={`object-cover ${tile.imagePosition || "object-top"} transition-transform duration-500 ease-out group-hover:scale-[1.04]`}
+                        sizes="(min-width: 1280px) 396px, (min-width: 1024px) 368px, (min-width: 640px) 320px, 76vw"
+                        className={`object-cover ${tile.imagePosition || "object-top"} transition-transform duration-700 ease-out group-hover:scale-[1.05]`}
                       />
 
+                      {/* Sutil viñeta superior e inferior para profundidad de galería */}
                       <div
                         aria-hidden="true"
-                        className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent transition-opacity duration-300 group-hover:from-black/80"
+                        className="absolute inset-0 bg-gradient-to-t from-[#091811]/70 via-transparent to-black/15 pointer-events-none"
                       />
 
-                      <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5">
-                        <h3 className="font-sans text-lg sm:text-xl font-bold text-white leading-tight drop-shadow-xs">
-                          {tile.title}
-                        </h3>
+                      {/* Pill discreto superior derecho con cantidad de estilos */}
+                      {tile.tag && (
+                        <span className="absolute top-3.5 right-3.5 px-2.5 py-1 rounded-full bg-black/40 backdrop-blur-md border border-white/20 text-[10.5px] font-semibold tracking-wide text-white/95 shadow-xs">
+                          {tile.tag}
+                        </span>
+                      )}
+
+                      {/* Banda editorial inferior estilo cristal ahumado con tinte Apolena */}
+                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0A1E15]/92 via-[#0A1E15]/78 to-[#0A1E15]/45 backdrop-blur-[5px] border-t border-white/15 px-4 sm:px-5 py-3.5 sm:py-4 flex items-center justify-between gap-3 transition-colors duration-300 group-hover:from-[#123828]/95 group-hover:via-[#123828]/82">
+                        <div className="min-w-0">
+                          <h3 className="font-serif italic text-[20px] sm:text-[23px] font-bold text-white leading-tight tracking-tight truncate drop-shadow-xs">
+                            {tile.title}
+                          </h3>
+                          {tile.subtitle && (
+                            <p className="text-[11.5px] sm:text-xs text-white/85 leading-snug line-clamp-1 mt-0.5">
+                              {tile.subtitle}
+                            </p>
+                          )}
+                        </div>
+
+                        <span
+                          aria-hidden="true"
+                          className="w-9 h-9 rounded-full border border-white/45 bg-white/10 text-white flex items-center justify-center shrink-0 transition-all duration-300 group-hover:bg-white group-hover:text-primary group-hover:border-white group-hover:scale-105"
+                        >
+                          <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-0.5" />
+                        </span>
                       </div>
                     </Link>
                   </div>

@@ -1982,7 +1982,7 @@ export default function AdminDashboardPage() {
         "cartoon, illustration, low quality, blurry, deformed eyes, extra limbs",
       subjectMode: "adaptive",
       artMode: "scene_fusion",
-      audienceTags: [...adaptiveOpt.defaultAudienceTags],
+      audienceTags: [],
       priceTier: adaptiveOpt.defaultPriceTier,
       supportsPetName: true,
       supportsDedication: false,
@@ -2067,6 +2067,17 @@ export default function AdminDashboardPage() {
 
     if (!charForm.name.trim()) {
       showToast("error", "Ingresa el nombre del personaje o escena.");
+      return;
+    }
+
+    if (
+      !Array.isArray(charForm.audienceTags) ||
+      charForm.audienceTags.length === 0
+    ) {
+      showToast(
+        "error",
+        "Selecciona al menos una categoría para mostrar el diseño en la tienda.",
+      );
       return;
     }
 
@@ -6294,12 +6305,10 @@ export default function AdminDashboardPage() {
                   <div className="flex items-center justify-between pb-3 border-b border-cream-200">
                     <div>
                       <span className="text-[11px] font-semibold uppercase tracking-wider text-terracotta-600 block">
-                        Colección Cuadros Personalizados · Asistente IA
+                        Catálogo de diseños
                       </span>
                       <h3 className="font-serif text-2xl font-semibold text-stone-900">
-                        {editingCharacterId
-                          ? "Editar Personaje / Escena IA"
-                          : "Nuevo Personaje / Escena IA"}
+                        {editingCharacterId ? "Editar diseño" : "Nuevo diseño"}
                       </h3>
                     </div>
                     <button
@@ -6320,10 +6329,10 @@ export default function AdminDashboardPage() {
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
                         <label className="font-semibold text-stone-900 block text-sm">
-                          1. Imagen de Referencia / Vestuario
+                          1. Imagen base
                         </label>
                         <span className="text-[11px] text-terracotta-600 font-medium">
-                          Paso obligatorio
+                          Obligatoria
                         </span>
                       </div>
 
@@ -6347,25 +6356,16 @@ export default function AdminDashboardPage() {
                           </div>
                           <div className="space-y-1">
                             <p className="font-semibold text-stone-800 text-sm">
-                              Arrastra la imagen del personaje aquí o haz clic
-                              para seleccionarla
+                              Arrastra o selecciona la imagen del diseño
                             </p>
                             <p className="text-stone-500 text-xs">
-                              Formatos JPG, PNG o WEBP de alta resolución.
+                              JPG, PNG o WEBP. La IA autocompleta los campos al subirla.
                             </p>
-                          </div>
-
-                          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-medium border border-amber-200">
-                            <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-                            <span>
-                              Modelo IA: Analiza vestuario, época y temática
-                              para autocompletar todo a costo $0
-                            </span>
                           </div>
 
                           <label className="mt-1 px-4 py-2 rounded-full bg-stone-900 hover:bg-stone-800 text-white font-semibold text-xs cursor-pointer shadow-soft inline-flex items-center gap-1.5">
                             <ImagePlus className="w-3.5 h-3.5" />
-                            <span>Subir Imagen de Referencia</span>
+                            <span>Subir imagen</span>
                             <input
                               type="file"
                               accept="image/*"
@@ -6420,33 +6420,14 @@ export default function AdminDashboardPage() {
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div>
                                 <span className="font-semibold text-stone-900 block text-xs">
-                                  Vestuario guía cargado (uso exclusivo para IA)
+                                  Referencia para IA
                                 </span>
                                 <span className="text-[11px] text-stone-500">
-                                  La IA usa esta imagen como referencia al generar retratos. Las imágenes visibles en tienda se gestionan en Variantes abajo.
+                                  Base que usa la IA al generar retratos.
                                 </span>
                               </div>
 
                               <div className="flex flex-wrap items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setPreviewCharacterImage({
-                                      url: charForm.characterImageUrl,
-                                      title:
-                                        charForm.name ||
-                                        "Imagen de Referencia / Vestuario",
-                                      subtitle:
-                                        charForm.characterTitle ||
-                                        charForm.universe,
-                                    })
-                                  }
-                                  className="px-3 py-1.5 rounded-full bg-white hover:bg-cream-100 text-stone-800 font-semibold text-[11px] flex items-center gap-1.5 border border-cream-200 shadow-2xs transition-colors"
-                                >
-                                  <Maximize2 className="w-3.5 h-3.5 text-terracotta-600" />
-                                  <span>Ver completa</span>
-                                </button>
-
                                 <button
                                   type="button"
                                   disabled={isAnalyzingCharacter}
@@ -6456,14 +6437,32 @@ export default function AdminDashboardPage() {
                                       charForm.name || "personaje.jpg",
                                     )
                                   }
-                                  className="px-3 py-1.5 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold text-[11px] flex items-center gap-1.5 border border-amber-200"
+                                  className="px-3 py-1.5 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold text-[11px] flex items-center gap-1.5 border border-amber-200 cursor-pointer"
                                 >
                                   {isAnalyzingCharacter ? (
                                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                                   ) : (
                                     <Sparkles className="w-3.5 h-3.5 text-amber-600" />
                                   )}
-                                  <span>Re-analizar con IA ($0)</span>
+                                  <span>Analizar con IA</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={
+                                    isAnalyzingCharacter || isSavingCuadros
+                                  }
+                                  onClick={() =>
+                                    setRegeneratingCharacter({
+                                      ...charForm,
+                                      id: editingCharacterId || charForm.id,
+                                    })
+                                  }
+                                  title="Generar nueva imagen similar con sutiles cambios originales"
+                                  className="px-3 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-primary font-semibold text-[11px] flex items-center gap-1.5 border border-emerald-200 cursor-pointer transition-colors"
+                                >
+                                  <RefreshCw className="w-3.5 h-3.5" />
+                                  <span>Renovar imagen</span>
                                 </button>
 
                                 <label className="px-3 py-1.5 rounded-full bg-white hover:bg-cream-100 text-stone-700 font-semibold text-[11px] flex items-center gap-1.5 border border-cream-200 cursor-pointer">
@@ -6562,10 +6561,7 @@ export default function AdminDashboardPage() {
                             {isAnalyzingCharacter && (
                               <div className="flex items-center gap-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs">
                                 <Loader2 className="w-4 h-4 text-amber-600 animate-spin shrink-0" />
-                                <span>
-                                  Analizando fisonomía y temática del vestuario
-                                  con IA (Costo $0)...
-                                </span>
+                                <span>Analizando imagen con IA...</span>
                               </div>
                             )}
 
@@ -6717,11 +6713,8 @@ export default function AdminDashboardPage() {
                       return (
                         <div className="space-y-2.5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <label className="text-xs font-bold text-stone-800 flex flex-wrap items-center gap-1.5">
-                              <span>2. Mejores Variantes del Personaje</span>
-                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
-                                1:1 Cuadrado (1120×1120) · #1 Principal · Drag & Drop
-                              </span>
+                            <label className="text-sm font-semibold text-stone-900">
+                              2. Galería del diseño
                             </label>
                             <span
                               className={`text-[11px] font-semibold tabular-nums ${
@@ -6730,10 +6723,7 @@ export default function AdminDashboardPage() {
                                   : "text-stone-500"
                               }`}
                             >
-                              {currentVariants.length} / {MAX_CHARACTER_VARIANTS}{" "}
-                              <span className="font-normal text-[10px]">
-                                (mín. 1 obligatoria)
-                              </span>
+                              {currentVariants.length} / {MAX_CHARACTER_VARIANTS}
                             </span>
                           </div>
 
@@ -6744,16 +6734,14 @@ export default function AdminDashboardPage() {
                               </div>
                               <div className="flex-1 min-w-0">
                                 <span className="text-xs font-bold text-stone-800 block">
-                                  Subir mejores variantes de este personaje
+                                  Subir fotos de galería
                                 </span>
                                 <span className="text-[11px] text-stone-500 block mt-0.5">
-                                  Hasta {MAX_CHARACTER_VARIANTS} fotos. Al subir la imagen del
-                                  personaje arriba también se guarda aquí automáticamente. La #1
-                                  será la Principal en el carrusel de la Home page.
+                                  Hasta {MAX_CHARACTER_VARIANTS} fotos. La #1 es la portada en tienda.
                                 </span>
                               </div>
                               <span className="px-3 py-1.5 rounded-full bg-white border border-cream-200 text-[11px] font-semibold text-stone-700 shrink-0">
-                                Subir imágenes
+                                Subir
                               </span>
                               <input
                                 type="file"
@@ -6770,7 +6758,7 @@ export default function AdminDashboardPage() {
                             <div className="p-3 rounded-2xl border border-cream-200 bg-cream-50/50 space-y-2.5">
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <p className="text-[11px] text-stone-500">
-                                  Arrastra para ordenar, recorta en formato cuadrado (<strong className="text-stone-700">1:1 · 1120×1120</strong>) o haz clic en una foto para ver su preview. La <strong className="text-primary">#1 Principal</strong> aparece primero en la Home page.
+                                  Arrastra para ordenar. La <strong className="text-primary">#1 Principal</strong> es la portada en tienda.
                                 </p>
                                 <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                                   {remainingSlots > 0 && (
@@ -7055,7 +7043,7 @@ export default function AdminDashboardPage() {
                     <div className="pt-2 border-t border-cream-200 space-y-3.5">
                       <div className="flex items-center justify-between">
                         <label className="font-semibold text-stone-900 block text-sm">
-                          3. Datos del Diseño
+                          3. Datos
                         </label>
                         <label className="inline-flex items-center gap-2 font-medium text-stone-700 cursor-pointer text-xs">
                           <input
@@ -7076,7 +7064,7 @@ export default function AdminDashboardPage() {
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="space-y-1">
                           <label className="font-semibold text-stone-800 block">
-                            Nombre del Diseño
+                            Nombre
                           </label>
                           <input
                             type="text"
@@ -7177,42 +7165,58 @@ export default function AdminDashboardPage() {
             {regeneratingCharacter && (
               <AdminRegenerateDesignImageModal
                 character={regeneratingCharacter}
+                persistOnApply={
+                  !showCharacterModal || Boolean(editingCharacterId)
+                }
                 onClose={() => setRegeneratingCharacter(null)}
-                onApplied={({ slug, imageUrl, lifestylePreviewUrl }) => {
-                  setProducts((prev) =>
-                    prev.map((prod) => {
-                      const chars = prod.customization_config?.characters;
-                      if (!Array.isArray(chars)) return prod;
-                      let changed = false;
-                      const nextChars = chars.map((ch) => {
-                        if (ch.id !== slug) return ch;
-                        changed = true;
-                        const nextVariants =
-                          Array.isArray(ch.variantPreviewUrls) &&
-                          ch.variantPreviewUrls.length > 1
-                            ? [imageUrl, ...ch.variantPreviewUrls.slice(1)]
-                            : [imageUrl];
+                onApplied={({
+                  slug,
+                  imageUrl,
+                  lifestylePreviewUrl,
+                  persisted,
+                }) => {
+                  if (showCharacterModal) {
+                    applyUploadedReferenceImage(imageUrl);
+                  }
+                  if (persisted) {
+                    setProducts((prev) =>
+                      prev.map((prod) => {
+                        const chars = prod.customization_config?.characters;
+                        if (!Array.isArray(chars)) return prod;
+                        let changed = false;
+                        const nextChars = chars.map((ch) => {
+                          if (ch.id !== slug) return ch;
+                          changed = true;
+                          const nextVariants =
+                            Array.isArray(ch.variantPreviewUrls) &&
+                            ch.variantPreviewUrls.length > 1
+                              ? [imageUrl, ...ch.variantPreviewUrls.slice(1)]
+                              : [imageUrl];
+                          return {
+                            ...ch,
+                            characterImageUrl: imageUrl,
+                            fusionSampleUrl: imageUrl,
+                            lifestylePreviewUrl:
+                              lifestylePreviewUrl || imageUrl,
+                            variantPreviewUrls: nextVariants,
+                          };
+                        });
+                        if (!changed) return prod;
                         return {
-                          ...ch,
-                          characterImageUrl: imageUrl,
-                          fusionSampleUrl: imageUrl,
-                          lifestylePreviewUrl: lifestylePreviewUrl || imageUrl,
-                          variantPreviewUrls: nextVariants,
+                          ...prod,
+                          customization_config: {
+                            ...prod.customization_config,
+                            characters: nextChars,
+                          },
                         };
-                      });
-                      if (!changed) return prod;
-                      return {
-                        ...prod,
-                        customization_config: {
-                          ...prod.customization_config,
-                          characters: nextChars,
-                        },
-                      };
-                    }),
-                  );
+                      }),
+                    );
+                  }
                   showToast(
                     "success",
-                    `Imagen renovada y guardada para "${regeneratingCharacter.name}".`,
+                    persisted
+                      ? `Imagen renovada y guardada para "${regeneratingCharacter.name}".`
+                      : "Nueva imagen aplicada al diseño. Pulsa Guardar Diseño para publicarla.",
                   );
                 }}
               />
