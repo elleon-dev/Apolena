@@ -278,6 +278,7 @@ function CheckoutContent() {
     },
   });
 
+  const customerNameField = watch("name") || "";
   const department = watch("department") || "";
   const district = watch("district") || "";
   const address = watch("address") || "";
@@ -2848,7 +2849,8 @@ function CheckoutContent() {
                     couponCode: effectiveAppliedCoupon?.code || null,
                     paymentMethod: isCourtesyOrder
                       ? "courtesy"
-                      : selectedProviderId,
+                      : "whatsapp_direct",
+                    customerName: customerNameField.trim() || null,
                     shippingLocation: [
                       address.trim(),
                       district.trim(),

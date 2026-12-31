@@ -32,7 +32,8 @@ describe("buildWhatsappAssistMessage", () => {
       jobId: "abc-123",
     });
 
-    expect(duoMsg).toContain("Yape, Plin, transferencia o tarjeta");
+    expect(duoMsg).toContain("completar mi pedido por WhatsApp");
+    expect(duoMsg).toContain("Yape, Plin o transferencia BCP");
     expect(duoMsg).toContain("Cuadro Dúo (2 Mascotas)");
     expect(duoMsg).toContain(
       "https://www.apolena.shop/preview/abc-123",
@@ -100,12 +101,14 @@ describe("buildWhatsappAssistMessage", () => {
       ],
     });
 
-    expect(msg).toContain("Carrito (3 productos)");
-    expect(msg).toContain("1x Coraje Andino (60 × 90 cm · Marco Minimalista Natural · Nombre: Luna y Apolo)");
-    expect(msg).toContain("2x Chef (60 × 90 cm · Marco Madera Negro)");
-    expect(msg).toContain("Ref. carrito: #A1B2C3D4");
+    expect(msg).toContain("*Resumen de mi pedido (3 productos):*");
+    expect(msg).toContain('• 1x Coraje Andino — 60 × 90 cm · Marco Minimalista Natural · Nombre: "Luna y Apolo"');
+    expect(msg).toContain("• 2x Chef — 60 × 90 cm · Marco Madera Negro");
+    expect(msg).toContain("• Forma de pago: Yape, Plin o transferencia BCP");
+    expect(msg).toContain("• *Total a pagar: S/ 733.50*");
+    expect(msg).toContain("Ref. pedido: #A1B2C3D4");
     expect(msg).toContain(
-      "https://www.apolena.shop/checkout?recover=a1b2c3d4-0000-4000-8000-000000000001",
+      "https://www.apolena.shop/cart/a1b2c3d4-0000-4000-8000-000000000001",
     );
   });
 });

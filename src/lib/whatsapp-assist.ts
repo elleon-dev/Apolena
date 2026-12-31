@@ -24,6 +24,7 @@ export interface WhatsappAssistContext {
   couponCode?: string | null;
   promoBadge?: string | null;
   paymentMethod?: string | null;
+  customerName?: string | null;
   shippingLocation?: string | null;
   jobId?: string | null;
   previewUrl?: string | null;
@@ -38,6 +39,7 @@ const ORIENTATION_LABELS: Record<string, string> = {
 };
 
 const PAYMENT_LABELS: Record<string, string> = {
+  whatsapp_direct: "Yape, Plin o transferencia BCP",
   culqi: "Tarjeta / Yape (Culqi)",
   paypal: "PayPal",
   mercadopago: "Mercado Pago",
@@ -90,8 +92,8 @@ export function buildWhatsappAssistMessage(ctx: WhatsappAssistContext): string {
 
   const intro =
     ctx.stage === "checkout"
-      ? "Hola Apolena, quiero coordinar o consultar mi pedido por WhatsApp (Yape, Plin, transferencia o tarjeta):"
-      : "Hola Apolena, estoy personalizando mi cuadro y tengo una consulta sobre medida, marco o pago:";
+      ? "¡Hola Apolena! Quiero completar mi pedido por WhatsApp:"
+      : "¡Hola Apolena! Estoy personalizando mi cuadro y tengo una consulta sobre medida, marco o pago:";
 
   const hasDetailedItems =
     Array.isArray(ctx.itemsSummary) && ctx.itemsSummary.length > 1;
@@ -103,76 +105,85 @@ export function buildWhatsappAssistMessage(ctx: WhatsappAssistContext): string {
       (sum, it) => sum + Math.max(1, it.quantity || 1),
       0,
     );
-    lines.push(`- Carrito (${totalUnits} productos):`);
+    lines.push(`*Resumen de mi pedido (${totalUnits} productos):*`);
     for (const item of ctx.itemsSummary) {
       const qty = Math.max(1, item.quantity || 1);
       const details = [
         item.sizeLabel?.trim(),
         item.frameName?.trim(),
-        item.petName?.trim() ? `Nombre: ${item.petName.trim()}` : null,
+        item.petName?.trim() ? `Nombre: "${item.petName.trim()}"` : null,
       ]
         .filter(Boolean)
         .join(" · ");
-      lines.push(`  • ${qty}x ${item.title}${details ? ` (${details})` : ""}`);
+      lines.push(`• ${qty}x ${item.title}${details ? ` — ${details}` : ""}`);
     }
+    lines.push("");
   } else {
-    lines.push(`- Producto: ${productLabel}`);
+    lines.push(`• Producto: ${productLabel}`);
 
     if (!isFotolienzo && ctx.themeName?.trim()) {
-      lines.push(`- Estilo: ${ctx.themeName.trim()}`);
+      lines.push(`• Estilo: ${ctx.themeName.trim()}`);
     }
 
     if (isFotolienzo && ctx.orientation?.trim()) {
       const orient =
         ORIENTATION_LABELS[ctx.orientation.trim()] || ctx.orientation.trim();
-      lines.push(`- Orientacion: ${orient}`);
+      lines.push(`• Orientación: ${orient}`);
     }
 
     if (ctx.sizeLabel?.trim()) {
-      lines.push(`- Medida: ${ctx.sizeLabel.trim()}`);
+      lines.push(`• Medida: ${ctx.sizeLabel.trim()}`);
     }
 
     if (ctx.frameName?.trim()) {
-      lines.push(`- Presentacion: ${ctx.frameName.trim()}`);
+      lines.push(`• Presentación: ${ctx.frameName.trim()}`);
     }
 
     if (ctx.petName?.trim()) {
-      lines.push(`- Nombre en lienzo: ${ctx.petName.trim()}`);
+      lines.push(`• Nombre en lienzo: "${ctx.petName.trim()}"`);
     }
   }
 
   if (ctx.promoBadge?.trim()) {
-    lines.push(`- Promo aplicada: ${ctx.promoBadge.trim()}`);
+    lines.push(`• Promo aplicada: ${ctx.promoBadge.trim()}`);
   }
 
   if (ctx.couponCode?.trim()) {
-    lines.push(`- Cupon aplicado: ${ctx.couponCode.trim().toUpperCase()}`);
+    lines.push(`• Cupón aplicado: ${ctx.couponCode.trim().toUpperCase()}`);
+  }
+
+  if (ctx.customerName?.trim()) {
+    lines.push(`• Cliente: ${ctx.customerName.trim()}`);
   }
 
   if (ctx.shippingLocation?.trim()) {
-    lines.push(`- Envio a: ${ctx.shippingLocation.trim()}`);
+    lines.push(`• Envío a: ${ctx.shippingLocation.trim()}`);
   }
 
   if (ctx.paymentMethod?.trim()) {
     const pm =
       PAYMENT_LABELS[ctx.paymentMethod.trim()] || ctx.paymentMethod.trim();
-    lines.push(`- Metodo de pago: ${pm}`);
+    lines.push(`• Forma de pago: ${pm}`);
+  } else if (ctx.stage === "checkout") {
+    lines.push(`• Forma de pago: ${PAYMENT_LABELS.whatsapp_direct}`);
   }
 
   if (typeof ctx.pricePen === "number" && Number.isFinite(ctx.pricePen)) {
-    lines.push(`- Total calculado: S/ ${ctx.pricePen.toFixed(2)}`);
+    lines.push(`• *Total a pagar: S/ ${ctx.pricePen.toFixed(2)}*`);
   }
 
   const recoveryId = (ctx.cartRecoveryId || "").trim();
   if (recoveryId) {
-    lines.push(`- Ref. carrito: #${recoveryId.slice(0, 8).toUpperCase()}`);
+    lines.push("");
+    lines.push(`Ref. pedido: #${recoveryId.slice(0, 8).toUpperCase()}`);
     lines.push(
-      `- Retomar carrito completo: https://www.apolena.shop/checkout?recover=${encodeURIComponent(recoveryId)}`,
+      `Ver mi carrito: https://www.apolena.shop/cart/${encodeURIComponent(recoveryId)}`,
     );
   } else {
     const previewLink = resolveAssistPreviewLink(ctx);
     if (previewLink) {
-      lines.push(`- Ver diseño: ${previewLink}`);
+      lines.push("");
+      lines.push(`Ver diseño: ${previewLink}`);
     }
   }
 
