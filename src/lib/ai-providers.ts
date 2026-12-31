@@ -55,6 +55,8 @@ export interface MultiModelFusionInput {
   characterInput: FamousCharacter | string;
   customThemeImageUrl?: string | null;
   customPrompt?: string | null;
+  /** Notas internas de dirección artística / corrección del Quality Judge (separadas de customPrompt del cliente) */
+  internalArtDirection?: string | null;
   provider: AIProviderId;
   apiKeys?: ApiKeysOverride;
   onProgress?: PipelineProgressCallback;
@@ -331,7 +333,7 @@ Output ONLY the factual physical description, nothing else.`;
           type: "image_url",
           image_url: {
             url: `data:${img1Small.mimeType};base64,${img1Small.base64}`,
-            detail: "low",
+            detail: "auto",
           },
         },
       ];
@@ -340,7 +342,7 @@ Output ONLY the factual physical description, nothing else.`;
           type: "image_url",
           image_url: {
             url: `data:${img2Small.mimeType};base64,${img2Small.base64}`,
-            detail: "low",
+            detail: "auto",
           },
         });
       }
@@ -350,7 +352,7 @@ Output ONLY the factual physical description, nothing else.`;
             type: "image_url",
             image_url: {
               url: `data:${extraSmall.mimeType};base64,${extraSmall.base64}`,
-              detail: "low",
+              detail: "auto",
             },
           });
         }
@@ -489,11 +491,17 @@ function buildFusionPrompt(
     });
   }
 
+  // Solo usar modo medio puro sin escena de referencia cuando NO existe una imagen de
+  // diseño de referencia (o en el producto independiente Retrato a Lápiz).
+  // Si el diseño tiene imagen de referencia (`hasThemeRefImage` o `hasCustomReferenceImage`),
+  // SIEMPRE usamos la fusión multi-imagen para reproducir fielmente el diseño elegido.
   if (
-    artMode === "watercolor" ||
-    artMode === "oil_classic" ||
-    artMode === "pop_art" ||
-    artMode === "name_drop"
+    !hasThemeRefImage &&
+    !hasCustomReferenceImage &&
+    (artMode === "watercolor" ||
+      artMode === "oil_classic" ||
+      artMode === "pop_art" ||
+      artMode === "name_drop")
   ) {
     return buildPureMediumPrompt({
       artMode,
@@ -555,9 +563,9 @@ function buildFusionPrompt(
     });
 
     const refRoleBlock = hasVisualRef
-      ? `STUDIO ART DIRECTION — UNIVERSAL ADAPTIVE ROLES:
+      ? `STUDIO ART DIRECTION — UNIVERSAL ADAPTIVE ROLES (STRICT VISUAL REFERENCE MATCH):
 - ${customerImagesRange}: ALL CUSTOMER SUBJECTS. Render EVERY distinct pet and EVERY featured human actually present across the customer photo(s) with 100% recognizable facial likeness, species/breed anatomy, markings, hair, and expression. If multiple photos show different angles of the same subject, synthesize them for higher accuracy; if they show distinct subjects, compose all of them together harmoniously.
-- IMAGE ${refImageIndex}: ARTISTIC STYLE, MEDIUM, BRUSHWORK, LIGHTING, COLOR PALETTE & COMPOSITIONAL CONCEPT ONLY ("${character.name}"). STRICTLY DO NOT copy the sample humans, sample pets, species, or subject count from Image ${refImageIndex}. Adapt the composition cleanly to the EXACT subjects in ${customerImagesRange}.\n\n`
+- IMAGE ${refImageIndex}: PRIMARY DESIGN REFERENCE ("${character.name}"). FAITHFULLY RECREATE the EXACT scene, background setting, wardrobe/outfit, headwear, props, accessories, artistic medium, brushwork/texture, lighting mood, color palette, and compositional layout shown in Image ${refImageIndex}. Replace ONLY the sample animal(s)/person(s) from Image ${refImageIndex} with the EXACT customer subject(s) from ${customerImagesRange} — NEVER copy the sample animal's breed/face or sample human's face from Image ${refImageIndex}.\n\n`
       : "";
 
     const extraAdaptivePrompt = customPrompt?.trim()
@@ -884,6 +892,10 @@ async function runOpenAIFusion(
       ? `\n\nMULTI-PHOTO ADAPTIVE SYNTHESIS (CRITICAL): The customer uploaded ${1 + extraPetImages.length} photos. Inspect ALL ${1 + extraPetImages.length} photos intelligently: if multiple photos show DIFFERENT ANGLES of the SAME pet or person, synthesize those angles for higher facial accuracy; if the photos show DIFFERENT distinct pets and/or featured people, compose ALL distinct subjects together harmoniously in ONE cohesive masterpiece — NEVER drop a distinct pet or featured person.`
       : "";
 
+  const internalDirectionBlock = input.internalArtDirection?.trim()
+    ? `\n\n${input.internalArtDirection.trim()}`
+    : "";
+
   const fusionPrompt =
     buildFusionPrompt(
       character,
@@ -895,7 +907,9 @@ async function runOpenAIFusion(
       Boolean(themeData),
       input.species,
       extraPetImages.length,
-    ) + multiAnglePromptNote;
+    ) +
+    multiAnglePromptNote +
+    internalDirectionBlock;
 
   // Attempt 1: Native Multi-Image Fusion (/v1/images/edits) con auto-descubrimiento dinámico
   const rawEditModels = preferredModels?.length
@@ -1296,17 +1310,22 @@ async function runGeminiFusion(
         ? Math.min(3, input.extraPetImageUrls.length)
         : 0;
 
-  const fusionPrompt = buildFusionPrompt(
-    character,
-    hasSecondPet,
-    customPrompt,
-    wardrobeDesc,
-    petIdentityFingerprint,
-    isCustomRef,
-    Boolean(themeData),
-    input.species,
-    extraPhotosCountHint,
-  );
+  const internalDirectionBlock = input.internalArtDirection?.trim()
+    ? `\n\n${input.internalArtDirection.trim()}`
+    : "";
+
+  const fusionPrompt =
+    buildFusionPrompt(
+      character,
+      hasSecondPet,
+      customPrompt,
+      wardrobeDesc,
+      petIdentityFingerprint,
+      isCustomRef,
+      Boolean(themeData),
+      input.species,
+      extraPhotosCountHint,
+    ) + internalDirectionBlock;
 
   const petParts: any[] = [
     {
@@ -1343,7 +1362,8 @@ async function runGeminiFusion(
   const isPencilPortrait =
     templateMeta.artMode === "pencil_graphite" ||
     isPencilPortraitTemplate(character.id);
-  const isPureMediumNoTheme = !artModeUsesReferenceScene(templateMeta.artMode);
+  const isPureMediumNoTheme =
+    !themeData && !artModeUsesReferenceScene(templateMeta.artMode);
   const detectedInPhoto = parseDetectedSubjectsFromFingerprint(
     petIdentityFingerprint,
   );
@@ -1907,7 +1927,9 @@ export async function runMultiModelFusionPipeline(
     const isPencilPortrait =
       templateMeta.artMode === "pencil_graphite" ||
       isPencilPortraitTemplate(character.id);
-    const usesReferenceScene = artModeUsesReferenceScene(templateMeta.artMode);
+    // La imagen del diseño elegido es SIEMPRE la referencia visual principal salvo
+    // en el producto independiente Retrato a Lápiz (grafito puro sobre la foto real).
+    const usesReferenceScene = !isPencilPortrait;
 
     onProgress?.(
       18,
@@ -2008,13 +2030,13 @@ export async function runMultiModelFusionPipeline(
             ? "ARTISTIC DIRECTION (GALLERY MASTERWORK VARIATION): Rich artisanal fine-art texture, crisp lifelike eyes, balanced luminous tones, full-bleed artwork with NO frame and NO text."
             : "ARTISTIC DIRECTION (LUMINOUS STUDIO DETAIL): Ultra-crisp fine fur/facial detail, luminous eyes, vibrant gallery finish, full-bleed composition with NO frame and NO text."
           : variantSlot === "openai_oil"
-            ? "ARTISTIC DIRECTION (OIL FINE ART): Preserve the EXACT brightness, vibrant color palette, lighting, costume, and background scene of the character reference image — strictly do NOT darken the image or add heavy shadows. Render with rich classic museum oil-painting brushwork and natural lifelike fur depth."
-            : "ARTISTIC DIRECTION (CRISP STUDIO DETAIL): Preserve the EXACT brightness, luminous ambient lighting, vibrant color palette, costume, and background scene of the character reference image — strictly NO dark/chiaroscuro mood and NO darkening of the background. Emphasize ultra-crisp fine detail in the eyes, whiskers, and fur texture with a clean, vibrant gallery finish and full-bleed edge-to-edge composition (strictly NO frames, NO canvas borders, NO walls).";
+            ? "ARTISTIC DIRECTION (EXACT DESIGN REFERENCE MATCH): Mirror the EXACT artistic medium and rendering technique of the design reference image — if it is an oil painting, match its brushwork; if it is editorial photography, keep it crisp photorealistic photography; if it is watercolor, pop art, vintage illustration, or B&W monochrome, match that EXACT medium, grain, brightness, vibrant color palette, wardrobe, props, and background scene. NEVER force a different medium and NEVER darken the scene."
+            : "ARTISTIC DIRECTION (CRISP DESIGN REFERENCE MATCH): Faithfully mirror the EXACT artistic medium, brightness, luminous ambient lighting, color palette, wardrobe, props, and background scene of the design reference image — strictly NO darkening and NO altering the medium. Emphasize ultra-crisp fine detail in the eyes, whiskers, and fur/facial texture with a clean gallery finish and full-bleed edge-to-edge composition (strictly NO frames, NO canvas borders, NO walls).";
 
       return {
         ...input,
-        customPrompt: [
-          input.customPrompt?.trim(),
+        internalArtDirection: [
+          input.internalArtDirection?.trim(),
           usesReferenceScene ? learnedCharacterHints : null,
           styleFlavor,
         ]
@@ -2111,14 +2133,14 @@ export async function runMultiModelFusionPipeline(
         !eval1.isValidPetPortrait ||
         eval1.score <= 2.5;
 
-      // En modo interactivo `fast_single`, el usuario dispone de botón "Reintentar" en 1 clic:
-      // solo disparamos auto-reintento silencioso (+20 s) si la obra es realmente defectuosa
-      // (rechazo, sin mascota o puntaje crítico < 5.2 / fidelidad < 5.0), evitando duplicar
-      // latencia y costo por retratos buenos con puntaje 5.5–6.3.
+      // En modo interactivo `fast_single`, disparamos auto-reintento silencioso si la obra
+      // tiene un defecto serio: rechazo, baja calidad general (< 5.2), baja fidelidad al sujeto
+      // (< 5.0) o desvío visible respecto al diseño elegido (characterMatch < 5.0).
       const isCriticallyDefective =
         isFirstUnusable ||
         eval1.score < 5.2 ||
-        eval1.breakdown.petFidelity < 5.0;
+        eval1.breakdown.petFidelity < 5.0 ||
+        (usesReferenceScene && eval1.breakdown.characterMatch < 5.0);
 
       if (
         !isFirstUnusable &&
@@ -2146,13 +2168,13 @@ export async function runMultiModelFusionPipeline(
       try {
         const retryInput: MultiModelFusionInput = {
           ...baseInput,
-          customPrompt: isFirstUnusable
+          internalArtDirection: isFirstUnusable
             ? isPencilPortrait
               ? "Create a hyper-realistic, strictly monochrome black-and-white graphite and charcoal pencil drawing of this exact pet on clean bright white textured cotton paper. Preserve the pet's exact pose, eyes, ears, and fur strokes. Pure white background, NO color, NO costumes, NO text, NO letters, NO frame."
-              : "Create a classic warm museum fine-art portrait preserving 100% of the uploaded subject's exact facial likeness and matching the template style cleanly. Pure artistic portrait, no text, no icons, no frame."
+              : "Create a gallery-grade portrait preserving 100% of the uploaded subject's exact facial likeness and mirroring the EXACT artistic medium, scene, wardrobe, props, and lighting of the design reference image cleanly. Pure full-bleed artwork, no text, no icons, no frame."
             : [
-                baseInput.customPrompt?.trim(),
-                `ART STUDIO REFINEMENT NOTE: ${eval1.correctionNote}`,
+                baseInput.internalArtDirection?.trim(),
+                `ART STUDIO REFINEMENT NOTE (HIGH PRIORITY): ${eval1.correctionNote}`,
               ]
                 .filter(Boolean)
                 .join("\n"),

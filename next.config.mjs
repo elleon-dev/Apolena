@@ -4,7 +4,8 @@ const nextConfig = {
   compress: true,
   poweredByHeader: false,
   images: {
-    formats: ["image/avif", "image/webp"],
+    // WebP codifica 5-10x más rápido que AVIF en CPU y evita cuellos de botella en grillas
+    formats: ["image/webp"],
     minimumCacheTTL: 60 * 60 * 24 * 30,
     remotePatterns: [
       {

@@ -21,6 +21,8 @@ import {
   type AudienceCircleItem,
 } from "@/components/HomeAudienceCategoryStrip";
 import { StorefrontPromoBar } from "@/components/StorefrontPromoBar";
+import { CatalogCardSkeleton } from "@/components/ProductsCatalogSkeleton";
+import { CatalogImage } from "@/components/ui/CatalogImage";
 import { useCharacterEngagement } from "@/hooks/useCharacterEngagement";
 import {
   SESSION_PHOTO_CHANGE_EVENT,
@@ -55,8 +57,8 @@ interface ProductsCatalogClientProps {
   initialCategory?: string | null;
 }
 
-const INITIAL_BATCH_SIZE = 16;
-const LOAD_MORE_STEP = 16;
+const INITIAL_BATCH_SIZE = 20;
+const LOAD_MORE_STEP = 20;
 
 interface ParsedQueryFallback {
   query: string;
@@ -257,7 +259,7 @@ export default function ProductsCatalogClient({
           );
         }
       },
-      { rootMargin: "320px 0px" },
+      { rootMargin: "700px 0px" },
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
@@ -413,13 +415,17 @@ export default function ProductsCatalogClient({
             </div>
 
             {/* Banner hero de portada de colección + barra flotante de pills */}
-            <div className="relative -mx-4 sm:mx-0 h-[200px] sm:h-[240px] lg:h-[260px] sm:rounded-lg overflow-hidden bg-[#111816]">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+            <div className="relative -mx-4 sm:mx-0 h-[200px] sm:h-[240px] lg:h-[260px] sm:rounded-lg overflow-hidden bg-[#16241D]">
+              <CatalogImage
                 key={activeCollectionCoverUrl}
                 src={activeCollectionCoverUrl}
                 alt={`Portada de colección ${activeThemeFacet?.label || selectedCategory}`}
-                className="w-full h-full object-cover object-center transition-opacity duration-300 animate-in fade-in"
+                fill
+                priority
+                quality={82}
+                skeletonTone="dark"
+                sizes="(min-width: 1080px) 1080px, 100vw"
+                className="object-cover object-center"
               />
 
               {/* Degradado inferior para contraste nítido de las pills glass */}
@@ -632,7 +638,7 @@ export default function ProductsCatalogClient({
                     key={item.id}
                     item={item}
                     priority={idx < 8}
-                    deferPaint={idx >= 8}
+                    deferPaint={idx >= 20}
                     hasSessionPhoto={hasSessionPhoto}
                     fallbackDiscountText={fallbackDiscountText}
                     likesCount={likes}
@@ -644,21 +650,23 @@ export default function ProductsCatalogClient({
             </div>
 
             {remainingCount > 0 && (
-              <div
-                ref={loadMoreSentinelRef}
-                className="pt-4 flex justify-center"
-              >
-                <button
-                  type="button"
-                  onClick={() =>
-                    setVisibleCount((prev) =>
-                      Math.min(filteredItems.length, prev + LOAD_MORE_STEP),
-                    )
-                  }
-                  className="px-7 py-3 rounded-full bg-[#111816] hover:bg-primary text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
-                >
-                  Cargar más ({remainingCount} restantes)
-                </button>
+              <div ref={loadMoreSentinelRef} className="pt-7 space-y-6">
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-7 sm:gap-x-6 sm:gap-y-8">
+                  <CatalogCardSkeleton count={Math.min(4, remainingCount)} />
+                </div>
+                <div className="flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setVisibleCount((prev) =>
+                        Math.min(filteredItems.length, prev + LOAD_MORE_STEP),
+                      )
+                    }
+                    className="px-7 py-3 rounded-full bg-[#111816] hover:bg-primary text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+                  >
+                    Cargar más ({remainingCount} restantes)
+                  </button>
+                </div>
               </div>
             )}
           </>

@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import Image from "next/image";
+import { CatalogImage } from "@/components/ui/CatalogImage";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { useInfiniteHorizontalTrack } from "@/lib/useInfiniteHorizontalTrack";
 
@@ -104,8 +104,8 @@ export function AudienceCategoryCarouselTrack({
                       : "w-[88px] h-[88px] sm:w-[116px] sm:h-[116px] lg:w-[128px] lg:h-[128px]"
                   } ${ringClass}`}
                 >
-                  <div className="relative w-full h-full rounded-full overflow-hidden bg-[#F6F8F7] ring-2 ring-white shadow-xs">
-                    <Image
+                  <div className="relative w-full h-full rounded-full overflow-hidden bg-[#EBEEF0] ring-2 ring-white shadow-xs">
+                    <CatalogImage
                       src={item.imageSrc}
                       alt={item.imageAlt}
                       fill
@@ -271,8 +271,8 @@ export function HomeAudienceCategoryStrip({
                         : "bg-transparent group-hover:bg-[#D99B26] group-hover:scale-[1.03]"
                     }`}
                   >
-                    <div className="relative w-full h-full rounded-full overflow-hidden bg-white shadow-xs">
-                      <Image
+                    <div className="relative w-full h-full rounded-full overflow-hidden bg-[#EBEEF0] shadow-xs">
+                      <CatalogImage
                         src={item.imageSrc}
                         alt={item.imageAlt}
                         fill

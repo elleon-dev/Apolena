@@ -2,7 +2,7 @@
 
 import React, { memo, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
+import { CatalogImage } from "@/components/ui/CatalogImage";
 import {
   ArrowRight,
   Camera,
@@ -138,7 +138,6 @@ export const GalleryPortraitCard = memo(function GalleryPortraitCard({
   const extraGalleryCount = item.extraVariantImages.length;
   const totalSlides = extraGalleryCount + 1;
   const hasHoverGallery = extraGalleryCount > 0;
-  const isDataImage = item.primaryImage.startsWith("data:");
 
   const itemHasDiscount = Boolean(
     item.originalFromPricePen && item.originalFromPricePen > item.fromPricePen,
@@ -173,14 +172,13 @@ export const GalleryPortraitCard = memo(function GalleryPortraitCard({
 
   const artworkInner = (
     <>
-      <Image
+      <CatalogImage
         src={item.primaryImage}
         alt={`${item.title} · ${item.subtitle}`}
         fill
-        quality={84}
+        quality={82}
         priority={priority}
         loading={priority ? "eager" : "lazy"}
-        unoptimized={isDataImage}
         sizes={sizes}
         className={`object-cover ${item.imageObjectPosition} transition-transform duration-500 ease-out group-hover:scale-[1.03]`}
       />

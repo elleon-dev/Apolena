@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { memo, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { CatalogImage } from "@/components/ui/CatalogImage";
 import {
   ArrowRight,
   CheckCircle2,
@@ -59,7 +60,7 @@ export function resolveEngagementSlug(itemId: string): string {
     .toLowerCase();
 }
 
-export function MinimalShelfPortraitCard({
+export const MinimalShelfPortraitCard = memo(function MinimalShelfPortraitCard({
   item,
   priority,
   deferPaint,
@@ -83,7 +84,6 @@ export function MinimalShelfPortraitCard({
   const [isHovered, setIsHovered] = useState(false);
   const extraGalleryCount = item.extraVariantImages.length;
   const hasHoverGallery = extraGalleryCount > 0;
-  const isDataImage = item.primaryImage.startsWith("data:");
 
   const discountPct =
     item.originalFromPricePen && item.originalFromPricePen > item.fromPricePen
@@ -112,15 +112,14 @@ export function MinimalShelfPortraitCard({
       onMouseLeave={() => hasHoverGallery && setIsHovered(false)}
       className={`group flex flex-col focus:outline-none ${deferPaint ? "cv-card" : ""}`}
     >
-      <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-[#F2F5F3] shadow-[0_6px_20px_-8px_rgba(17,24,22,0.14)] group-hover:shadow-[0_14px_30px_-8px_rgba(18, 46, 35,0.22)] transition-all duration-300">
-        <Image
+      <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-[#EBEEF0] shadow-[0_6px_20px_-8px_rgba(17,24,22,0.14)] group-hover:shadow-[0_14px_30px_-8px_rgba(18, 46, 35,0.22)] transition-all duration-300">
+        <CatalogImage
           src={item.primaryImage}
           alt={item.title}
           fill
-          quality={85}
+          quality={82}
           priority={priority}
           loading={priority ? "eager" : "lazy"}
-          unoptimized={isDataImage}
           sizes={sizes}
           className={`object-cover ${item.imageObjectPosition} transition-transform duration-500 ease-out group-hover:scale-[1.03]`}
         />
@@ -183,7 +182,7 @@ export function MinimalShelfPortraitCard({
       </div>
     </Link>
   );
-}
+});
 
 /**
  * Estante editorial en carrusel infinito responsive (hasta 10 tarjetas).
@@ -659,7 +658,6 @@ export function HomeCollectionsGrid({
             {copies.flatMap((copyIdx) =>
               visibleTiles.map((tile, idx) => {
                 const flatIdx = copyIdx * itemCount + idx;
-                const isDataImage = tile.imageSrc.startsWith("data:");
                 return (
                   <div
                     key={`${copyIdx}-${tile.id}`}
@@ -672,13 +670,13 @@ export function HomeCollectionsGrid({
                       href={tile.href}
                       className="group relative block aspect-[4/4.6] sm:aspect-square rounded-2xl overflow-hidden bg-[#111816] ring-1 ring-inset ring-black/10 shadow-[0_12px_30px_-14px_rgba(17,24,22,0.28)] hover:shadow-[0_20px_42px_-14px_rgba(23,70,52,0.34)] transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                     >
-                      <Image
+                      <CatalogImage
                         src={tile.imageSrc}
                         alt={tile.imageAlt}
                         fill
-                        quality={84}
+                        quality={82}
                         loading="lazy"
-                        unoptimized={isDataImage}
+                        skeletonTone="dark"
                         sizes="(min-width: 1280px) 396px, (min-width: 1024px) 368px, (min-width: 640px) 320px, 76vw"
                         className={`object-cover ${tile.imagePosition || "object-top"} transition-transform duration-700 ease-out group-hover:scale-[1.05]`}
                       />

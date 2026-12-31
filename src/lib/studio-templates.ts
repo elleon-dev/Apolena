@@ -793,10 +793,10 @@ export function buildAdaptiveUniversalDirective(options: {
   }
 
   const lines = [
-    "UNIVERSAL ADAPTIVE COMPOSITION (STYLE-FIRST, ZERO REFERENCE CLONING):",
+    "UNIVERSAL ADAPTIVE COMPOSITION (STRICT DESIGN REFERENCE + EXACT CUSTOMER SUBJECTS):",
     `- ${manifestLine}`,
-    "- Use the template reference image STRICTLY for artistic medium, brushwork, lighting mood, color palette, background aesthetic, and compositional spirit (e.g., affectionate stacking, cozy framing, editorial pose).",
-    "- NEVER copy, blend, or hallucinate extra humans, extra pets, or identity traits from the template reference image.",
+    "- FAITHFULLY RECREATE the template reference image's EXACT artistic medium/technique (oil painting, editorial photography, watercolor, pop art, vintage illustration, or B&W — match its exact medium!), exact background scenery, wardrobe/outfit, headwear, props, accessories, lighting mood, color palette, and compositional layout.",
+    "- NEVER copy, blend, or hallucinate the sample human(s), sample pet(s), or sample animal breed from the template reference image — replace ONLY the sample subject(s) with the customer's exact subject(s).",
     "- Leave generous headroom above all heads/ears and produce FULL-BLEED gallery artwork with NO picture frame, NO border, NO mockup room, NO text, and NO watermark.",
   ];
 

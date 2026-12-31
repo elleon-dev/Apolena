@@ -23,6 +23,7 @@ import { MetaPixel } from "@/components/MetaPixel";
 import { JsonLd } from "@/components/JsonLd";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { resolveAppUrl } from "@/lib/app-url";
+import { resolveSupabaseStorageOrigin } from "@/lib/image-delivery";
 import { resolvePublicTrackingConfig } from "@/lib/integrations-service";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -166,6 +167,7 @@ export default async function RootLayout({
   const cfBeaconToken =
     process.env.NEXT_PUBLIC_CLOUDFLARE_BEACON_TOKEN?.trim() ||
     "3ac21459c51d417cb4680cedf9f6c206";
+  const supabaseOrigin = resolveSupabaseStorageOrigin();
 
   return (
     <html
@@ -173,6 +175,16 @@ export default async function RootLayout({
       className={`${plusJakartaSans.variable} ${playfairDisplay.variable} ${kaushanScript.variable}`}
     >
       <head>
+        {supabaseOrigin && (
+          <>
+            <link
+              rel="preconnect"
+              href={supabaseOrigin}
+              crossOrigin="anonymous"
+            />
+            <link rel="dns-prefetch" href={supabaseOrigin} />
+          </>
+        )}
         <link rel="preconnect" href="https://connect.facebook.net" />
         <link rel="dns-prefetch" href="https://connect.facebook.net" />
         <link
