@@ -118,6 +118,7 @@ export async function POST(
       provider: nextPreferredProvider,
       preferredProvider: nextPreferredProvider,
       generationMode: "fast_single",
+      learningSource: "retry",
       variationIndex: nextIndex,
       species: job.species,
     });

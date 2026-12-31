@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { isAdminRole } from "@/lib/auth";
 import { getAuthoritativeSessionUser } from "@/lib/db-service";
 import { isDatabaseConfigured, prisma } from "@/lib/prisma";
+import {
+  listDesignLearningSummaries,
+  type DesignLearningProfileDTO,
+} from "@/lib/design-learning-engine";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +30,9 @@ export interface StyleInsightItem {
   purchasedUnits: number;
   revenuePen: number;
   conversionRate: number;
+  avgQualityScore?: number | null;
+  activeRules?: string[];
+  ruleSource?: DesignLearningProfileDTO["ruleSource"];
 }
 
 export interface BreakdownInsightItem {
@@ -44,11 +51,14 @@ export interface CatalogInsightsResponse {
     totalUnitsSold: number;
     totalRevenuePen: number;
     overallConversionRate: number;
+    learnedDesignsCount?: number;
+    avgGlobalQualityScore?: number | null;
   };
   styles: StyleInsightItem[];
   sizes: BreakdownInsightItem[];
   frames: BreakdownInsightItem[];
   products: BreakdownInsightItem[];
+  learningProfiles?: DesignLearningProfileDTO[];
 }
 
 export async function GET(request: Request) {
@@ -88,46 +98,52 @@ export async function GET(request: Request) {
     const dateFilter = sinceDate ? { gte: sinceDate } : undefined;
 
     // Consultas agregadas y ligeras en paralelo (escalables a miles de registros)
-    const [testedGroups, templates, validOrders] = await Promise.all([
-      prisma.generationJob.groupBy({
-        by: ["template_id"],
-        where: {
-          status: "completed",
-          ...(dateFilter ? { created_at: dateFilter } : {}),
-        },
-        _count: { _all: true },
-      }),
-      prisma.characterTemplate.findMany({
-        select: {
-          slug: true,
-          name: true,
-          category: true,
-          character_image_url: true,
-        },
-      }),
-      prisma.order.findMany({
-        where: {
-          status: { not: "cancelled" },
-          ...(dateFilter ? { created_at: dateFilter } : {}),
-        },
-        select: {
-          id: true,
-          payment_status: true,
-          total_amount: true,
-          packages: {
-            select: {
-              items: {
-                select: {
-                  quantity: true,
-                  subtotal: true,
-                  customizations: true,
+    const [testedGroups, templates, validOrders, learningProfiles] =
+      await Promise.all([
+        prisma.generationJob.groupBy({
+          by: ["template_id"],
+          where: {
+            status: "completed",
+            ...(dateFilter ? { created_at: dateFilter } : {}),
+          },
+          _count: { _all: true },
+        }),
+        prisma.characterTemplate.findMany({
+          select: {
+            slug: true,
+            name: true,
+            category: true,
+            character_image_url: true,
+          },
+        }),
+        prisma.order.findMany({
+          where: {
+            status: { not: "cancelled" },
+            ...(dateFilter ? { created_at: dateFilter } : {}),
+          },
+          select: {
+            id: true,
+            payment_status: true,
+            total_amount: true,
+            packages: {
+              select: {
+                items: {
+                  select: {
+                    quantity: true,
+                    subtotal: true,
+                    customizations: true,
+                  },
                 },
               },
             },
           },
-        },
-      }),
-    ]);
+        }),
+        listDesignLearningSummaries(),
+      ]);
+
+    const learningBySlug = new Map(
+      learningProfiles.map((lp) => [lp.templateSlug.toLowerCase(), lp]),
+    );
 
     const templateBySlug = new Map(
       templates.map((t) => [t.slug.toLowerCase(), t]),
@@ -255,20 +271,41 @@ export async function GET(request: Request) {
     }
 
     const styles: StyleInsightItem[] = Array.from(styleAcc.values())
-      .map((s) => ({
-        ...s,
-        revenuePen: Number(s.revenuePen.toFixed(2)),
-        conversionRate:
-          s.testedCount > 0
-            ? Number(((s.purchasedUnits / s.testedCount) * 100).toFixed(1))
-            : s.purchasedUnits > 0
-              ? 100
-              : 0,
-      }))
+      .map((s) => {
+        const lp = learningBySlug.get(s.id.toLowerCase());
+        return {
+          ...s,
+          revenuePen: Number(s.revenuePen.toFixed(2)),
+          conversionRate:
+            s.testedCount > 0
+              ? Number(((s.purchasedUnits / s.testedCount) * 100).toFixed(1))
+              : s.purchasedUnits > 0
+                ? 100
+                : 0,
+          avgQualityScore:
+            lp && lp.avgScore > 0 ? Number(lp.avgScore.toFixed(1)) : null,
+          activeRules: lp?.activeRules || [],
+          ruleSource: lp?.ruleSource || "none",
+        };
+      })
       .sort(
         (a, b) =>
           b.testedCount - a.testedCount || b.purchasedUnits - a.purchasedUnits,
       );
+
+    const scoredProfiles = learningProfiles.filter((lp) => lp.avgScore > 0);
+    const avgGlobalQualityScore =
+      scoredProfiles.length > 0
+        ? Number(
+            (
+              scoredProfiles.reduce((acc, p) => acc + p.avgScore, 0) /
+              scoredProfiles.length
+            ).toFixed(1),
+          )
+        : null;
+    const learnedDesignsCount = learningProfiles.filter(
+      (lp) => lp.activeRules.length > 0,
+    ).length;
 
     const toBreakdown = (
       map: Map<string, { units: number; revenuePen: number }>,
@@ -299,11 +336,14 @@ export async function GET(request: Request) {
         totalUnitsSold,
         totalRevenuePen: Number(totalRevenuePen.toFixed(2)),
         overallConversionRate,
+        learnedDesignsCount,
+        avgGlobalQualityScore,
       },
       styles,
       sizes: toBreakdown(sizeAcc),
       frames: toBreakdown(frameAcc),
       products: toBreakdown(productAcc),
+      learningProfiles,
     });
   } catch (error: any) {
     return NextResponse.json(

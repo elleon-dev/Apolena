@@ -1,17 +1,25 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
+  Brain,
   CheckCircle2,
   Clock,
   Download,
   FlaskConical,
   Loader2,
   RefreshCw,
+  RotateCcw,
   Sparkles,
+  ThumbsDown,
+  ThumbsUp,
   X,
 } from "lucide-react";
 import type { FamousCharacter } from "@/data/characters";
+import type {
+  AdminFeedbackTag,
+  DesignLearningProfileDTO,
+} from "@/lib/design-learning-engine";
 import {
   MultiPhotoDropTray,
   type UploadedPhotoItem,
@@ -32,7 +40,19 @@ interface QualityTestResult {
   wasAutoRetried: boolean;
   isSimulation?: boolean;
   simulationReason?: string | null;
+  learningProfile?: DesignLearningProfileDTO | null;
 }
+
+const FEEDBACK_TAGS: Array<{ id: AdminFeedbackTag; label: string }> = [
+  { id: "wrong_layout", label: "Collage / Layout" },
+  { id: "bad_proportions", label: "Proporciones" },
+  { id: "no_match_pet", label: "Fidelidad mascota" },
+  { id: "invented_accessory", label: "Inventó accesorio" },
+  { id: "sample_fur_bleed", label: "Pelaje ajeno" },
+  { id: "cropped_ears", label: "Recortó orejas" },
+  { id: "too_dark", label: "Muy oscuro" },
+  { id: "wrong_style", label: "Cambió el estilo" },
+];
 
 interface AdminDesignTestModalProps {
   character: FamousCharacter;
@@ -99,6 +119,115 @@ export function AdminDesignTestModal({
   const [isRunning, setIsRunning] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<QualityTestResult | null>(null);
+  const [learningProfile, setLearningProfile] =
+    useState<DesignLearningProfileDTO | null>(null);
+  const [showImproveForm, setShowImproveForm] = useState(false);
+  const [selectedTags, setSelectedTags] = useState<AdminFeedbackTag[]>([]);
+  const [feedbackNote, setFeedbackNote] = useState("");
+  const [isSavingFeedback, setIsSavingFeedback] = useState(false);
+  const [feedbackNotice, setFeedbackNotice] = useState<string | null>(null);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!character.id) return;
+    let cancelled = false;
+    fetch(
+      `/api/admin/design-learning?slug=${encodeURIComponent(character.id)}`,
+      { cache: "no-store" },
+    )
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.profile) {
+          setLearningProfile(data.profile as DesignLearningProfileDTO);
+        }
+      })
+      .catch(() => null);
+    return () => {
+      cancelled = true;
+    };
+  }, [character.id]);
+
+  const toggleFeedbackTag = (tag: AdminFeedbackTag) => {
+    setSelectedTags((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag],
+    );
+  };
+
+  const submitLearningFeedback = async (verdict: "approve" | "improve") => {
+    if (!character.id || isSavingFeedback) return;
+    if (
+      verdict === "improve" &&
+      selectedTags.length === 0 &&
+      !feedbackNote.trim()
+    ) {
+      return;
+    }
+    setIsSavingFeedback(true);
+    setFeedbackNotice(null);
+    setFeedbackError(null);
+    try {
+      const res = await fetch("/api/admin/design-learning", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          templateSlug: character.id,
+          verdict,
+          tags: verdict === "improve" ? selectedTags : [],
+          adminNote: verdict === "improve" ? feedbackNote.trim() : null,
+          lastScore: result?.qualityScore ?? null,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.profile) {
+        setFeedbackError(
+          json.error || "No se pudo guardar el aprendizaje. Intenta nuevamente.",
+        );
+        return;
+      }
+      setLearningProfile(json.profile as DesignLearningProfileDTO);
+      setShowImproveForm(false);
+      setSelectedTags([]);
+      setFeedbackNote("");
+      setFeedbackNotice(
+        verdict === "approve"
+          ? "Aprobado. El motor reforzó este estilo."
+          : "Regla aprendida y activa. Pulsa «Generar otra prueba» para ver la mejora.",
+      );
+    } catch (err: any) {
+      setFeedbackError(
+        err?.message || "Error de red al guardar el aprendizaje.",
+      );
+    } finally {
+      setIsSavingFeedback(false);
+    }
+  };
+
+  const handleResetRules = async () => {
+    if (!character.id || isSavingFeedback) return;
+    setIsSavingFeedback(true);
+    setFeedbackError(null);
+    try {
+      const res = await fetch(
+        `/api/admin/design-learning?slug=${encodeURIComponent(character.id)}`,
+        { method: "DELETE" },
+      );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFeedbackError(
+          json.error || "No se pudieron reiniciar las reglas aprendidas.",
+        );
+        return;
+      }
+      setLearningProfile(json.profile || null);
+      setFeedbackNotice("Reglas aprendidas reiniciadas.");
+    } catch (err: any) {
+      setFeedbackError(
+        err?.message || "Error de red al reiniciar las reglas.",
+      );
+    } finally {
+      setIsSavingFeedback(false);
+    }
+  };
 
   const handlePhotosChange = (next: UploadedPhotoItem[]) => {
     setPhotos(next);
@@ -138,6 +267,12 @@ export function AdminDesignTestModal({
         throw new Error(json.error || "No se pudo completar la prueba.");
       }
       setResult(json as QualityTestResult);
+      if (json.learningProfile) {
+        setLearningProfile(json.learningProfile as DesignLearningProfileDTO);
+      }
+      setShowImproveForm(false);
+      setFeedbackNotice(null);
+      setFeedbackError(null);
     } catch (err: any) {
       setErrorMsg(err?.message || "Error al probar este diseño.");
     } finally {
@@ -171,6 +306,12 @@ export function AdminDesignTestModal({
     );
   };
 
+  const referenceDesignUrl =
+    character.characterImageUrl ||
+    character.fusionSampleUrl ||
+    character.lifestylePreviewUrl ||
+    "";
+
   return (
     <div
       role="dialog"
@@ -181,7 +322,7 @@ export function AdminDesignTestModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white border border-[#E6ECE9] rounded-3xl max-w-4xl w-full max-h-[92vh] overflow-y-auto shadow-2xl"
+        className="bg-white border border-[#E6ECE9] rounded-3xl max-w-5xl w-full max-h-[92vh] overflow-y-auto shadow-2xl"
       >
         {/* Cabecera limpia */}
         <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-4 bg-white/95 backdrop-blur-xs border-b border-[#E6ECE9]">
@@ -208,7 +349,7 @@ export function AdminDesignTestModal({
           </button>
         </div>
 
-        <div className="p-5 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+        <div className="p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-6 items-start">
           {/* Izquierda: carga flexible multi-foto + controles simples */}
           <div className="space-y-4">
             <MultiPhotoDropTray
@@ -323,79 +464,177 @@ export function AdminDesignTestModal({
             )}
           </div>
 
-          {/* Derecha: resultado completo sin recorte + evaluación limpia */}
+          {/* Derecha: comparativa lado a lado (Diseño original vs. Resultado IA) + evaluación */}
           <div className="space-y-3">
-            {!result && !isRunning && (
-              <div className="min-h-[320px] rounded-2xl border border-dashed border-[#D5DFDA] bg-[#F6F8F7]/70 flex flex-col items-center justify-center p-6 text-center space-y-2">
-                <div className="w-11 h-11 rounded-full bg-white border border-[#E6ECE9] flex items-center justify-center text-primary">
-                  <Sparkles className="w-5 h-5" />
+            <div
+              className={`grid gap-3 ${
+                referenceDesignUrl ? "grid-cols-2" : "grid-cols-1"
+              }`}
+            >
+              {/* Columna 1: Diseño original de referencia */}
+              {referenceDesignUrl && (
+                <div className="flex flex-col space-y-1.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500 px-1">
+                    Diseño original
+                  </span>
+                  <div className="relative flex-1 min-h-[260px] sm:min-h-[320px] rounded-2xl overflow-hidden border border-[#E6ECE9] bg-[#F6F8F7] flex items-center justify-center p-2">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={referenceDesignUrl}
+                      alt={`Diseño original ${character.name}`}
+                      className="w-auto h-auto max-w-full max-h-[340px] object-contain rounded-xl"
+                    />
+                  </div>
                 </div>
-                <p className="font-serif text-sm font-semibold text-[#111816]">
-                  Vista previa del resultado
-                </p>
-                <p className="text-xs text-stone-500 max-w-[240px]">
-                  Sube tus fotos o elige una muestra rápida para ver el retrato
-                  completo antes de publicar.
-                </p>
-              </div>
-            )}
+              )}
 
-            {isRunning && (
-              <div className="min-h-[320px] rounded-2xl border border-[#E6ECE9] bg-[#F6F8F7] flex flex-col items-center justify-center p-6 text-center space-y-3">
-                <Loader2 className="w-8 h-8 animate-spin text-primary" />
-                <div className="space-y-1">
-                  <p className="text-xs font-bold text-[#111816]">
-                    Generando retrato de prueba...
-                  </p>
-                  <p className="text-[11px] text-stone-500">
-                    Usando el mismo motor flexible de la tienda (~10–15 s)
-                  </p>
+              {/* Columna 2: Resultado generado (o estado vacío / cargando) */}
+              <div className="flex flex-col space-y-1.5">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-primary px-1">
+                  Resultado generado
+                </span>
+
+                {!result && !isRunning && (
+                  <div className="flex-1 min-h-[260px] sm:min-h-[320px] rounded-2xl border border-dashed border-[#D5DFDA] bg-[#F6F8F7]/70 flex flex-col items-center justify-center p-5 text-center space-y-2">
+                    <div className="w-10 h-10 rounded-full bg-white border border-[#E6ECE9] flex items-center justify-center text-primary">
+                      <Sparkles className="w-4 h-4" />
+                    </div>
+                    <p className="font-serif text-sm font-semibold text-[#111816]">
+                      Comparativa en vivo
+                    </p>
+                    <p className="text-[11px] text-stone-500 max-w-[200px]">
+                      Sube tus fotos o elige una muestra rápida para comparar
+                      lado a lado.
+                    </p>
+                  </div>
+                )}
+
+                {isRunning && (
+                  <div className="flex-1 min-h-[260px] sm:min-h-[320px] rounded-2xl border border-[#E6ECE9] bg-[#F6F8F7] flex flex-col items-center justify-center p-5 text-center space-y-3">
+                    <Loader2 className="w-7 h-7 animate-spin text-primary" />
+                    <div className="space-y-1">
+                      <p className="text-xs font-bold text-[#111816]">
+                        Generando retrato...
+                      </p>
+                      <p className="text-[11px] text-stone-500">
+                        Motor de tienda (~12–18 s)
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {!result &&
+              learningProfile &&
+              learningProfile.activeRules.length > 0 && (
+                <div className="rounded-2xl bg-white border border-[#E6ECE9] p-3.5 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#111816]">
+                      <Brain className="w-3.5 h-3.5 text-primary" />
+                      <span>
+                        Aprendizaje IA activo (
+                        {learningProfile.activeRules.length})
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={isSavingFeedback}
+                      onClick={handleResetRules}
+                      className="text-[10px] font-semibold text-stone-500 hover:text-rose-600 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Reiniciar</span>
+                    </button>
+                  </div>
+                  <ul className="space-y-1 text-[10.5px] text-stone-600 leading-snug">
+                    {learningProfile.activeRules.map((rule, idx) => (
+                      <li key={idx} className="flex gap-1.5">
+                        <span className="text-primary font-bold">•</span>
+                        <span>{rule}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
+              )}
+
+            {result && !isRunning && (
+                  <div className="relative flex-1 min-h-[260px] sm:min-h-[320px] rounded-2xl overflow-hidden border border-primary/25 bg-[#F6F8F7] flex items-center justify-center p-2">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={result.previewImageUrl}
+                      alt={`Prueba generada de ${character.name}`}
+                      className="w-auto h-auto max-w-full max-h-[340px] object-contain rounded-xl"
+                    />
+                    <div className="absolute top-2.5 left-2.5 flex flex-wrap items-center gap-1">
+                      <span className="px-2 py-0.5 rounded-full bg-[#111816]/85 text-white text-[10px] font-bold inline-flex items-center gap-1 backdrop-blur-xs">
+                        <Clock className="w-2.5 h-2.5 text-[#F5C451]" />
+                        {result.executionSeconds.toFixed(1)} s
+                      </span>
+                      {typeof result.qualityScore === "number" && (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold inline-flex items-center gap-1 ${
+                            result.qualityScore >= 8
+                              ? "bg-emerald-600 text-white"
+                              : result.qualityScore >= 6.5
+                                ? "bg-amber-500 text-stone-950"
+                                : "bg-rose-600 text-white"
+                          }`}
+                        >
+                          <CheckCircle2 className="w-2.5 h-2.5" />
+                          {result.qualityScore.toFixed(1)}/10
+                        </span>
+                      )}
+                    </div>
+                    <a
+                      href={result.previewImageUrl}
+                      download={`prueba-${character.id || "diseno"}.jpg`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Descargar prueba"
+                      aria-label="Descargar imagen de prueba"
+                      className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-white/95 hover:bg-white border border-[#E6ECE9] text-[#111816] flex items-center justify-center shadow-xs transition-colors"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                )}
               </div>
-            )}
+            </div>
+
+            {!result &&
+              learningProfile &&
+              learningProfile.activeRules.length > 0 && (
+                <div className="rounded-2xl bg-white border border-[#E6ECE9] p-3.5 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#111816]">
+                      <Brain className="w-3.5 h-3.5 text-primary" />
+                      <span>
+                        Aprendizaje IA activo (
+                        {learningProfile.activeRules.length})
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={isSavingFeedback}
+                      onClick={handleResetRules}
+                      className="text-[10px] font-semibold text-stone-500 hover:text-rose-600 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Reiniciar</span>
+                    </button>
+                  </div>
+                  <ul className="space-y-1 text-[10.5px] text-stone-600 leading-snug">
+                    {learningProfile.activeRules.map((rule, idx) => (
+                      <li key={idx} className="flex gap-1.5">
+                        <span className="text-primary font-bold">•</span>
+                        <span>{rule}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
             {result && !isRunning && (
               <div className="space-y-3">
-                {/* Imagen completa sin recorte */}
-                <div className="relative rounded-2xl overflow-hidden border border-[#E6ECE9] bg-[#F6F8F7] flex items-center justify-center p-2">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={result.previewImageUrl}
-                    alt={`Prueba generada de ${character.name}`}
-                    className="w-auto h-auto max-w-full max-h-[380px] object-contain rounded-xl"
-                  />
-                  <div className="absolute top-3 left-3 flex items-center gap-1.5">
-                    <span className="px-2.5 py-1 rounded-full bg-[#111816]/85 text-white text-[10px] font-bold inline-flex items-center gap-1 backdrop-blur-xs">
-                      <Clock className="w-3 h-3 text-[#F5C451]" />
-                      {result.executionSeconds.toFixed(1)} s
-                    </span>
-                    {typeof result.qualityScore === "number" && (
-                      <span
-                        className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold inline-flex items-center gap-1 ${
-                          result.qualityScore >= 8
-                            ? "bg-emerald-600 text-white"
-                            : result.qualityScore >= 6.5
-                              ? "bg-amber-500 text-stone-950"
-                              : "bg-rose-600 text-white"
-                        }`}
-                      >
-                        <CheckCircle2 className="w-3 h-3" />
-                        {result.qualityScore.toFixed(1)} / 10
-                      </span>
-                    )}
-                  </div>
-                  <a
-                    href={result.previewImageUrl}
-                    download={`prueba-${character.id || "diseno"}.jpg`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title="Descargar prueba"
-                    aria-label="Descargar imagen de prueba"
-                    className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/95 hover:bg-white border border-[#E6ECE9] text-[#111816] flex items-center justify-center shadow-xs transition-colors"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                  </a>
-                </div>
 
                 {result.qualityBreakdown && (
                   <div className="rounded-2xl bg-[#F6F8F7] border border-[#E6ECE9] p-3.5 space-y-2.5">
@@ -433,6 +672,153 @@ export function AdminDesignTestModal({
                   <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5">
                     Modo simulación: {result.simulationReason}
                   </p>
+                )}
+
+                {/* Aprendizaje continuo 1-clic */}
+                {character.id && (
+                  <div className="rounded-2xl bg-white border border-[#E6ECE9] p-3.5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#111816]">
+                        <Brain className="w-3.5 h-3.5 text-primary" />
+                        <span>Aprendizaje IA</span>
+                        {learningProfile && learningProfile.totalRuns > 0 && (
+                          <span className="text-[10px] font-semibold text-stone-500 tabular-nums">
+                            · Prom. {learningProfile.avgScore.toFixed(1)}/10 (
+                            {learningProfile.totalRuns})
+                          </span>
+                        )}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={isSavingFeedback}
+                          onClick={() => void submitLearningFeedback("approve")}
+                          className="px-2.5 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50"
+                        >
+                          <ThumbsUp className="w-3 h-3" />
+                          <span>Aprobar</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isSavingFeedback}
+                          onClick={() => setShowImproveForm((prev) => !prev)}
+                          className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50 ${
+                            showImproveForm
+                              ? "bg-[#111816] text-white border-[#111816]"
+                              : "bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-200"
+                          }`}
+                        >
+                          <ThumbsDown className="w-3 h-3" />
+                          <span>Enseñar mejora</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {showImproveForm && (
+                      <div className="pt-1 space-y-2 border-t border-[#EDF1EF]">
+                        <div className="flex flex-wrap gap-1.5">
+                          {FEEDBACK_TAGS.map((tag) => {
+                            const active = selectedTags.includes(tag.id);
+                            return (
+                              <button
+                                key={tag.id}
+                                type="button"
+                                onClick={() => toggleFeedbackTag(tag.id)}
+                                className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold border transition-colors cursor-pointer ${
+                                  active
+                                    ? "bg-primary text-white border-primary"
+                                    : "bg-[#F6F8F7] text-stone-700 border-[#E6ECE9] hover:border-primary/40"
+                                }`}
+                              >
+                                {tag.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={feedbackNote}
+                            onChange={(e) => setFeedbackNote(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (
+                                e.key === "Enter" &&
+                                !isSavingFeedback &&
+                                (selectedTags.length > 0 || feedbackNote.trim())
+                              ) {
+                                e.preventDefault();
+                                void submitLearningFeedback("improve");
+                              }
+                            }}
+                            placeholder="Nota breve opcional (ej. mantener collage de 4 paneles)..."
+                            className="flex-1 px-3 py-1.5 rounded-xl bg-[#F6F8F7] border border-[#E6ECE9] text-[11px] text-[#111816] placeholder:text-stone-400 focus:outline-none focus:border-primary"
+                          />
+                          <button
+                            type="button"
+                            disabled={
+                              isSavingFeedback ||
+                              (selectedTags.length === 0 &&
+                                !feedbackNote.trim())
+                            }
+                            onClick={() =>
+                              void submitLearningFeedback("improve")
+                            }
+                            className="px-3.5 py-1.5 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-45 text-white text-[11px] font-bold cursor-pointer transition-colors shrink-0 inline-flex items-center gap-1.5"
+                          >
+                            {isSavingFeedback && (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            )}
+                            <span>
+                              {isSavingFeedback ? "Aprendiendo..." : "Aprender"}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {feedbackError && (
+                      <p className="text-[11px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-1.5">
+                        {feedbackError}
+                      </p>
+                    )}
+
+                    {feedbackNotice && (
+                      <p className="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-1.5">
+                        {feedbackNotice}
+                      </p>
+                    )}
+
+                    {learningProfile &&
+                      learningProfile.activeRules.length > 0 && (
+                        <div className="pt-1.5 border-t border-[#EDF1EF] space-y-1.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10.5px] font-bold text-primary">
+                              {learningProfile.activeRules.length}{" "}
+                              {learningProfile.activeRules.length === 1
+                                ? "regla activa"
+                                : "reglas activas"}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={isSavingFeedback}
+                              onClick={handleResetRules}
+                              className="text-[10px] font-semibold text-stone-500 hover:text-rose-600 inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>Reiniciar</span>
+                            </button>
+                          </div>
+                          <ul className="space-y-1 text-[10.5px] text-stone-600 leading-snug">
+                            {learningProfile.activeRules.map((rule, idx) => (
+                              <li key={idx} className="flex gap-1.5">
+                                <span className="text-primary font-bold">•</span>
+                                <span>{rule}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                  </div>
                 )}
               </div>
             )}

@@ -14,6 +14,11 @@ import {
   getLearnedCharacterPromptHints,
   QualityBreakdown,
 } from "./ai-quality-judge";
+import { recordDesignGenerationSignal } from "./design-learning-engine";
+import {
+  isStructuredVisualSpec,
+  resolveOrExtractTemplateVisualSpec,
+} from "./template-visual-spec";
 import {
   invalidateAiModelCache,
   isModelRetiredOrMissingError,
@@ -32,7 +37,6 @@ import {
 import { isDuoCharacter } from "./duo-wall-art";
 import {
   artModeUsesReferenceScene,
-  buildAdaptiveUniversalDirective,
   buildPureMediumPrompt,
   isAdaptiveSubjectMode,
   resolveTemplateMeta,
@@ -57,6 +61,8 @@ export interface MultiModelFusionInput {
   customPrompt?: string | null;
   /** Notas internas de dirección artística / corrección del Quality Judge (separadas de customPrompt del cliente) */
   internalArtDirection?: string | null;
+  /** Origen de la generación para el motor de aprendizaje continuo por diseño */
+  learningSource?: "storefront" | "retry" | "admin_test";
   provider: AIProviderId;
   apiKeys?: ApiKeysOverride;
   onProgress?: PipelineProgressCallback;
@@ -489,6 +495,68 @@ function parseDetectedSubjectsFromFingerprint(
  * - scene_fusion / editorial_portrait (automatically adapts to 1 pet, multiple pets, or humans + pets!)
  * - pencil_graphite, watercolor, oil_classic, pop_art, name_drop (pure mediums)
  */
+function combineTemplateVisualConcept(params: {
+  character: FamousCharacter;
+  styleBlueprint?: string | null;
+  extractedWardrobeDescription?: string | null;
+  allowsHumans: boolean;
+  hasMultiplePets: boolean;
+}): string {
+  const {
+    character,
+    styleBlueprint,
+    extractedWardrobeDescription,
+    allowsHumans,
+    hasMultiplePets,
+  } = params;
+
+  const sanitize = (text: string) =>
+    allowsHumans
+      ? text.trim()
+      : sanitizeCharacterPromptToSpeciesNeutral(text, hasMultiplePets);
+
+  const rawPrompt = (character.prompt || "").trim();
+  const rawBlueprint = (styleBlueprint || "").trim();
+  const rawExtracted = (extractedWardrobeDescription || "").trim();
+  const rawDesc = (character.description || "").trim();
+
+  const parts: string[] = [];
+  const pushUnique = (candidate: string) => {
+    const clean = sanitize(candidate);
+    if (!clean) return;
+    const norm = clean.toLowerCase();
+    if (
+      parts.some(
+        (existing) =>
+          existing.toLowerCase().includes(norm) ||
+          norm.includes(existing.toLowerCase()),
+      )
+    ) {
+      // Replace shorter subset if new string is richer
+      const idx = parts.findIndex((existing) =>
+        norm.includes(existing.toLowerCase()),
+      );
+      if (idx !== -1 && clean.length > parts[idx].length) {
+        parts[idx] = clean;
+      }
+      return;
+    }
+    parts.push(clean);
+  };
+
+  // Siempre combinar `prompt` (escena, accesorios, gafas, pañuelos, ropa) + `styleBlueprint` (técnica/iluminación)
+  // para que ningún diseño pierda accesorios descritos en uno de los dos campos.
+  if (rawPrompt) pushUnique(rawPrompt);
+  if (rawBlueprint) pushUnique(rawBlueprint);
+  if (rawExtracted) pushUnique(rawExtracted);
+  if (parts.length === 0 && rawDesc) {
+    pushUnique(
+      `Theme: ${character.name} (${character.characterTitle || character.universe}). Scene and atmosphere: ${rawDesc}`,
+    );
+  }
+  return parts.join(" ").trim() || character.name;
+}
+
 export function buildFusionPrompt(
   character: FamousCharacter,
   hasSecondPet: boolean,
@@ -533,172 +601,129 @@ export function buildFusionPrompt(
     });
   }
 
-  const isAdaptive = isAdaptiveSubjectMode(subjectMode);
   const allowsHumans = subjectModeAllowsHumans(subjectMode);
   const isDuo = subjectMode === "duo_pets" || isDuoCharacter(character);
+  const isCustomRef =
+    hasCustomReferenceImage || character.id === "custom-reference";
+  const hasVisualRef = isCustomRef || hasThemeRefImage;
 
   const detectedCounts = parseDetectedSubjectsFromFingerprint(
     petIdentityFingerprint,
   );
-  // Estilo Frame & Tail: las etiquetas "FUNCIONA CON" son solo referenciales.
-  // Si la foto trae humanos, múltiples mascotas, varias fotos subidas o el conteo difiere de la plantilla,
-  // activamos SIEMPRE el motor adaptativo universal para incluir a TODOS los sujetos reales sin rechazar ni omitir nadie.
-  const shouldUseAdaptiveUniversal =
-    isAdaptive ||
-    extraPhotosCount > 0 ||
-    detectedCounts === null ||
-    detectedCounts.humansCount > 0 ||
-    (detectedCounts.petsCount > 1 && !isDuo) ||
-    (isDuo && !hasSecondPet && detectedCounts.petsCount !== 2);
+  const hasDetectedHumans = Boolean(
+    detectedCounts && detectedCounts.humansCount > 0,
+  );
+  const effectiveAllowsHumans = allowsHumans || hasDetectedHumans;
 
-  if (shouldUseAdaptiveUniversal) {
-    const isCustomRef =
-      hasCustomReferenceImage || character.id === "custom-reference";
-    const hasVisualRef = isCustomRef || hasThemeRefImage;
+  // ═══════════════════════════════════════════════════════════════════════════
+  // UNIFIED IMAGE-FIRST VISUAL ENGINE (100% GENÉRICO PARA TODOS LOS DISEÑOS)
+  // Cuando existe imagen de referencia del diseño (IMAGE N), la imagen + su
+  // `[VISUAL_SPEC_V2]` estructural mandan al 100% sin texto viejo contradictorio.
+  // ═══════════════════════════════════════════════════════════════════════════
+  if (hasVisualRef) {
     const totalCustomerPhotos = hasSecondPet ? 2 : 1 + extraPhotosCount;
     const refImageIndex = totalCustomerPhotos + 1;
-    const customerImagesRange =
+    const customerImagesLabel =
       totalCustomerPhotos > 1
         ? `IMAGES 1 through ${totalCustomerPhotos}`
         : "IMAGE 1";
-    const rawAdaptiveConcept =
-      styleBlueprint ||
-      extractedWardrobeDescription ||
-      character.prompt?.trim() ||
-      (character.description || "").trim() ||
-      character.name;
-    const adaptiveConcept = sanitizeCharacterPromptToSpeciesNeutral(
-      rawAdaptiveConcept,
-      hasSecondPet || (detectedCounts?.petsCount ?? 1) > 1,
-    );
 
-    const detectedSubjects = detectedCounts
-      ? {
-          humansCount: detectedCounts.humansCount,
-          petsCount: detectedCounts.petsCount,
-          subjectsSummary: null,
-        }
+    // 1. Asignación exacta de sujetos del cliente (funciona para 1 mascota, dúo, 3+, dueño+mascota y pareja+mascota)
+    let subjectAssignment: string;
+    if (isDuo && hasSecondPet) {
+      subjectAssignment =
+        "IMAGE 1 = LEFT pet subject; IMAGE 2 = RIGHT pet subject (EXACTLY 2 pets, 0 humans). Compose BOTH exact pets side by side in matching left/right positions without blending traits.";
+    } else if (allowsHumans && hasSecondPet) {
+      subjectAssignment =
+        "IMAGE 1 = exact customer person(s); IMAGE 2 = exact customer pet(s). Compose BOTH harmoniously together preserving 100% of every real human face/hair/skin tone and pet face/markings.";
+    } else if (detectedCounts) {
+      if (detectedCounts.humansCount === 0) {
+        subjectAssignment = `${customerImagesLabel} = EXACTLY ${detectedCounts.petsCount} customer pet(s) and ZERO (0) humans. STRICTLY DO NOT draw any human, person, hand, or face from IMAGE ${refImageIndex} — render ONLY the ${detectedCounts.petsCount} uploaded pet(s).`;
+      } else {
+        subjectAssignment = `${customerImagesLabel} = EXACTLY ${detectedCounts.humansCount} customer human(s) and ${detectedCounts.petsCount} customer pet(s). Preserve 100% of EVERY uploaded human's real face, skin tone, hair, age, and expression AND EVERY uploaded pet's exact species, breed, eyes, ears, and markings — NEVER copy sample people or sample animals from IMAGE ${refImageIndex}.`;
+      }
+    } else {
+      subjectAssignment = `${customerImagesLabel} = ALL customer subject(s) (every distinct pet and any featured human visible in the customer photo(s)). Include ALL of them and ONLY them; if the customer photo(s) contain ONLY pets, NEVER include any human from IMAGE ${refImageIndex}.`;
+    }
+
+    const multiPhotoNote =
+      !hasSecondPet && extraPhotosCount > 0
+        ? ` Multi-photo synthesis: if ${customerImagesLabel} show different angles of the SAME individual, merge them for maximum facial accuracy; if they show distinct pets/people, compose ALL distinct subjects together harmoniously.`
+        : "";
+
+    const anatomyRule = effectiveAllowsHumans
+      ? "Preserve realistic human anatomy alongside species-accurate pet anatomy."
+      : species === "cat"
+        ? "All visible head, ears, muzzle, neck, legs, and paws MUST be 100% FELINE (dainty cat paws — discard any dog paws from the reference)."
+        : species === "dog"
+          ? "All visible head, ears, muzzle, neck, legs, and paws MUST be 100% CANINE matching the customer dog's breed."
+          : "Every visible body part (head, ears, muzzle, neck, legs, paws) MUST match the customer pet's exact species and breed.";
+
+    // 2. Especificación visual limpia: prioriza `[VISUAL_SPEC_V2]` extraído directo de los píxeles de IMAGE N
+    //    (evita que textos viejos/ruidosos de `character.prompt` contradigan a la imagen de referencia!)
+    const structuredSpec = isStructuredVisualSpec(extractedWardrobeDescription)
+      ? extractedWardrobeDescription!.trim()
+      : isStructuredVisualSpec(styleBlueprint)
+        ? styleBlueprint!.trim()
+        : null;
+
+    const fallbackSpec = !structuredSpec
+      ? combineTemplateVisualConcept({
+          character,
+          styleBlueprint,
+          extractedWardrobeDescription,
+          allowsHumans: effectiveAllowsHumans,
+          hasMultiplePets:
+            hasSecondPet ||
+            isDuo ||
+            (detectedCounts?.petsCount ?? 1) > 1,
+        })
       : null;
 
-    const adaptiveDirective = buildAdaptiveUniversalDirective({
-      detected: detectedSubjects,
-      styleBlueprint: adaptiveConcept,
-      conceptDescription: `${character.name}${character.universe ? ` (${character.universe})` : ""}`,
-    });
+    const visualSpecBlock = structuredSpec
+      ? `DESIGN TEMPLATE SPECIFICATION (EXACT VISUAL TARGET FROM IMAGE ${refImageIndex} — "${character.name}"):\n${structuredSpec}`
+      : `DESIGN TEMPLATE CONCEPT (USE IMAGE ${refImageIndex} AS PRIMARY VISUAL AUTHORITY — "${character.name}"):\n${fallbackSpec}`;
 
-    const refRoleBlock = hasVisualRef
-      ? `STUDIO ART DIRECTION — UNIVERSAL ADAPTIVE ROLES (STRICT VISUAL REFERENCE MATCH):
-- ${customerImagesRange}: ALL CUSTOMER SUBJECTS. Render EVERY distinct pet and EVERY featured human actually present across the customer photo(s) with 100% recognizable facial likeness, species/breed anatomy, coat length, natural chest/neck/shoulder fur, markings, hair, and expression. If multiple photos show different angles of the same subject, synthesize them for higher accuracy; if they show distinct subjects, compose all of them together harmoniously.
-- IMAGE ${refImageIndex}: PRIMARY DESIGN REFERENCE ("${character.name}"). FAITHFULLY RECREATE the EXACT scene, background setting, artistic medium, brushwork/texture, lighting mood, color palette, and compositional layout shown in Image ${refImageIndex}.
-- CONDITIONAL WARDROBE RULE (CRITICAL): Include clothing, collars, headwear, jewelry, or props ONLY IF THEY ARE ACTUALLY PRESENT in Image ${refImageIndex}. If Image ${refImageIndex} depicts a natural bare-fur pet with NO clothes/collar, render 100% the customer pet's OWN natural neck, chest, shoulders, and fur texture/color from ${customerImagesRange} painted in the exact brushwork of Image ${refImageIndex} — STRICTLY NEVER invent costumes, collars, or medallions, and STRICTLY NEVER graft the sample animal's fur coat/color from Image ${refImageIndex} onto the customer's pet.
-- POSTER TEXT RULE: If Image ${refImageIndex} contains decorative headline typography (such as a sample pet name), replace it ONLY with the name/text explicitly requested by the user in the EXACT same font, color, and placement; if the user did NOT request any name or text, remove the sample name cleanly and leave pure background.\n\n`
+    const identityLockBlock = petIdentityFingerprint?.trim()
+      ? `\n\nCUSTOMER SUBJECT IDENTITY LOCK (MANDATORY):\n${petIdentityFingerprint.trim()}`
       : "";
 
-    const extraAdaptivePrompt = customPrompt?.trim()
-      ? `\n\nUSER EXPLICIT EDIT / CUSTOMIZATION REQUEST (HIGH PRIORITY — MUST BE CLEARLY VISIBLE):\n"${customPrompt.trim()}"\nVisibly incorporate this requested change into the portrait (overriding style defaults where needed for the requested edit) while preserving 100% of the customer subject(s)' exact facial likeness and full-bleed framing.`
+    const extraUserPrompt = customPrompt?.trim()
+      ? `\n\nUSER EXPLICIT EDIT / CUSTOMIZATION REQUEST (HIGH PRIORITY — MUST BE CLEARLY VISIBLE):\n"${customPrompt.trim()}"\nApply this requested change cleanly inside IMAGE ${refImageIndex}'s artistic style while keeping 100% of the customer subject(s)' facial likeness.`
       : "";
 
-    return `${refRoleBlock}${adaptiveDirective}${
-      petIdentityFingerprint
-        ? `\n\nSUBJECT IDENTITY LOCK (PRESERVE EVERY DETECTED SUBJECT ACCURATELY):\n${petIdentityFingerprint}`
-        : ""
-    }\n\nQUALITY & FRAMING RULES:\n1. FULL-BLEED EDGE-TO-EDGE ARTWORK ONLY: Fill 100% of the canvas edge-to-edge with ZERO picture frames, borders, mats, walls, or mockups.\n2. COMPLETE HEADS & EARS: Keep 15-20% breathing headroom above the highest ear/head; never crop faces or ears.\n3. ZERO TEXT / ZERO WATERMARK: Strictly no letters, signatures, or watermarks.${extraAdaptivePrompt}`;
+    return `IMAGE-FIRST GALLERY PORTRAIT TRANSFER (EXACT VISUAL FIDELITY):
+- CUSTOMER SUBJECTS: ${subjectAssignment}${multiPhotoNote}
+- PRIMARY DESIGN REFERENCE: IMAGE ${refImageIndex} ("${character.name}").
+
+${visualSpecBlock}
+
+NON-NEGOTIABLE EXECUTION LAWS:
+1. EXACT LAYOUT, MULTI-PANEL & MEDIUM LOCK: Recreate IMAGE ${refImageIndex}'s EXACT visual structure, framing, pose composition, artistic medium/brushwork/grain, lighting brightness, color palette, and background. If IMAGE ${refImageIndex} is a 2x2 4-panel photobooth collage (4 rounded panels with white dividers), 3-panel triptych/strip, torn-paper peek-through, or poster layout, you MUST preserve that EXACT panel count, white dividers, and distinct pose per panel with the customer's exact subject(s) — NEVER collapse a multi-panel collage into a single portrait!
+2. 100% CUSTOMER IDENTITY & ANATOMY SWAP: Replace ONLY the sample subject(s) in IMAGE ${refImageIndex} with the customer's exact subject(s) from ${customerImagesLabel}. Reproduce exact species, breed, eyes, ears, snout/muzzle, natural fur length/markings, and realistic head-to-shoulder proportions — NEVER graft the sample animal's fur coat, color, or breed from IMAGE ${refImageIndex}. ${anatomyRule}
+3. MANDATORY ACCESSORIES & WARDROBE PARITY: Faithfully render EVERY visible outfit, eyewear/sunglasses, bandana/scarf, hat/crown, bow, or prop shown in IMAGE ${refImageIndex} onto the customer's subject(s) in matching colors and placement — NEVER omit visible accessories! Conversely, if IMAGE ${refImageIndex} depicts completely bare-fur pet(s) with ZERO accessories or clothing, keep the customer's pet(s) 100% bare-fur — NEVER invent unshown collars, medallions, or outfits.
+4. SAMPLE TEXT / HEADLINE RULE: If IMAGE ${refImageIndex} contains a decorative sample pet name headline (such as "COOKIE" or "OLIVER"), replace it ONLY with the text explicitly requested by the customer in the same typography and placement; if the customer did NOT request text, remove the sample name cleanly leaving pure background (preserve fixed scene props like wooden signs).
+5. FLAT 2D ARTWORK & CLEAN HEADROOM: Output flat 2D artwork filling the canvas cleanly with ZERO external 3D picture frames, wooden stretchers, room walls, mockups, or watermarks (preserve internal white grid gutters ONLY if IMAGE ${refImageIndex} itself is a multi-panel collage/photobooth). Keep comfortable headroom above all heads, ears, and headwear inside the frame (or inside each collage panel) — never crop faces or ears.${identityLockBlock}${extraUserPrompt}`;
   }
 
-  const speciesAnatomyRule = allowsHumans
-    ? "NATURAL HUMAN & PET ANATOMY LOCK: Preserve natural human facial geometry, hands, and posture alongside 100% species-accurate pet anatomy (head, ears, muzzle, paws) matching the uploaded photos."
-    : species === "cat"
-      ? "SPECIES-MATCHED ANATOMY LOCK (CAT): Every visible body part — head, ears, muzzle, neck, legs, AND paws — MUST be 100% FELINE (small, dainty, compact, soft cat paws matching the cat in Image 1). STRICTLY DISCARD any bulky dog paws or canine limbs from the character reference image."
-      : species === "dog"
-        ? "SPECIES-MATCHED ANATOMY LOCK (DOG): Every visible body part — head, ears, muzzle, neck, legs, AND paws — MUST be 100% CANINE matching the exact dog breed and paw anatomy of Image 1. STRICTLY DISCARD any cat paws or other-breed limbs from the character reference image."
-        : "SPECIES-MATCHED ANATOMY LOCK: Every visible body part (head, ears, muzzle, neck, legs, and paws/limbs) MUST 100% match the exact species and breed of the uploaded pet in Image 1 — STRICTLY DISCARD paws or limbs of any different species from the character reference image.";
-
-  const petCountText = allowsHumans
-    ? hasSecondPet
-      ? "BOTH the exact person(s) from Image 1 AND the exact pet from Image 2 together harmoniously in a vertical 2:3 portrait"
-      : "BOTH the exact person(s) AND exact pet(s) from Image 1 together in a vertical 2:3 portrait"
-    : isDuo
-      ? hasSecondPet
-        ? "BOTH uploaded pets (Pet #1 from Image 1 on the LEFT and Pet #2 from Image 2 on the RIGHT) side by side in a vertical 2:3 duo portrait"
-        : "BOTH pets visible in the uploaded group photo (Image 1) side by side in a vertical 2:3 duo portrait"
-      : hasSecondPet
-        ? "BOTH uploaded pets (Pet #1 from Image 1 and Pet #2 from Image 2) side by side"
-        : "the exact uploaded pet shown in Image 1";
-
-  const isCustomRef =
-    hasCustomReferenceImage || character.id === "custom-reference";
-  const hasVisualRef = isCustomRef || hasThemeRefImage;
-  const refImageIndex = hasSecondPet ? 3 : 2;
-
-  const safeCatalogDescription = allowsHumans
-    ? (character.description || "").trim()
-    : sanitizeCharacterPromptToSpeciesNeutral(
-        character.description || "",
-        hasSecondPet,
-      );
-
-  const safeStyleBlueprint = allowsHumans
-    ? styleBlueprint
-    : styleBlueprint
-      ? sanitizeCharacterPromptToSpeciesNeutral(styleBlueprint, hasSecondPet)
-      : styleBlueprint;
-
-  const themeGuideText = isCustomRef
-    ? extractedWardrobeDescription ||
-      customPrompt?.trim() ||
-      `Copy 100% of the exact visual style, lighting mood, exact background scenery, and ONLY any clothing/headwear/accessories actually shown in Image ${refImageIndex} (the user's custom reference image).`
-    : safeStyleBlueprint ||
-      extractedWardrobeDescription ||
-      `Theme: ${character.name} (${character.characterTitle || character.universe}). Scene and atmosphere: ${safeCatalogDescription}`;
-
-  const multiImageAssignment = hasVisualRef
-    ? allowsHumans
-      ? `STUDIO ART DIRECTION — OWNER & PET REFERENCE ROLES:
-- ${hasSecondPet ? "IMAGE 1 (PERSON) & IMAGE 2 (PET)" : "IMAGE 1 (OWNER & PET TOGETHER)"}: THE EXACT CUSTOMER SUBJECTS. Faithfully preserve BOTH the exact human face(s), skin tone, hair, age, and natural expression AND the exact pet species, breed, face, eyes, ears, coat length, and fur markings.
-- IMAGE ${refImageIndex}: THE PRIMARY DESIGN REFERENCE (artistic medium, lighting, color palette, background scene, and composition). Include outfits/accessories ONLY if actually present in Image ${refImageIndex}; replace ONLY the sample people/pets with the exact customer subjects without cloning the sample animal's fur or inventing unshown accessories.\n\n`
-      : isDuo
-        ? `STUDIO ART DIRECTION — DUO REFERENCE ROLES (2 PETS):
-- ${hasSecondPet ? "IMAGE 1 (LEFT PET) & IMAGE 2 (RIGHT PET)" : "IMAGE 1 (BOTH PETS IN GROUP PHOTO)"}: THE TWO BELOVED PET SUBJECTS. Faithfully paint BOTH exact pets' individual species, breeds, facial structures, muzzle/snout shapes, fur colors, natural markings, eye colors, nose colors, ear shapes, and full coat textures (head, neck, chest, shoulders) without blending or swapping traits between them.
-- IMAGE ${refImageIndex}: THE PRIMARY DUO DESIGN REFERENCE (artistic medium, brushwork, lighting, color palette, background scenery, and composition). Recreate outfits, headwear, or props ONLY if visibly present in Image ${refImageIndex}; if Image ${refImageIndex} shows bare-fur pets without clothes, render ONLY each customer pet's own natural body/fur in the exact painterly style of Image ${refImageIndex} — NEVER invent collars/costumes or copy the sample animals' fur.\n\n`
-        : `STUDIO ART DIRECTION — REFERENCE ROLES (STRICT VISUAL FIDELITY):
-- IMAGE 1${hasSecondPet ? " & IMAGE 2" : ""}: THE BELOVED PET SUBJECT. Faithfully paint this exact pet's species, breed, facial structure, muzzle/snout shape, fur colors, coat length/texture, natural markings/spots/stripes, eye color, nose color, ear shape/posture, AND natural neck, chest, shoulders, and visible paws.
-- IMAGE ${refImageIndex}: THE PRIMARY DESIGN REFERENCE (artistic medium, brushwork/rendering technique, color palette, lighting, background scenery, and framing).
-  * CONDITIONAL WARDROBE RULE (CRITICAL): Include clothing, collars, headwear, jewelry, or props ONLY IF THEY ARE VISIBLY PRESENT in Image ${refImageIndex}. If Image ${refImageIndex} shows a natural bare-fur pet with NO clothes or collar, render 100% the customer pet's OWN natural neck, chest, shoulders, and coat from Image 1 painted in the EXACT brushwork/style of Image ${refImageIndex} — STRICTLY NEVER invent costumes, collars, or medallions, and STRICTLY NEVER copy or graft the sample animal's fur coat/color from Image ${refImageIndex} onto the customer's pet.
-  * POSTER TEXT RULE: If Image ${refImageIndex} contains decorative headline typography (such as a sample pet name), replace it ONLY with the name/text explicitly requested by the customer in the EXACT same font, color, and placement; if the customer did NOT request any name or text, remove the sample name cleanly and leave pure background.\n\n`
+  // Fallback puramente textual (solo si NO existe imagen de referencia disponible)
+  const fallbackConcept = combineTemplateVisualConcept({
+    character,
+    styleBlueprint,
+    extractedWardrobeDescription,
+    allowsHumans: effectiveAllowsHumans,
+    hasMultiplePets: hasSecondPet || isDuo,
+  });
+  const identityBlock = petIdentityFingerprint?.trim()
+    ? `\nSUBJECT IDENTITY LOCK: ${petIdentityFingerprint.trim()}`
+    : "";
+  const extraFallbackPrompt = customPrompt?.trim()
+    ? `\n\nUSER EXPLICIT REQUEST (HIGH PRIORITY): "${customPrompt.trim()}"`
     : "";
 
-  const protagonistSection = `${multiImageAssignment}PRIMARY SUBJECT (GALLERY STUDIO PORTRAIT):
-Create a museum-grade 8K gallery portrait of ${petCountText}.${
-    petIdentityFingerprint
-      ? `\nSUBJECT IDENTITY LOCK (PRESERVE ACCURATELY): ${petIdentityFingerprint}`
-      : ""
-  }`;
-
-  const themeGuideSection = hasVisualRef
-    ? `
-DESIGN STYLE, SCENE & CONDITIONAL ACCESSORIES (STRICTLY MATCH IMAGE ${refImageIndex}):
-Place ${allowsHumans ? "the person(s) and pet(s)" : isDuo ? (hasSecondPet ? "BOTH pets (Image 1 on the LEFT and Image 2 on the RIGHT)" : "BOTH pets from Image 1") : "the pet from Image 1"} into the EXACT artistic medium, brushwork/texture, lighting mood, color palette, and background setting shown in Image ${refImageIndex} ("${character.name}"):
-${themeGuideText}
-CONSISTENCY NOTE: Match Image ${refImageIndex}'s artistic technique, background scenery, and ONLY any garments/props actually visible in Image ${refImageIndex}. Do NOT invent unshown collars, jewelry, or costumes, and do NOT graft the sample animal's fur/body onto the customer's pet — keep the customer subject's entire head, neck, chest, coat, and proportions 100% faithful to the uploaded photo(s).`
-    : `
-THEMATIC WARDROBE & SCENE GUIDE (USE "${character.name}" AS DESIGN & ENVIRONMENT GUIDE):
-Adapt the following thematic setting, lighting mood, and any explicitly described attire/accessories onto the subject(s):
-${themeGuideText}`;
-
-  const identityRules = `
-MANDATORY IDENTITY, CONSISTENCY & FULL-BLEED PORTRAIT RULES:
-1. 100% FACIAL, BODY & MARKINGS FIDELITY: The generated portrait MUST unmistakably depict the EXACT subject(s) from the uploaded photo(s) — head, eyes, ears, muzzle, neck, chest, and coat texture/length${allowsHumans ? ", plus exact human facial features, hair, and skin tone" : ""}. NEVER graft the sample animal's fur coat from Image ${refImageIndex} onto the customer's pet.
-2. ZERO HALLUCINATED CLOTHING OR COLLARS: NEVER invent collars, medallions, jewelry, capes, hats, or outfits that are NOT visibly present in Image ${refImageIndex} (unless explicitly requested by the customer).
-3. FULL-BLEED EDGE-TO-EDGE ARTWORK ONLY (CRITICAL): Render a flat, full-bleed 2D portrait filling 100% of the image rectangle edge-to-edge. NEVER draw a picture frame, 3D canvas edge, wooden stretcher, white border, margin, mat, wall, or product mockup around the portrait.
-4. COMPLETE UNCROPPED HEAD, EARS & GENEROUS HEADROOM: NEVER crop or cut off the top of the head, forehead, ears, headwear, or chin! Maintain balanced framing matching Image ${refImageIndex} with comfortable headroom above the highest point.
-5. NATURAL ANATOMICAL PROPORTIONS & SEAMLESS INTEGRATION: Realistic head-to-shoulder proportions with soft natural integration (NEVER a pasted cutout head). ${speciesAnatomyRule}
-6. ARTISTIC FINISH: Mirror Image ${refImageIndex}'s EXACT artistic medium, lighting, and color vibrancy, with crisp eye catchlights. Strictly NO watermarks, NO borders, NO frames (and NO text unless replacing poster typography with a customer-requested name).`;
-
-  const extraUserPrompt = customPrompt?.trim()
-    ? `\n\nUSER EXPLICIT EDIT / CUSTOMIZATION REQUEST (HIGH PRIORITY — MUST BE CLEARLY VISIBLE):\n"${customPrompt.trim()}"\nVisibly apply this exact customer request in the portrait (adjusting accessories, props, colors, expression, or background as requested) while preserving 100% of the subject(s)' exact facial likeness and full-bleed framing.`
-    : "";
-
-  return `${protagonistSection}\n${themeGuideSection}\n${identityRules}${extraUserPrompt}`;
+  return `GALLERY FINE-ART PORTRAIT ("${character.name}"):
+Create a museum-grade portrait of ${hasSecondPet ? "BOTH uploaded pets from IMAGE 1 and IMAGE 2" : "the uploaded subject(s) from IMAGE 1"} matching this theme: ${fallbackConcept}.${identityBlock}
+Preserve 100% of the subject(s)' real facial likeness, natural proportions, and uncropped headroom. Flat 2D full-bleed artwork with NO frame, NO watermark, and NO unrequested text.${extraFallbackPrompt}`;
 }
 
 function isVisionRefusal(text?: string | null): boolean {
@@ -706,122 +731,6 @@ function isVisionRefusal(text?: string | null): boolean {
   return /\b(i'm sorry|i am sorry|i can't|i cannot|cannot assist|unable to|as an ai)\b/i.test(
     text,
   );
-}
-
-/**
- * Extracts a 100% species-neutral wardrobe & background description from any character/theme reference image
- * so the character reference image serves strictly as a visual guide for clothing and background.
- */
-async function extractWardrobeFromThemeImage(
-  themeData: ResolvedImageData,
-  characterName: string,
-  characterDescription?: string,
-  openaiKey?: string,
-  geminiKey?: string,
-  isCustomReference: boolean = false,
-): Promise<string | null> {
-  const promptText = isCustomReference
-    ? `You are a costume, prop, and location designer for a portrait studio. Inspect this reference image and describe ONLY in English (90 to 120 words):
-1. EXACT ATTIRE & GARMENTS: Every piece of clothing, robe, tunic, coat, suit, cloak, collar, fabric texture, exact colors, trim, and embroidery visible in the image.
-2. EXACT HEADWEAR & ACCESSORIES: Describe the exact headwear (for example: white Arab ghutra headscarf with black agal cord, crown, helmet, hat, glasses, necklace, etc.) OR explicitly write "no headwear" if none is worn. Do NOT invent pirate hats or unrelated costumes.
-3. EXACT BACKGROUND, LANDMARKS & LIGHTING: Describe the exact background environment, recognizable buildings/architecture (e.g., sail-shaped hotel, beach, ocean, city skyline, palace, landscape), sky, time of day, and lighting mood.
-CRITICAL RULE: Do NOT identify any person and do NOT mention any animal species (never write "cat", "dog", "feline", "canine", "tabby", "fur", or "person"). Output ONLY the factual description of the wardrobe, headwear, and background scenery.`
-    : `You are a costume and set design analyst. Inspect this reference image for "${characterName}"${characterDescription ? ` (${characterDescription})` : ""} and describe ONLY in English:
-1. The exact clothing, tunic, coat, cape, fabrics, colors, and embroidery patterns.
-2. The exact headwear, crown, diadem, hat, earrings, necklaces, or props.
-3. The background environment, architecture, and lighting atmosphere.
-CRITICAL RULE: Completely ignore whatever animal or person is wearing the costume. Do NOT mention any animal species (never write "cat", "dog", "feline", "canine", "tabby", "fur", or "person"). Describe ONLY the wardrobe, accessories, and background in 75 words or less.`;
-
-  if (openaiKey && !openaiKey.includes("your_")) {
-    try {
-      const res = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${openaiKey}`,
-        },
-        body: JSON.stringify({
-          model: "gpt-4o-mini",
-          messages: [
-            {
-              role: "user",
-              content: [
-                { type: "text", text: promptText },
-                {
-                  type: "image_url",
-                  image_url: {
-                    url: `data:${themeData.mimeType};base64,${themeData.base64}`,
-                    detail: isCustomReference ? "high" : "low",
-                  },
-                },
-              ],
-            },
-          ],
-          max_tokens: 220,
-        }),
-      });
-      if (res.ok) {
-        const json = await res.json();
-        const text = json?.choices?.[0]?.message?.content?.trim();
-        const refusal = json?.choices?.[0]?.message?.refusal;
-        if (text && !refusal && !isVisionRefusal(text)) {
-          return sanitizeCharacterPromptToSpeciesNeutral(text, false);
-        }
-      }
-    } catch (e) {
-      console.warn("[extractWardrobeFromThemeImage OpenAI warning]:", e);
-    }
-  }
-
-  if (geminiKey && !geminiKey.includes("your_")) {
-    try {
-      const candidateVisionModels = [
-        "gemini-flash-lite-latest",
-        "gemini-flash-latest",
-        "gemini-flash-lite-latest",
-        "gemini-flash-latest",
-      ];
-      for (const modelId of candidateVisionModels) {
-        try {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${encodeURIComponent(geminiKey)}`;
-          const res = await fetch(url, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [
-                {
-                  role: "user",
-                  parts: [
-                    {
-                      inlineData: {
-                        mimeType: themeData.mimeType,
-                        data: themeData.base64,
-                      },
-                    },
-                    { text: promptText },
-                  ],
-                },
-              ],
-            }),
-          });
-          if (res.ok) {
-            const json = await res.json();
-            const text = json?.candidates?.[0]?.content?.parts
-              ?.map((p: any) => p.text || "")
-              .join(" ")
-              .trim();
-            if (text && !isVisionRefusal(text)) {
-              return sanitizeCharacterPromptToSpeciesNeutral(text, false);
-            }
-          }
-        } catch {}
-      }
-    } catch (e) {
-      console.warn("[extractWardrobeFromThemeImage Gemini warning]:", e);
-    }
-  }
-
-  return null;
 }
 
 /**
@@ -890,22 +799,19 @@ async function runOpenAIFusion(
     precomputedPetFingerprint ??
     (await extractPetIdentityFingerprint(pet1Data, pet2Data, openaiKey));
 
-  const hasDetailedCatalogDesc =
-    !isCustomRef && (character.description?.trim().length ?? 0) >= 40;
-
   let wardrobeDesc = precomputedWardrobeDesc ?? null;
-  if (!wardrobeDesc && themeData && !hasDetailedCatalogDesc) {
+  if (!wardrobeDesc && themeData) {
     try {
-      wardrobeDesc = await extractWardrobeFromThemeImage(
-        themeData,
-        character.name,
-        character.description,
+      wardrobeDesc = await resolveOrExtractTemplateVisualSpec({
+        templateSlug: character.id,
+        existingStyleBlueprint: character.styleBlueprint,
+        imageBuffer: themeData.buffer,
+        mimeType: themeData.mimeType,
+        isCustomReference: isCustomRef,
         openaiKey,
-        undefined,
-        isCustomRef,
-      );
+      });
     } catch (e) {
-      console.warn("[OpenAI theme wardrobe extraction fallback]:", e);
+      console.warn("[OpenAI theme visual spec extraction fallback]:", e);
     }
   }
 
@@ -921,11 +827,6 @@ async function runOpenAIFusion(
             )
           ).filter((img): img is ResolvedImageData => Boolean(img))
         : [];
-  const multiAnglePromptNote =
-    !hasSecondPet && extraPetImages.length > 0
-      ? `\n\nMULTI-PHOTO ADAPTIVE SYNTHESIS (CRITICAL): The customer uploaded ${1 + extraPetImages.length} photos. Inspect ALL ${1 + extraPetImages.length} photos intelligently: if multiple photos show DIFFERENT ANGLES of the SAME pet or person, synthesize those angles for higher facial accuracy; if the photos show DIFFERENT distinct pets and/or featured people, compose ALL distinct subjects together harmoniously in ONE cohesive masterpiece — NEVER drop a distinct pet or featured person.`
-      : "";
-
   const internalDirectionBlock = input.internalArtDirection?.trim()
     ? `\n\n${input.internalArtDirection.trim()}`
     : "";
@@ -941,9 +842,7 @@ async function runOpenAIFusion(
       Boolean(themeData),
       input.species,
       extraPetImages.length,
-    ) +
-    multiAnglePromptNote +
-    internalDirectionBlock;
+    ) + internalDirectionBlock;
 
   // Attempt 1: Native Multi-Image Fusion (/v1/images/edits) con auto-descubrimiento dinámico
   const rawEditModels = preferredModels?.length
@@ -1317,23 +1216,20 @@ async function runGeminiFusion(
       geminiKey,
     ));
 
-  // Para Gemini multi-imagen (priorizando gemini-3.1-flash-image-preview),
-  // enviamos primero la imagen base del personaje (escena, luz, vestuario y encuadre exactos)
-  // y luego la foto de la mascota del cliente con instrucción explícita de reemplazo de sujeto
-  // manteniendo proporciones anatómicas naturales y el brillo original del personaje.
   let wardrobeDesc = precomputedWardrobeDesc ?? null;
-  if (!wardrobeDesc && themeData && !isCustomRef && (character.description?.trim().length ?? 0) < 40) {
+  if (!wardrobeDesc && themeData) {
     try {
-      wardrobeDesc = await extractWardrobeFromThemeImage(
-        themeData,
-        character.name,
-        character.description,
-        openaiKeyFallback,
+      wardrobeDesc = await resolveOrExtractTemplateVisualSpec({
+        templateSlug: character.id,
+        existingStyleBlueprint: character.styleBlueprint,
+        imageBuffer: themeData.buffer,
+        mimeType: themeData.mimeType,
+        isCustomReference: isCustomRef,
+        openaiKey: openaiKeyFallback,
         geminiKey,
-        isCustomRef,
-      );
+      });
     } catch (e) {
-      console.warn("[Gemini theme wardrobe extraction fallback]:", e);
+      console.warn("[Gemini theme visual spec extraction fallback]:", e);
     }
   }
 
@@ -1398,21 +1294,11 @@ async function runGeminiFusion(
     isPencilPortraitTemplate(character.id);
   const isPureMediumNoTheme =
     !themeData && !artModeUsesReferenceScene(templateMeta.artMode);
-  const detectedInPhoto = parseDetectedSubjectsFromFingerprint(
-    petIdentityFingerprint,
-  );
-  const isAdaptivePhotoRender =
-    isAdaptiveSubjectMode(templateMeta.subjectMode) ||
-    extraPetImages.length > 0 ||
-    detectedInPhoto === null ||
-    detectedInPhoto.humansCount > 0 ||
-    detectedInPhoto.petsCount > 1;
-  const allowsHumans =
-    subjectModeAllowsHumans(templateMeta.subjectMode) ||
-    extraPetImages.length > 0 ||
-    detectedInPhoto === null ||
-    Boolean(detectedInPhoto && detectedInPhoto.humansCount > 0);
   const isDualSlotVertical = subjectModeUsesDualSlots(templateMeta.subjectMode);
+  const totalCustomerPhotosForGemini = hasSecondPet
+    ? 2
+    : 1 + extraPetImages.length;
+  const geminiRefImageIndex = totalCustomerPhotosForGemini + 1;
 
   const parts: any[] = isPencilPortrait
     ? [
@@ -1500,76 +1386,58 @@ async function runGeminiFusion(
           },
         ]
       : [
-    ...(themeData
-      ? [
           {
-            text: isAdaptivePhotoRender
-              ? extraPetImages.length > 0
-                ? `IMAGE 1 — ARTISTIC STYLE, COSTUME THEME & LIGHTING REFERENCE ONLY (KEEP THIS ARTISTIC MEDIUM, WARDROBE THEME, LIGHTING, AND BACKGROUND STYLE — ADAPT THE COMPOSITION TO SYNTHESIZE EVERY EXACT SUBJECT ACROSS ALL ${1 + extraPetImages.length} ATTACHED CUSTOMER PHOTOS WITHOUT COPYING SAMPLE HUMANS OR PETS):`
-                : "IMAGE 1 — ARTISTIC STYLE, COSTUME THEME & LIGHTING REFERENCE ONLY (KEEP THIS ARTISTIC MEDIUM, WARDROBE THEME, LIGHTING, AND BACKGROUND STYLE — ADAPT THE COMPOSITION TO INCLUDE EVERY EXACT SUBJECT FROM IMAGE 2 WITHOUT COPYING SAMPLE HUMANS OR PETS):"
-              : allowsHumans
-                ? "IMAGE 1 — BASE STYLE TEMPLATE TO EDIT (KEEP THIS EXACT COMPOSITION, OUTFITS, BACKGROUND SCENE, BRIGHTNESS, AND ARTISTIC LIGHTING — REPLACE THE SAMPLE PERSON(S) AND PET(S) WITH THE CUSTOMER'S EXACT SUBJECTS):"
-                : "IMAGE 1 — BASE CHARACTER TEMPLATE TO EDIT (KEEP THIS EXACT COSTUME, ACCESSORIES, POSE, BACKGROUND SCENE, BRIGHTNESS, AND VIBRANT LIGHTING — REPLACE ONLY THE ANIMAL):",
+            text: `IMAGE 1 — CUSTOMER SUBJECT PHOTO #1 (PRESERVE 100% REAL FACIAL LIKENESS, SPECIES/BREED, EYES, EARS, AND NATURAL MARKINGS):`,
           },
           {
             inlineData: {
-              mimeType: themeData.mimeType,
-              data: themeData.base64,
+              mimeType: pet1Data.mimeType,
+              data: pet1Data.base64,
             },
           },
-        ]
-      : []),
-    {
-      text: isAdaptivePhotoRender
-        ? extraPetImages.length > 0
-          ? `IMAGE 2 — CUSTOMER PHOTO #1 OF ${1 + extraPetImages.length} (SYNTHESIZE ALL ${1 + extraPetImages.length} CUSTOMER PHOTOS BELOW FOR MAXIMUM FACIAL & COAT ACCURACY; IF MULTIPLE PHOTOS SHOW DIFFERENT ANGLES OF THE SAME SUBJECT, MERGE THEIR DETAILS; IF THEY SHOW DISTINCT PETS/PEOPLE, INCLUDE EVERY UNIQUE SUBJECT WITH 100% REAL LIKENESS):`
-          : "IMAGE 2 — CUSTOMER PHOTO (RENDER EVERY SINGLE PET AND EVERY SINGLE PERSON VISIBLE IN THIS PHOTO WITH 100% REAL FACIAL LIKENESS, MARKINGS, AND EXACT SUBJECT COUNT — DO NOT DROP ANY SUBJECT):"
-        : allowsHumans
-          ? hasSecondPet
-            ? "IMAGE 2 — CUSTOMER PERSON PHOTO (REPLACE THE SAMPLE PERSON IN IMAGE 1 WITH THIS EXACT PERSON — PRESERVE 100% OF THEIR REAL FACE, SKIN TONE, HAIR, AND EXPRESSION):"
-            : "IMAGE 2 — CUSTOMER OWNER & PET PHOTO (REPLACE THE SAMPLE SUBJECTS IN IMAGE 1 WITH BOTH THIS EXACT PERSON AND THIS EXACT PET — PRESERVE 100% OF BOTH REAL FACES AND MARKINGS):"
-          : hasSecondPet
-            ? "IMAGE 2 — CUSTOMER PET 1 (REPLACE THE ANIMAL IN IMAGE 1 WITH THIS EXACT PET AND PET 2 BELOW — COPY 100% OF THIS PET'S REAL FACE, EYES, FUR COLOR/PATTERN, NOSE, AND EARS):"
-            : "IMAGE 2 — CUSTOMER PET PHOTO (PRIMARY ANGLE — COMPLETELY REPLACE THE ANIMAL IN IMAGE 1 WITH THIS EXACT PET — COPY 100% OF THIS PET'S REAL SPECIES, FACE, EYES, FUR COLOR/PATTERN, NOSE, EARS, AND PAWS):",
-    },
-    {
-      inlineData: {
-        mimeType: pet1Data.mimeType,
-        data: pet1Data.base64,
-      },
-    },
-    ...(!hasSecondPet && extraPetImages.length > 0
-      ? extraPetImages.flatMap((extraImg, idx) => [
+          ...(!hasSecondPet && extraPetImages.length > 0
+            ? extraPetImages.flatMap((extraImg, idx) => [
+                {
+                  text: `IMAGE ${idx + 2} — CUSTOMER SUBJECT PHOTO #${idx + 2} (SAME SUBJECT ANGLE FOR HIGHER ACCURACY, OR ADDITIONAL DISTINCT SUBJECT TO INCLUDE HARMONIOUSLY):`,
+                },
+                {
+                  inlineData: {
+                    mimeType: extraImg.mimeType,
+                    data: extraImg.base64,
+                  },
+                },
+              ])
+            : []),
+          ...(pet2Data
+            ? [
+                {
+                  text: `IMAGE 2 — CUSTOMER SUBJECT PHOTO #2 (INCLUDE THIS EXACT SECOND SUBJECT HARMONIOUSLY WITH IMAGE 1):`,
+                },
+                {
+                  inlineData: {
+                    mimeType: pet2Data.mimeType,
+                    data: pet2Data.base64,
+                  },
+                },
+              ]
+            : []),
+          ...(themeData
+            ? [
+                {
+                  text: `IMAGE ${geminiRefImageIndex} — PRIMARY DESIGN TEMPLATE TO RECREATE (MIRROR THIS EXACT LAYOUT/PANELS, ARTISTIC MEDIUM, LIGHTING, BACKGROUND, WARDROBE, AND ACCESSORIES — REPLACE ONLY THE SAMPLE SUBJECT(S) WITH THE CUSTOMER SUBJECT(S) ABOVE):`,
+                },
+                {
+                  inlineData: {
+                    mimeType: themeData.mimeType,
+                    data: themeData.base64,
+                  },
+                },
+              ]
+            : []),
           {
-            text: `ADDITIONAL CUSTOMER PHOTO #${idx + 2} (INTELLIGENT MULTI-PHOTO SYNTHESIS: IF THIS PHOTO SHOWS ANOTHER ANGLE OF THE SAME SUBJECT, USE IT TO INCREASE FACIAL ACCURACY; IF IT SHOWS AN ADDITIONAL DISTINCT PET OR FEATURED PERSON, INCLUDE EVERY DISTINCT SUBJECT HARMONIOUSLY TOGETHER IN THE FINAL PORTRAIT):`,
+            text: `${fusionPrompt}\n\nOutput a ${hasSecondPet && !isDualSlotVertical ? "HORIZONTAL 3:2" : "VERTICAL 2:3"} flat 2D artwork following every rule above cleanly.`,
           },
-          {
-            inlineData: {
-              mimeType: extraImg.mimeType,
-              data: extraImg.base64,
-            },
-          },
-        ])
-      : []),
-    ...(pet2Data
-      ? [
-          {
-            text: allowsHumans
-              ? "IMAGE 3 — CUSTOMER PET PHOTO (PLACE THIS EXACT PET IN IMAGE 1 WITH 100% REAL SPECIES, FACE, EARS, AND FUR MARKINGS):"
-              : "IMAGE 3 — CUSTOMER PET 2 (ALSO PLACE THIS EXACT SECOND PET SIDE-BY-SIDE IN THE PORTRAIT, PRESERVING 100% OF ITS REAL FACE, FUR, AND IDENTITY):",
-          },
-          {
-            inlineData: {
-              mimeType: pet2Data.mimeType,
-              data: pet2Data.base64,
-            },
-          },
-        ]
-      : []),
-    {
-      text: `${fusionPrompt}\n\nSTRICT EDITING & PHOTOREALISM RULES:\n1. Edit IMAGE 1 by COMPLETELY REPLACING its sample ${allowsHumans ? "person(s) and pet(s)" : isDuoCharacter(character) ? "animals (BOTH the LEFT and RIGHT subjects)" : "animal"} with the EXACT customer ${allowsHumans ? "person(s) and pet(s)" : `pet${hasSecondPet ? "s" : ""}`} from IMAGE 2${hasSecondPet ? " (LEFT position) and IMAGE 3 (RIGHT position)" : extraPetImages.length > 0 ? " (using the additional reference angle photos of that SAME single pet — photograph STRICTLY ONE animal)" : ""}. Zero trace of the original sample subject may remain.\n2. Keep IMAGE 1's exact outfits, accessories, background, camera framing, brightness, and vibrant natural studio lighting — DO NOT darken the scene or add gloomy shadows.\n3. GALLERY FINISH & SEAMLESS BLENDING: Render with ultra-crisp natural texture, individual hairs/whiskers, realistic woven fabrics, natural depth of field, and soft contact shadows — NEVER pasted cutout heads or plastic CGI.\n4. Keep 100% realistic anatomical proportions with 20-25% headroom above the ears/head/headwear.\n5. Output a ${hasSecondPet && !isDualSlotVertical ? "HORIZONTAL 3:2" : "VERTICAL 2:3"} full-bleed artwork with NO picture frame, NO border, and NO watermark.`,
-    },
-  ];
+        ];
 
   // Auto-descubrimiento dinámico de modelos Gemini de imagen (prioriza última versión estable)
   const candidateModels = await resolveOrderedImageModels("gemini", geminiKey);
@@ -1983,10 +1851,6 @@ export async function runMultiModelFusionPipeline(
     const isCustomRef =
       usesReferenceScene &&
       (Boolean(customThemeImageUrl) || character.id === "custom-reference");
-    const hasDetailedCatalogDesc =
-      !isCustomRef &&
-      ((templateMeta.styleBlueprint?.length ?? 0) >= 30 ||
-        (character.description?.trim().length ?? 0) >= 40);
 
     try {
       const [pet1Data, pet2Data, themeData, extraPetRaw] = await Promise.all([
@@ -2011,36 +1875,34 @@ export async function runMultiModelFusionPipeline(
       );
       sharedAssets = { pet1Data, extraPetImages, pet2Data, themeData };
 
-      const shouldExtractWardrobe = Boolean(
-        themeData && (isCustomRef || !hasDetailedCatalogDesc),
-      );
-
-      const [fpResult, wardrobeResult, learnedHintsResult] = await Promise.all([
-        extractPetIdentityFingerprint(
-          pet1Data,
-          pet2Data,
-          hasValidOpenAI ? openaiKey : undefined,
-          hasValidGemini ? geminiKey : undefined,
-          "adaptive",
-          extraPetImages,
-        ),
-        shouldExtractWardrobe && themeData
-          ? extractWardrobeFromThemeImage(
-              themeData,
-              character.name,
-              character.description,
-              hasValidOpenAI ? openaiKey : undefined,
-              hasValidGemini ? geminiKey : undefined,
-              isCustomRef,
-            )
-          : Promise.resolve(templateMeta.styleBlueprint || null),
-        usesReferenceScene
-          ? getLearnedCharacterPromptHints(character.id).catch(() => null)
-          : Promise.resolve(null),
-      ]);
+      const [fpResult, visualSpecResult, learnedHintsResult] =
+        await Promise.all([
+          extractPetIdentityFingerprint(
+            pet1Data,
+            pet2Data,
+            hasValidOpenAI ? openaiKey : undefined,
+            hasValidGemini ? geminiKey : undefined,
+            "adaptive",
+            extraPetImages,
+          ),
+          themeData
+            ? resolveOrExtractTemplateVisualSpec({
+                templateSlug: character.id,
+                existingStyleBlueprint: templateMeta.styleBlueprint,
+                imageBuffer: themeData.buffer,
+                mimeType: themeData.mimeType,
+                isCustomReference: isCustomRef,
+                openaiKey: hasValidOpenAI ? openaiKey : undefined,
+                geminiKey: hasValidGemini ? geminiKey : undefined,
+              })
+            : Promise.resolve(templateMeta.styleBlueprint || null),
+          usesReferenceScene
+            ? getLearnedCharacterPromptHints(character.id).catch(() => null)
+            : Promise.resolve(null),
+        ]);
 
       sharedPetFingerprint = fpResult;
-      sharedWardrobeDesc = wardrobeResult;
+      sharedWardrobeDesc = visualSpecResult;
       learnedCharacterHints = learnedHintsResult;
     } catch (fpErr) {
       console.warn("[Pet & wardrobe pre-analysis warning]:", fpErr);
@@ -2064,8 +1926,8 @@ export async function runMultiModelFusionPipeline(
             ? "ARTISTIC DIRECTION (GALLERY MASTERWORK VARIATION): Rich artisanal fine-art texture, crisp lifelike eyes, balanced luminous tones, full-bleed artwork with NO frame and NO text."
             : "ARTISTIC DIRECTION (LUMINOUS STUDIO DETAIL): Ultra-crisp fine fur/facial detail, luminous eyes, vibrant gallery finish, full-bleed composition with NO frame and NO text."
           : variantSlot === "openai_oil"
-            ? "ARTISTIC DIRECTION (EXACT DESIGN REFERENCE MATCH): Mirror the EXACT artistic medium and rendering technique of the design reference image — if it is an oil painting, match its brushwork; if it is editorial photography, keep it crisp photorealistic photography; if it is watercolor, pop art, vintage illustration, or B&W monochrome, match that EXACT medium, grain, brightness, vibrant color palette, wardrobe, props, and background scene. NEVER force a different medium and NEVER darken the scene."
-            : "ARTISTIC DIRECTION (CRISP DESIGN REFERENCE MATCH): Faithfully mirror the EXACT artistic medium, brightness, luminous ambient lighting, color palette, wardrobe, props, and background scene of the design reference image — strictly NO darkening and NO altering the medium. Emphasize ultra-crisp fine detail in the eyes, whiskers, and fur/facial texture with a clean gallery finish and full-bleed edge-to-edge composition (strictly NO frames, NO canvas borders, NO walls).";
+            ? ""
+            : "VARIATION NOTE: Keep 100% faithful to the design reference's exact layout, medium, accessories, and brightness while refreshing fine eye catchlights and natural expression.";
 
       return {
         ...input,
@@ -2139,6 +2001,7 @@ export async function runMultiModelFusionPipeline(
       usedFallbackProvider?: boolean;
       qualityScore?: number;
       qualityBreakdown?: QualityBreakdown;
+      correctionNote?: string | null;
       wasAutoRetried?: boolean;
     }> => {
       const first = await generator(baseInput);
@@ -2186,6 +2049,7 @@ export async function runMultiModelFusionPipeline(
           ...first,
           qualityScore: eval1.score,
           qualityBreakdown: eval1.breakdown,
+          correctionNote: eval1.correctionNote,
           wasAutoRetried: false,
         };
       }
@@ -2263,6 +2127,7 @@ export async function runMultiModelFusionPipeline(
             usedFallbackProvider: useFallback,
             qualityScore: eval2?.score ?? (isFirstUnusable ? 8 : eval1.score),
             qualityBreakdown: eval2?.breakdown ?? eval1.breakdown,
+            correctionNote: eval2?.correctionNote ?? eval1.correctionNote,
             wasAutoRetried: true,
           };
         }
@@ -2285,6 +2150,7 @@ export async function runMultiModelFusionPipeline(
           ...first,
           qualityScore: eval1.score,
           qualityBreakdown: eval1.breakdown,
+          correctionNote: eval1.correctionNote,
           wasAutoRetried: false,
         };
       }
@@ -2324,8 +2190,8 @@ export async function runMultiModelFusionPipeline(
         if (variantIdx >= 3) {
           return {
             ...proposal1Input,
-            customPrompt: [
-              proposal1Input.customPrompt?.trim(),
+            internalArtDirection: [
+              proposal1Input.internalArtDirection?.trim(),
               "FRESH VARIATION NOTE: Offer a subtly refreshed camera angle, warm luminous gallery lighting, and expressive natural pose while preserving 100% of the exact facial identity and template style.",
             ]
               .filter(Boolean)
@@ -2418,6 +2284,23 @@ export async function runMultiModelFusionPipeline(
           qualityBreakdown: out.qualityBreakdown,
           wasAutoRetried: out.wasAutoRetried,
         });
+
+        // Alimentar memoria de aprendizaje continuo del diseño
+        // En `admin_test` esperamos el registro para devolver el perfil actualizado en vivo al modal Probar;
+        // en tienda/reintentos corre fire-and-forget con 0 ms de impacto para el cliente.
+        const learningPromise = recordDesignGenerationSignal({
+          templateSlug: character.id,
+          source: input.learningSource || "storefront",
+          qualityScore: out.qualityScore ?? null,
+          qualityBreakdown: out.qualityBreakdown ?? null,
+          correctionNote: out.correctionNote ?? null,
+          wasAutoRetried: Boolean(out.wasAutoRetried),
+        });
+        if (input.learningSource === "admin_test") {
+          await learningPromise.catch(() => null);
+        } else {
+          void learningPromise;
+        }
 
         onProgress?.(
           92,

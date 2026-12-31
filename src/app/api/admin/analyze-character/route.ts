@@ -3,6 +3,10 @@ import { resolveIntegrationCredential } from "@/lib/integrations-service";
 import { isAdminRole } from "@/lib/auth";
 import { getAuthoritativeSessionUser } from "@/lib/db-service";
 import { sanitizeCharacterPromptToSpeciesNeutral } from "@/lib/ai-providers";
+import {
+  formatTemplateVisualSpec,
+  type TemplateVisualSpec,
+} from "@/lib/template-visual-spec";
 import fs from "fs";
 import path from "path";
 
@@ -48,6 +52,7 @@ interface CharacterAnalysisResult {
   supportsPetName?: boolean;
   priceTier?: PriceTier;
   styleBlueprint?: string;
+  visualSpec?: Partial<TemplateVisualSpec>;
   slotLabels?: { left: string; right: string };
 }
 
@@ -91,10 +96,24 @@ function normalizeAnalyzedResult(
     supportsPetName: meta.supportsPetName,
     priceTier: meta.priceTier,
     styleBlueprint:
-      (raw.styleBlueprint || "").trim() ||
-      (allowsHumans
-        ? rawPrompt
-        : sanitizeCharacterPromptToSpeciesNeutral(rawPrompt, meta.subjectMode === "duo_pets")),
+      raw.visualSpec &&
+      (raw.visualSpec.layout ||
+        raw.visualSpec.medium ||
+        raw.visualSpec.wardrobeAccessories)
+        ? formatTemplateVisualSpec({
+            layout: String(raw.visualSpec.layout || ""),
+            medium: String(raw.visualSpec.medium || ""),
+            background: String(raw.visualSpec.background || ""),
+            wardrobeAccessories: String(raw.visualSpec.wardrobeAccessories || ""),
+            sampleText: String(raw.visualSpec.sampleText || "None."),
+          })
+        : (raw.styleBlueprint || "").trim() ||
+          (allowsHumans
+            ? rawPrompt
+            : sanitizeCharacterPromptToSpeciesNeutral(
+                rawPrompt,
+                meta.subjectMode === "duo_pets",
+              )),
     slotLabels: meta.slotLabels,
   };
 }
@@ -323,6 +342,7 @@ Examina la imagen de referencia con precisión visual total:
    - "scene_fusion": mascota(s) con vestuario, disfraz o escenario icónico (realeza, cine, profesiones, culturas, navidad, deportes)
 3. NEUTRALIDAD DE ESPECIE: En diseños solo de mascotas ("single_pet", "duo_pets", "multi_pets"), NUNCA escribas especies específicas ("cat", "dog", "gato", "perro", "felino", "canino") en "description", "prompt" ni "styleBlueprint" porque cualquier mascota podrá usar este estilo.
 4. "styleBlueprint": En inglés (50-85 palabras), describe EXCLUSIVAMENTE la técnica artística/pincelada, iluminación, paleta cromática, fondo y ÚNICAMENTE el vestuario/accesorios que SÍ aparezcan en la imagen (si la mascota está al natural sin ropa, indica "natural bare-fur portrait with no clothing or collar"). PROHIBIDO mencionar raza, especie, color de ojos, color de pelaje ni largo de pelo ("fluffy", "white fur", "orange fur") del animal de muestra.
+5. COMPOSICIÓN MULTI-PANEL / COLLAGE: Si la imagen de referencia es un collage multi-panel (ej. cabina de fotos 2x2 de 4 recuadros con bordes blancos, tríptico vertical de 3 paneles, tira fotográfica o primeros planos divididos), tanto "prompt" como "styleBlueprint" DEBEN especificar explícitamente el número exacto de paneles, su disposición geométrica y separadores blancos (ej. "A 2x2 4-panel black-and-white photo-booth collage grid with 4 rounded frames separated by clean white dividers, showing the subject(s) in 4 distinct playful poses").
 
 Devuelve EXCLUSIVAMENTE un objeto JSON válido con estas claves:
 {
@@ -339,6 +359,13 @@ Devuelve EXCLUSIVAMENTE un objeto JSON válido con estas claves:
   "priceTier": "standard | duo | owner_pet",
   "slotLabels": { "left": "Etiqueta lado izquierdo (ej. Izquierda / Persona)", "right": "Etiqueta lado derecho (ej. Derecha / Mascota)" },
   "styleBlueprint": "Concise English lighting, art medium, color palette, background, and ONLY actual clothing/props visible (NEVER describe the sample pet's breed, fur color, eye color, or coat length).",
+  "visualSpec": {
+    "layout": "Exact framing, pose geometry, and multi-panel structure (explicitly state if single portrait, 2x2 4-panel photobooth collage with white dividers, 3-panel vertical triptych, torn-paper peek-through, magazine cover, etc.).",
+    "medium": "Exact artistic rendering technique, brushwork/grain, color mode, and lighting finish (NEVER say 'oil painting' unless genuinely painted in oil).",
+    "background": "Exact background color(s), stripes/patterns, scenery, studio curtain, and brightness.",
+    "wardrobeAccessories": "EVERY visible garment, sunglasses/eyewear, bandana, hat, bow, or prop with exact colors and placement — OR write 'None — completely bare-fur subject(s) with zero clothing, collars, medallions, or props.' if bare-fur.",
+    "sampleText": "Describe any decorative headline/sample name (e.g. 'COOKIE', 'OLIVER') or fixed prop sign (e.g. 'KISSES'), or write 'None.' if no text."
+  },
   "prompt": "Master synthesis prompt in English using 'the pet' (NEVER describe the sample pet's breed, fur color, eye color, or coat length).",
   "negativePrompt": "Negative constraints in English (if owner_pet/couple_pet do NOT ban human faces)."
 }
@@ -388,7 +415,7 @@ Devuelve SOLO el JSON sin explicaciones adicionales.`;
                     type: "image_url",
                     image_url: {
                       url: `data:${mimeType};base64,${base64Data}`,
-                      detail: "low",
+                      detail: "auto",
                     },
                   },
                 ],

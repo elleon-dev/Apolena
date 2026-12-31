@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isAdminRole } from "@/lib/auth";
 import { getAuthoritativeSessionUser } from "@/lib/db-service";
 import { runMultiModelFusionPipeline } from "@/lib/ai-providers";
+import { getLearnedDesignProfile } from "@/lib/design-learning-engine";
 import type { FamousCharacter } from "@/data/characters";
 import {
   resolveTemplateMeta,
@@ -147,6 +148,7 @@ export async function POST(request: Request) {
       provider: preferredProvider || "openai",
       preferredProvider: preferredProvider || "openai",
       generationMode: "fast_single",
+      learningSource: "admin_test",
       species: incomingPhotos.length > 0 ? undefined : fallbackSample.species,
     });
 
@@ -161,6 +163,10 @@ export async function POST(request: Request) {
       );
     }
 
+    const learningProfile = character.id
+      ? await getLearnedDesignProfile(character.id).catch(() => null)
+      : null;
+
     return NextResponse.json({
       success: true,
       previewImageUrl: variant.imageUrl,
@@ -172,6 +178,7 @@ export async function POST(request: Request) {
       wasAutoRetried: Boolean(variant.wasAutoRetried),
       isSimulation: Boolean(result.isSimulation),
       simulationReason: result.simulationReason || null,
+      learningProfile,
     });
   } catch (error: any) {
     console.error("[POST /api/admin/test-design] error:", error);

@@ -1,6 +1,7 @@
 import sharp from "sharp";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
 import type { ArtTechniqueMode, SubjectMode } from "@/lib/studio-templates";
+import { getLearnedDesignDirectives } from "@/lib/design-learning-engine";
 
 export interface QualityBreakdown {
   petFidelity: number;
@@ -231,7 +232,7 @@ FIRST CHECK (CRITICAL): Is IMAGE C actually a valid portrait? If IMAGE C is an A
 Otherwise set "isRefusalOrTextCard": false, "isValidPetPortrait": true, and score 1-10:
 1. "petFidelity": Does IMAGE C depict the EXACT same ${isHumanPet ? "person(s) AND pet(s) (exact human facial identity + exact pet species, breed, eyes, ears, coat, fur markings)" : isDuo ? "BOTH pets (preserving each individual pet's species, face, ears, coat, and fur markings without merging them)" : "animal species, face, natural eye color, fur colors/markings, coat length, and natural chest/shoulders"} as IMAGE A? (Score <= 4.5 if it kept the sample subject's face OR grafted the sample animal's fur coat from IMAGE B onto the customer's pet).
 2. "proportions": Are head-to-body proportions, neck blending, and visible limbs/paws natural and anatomically accurate?
-3. "characterMatch": Does IMAGE C faithfully match the artistic medium, brightness, color palette, background scene, and ONLY the actual outfits/accessories of "${characterName}"${themeSmall ? " in IMAGE B" : ""}? (Score <= 4.5 if IMAGE C invented a collar, medallion, jewelry, or costume that does NOT appear in IMAGE B, or forced a different artistic medium).
+3. "characterMatch": Does IMAGE C faithfully match the EXACT layout structure (including 2x2 4-panel photobooth grids, 3-panel strips, or single portrait), artistic medium, brightness, color palette, background scene, AND EVERY key visible outfit/accessory/prop of "${characterName}"${themeSmall ? " in IMAGE B" : ""}? (Score <= 4.0 if IMAGE B is a multi-panel collage/photobooth grid and IMAGE C collapsed it into a single portrait! Score <= 4.5 if IMAGE C OMITS key visible accessories/outfits from IMAGE B — such as sunglasses, bandanas, hats, garments, or main props — OR if IMAGE C INVENTS a collar, medallion, jewelry, or costume that does NOT appear in IMAGE B, OR forces a different artistic medium).
 4. "framing": Is the full head/ears/headwear uncropped with clean headroom and NO picture frame, border, or wall?`;
 
   const finalInstruction = `${rubricPrompt}
@@ -275,7 +276,7 @@ If any metric is below 6.5, write a concise English "correctionNote" (max 35 wor
                 type: "image_url",
                 image_url: {
                   url: `data:${themeSmall.mimeType};base64,${themeSmall.base64}`,
-                  detail: "low",
+                  detail: "auto",
                 },
               },
             ]
@@ -412,6 +413,14 @@ export async function getLearnedCharacterPromptHints(
   characterId: string,
 ): Promise<string | null> {
   if (!characterId || !isDatabaseConfigured()) return null;
+
+  // 1. Fuente primaria: memoria persistente auto-validada en `design_learning_profiles` (O(1) + caché)
+  const learnedDirectives = await getLearnedDesignDirectives(characterId).catch(
+    () => null,
+  );
+  if (learnedDirectives) {
+    return learnedDirectives;
+  }
 
   const cached = learnedHintsCache.get(characterId);
   if (cached && cached.expiresAt > Date.now()) {

@@ -7,6 +7,7 @@ import {
   getAuthoritativeSessionUser,
   invalidateProductsCache,
 } from "@/lib/db-service";
+import { invalidateTemplateVisualSpecCache } from "@/lib/template-visual-spec";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
 import {
   resolveIntegrationCredential,
@@ -413,9 +414,11 @@ export async function POST(req: Request) {
           character_image_url: publicUrl,
           fusion_sample_url: publicUrl,
           lifestyle_preview_url: nextLifestyleUrl,
+          style_blueprint: null,
         },
       });
 
+      invalidateTemplateVisualSpecCache(slug);
       invalidateProductsCache();
       revalidateStorefrontCatalog(slug);
 

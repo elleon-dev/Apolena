@@ -753,3 +753,35 @@ model LeadRecoveryCart {
   @@index([converted_at])
   @@map("lead_recovery_carts")
 }
+
+// ═══════════════════════════════════════════════════════════════════════
+// DESIGN LEARNING PROFILE — Memoria de aprendizaje continuo por diseño IA
+// Captura señales de calidad, reintentos, compras y feedback del admin para
+// destilar y auto-validar reglas de mejora específicas por `template_slug`.
+// ═══════════════════════════════════════════════════════════════════════
+
+model DesignLearningProfile {
+  template_slug       String    @id
+  total_runs          Int       @default(0)
+  avg_score           Decimal   @default(0) @db.Decimal(4, 2)
+  avg_pet_fidelity    Decimal   @default(0) @db.Decimal(4, 2)
+  avg_proportions     Decimal   @default(0) @db.Decimal(4, 2)
+  avg_character_match Decimal   @default(0) @db.Decimal(4, 2)
+  avg_framing         Decimal   @default(0) @db.Decimal(4, 2)
+  retry_count         Int       @default(0)
+  approval_count      Int       @default(0)
+  purchase_count      Int       @default(0)
+  baseline_avg_score  Decimal?  @db.Decimal(4, 2)
+  post_rule_runs      Int       @default(0)
+  post_rule_avg       Decimal?  @db.Decimal(4, 2)
+  active_rules        Json      @default("[]")
+  rule_source         String    @default("none")
+  recent_signals      Json      @default("[]")
+  last_distilled_at   DateTime? @db.Timestamptz
+  created_at          DateTime  @default(now()) @db.Timestamptz
+  updated_at          DateTime  @default(now()) @updatedAt @db.Timestamptz
+
+  @@index([avg_score])
+  @@index([total_runs])
+  @@map("design_learning_profiles")
+}

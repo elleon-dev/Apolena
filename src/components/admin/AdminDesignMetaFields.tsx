@@ -4,11 +4,8 @@ import React, { useEffect, useState } from "react";
 import { ChevronDown, FlaskConical, Sparkles } from "lucide-react";
 import type { FamousCharacter } from "@/data/characters";
 import {
-  ART_TECHNIQUE_OPTIONS,
   AUDIENCE_CATEGORY_CHIPS,
-  getArtTechniqueOption,
   resolveTemplateMeta,
-  type ArtTechniqueMode,
   type AudienceCategoryId,
 } from "@/lib/studio-templates";
 
@@ -104,16 +101,6 @@ export function AdminDesignMetaFields({
     });
   };
 
-  const handleArtModeChange = (nextArt: ArtTechniqueMode) => {
-    const opt = getArtTechniqueOption(nextArt);
-    onChange({
-      ...value,
-      artMode: nextArt,
-      supportsDedication: opt.defaultSupportsDedication,
-      supportsPetName: opt.defaultSupportsPetName,
-    });
-  };
-
   const toggleAudienceTag = (tag: AudienceCategoryId) => {
     const exists = selectedTags.includes(tag);
     if (exists) {
@@ -166,10 +153,11 @@ export function AdminDesignMetaFields({
         <div>
           <p className="font-semibold text-stone-900 text-sm flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-primary" />
-            <span>4. Estilo y Categorías</span>
+            <span>4. Categorías y visibilidad</span>
           </p>
           <p className="text-[11px] text-stone-500">
-            La IA adapta el diseño a las fotos del cliente.
+            La IA detecta automáticamente el estilo, técnica y composición desde
+            la imagen.
           </p>
         </div>
         <button
@@ -181,29 +169,6 @@ export function AdminDesignMetaFields({
           <FlaskConical className="w-3.5 h-3.5" />
           <span>Probar diseño</span>
         </button>
-      </div>
-
-      {/* Técnica artística del motor */}
-      <div className="space-y-1">
-        <label className="font-semibold text-stone-800 block text-xs">
-          Técnica artística
-        </label>
-        <select
-          value={meta.artMode}
-          onChange={(e) =>
-            handleArtModeChange(e.target.value as ArtTechniqueMode)
-          }
-          className="w-full px-3 py-2.5 rounded-xl bg-cream-50 border border-cream-200 focus:outline-none focus:border-primary text-xs font-semibold text-stone-800"
-        >
-          {ART_TECHNIQUE_OPTIONS.map((opt) => (
-            <option key={opt.id} value={opt.id}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-        <p className="text-[10px] text-stone-500">
-          {getArtTechniqueOption(meta.artMode).description}
-        </p>
       </div>
 
       {/* ¿Quién sale? (Dónde se muestra este diseño en la tienda y Home) */}
@@ -362,24 +327,24 @@ export function AdminDesignMetaFields({
         />
       </div>
 
-      {/* Blueprint técnico plegable (solo avanzado) */}
+      {/* Ficha visual IA plegable (solo avanzado) */}
       <details className="group rounded-xl border border-cream-200 bg-cream-50/60 px-3 py-2">
         <summary className="list-none flex items-center justify-between gap-2 cursor-pointer text-[11px] font-semibold text-stone-600 select-none">
           <span>
-            Avanzado: Blueprint técnico IA{" "}
-            {value.styleBlueprint?.trim() ? "(configurado)" : "(opcional)"}
+            Avanzado: Ficha visual IA{" "}
+            {value.styleBlueprint?.trim() ? "(configurada)" : "(automática)"}
           </span>
           <ChevronDown className="w-3.5 h-3.5 text-stone-400 transition-transform group-open:rotate-180" />
         </summary>
         <div className="pt-2">
           <textarea
-            rows={2}
+            rows={5}
             value={value.styleBlueprint || ""}
             onChange={(e) =>
               onChange({ ...value, styleBlueprint: e.target.value })
             }
-            placeholder="Se autocompleta al analizar la imagen. Evita análisis en vivo y ahorra 3-5 s al cliente."
-            className="w-full px-3 py-2 rounded-xl bg-white border border-cream-200 text-[11px] font-mono text-stone-700 focus:outline-none focus:border-primary"
+            placeholder="Se extrae automáticamente desde la imagen del diseño ([VISUAL_SPEC_V2]). Si cambias la imagen, se regenera sola."
+            className="w-full px-3 py-2 rounded-xl bg-white border border-cream-200 text-[11px] font-mono text-stone-700 focus:outline-none focus:border-primary leading-relaxed"
           />
         </div>
       </details>

@@ -1,6 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 
-const PRISMA_SCHEMA_REV = "2026-12-guest-orders";
+const PRISMA_SCHEMA_REV = "2026-12-design-learning";
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
@@ -8,20 +8,29 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 const cachedPrisma = globalForPrisma.prisma as
-  | (PrismaClient & { apiIntegration?: unknown })
+  | (PrismaClient & {
+      apiIntegration?: unknown;
+    })
   | undefined;
+
+function createPrismaClient(): PrismaClient {
+  if (cachedPrisma) {
+    void cachedPrisma.$disconnect().catch(() => {});
+  }
+  return new PrismaClient({
+    log:
+      process.env.NODE_ENV === "development"
+        ? ["error", "warn"]
+        : ["error"],
+  });
+}
 
 export const prisma =
   cachedPrisma &&
   typeof cachedPrisma.apiIntegration !== "undefined" &&
   globalForPrisma.prismaSchemaRev === PRISMA_SCHEMA_REV
     ? cachedPrisma
-    : new PrismaClient({
-        log:
-          process.env.NODE_ENV === "development"
-            ? ["error", "warn"]
-            : ["error"],
-      });
+    : createPrismaClient();
 
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;

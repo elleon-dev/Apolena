@@ -795,9 +795,10 @@ export function buildAdaptiveUniversalDirective(options: {
   const lines = [
     "UNIVERSAL ADAPTIVE COMPOSITION (STRICT DESIGN REFERENCE + EXACT CUSTOMER SUBJECTS):",
     `- ${manifestLine}`,
-    "- FAITHFULLY RECREATE the template reference image's EXACT artistic medium/technique (oil painting, editorial photography, watercolor, pop art, vintage illustration, or B&W — match its exact medium!), exact background scenery, wardrobe/outfit, headwear, props, accessories, lighting mood, color palette, and compositional layout.",
+    "- EXACT LAYOUT & MULTI-PANEL STRUCTURE LOCK (CRITICAL): If the template reference image is a multi-panel collage, 2x2 photobooth grid (4 panels with white gutters/dividers), 3-panel triptych/strip, or magazine/poster layout, you MUST faithfully reproduce that EXACT multi-panel grid count, white panel dividers, and distinct playful pose in EACH panel — depicting the EXACT SAME customer subject(s) across every panel! NEVER collapse a multi-panel collage into a single portrait.",
+    "- FAITHFULLY RECREATE the template reference image's EXACT artistic medium/technique (oil painting, B&W photobooth photography, editorial photography, watercolor, pop art, or vintage illustration — match its exact medium!), exact background scenery, wardrobe/outfit, headwear, eyewear/sunglasses, props, accessories, lighting mood, color palette, and compositional layout.",
     "- NEVER copy, blend, or hallucinate the sample human(s), sample pet(s), or sample animal breed from the template reference image — replace ONLY the sample subject(s) with the customer's exact subject(s).",
-    "- Leave generous headroom above all heads/ears and produce FULL-BLEED gallery artwork with NO picture frame, NO border, NO mockup room, NO text, and NO watermark.",
+    "- Leave generous headroom above all heads/ears and produce flat 2D artwork with NO external 3D picture frame, NO room wall, NO mockup, and NO watermark (keep internal white grid gutters ONLY when the reference design itself is a multi-panel collage).",
   ];
 
   if (options.styleBlueprint?.trim()) {

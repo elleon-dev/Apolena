@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   BarChart3,
+  Brain,
   Frame,
   Loader2,
   RefreshCw,
@@ -323,7 +324,7 @@ export function AdminCatalogInsightsModal({
                           </div>
 
                           <div className="flex-1 min-w-0 space-y-1">
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <span className="font-bold text-stone-900 truncate">
                                 {style.name}
                               </span>
@@ -332,6 +333,24 @@ export function AdminCatalogInsightsModal({
                                   {style.category}
                                 </span>
                               )}
+                              {typeof style.avgQualityScore === "number" && (
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80 text-[10px] font-bold shrink-0 tabular-nums">
+                                  IA {style.avgQualityScore.toFixed(1)}
+                                </span>
+                              )}
+                              {style.activeRules &&
+                                style.activeRules.length > 0 && (
+                                  <span
+                                    title={style.activeRules.join("\n")}
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-bold shrink-0"
+                                  >
+                                    <Brain className="w-2.5 h-2.5" />
+                                    {style.activeRules.length}{" "}
+                                    {style.activeRules.length === 1
+                                      ? "regla"
+                                      : "reglas"}
+                                  </span>
+                                )}
                             </div>
                             <div className="w-full h-1.5 rounded-full bg-cream-100 overflow-hidden">
                               <div

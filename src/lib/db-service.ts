@@ -34,6 +34,10 @@ import {
 } from "@/lib/character-categories";
 import { getCharacterShowcaseMap } from "@/lib/character-showcase";
 import {
+  invalidateTemplateVisualSpecCache,
+  isStructuredVisualSpec,
+} from "@/lib/template-visual-spec";
+import {
   resolveTemplateMeta,
   subjectModeUsesDualSlots,
 } from "@/lib/studio-templates";
@@ -2603,6 +2607,21 @@ export async function upsertSingleCharacterTemplate(
   );
 
   if (isDatabaseConfigured()) {
+    const existingRow = await prisma.characterTemplate.findUnique({
+      where: { slug },
+      select: { character_image_url: true, style_blueprint: true },
+    });
+    const imageChanged =
+      Boolean(existingRow?.character_image_url) &&
+      existingRow!.character_image_url !== finalCharImage;
+    if (
+      imageChanged &&
+      isStructuredVisualSpec(dbUpdatePayload.style_blueprint) &&
+      dbUpdatePayload.style_blueprint === existingRow?.style_blueprint
+    ) {
+      dbUpdatePayload.style_blueprint = null;
+    }
+
     await prisma.characterTemplate.upsert({
       where: { slug },
       update: dbUpdatePayload,
@@ -2611,6 +2630,7 @@ export async function upsertSingleCharacterTemplate(
         ...dbCreatePayload,
       },
     });
+    invalidateTemplateVisualSpecCache(slug);
   }
 
   invalidateProductsCache();
@@ -5986,6 +6006,23 @@ export async function runPostOrderSideEffects(
         data: ep.data,
       }).catch(() => null);
     }
+  }
+
+  // Refuerzo positivo en la memoria de aprendizaje IA para los diseños comprados
+  const purchasedSlugs: string[] = [];
+  for (const pkg of result.order.packages || []) {
+    for (const item of pkg.items || []) {
+      const tId = (item.customizations as Record<string, any> | undefined)
+        ?.theme_id;
+      if (typeof tId === "string" && tId.trim()) {
+        purchasedSlugs.push(tId.trim());
+      }
+    }
+  }
+  if (purchasedSlugs.length > 0) {
+    void import("@/lib/design-learning-engine")
+      .then((m) => m.recordDesignPurchaseSignals(purchasedSlugs))
+      .catch(() => null);
   }
 
   await broadcastAdminOrderEvent({
