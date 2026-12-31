@@ -14,6 +14,7 @@ import { AdminIntegrationsPanel } from "@/components/AdminIntegrationsPanel";
 import { AdminCatalogInsightsModal } from "@/components/AdminCatalogInsightsModal";
 import { AdminDesignMetaFields } from "@/components/admin/AdminDesignMetaFields";
 import { AdminDesignTestModal } from "@/components/admin/AdminDesignTestModal";
+import { AdminRegenerateDesignImageModal } from "@/components/AdminRegenerateDesignImageModal";
 import { AdminOptionGroupsPanel } from "@/components/admin/catalog/AdminOptionGroupsPanel";
 import {
   AdminPortraitCategoriesSection,
@@ -378,6 +379,8 @@ export default function AdminDashboardPage() {
   const [analysisErrorMsg, setAnalysisErrorMsg] = useState<string | null>(null);
   const [showAdvancedSample, setShowAdvancedSample] = useState(false);
   const [testingCharacter, setTestingCharacter] =
+    useState<FamousCharacter | null>(null);
+  const [regeneratingCharacter, setRegeneratingCharacter] =
     useState<FamousCharacter | null>(null);
   const [draggedVariantIdx, setDraggedVariantIdx] = useState<number | null>(
     null,
@@ -5387,6 +5390,19 @@ export default function AdminDashboardPage() {
                                   <button
                                     type="button"
                                     disabled={isSavingCuadros}
+                                    onClick={() =>
+                                      setRegeneratingCharacter(char)
+                                    }
+                                    title="Generar nueva imagen similar con sutiles cambios originales"
+                                    className="px-2.5 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-primary text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                  >
+                                    <Sparkles className="w-3 h-3" />
+                                    <span>Renovar</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    disabled={isSavingCuadros}
                                     onClick={() => openEditCharacterModal(char)}
                                     className="px-3 py-1.5 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                                   >
@@ -5594,7 +5610,7 @@ export default function AdminDashboardPage() {
                         </div>
 
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <Link
                               href={`/producto/${char.id}`}
                               target="_blank"
@@ -5609,7 +5625,7 @@ export default function AdminDashboardPage() {
                               type="button"
                               disabled={isSavingCuadros}
                               onClick={() => setTestingCharacter(char)}
-                              className="px-3 py-1.5 rounded-full bg-primary hover:bg-primary-600 text-[#F5C451] font-bold flex items-center gap-1 cursor-pointer"
+                              className="px-2.5 py-1.5 rounded-full bg-primary hover:bg-primary-600 text-[#F5C451] font-bold flex items-center gap-1 cursor-pointer"
                             >
                               <FlaskConical className="w-3 h-3" />
                               <span>Probar</span>
@@ -5618,8 +5634,19 @@ export default function AdminDashboardPage() {
                             <button
                               type="button"
                               disabled={isSavingCuadros}
+                              onClick={() => setRegeneratingCharacter(char)}
+                              title="Generar nueva imagen similar con sutiles cambios originales"
+                              className="px-2.5 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-primary font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                            >
+                              <Sparkles className="w-3 h-3" />
+                              <span>Renovar</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={isSavingCuadros}
                               onClick={() => openEditCharacterModal(char)}
-                              className="px-3.5 py-1.5 rounded-full bg-stone-900 hover:bg-stone-800 text-white font-semibold flex items-center gap-1.5"
+                              className="px-3 py-1.5 rounded-full bg-stone-900 hover:bg-stone-800 text-white font-semibold flex items-center gap-1.5 cursor-pointer"
                             >
                               <Pencil className="w-3 h-3" />
                               <span>Editar</span>
@@ -5631,7 +5658,7 @@ export default function AdminDashboardPage() {
                               onClick={() =>
                                 handleToggleCharacterAvailability(char.id)
                               }
-                              className="px-3.5 py-1.5 rounded-full bg-cream-100 hover:bg-cream-200 text-stone-700 font-semibold"
+                              className="px-3 py-1.5 rounded-full bg-cream-100 hover:bg-cream-200 text-stone-700 font-semibold cursor-pointer"
                             >
                               {isActive ? "Ocultar" : "Activar"}
                             </button>
@@ -7144,6 +7171,50 @@ export default function AdminDashboardPage() {
               <AdminDesignTestModal
                 character={testingCharacter}
                 onClose={() => setTestingCharacter(null)}
+              />
+            )}
+
+            {regeneratingCharacter && (
+              <AdminRegenerateDesignImageModal
+                character={regeneratingCharacter}
+                onClose={() => setRegeneratingCharacter(null)}
+                onApplied={({ slug, imageUrl, lifestylePreviewUrl }) => {
+                  setProducts((prev) =>
+                    prev.map((prod) => {
+                      const chars = prod.customization_config?.characters;
+                      if (!Array.isArray(chars)) return prod;
+                      let changed = false;
+                      const nextChars = chars.map((ch) => {
+                        if (ch.id !== slug) return ch;
+                        changed = true;
+                        const nextVariants =
+                          Array.isArray(ch.variantPreviewUrls) &&
+                          ch.variantPreviewUrls.length > 1
+                            ? [imageUrl, ...ch.variantPreviewUrls.slice(1)]
+                            : [imageUrl];
+                        return {
+                          ...ch,
+                          characterImageUrl: imageUrl,
+                          fusionSampleUrl: imageUrl,
+                          lifestylePreviewUrl: lifestylePreviewUrl || imageUrl,
+                          variantPreviewUrls: nextVariants,
+                        };
+                      });
+                      if (!changed) return prod;
+                      return {
+                        ...prod,
+                        customization_config: {
+                          ...prod.customization_config,
+                          characters: nextChars,
+                        },
+                      };
+                    }),
+                  );
+                  showToast(
+                    "success",
+                    `Imagen renovada y guardada para "${regeneratingCharacter.name}".`,
+                  );
+                }}
               />
             )}
 
