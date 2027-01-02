@@ -10,6 +10,7 @@
     "eslint:check": "eslint src",
     "type:check": "tsc --noEmit",
     "test": "vitest run",
+    "test:quality": "tsc --noEmit && vitest run",
     "test:payments": "vitest run src/lib/payments src/app/api/payments",
     "db:generate": "prisma generate",
     "db:push": "sh -c 'set -a && [ -f .env.local ] && . ./.env.local; set +a && prisma db push'",
