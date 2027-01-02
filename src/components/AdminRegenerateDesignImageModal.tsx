@@ -35,6 +35,8 @@ export function AdminRegenerateDesignImageModal({
   const [meta, setMeta] = useState<{
     providerUsed?: string;
     modelUsed?: string;
+    estimatedCostUsd?: number;
+    usedFailover?: boolean;
     executionSeconds?: number;
   } | null>(null);
   const [customNote, setCustomNote] = useState("");
@@ -85,6 +87,11 @@ export function AdminRegenerateDesignImageModal({
         setMeta({
           providerUsed: data.providerUsed,
           modelUsed: data.modelUsed,
+          estimatedCostUsd:
+            typeof data.estimatedCostUsd === "number"
+              ? data.estimatedCostUsd
+              : undefined,
+          usedFailover: Boolean(data.usedFailover),
           executionSeconds: data.executionSeconds,
         });
       } catch (err: any) {
@@ -229,9 +236,13 @@ export function AdminRegenerateDesignImageModal({
                   Nueva imagen generada
                 </span>
                 {meta?.executionSeconds && !isGenerating ? (
-                  <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full">
-                    {meta.providerUsed === "gemini" ? "Gemini" : "OpenAI"} ·{" "}
-                    {meta.executionSeconds}s
+                  <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full truncate max-w-[230px]">
+                    {meta.modelUsed || (meta.providerUsed === "gemini" ? "Gemini" : "OpenAI")}{" "}
+                    · {meta.executionSeconds}s
+                    {typeof meta.estimatedCostUsd === "number"
+                      ? ` · $${meta.estimatedCostUsd.toFixed(3)}`
+                      : ""}
+                    {meta.usedFailover ? " (Failover)" : ""}
                   </span>
                 ) : null}
               </div>

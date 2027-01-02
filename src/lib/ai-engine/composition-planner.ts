@@ -3,12 +3,16 @@ import type {
   SafetyProfile,
   TemplateManifestV2,
 } from "@/lib/ai-engine/manifest-schema";
+import {
+  resolveAspectRatioFromDimensions,
+  type EngineAspectRatio,
+} from "@/lib/ai-engine/providers/types";
 import type { RandomPetFallbackPayload } from "@/lib/ai-engine/random-pet-engine";
 import type { SubjectAnalysisResult } from "@/lib/ai-engine/subject-intelligence";
 
 export interface CompositionPlan {
   prompt: string;
-  aspectRatio: "2:3" | "3:2";
+  aspectRatio: EngineAspectRatio;
   includeCustomerPhotos: boolean;
   complexityTier: ComplexityTier;
   safetyProfile: SafetyProfile;
@@ -94,6 +98,8 @@ export function buildCompositionPlan(params: {
   customerPhotoCount: number;
   hasExplicitSecondSlot?: boolean;
   isDualSlotHorizontal?: boolean;
+  /** Dimensiones reales en píxeles de IMAGE 1 para respetar su proporción exacta (4:5, 3:4, 2:3, 1:1, etc.) sin estirar sujetos */
+  templateDimensions?: { width: number; height: number } | null;
   customPrompt?: string | null;
   learnedDirectives?: string | null;
   qualityCorrectionNote?: string | null;
@@ -109,6 +115,7 @@ export function buildCompositionPlan(params: {
     customerPhotoCount,
     hasExplicitSecondSlot = false,
     isDualSlotHorizontal = false,
+    templateDimensions = null,
     customPrompt,
     learnedDirectives,
     qualityCorrectionNote,
@@ -208,7 +215,7 @@ export function buildCompositionPlan(params: {
   }`;
 
   // 4. Regla de identidad y adaptación anatómica por especie
-  const identityAnatomyRule = `3. EXACT IDENTITY & SPECIES ADAPTATION (ZERO SAMPLE BLEED): Replace ONLY IMAGE 1's sample editable subject(s) with ${includeCustomerPhotos ? `the exact subject(s) from ${customerImagesLabel}` : "the exact subject(s) specified below"} — ZERO trace of IMAGE 1's sample animal face, breed, or fur coat may remain. ${speciesAdaptationNote}`;
+  const identityAnatomyRule = `3. EXACT IDENTITY, NATURAL PROPORTIONS & SPECIES ADAPTATION (ZERO SAMPLE BLEED / ZERO STRETCHING): Replace ONLY IMAGE 1's sample editable subject(s) with ${includeCustomerPhotos ? `the exact subject(s) from ${customerImagesLabel}` : "the exact subject(s) specified below"} — ZERO trace of IMAGE 1's sample animal face, breed, or fur coat may remain. Preserve natural, unstretched facial and body proportions matching IMAGE 1's scale (NEVER horizontally squish, elongate, or make pets or people look artificially skinny or vertically stretched). ${speciesAdaptationNote}`;
 
   // 5. Regla de layout, figuras decorativas, vestuario, tipografía e imprenta full-bleed
   const panelRule = isMultiPanel
@@ -283,10 +290,17 @@ export function buildCompositionPlan(params: {
     ...(extraBlocks.length > 0 ? ["", ...extraBlocks] : []),
   ].join("\n");
 
-  const aspectRatio: "2:3" | "3:2" =
-    isDualSlotHorizontal || manifest.print_output.aspect_ratio === "3:2"
-      ? "3:2"
-      : "2:3";
+  const aspectRatio: EngineAspectRatio = isDualSlotHorizontal
+    ? "3:2"
+    : templateDimensions
+      ? resolveAspectRatioFromDimensions(
+          templateDimensions.width,
+          templateDimensions.height,
+          manifest.print_output.aspect_ratio === "3:2" ? "3:2" : "4:5",
+        )
+      : manifest.print_output.aspect_ratio === "3:2"
+        ? "3:2"
+        : "4:5";
 
   return {
     prompt,

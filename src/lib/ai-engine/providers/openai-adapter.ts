@@ -28,7 +28,15 @@ export class OpenAIImageAdapter implements ImageGenerationProviderAdapter {
       "prompt",
       extraSuffix ? `${req.prompt}\n\n${extraSuffix}` : req.prompt,
     );
-    formData.append("size", req.aspectRatio === "3:2" ? "1536x1024" : "1024x1536");
+    const openaiSize =
+      req.aspectRatio === "1:1"
+        ? "1024x1024"
+        : req.aspectRatio === "3:2" ||
+            req.aspectRatio === "4:3" ||
+            req.aspectRatio === "5:4"
+          ? "1536x1024"
+          : "1024x1536";
+    formData.append("size", openaiSize);
     formData.append("quality", "medium");
     formData.append("background", "opaque");
 

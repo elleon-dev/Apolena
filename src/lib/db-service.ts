@@ -1521,7 +1521,6 @@ const CHARACTER_TEMPLATE_LIST_SELECT = {
   supports_dedication: true,
   slot_labels: true,
   style_blueprint: true,
-  manifest_version: true,
   is_featured: true,
   is_new: true,
   is_available: true,
@@ -1702,16 +1701,6 @@ function buildCharacterTemplateDbPayload(
       ? (meta.slotLabels as any)
       : null,
     style_blueprint: meta.styleBlueprint || null,
-    ...(ch.templateManifest !== undefined
-      ? {
-          template_manifest: ch.templateManifest
-            ? (ch.templateManifest as Prisma.InputJsonValue)
-            : Prisma.DbNull,
-          manifest_version: ch.templateManifest
-            ? ch.manifestVersion || TEMPLATE_MANIFEST_VERSION
-            : 0,
-        }
-      : {}),
     is_featured: meta.isFeatured,
     is_new: meta.isNew,
     is_available: ch.isAvailable !== false,
@@ -2153,7 +2142,12 @@ export async function ensureCoreCharacterTemplatesSeeded(): Promise<boolean> {
 export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
   const now = Date.now();
   const cached = onlyActive ? memCache.productsActive : memCache.productsAll;
-  if (cached && cached.expiresAt > now) {
+  const cachedHasCharacters = Boolean(
+    cached?.data?.some(
+      (p) => (p.customization_config?.characters?.length ?? 0) > 0,
+    ),
+  );
+  if (cached && cached.expiresAt > now && cachedHasCharacters) {
     return cached.data;
   }
 
@@ -2176,7 +2170,18 @@ export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
             select: CHARACTER_TEMPLATE_LIST_SELECT,
             orderBy: [{ position: "asc" }, { created_at: "desc" }],
           })
-          .catch(() => []),
+          .catch((err) => {
+            console.warn(
+              "[getProducts] CHARACTER_TEMPLATE_LIST_SELECT fallback:",
+              err?.message || err,
+            );
+            return prisma.characterTemplate
+              .findMany({
+                where: onlyActive ? { is_available: true } : undefined,
+                orderBy: [{ position: "asc" }, { created_at: "desc" }],
+              })
+              .catch(() => []);
+          }),
         getCharacterEngagementStats(),
         getCharacterManualOrder(),
         getCharacterShowcaseMap(),
@@ -2473,16 +2478,18 @@ export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
             updated_at: r.updated_at.toISOString(),
           };
         });
-        if (onlyActive) {
-          memCache.productsActive = {
-            data: mapped,
-            expiresAt: now + CACHE_TTL_MS,
-          };
-        } else {
-          memCache.productsAll = {
-            data: mapped,
-            expiresAt: now + CACHE_TTL_MS,
-          };
+        if (allMappedChars.length > 0) {
+          if (onlyActive) {
+            memCache.productsActive = {
+              data: mapped,
+              expiresAt: now + CACHE_TTL_MS,
+            };
+          } else {
+            memCache.productsAll = {
+              data: mapped,
+              expiresAt: now + CACHE_TTL_MS,
+            };
+          }
         }
         return mapped;
       }
@@ -2684,11 +2691,6 @@ export async function upsertSingleCharacterTemplate(
     ) {
       dbUpdatePayload.style_blueprint = null;
     }
-    if (imageChanged && !preparedChar.templateManifest) {
-      (dbUpdatePayload as any).template_manifest = Prisma.DbNull;
-      (dbUpdatePayload as any).manifest_version = 0;
-    }
-
     await prisma.characterTemplate.upsert({
       where: { slug },
       update: dbUpdatePayload,
@@ -2697,6 +2699,27 @@ export async function upsertSingleCharacterTemplate(
         ...dbCreatePayload,
       },
     });
+    if (preparedChar.templateManifest) {
+      const nextVersion =
+        preparedChar.manifestVersion || TEMPLATE_MANIFEST_VERSION;
+      await prisma
+        .$executeRaw`
+          UPDATE "character_templates"
+          SET "template_manifest" = ${JSON.stringify(preparedChar.templateManifest)}::jsonb,
+              "manifest_version" = ${nextVersion}
+          WHERE "slug" = ${slug}
+        `
+        .catch(() => null);
+    } else if (imageChanged || preparedChar.templateManifest === null) {
+      await prisma
+        .$executeRaw`
+          UPDATE "character_templates"
+          SET "template_manifest" = NULL,
+              "manifest_version" = 0
+          WHERE "slug" = ${slug}
+        `
+        .catch(() => null);
+    }
     invalidateTemplateVisualSpecCache(slug);
     invalidateTemplateManifestCache(slug);
   }

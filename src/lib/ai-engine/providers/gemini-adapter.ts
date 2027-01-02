@@ -46,7 +46,9 @@ export class GeminiNanoBananaAdapter implements ImageGenerationProviderAdapter {
     if (req.templateImage) {
       parts.push(
         {
-          text: "IMAGE 1 — BASE DESIGN TEMPLATE TO RE-CREATE IN-PLACE (KEEP THIS EXACT ARTISTIC STYLE, BRUSHWORK, CAMERA LENS/FORESHORTENING, POSE CHOREOGRAPHY, LAYOUT/PANELS, LIGHTING, BACKGROUND, DECORATIVE FIGURES, AND ACCESSORIES — REPLACE ONLY THE SAMPLE EDITABLE SUBJECT(S)):",
+          text:
+            req.templateLabel ||
+            "IMAGE 1 — BASE DESIGN TEMPLATE TO RE-CREATE IN-PLACE (KEEP THIS EXACT ARTISTIC STYLE, BRUSHWORK, CAMERA LENS/FORESHORTENING, POSE CHOREOGRAPHY, LAYOUT/PANELS, LIGHTING, BACKGROUND, DECORATIVE FIGURES, AND ACCESSORIES — REPLACE ONLY THE SAMPLE EDITABLE SUBJECT(S)):",
         },
         {
           inlineData: {
@@ -75,8 +77,17 @@ export class GeminiNanoBananaAdapter implements ImageGenerationProviderAdapter {
       });
     }
 
+    const orientationLabel =
+      req.aspectRatio === "1:1"
+        ? "SQUARE 1:1"
+        : req.aspectRatio === "3:2" ||
+            req.aspectRatio === "4:3" ||
+            req.aspectRatio === "5:4"
+          ? `HORIZONTAL ${req.aspectRatio}`
+          : `VERTICAL ${req.aspectRatio}`;
+
     parts.push({
-      text: `${req.prompt}\n\nOutput a ${req.aspectRatio === "3:2" ? "HORIZONTAL 3:2" : "VERTICAL 2:3"} flat full-bleed 2D artwork ${req.templateImage ? "faithfully editing IMAGE 1 " : ""}following every rule cleanly.`,
+      text: `${req.prompt}\n\nOutput a ${orientationLabel} flat full-bleed 2D artwork ${req.templateImage ? "faithfully preserving IMAGE 1's exact aspect ratio and natural unstretched anatomy (ZERO horizontal squishing or vertical stretching) " : ""}following every rule cleanly.`,
     });
 
     const controller = new AbortController();

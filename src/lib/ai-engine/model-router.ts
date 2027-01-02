@@ -9,6 +9,7 @@ import { GeminiNanoBananaAdapter } from "@/lib/ai-engine/providers/gemini-adapte
 import { OpenAIImageAdapter } from "@/lib/ai-engine/providers/openai-adapter";
 import {
   ProviderGenerationError,
+  type EngineAspectRatio,
   type EngineImageAsset,
   type EngineProviderId,
   type ProviderGenerationResult,
@@ -189,7 +190,9 @@ const openaiAdapter = new OpenAIImageAdapter();
 export async function executeRoutedGeneration(params: {
   complexityTier: ComplexityTier;
   prompt: string;
-  aspectRatio: "2:3" | "3:2";
+  aspectRatio: EngineAspectRatio;
+  imageSize?: "1K" | "2K" | "4K";
+  templateLabel?: string;
   templateImage: EngineImageAsset | null;
   customerImages: EngineImageAsset[];
   includeCustomerPhotos: boolean;
@@ -264,7 +267,8 @@ export async function executeRoutedGeneration(params: {
         modelId: candidate.modelId,
         prompt: params.prompt,
         aspectRatio: params.aspectRatio,
-        imageSize: "2K",
+        imageSize: params.imageSize ?? "2K",
+        templateLabel: params.templateLabel,
         templateImage: params.templateImage,
         customerImages: params.customerImages,
         includeCustomerPhotos: params.includeCustomerPhotos,

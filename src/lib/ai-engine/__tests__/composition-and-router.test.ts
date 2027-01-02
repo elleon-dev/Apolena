@@ -24,6 +24,7 @@ import {
   estimateGeminiCostUsd,
   supportsGeminiImageSize,
 } from "@/lib/ai-engine/providers/gemini-adapter";
+import { resolveAspectRatioFromDimensions } from "@/lib/ai-engine/providers/types";
 
 describe("ai-engine/composition-planner & model-router", () => {
   beforeEach(() => {
@@ -83,6 +84,16 @@ describe("ai-engine/composition-planner & model-router", () => {
     expect(estimateGeminiCostUsd("gemini-nano-banana-3", "2K")).toBe(0.0504);
     expect(estimateGeminiCostUsd("gemini-nano-banana-3", "1K")).toBe(0.0336);
     expect(estimateGeminiCostUsd("gemini-2.5-flash-image", "2K")).toBe(0.039);
+  });
+
+  it("maps template pixel dimensions to exact native aspect ratio without horizontal squishing", () => {
+    expect(resolveAspectRatioFromDimensions(640, 794)).toBe("4:5");
+    expect(resolveAspectRatioFromDimensions(928, 1152)).toBe("4:5");
+    expect(resolveAspectRatioFromDimensions(720, 900)).toBe("4:5");
+    expect(resolveAspectRatioFromDimensions(750, 1000)).toBe("3:4");
+    expect(resolveAspectRatioFromDimensions(600, 900)).toBe("2:3");
+    expect(resolveAspectRatioFromDimensions(1024, 1024)).toBe("1:1");
+    expect(resolveAspectRatioFromDimensions(1500, 1000)).toBe("3:2");
   });
 
   it("skips Gemini instantly in 0 ms when circuit breaker is tripped on quota depletion", () => {

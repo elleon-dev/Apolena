@@ -1901,6 +1901,8 @@ export default function AdminDashboardPage() {
               : prev.supportsPetName,
           priceTier: data.priceTier || prev.priceTier,
           styleBlueprint: data.styleBlueprint || prev.styleBlueprint,
+          templateManifest: data.templateManifest || prev.templateManifest,
+          manifestVersion: data.manifestVersion || prev.manifestVersion,
           slotLabels: data.slotLabels || prev.slotLabels,
           characterImageUrl: dataUrl,
           fusionSampleUrl:
@@ -1950,6 +1952,8 @@ export default function AdminDashboardPage() {
         fusionSampleUrl: dataUrl,
         lifestylePreviewUrl: nextVariants[0] || "",
         variantPreviewUrls: nextVariants,
+        templateManifest: null,
+        manifestVersion: 0,
       };
     });
   };

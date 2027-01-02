@@ -8,28 +8,29 @@ import {
   invalidateProductsCache,
 } from "@/lib/db-service";
 import { invalidateTemplateVisualSpecCache } from "@/lib/template-visual-spec";
-import { invalidateTemplateManifestCache } from "@/lib/ai-engine/manifest-extractor";
-import { Prisma } from "@prisma/client";
-import { prisma, isDatabaseConfigured } from "@/lib/prisma";
 import {
-  resolveIntegrationCredential,
-  recordIntegrationSuccess,
-} from "@/lib/integrations-service";
-import { resolveOrderedImageModels } from "@/lib/ai-model-registry";
-import { recordAiImageSpend } from "@/lib/ai-balance-monitor";
+  extractTemplateManifestFromImage,
+  invalidateTemplateManifestCache,
+  persistTemplateManifest,
+} from "@/lib/ai-engine/manifest-extractor";
+import { executeRoutedGeneration } from "@/lib/ai-engine/model-router";
+import {
+  resolveAspectRatioFromDimensions,
+  type EngineAspectRatio,
+} from "@/lib/ai-engine/providers/types";
+import { prisma, isDatabaseConfigured } from "@/lib/prisma";
+import { resolveIntegrationCredential } from "@/lib/integrations-service";
+import { getAiModelConfig } from "@/lib/ai-model-registry";
 import { revalidateStorefrontCatalog } from "@/lib/revalidate-storefront";
+import { runInBackground } from "@/lib/vercel-wait-until";
 import { createClient } from "@supabase/supabase-js";
 import {
   parseCharacterVariantUrls,
   serializeCharacterVariantUrls,
 } from "@/lib/character-variants";
 
-function supportsLegacyInputFidelity(modelId: string): boolean {
-  return /^gpt-image-1(?:[.-]|$)/i.test(modelId);
-}
-
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
+export const maxDuration = 60;
 
 const BUCKET = "apolena-media";
 
@@ -112,180 +113,27 @@ async function loadImageBuffer(sourceUrl: string): Promise<{
 }
 
 function buildSubtleRegenerationPrompt(params: {
-  name: string;
   category?: string | null;
   description?: string | null;
   customNote?: string | null;
+  aspectRatio: EngineAspectRatio;
 }): string {
   const extraTweak = params.customNote?.trim()
     ? `\nSPECIFIC STUDIO ADJUSTMENT REQUESTED BY ART DIRECTOR: ${params.customNote.trim()}`
     : "";
 
   return [
-    "Create a brand-new original fine-art portrait inspired directly by the attached reference artwork.",
-    `Design title & theme: "${params.name}"${params.category ? ` (${params.category})` : ""}.`,
+    "Create a brand-new original fine-art portrait inspired directly by IMAGE 1.",
+    params.category ? `Theme collection: ${params.category}.` : "",
     params.description?.trim() ? `Scene context: ${params.description.trim()}` : "",
     "CRITICAL REQUIREMENTS:",
-    "1. PRESERVE THE EXACT CONCEPT & VISUAL APPEAL: Keep the same overall scene, artistic medium (oil painting / editorial studio photo / watercolor / graphite as shown), camera framing, subject count & roles (same number/type of pets and humans if present), outfit/theme aesthetic, and harmonious color palette.",
-    "2. SUBTLE ORIGINAL VARIATIONS (MUST BE A FRESH NEW IMAGE, NOT A PIXEL COPY): Introduce tasteful, natural micro-variations so this is unmistakably a brand-new original artwork — gently vary the pet's facial expression, slight head tilt, subtle fur/coat markings or breed nuances, slight adjustments in lighting highlights, fabric folds, brushwork strokes, and minor background props/textures.",
-    "3. GALLERY-READY FINISH: Clean, crisp, museum-grade full-bleed edge-to-edge 2:3 vertical artwork. Strictly NO picture frame, NO border, NO wall mockup, NO text, NO signatures, NO logos, NO watermarks.",
+    "1. PRESERVE THE EXACT CONCEPT, NATURAL PROPORTIONS, STYLE & LAYOUT: Keep IMAGE 1's exact artistic medium and brushwork (oil painting / impasto / watercolor / illustration / editorial studio photo / graphite as visibly rendered), exact aspect ratio and natural body/head proportions (NEVER horizontally squish, stretch, or make characters look artificially skinny), camera lens & perspective, panel/collage layout if multi-panel, subject count & roles (same number/type of pets and humans if present), decorative figures, outfit/accessories aesthetic, lighting mood, and color palette.",
+    "2. SUBTLE ORIGINAL VARIATIONS (MUST BE A FRESH NEW IMAGE, NOT A PIXEL COPY): Introduce tasteful, natural micro-variations so this is unmistakably a brand-new original artwork — gently vary the subject's facial expression, slight head tilt, subtle fur/coat markings or breed nuances, refined lighting highlights, fabric folds, brushwork strokes, and minor background props/textures.",
+    `3. TYPOGRAPHY & GALLERY-READY FINISH: Preserve any short playful fixed theme slogan visibly integrated into IMAGE 1 (such as 'BOOP!'), but NEVER add catalog titles, bottom caption bars, sample pet names, signatures, logos, picture frames, rounded corners, wall mockups, or watermarks. Output clean, crisp, full-bleed edge-to-edge ${params.aspectRatio} 2D artwork matching IMAGE 1's exact frame proportions.`,
     extraTweak,
   ]
     .filter(Boolean)
     .join("\n");
-}
-
-async function generateWithOpenAI(
-  sourceImg: { buffer: Buffer; mimeType: string; ext: string },
-  prompt: string,
-  openaiKey: string,
-): Promise<{ dataUrl: string; modelUsed: string }> {
-  const models = await resolveOrderedImageModels("openai", openaiKey);
-
-  let lastErr = "OpenAI no devolvió una imagen.";
-  for (const model of models) {
-    const buildForm = (withFidelity: boolean) => {
-      const fd = new FormData();
-      fd.append("model", model);
-      fd.append("prompt", prompt);
-      fd.append("size", "1024x1536");
-      fd.append("quality", "medium");
-      fd.append("background", "opaque");
-      if (withFidelity && supportsLegacyInputFidelity(model)) {
-        fd.append("input_fidelity", "high");
-      }
-      fd.append(
-        "image[]",
-        new Blob([new Uint8Array(sourceImg.buffer)], {
-          type: sourceImg.mimeType,
-        }),
-        `reference.${sourceImg.ext}`,
-      );
-      return fd;
-    };
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 90000);
-    try {
-      let res = await fetch("https://api.openai.com/v1/images/edits", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${openaiKey}` },
-        signal: controller.signal,
-        body: buildForm(true),
-      });
-
-      if (!res.ok && res.status === 400) {
-        const errTxt = await res.text();
-        if (errTxt.includes("input_fidelity")) {
-          res = await fetch("https://api.openai.com/v1/images/edits", {
-            method: "POST",
-            headers: { Authorization: `Bearer ${openaiKey}` },
-            signal: controller.signal,
-            body: buildForm(false),
-          });
-        } else {
-          lastErr = errTxt.slice(0, 220);
-          continue;
-        }
-      }
-
-      if (res.ok) {
-        const json = await res.json();
-        const b64 = json?.data?.[0]?.b64_json;
-        if (b64) {
-          void recordAiImageSpend("openai", 1);
-          void recordIntegrationSuccess("openai", { activeModel: model });
-          return {
-            dataUrl: `data:image/png;base64,${b64}`,
-            modelUsed: model,
-          };
-        }
-        const url = json?.data?.[0]?.url;
-        if (url) {
-          const downloaded = await loadImageBuffer(url);
-          void recordAiImageSpend("openai", 1);
-          void recordIntegrationSuccess("openai", { activeModel: model });
-          return {
-            dataUrl: `data:${downloaded.mimeType};base64,${downloaded.buffer.toString("base64")}`,
-            modelUsed: model,
-          };
-        }
-      } else {
-        lastErr = (await res.text().catch(() => `HTTP ${res.status}`)).slice(0, 220);
-      }
-    } catch (e: any) {
-      lastErr = e?.message || String(e);
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  throw new Error(`OpenAI Image error: ${lastErr}`);
-}
-
-async function generateWithGeminiFallback(
-  sourceImg: { buffer: Buffer; mimeType: string },
-  prompt: string,
-  geminiKey: string,
-): Promise<{ dataUrl: string; modelUsed: string }> {
-  const models = await resolveOrderedImageModels("gemini", geminiKey);
-  let lastErr = "Gemini no devolvió imagen.";
-
-  for (const model of models) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 70000);
-    try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiKey)}`;
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: [
-                {
-                  inlineData: {
-                    mimeType: sourceImg.mimeType,
-                    data: sourceImg.buffer.toString("base64"),
-                  },
-                },
-                { text: prompt },
-              ],
-            },
-          ],
-          generationConfig: {
-            responseModalities: ["IMAGE", "TEXT"],
-            imageConfig: { aspectRatio: "2:3" },
-          },
-        }),
-      });
-
-      if (res.ok) {
-        const json = await res.json();
-        const parts = json?.candidates?.[0]?.content?.parts || [];
-        const imgPart = parts.find((p: any) => p?.inlineData?.data);
-        if (imgPart?.inlineData?.data) {
-          const mime = imgPart.inlineData.mimeType || "image/png";
-          void recordAiImageSpend("gemini", 1);
-          void recordIntegrationSuccess("gemini", { activeModel: model });
-          return {
-            dataUrl: `data:${mime};base64,${imgPart.inlineData.data}`,
-            modelUsed: model,
-          };
-        }
-      } else {
-        lastErr = (await res.text().catch(() => `HTTP ${res.status}`)).slice(0, 220);
-      }
-    } catch (e: any) {
-      lastErr = e?.message || String(e);
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  throw new Error(`Gemini Image error: ${lastErr}`);
 }
 
 export async function POST(req: Request) {
@@ -368,8 +216,8 @@ export async function POST(req: Request) {
       const { buffer: rawBuf } = await loadImageBuffer(previewDataUrl);
       const webpBuffer = await sharp(rawBuf)
         .rotate()
-        .resize(1080, 1440, { fit: "inside", withoutEnlargement: true })
-        .webp({ quality: 88 })
+        .resize(1440, 2160, { fit: "inside", withoutEnlargement: true })
+        .webp({ quality: 90 })
         .toBuffer();
 
       const safeSlug = slug.replace(/[^a-z0-9-_]/gi, "-").slice(0, 60);
@@ -417,15 +265,46 @@ export async function POST(req: Request) {
           fusion_sample_url: publicUrl,
           lifestyle_preview_url: nextLifestyleUrl,
           style_blueprint: null,
-          template_manifest: Prisma.DbNull,
-          manifest_version: 0,
         },
       });
+      await prisma
+        .$executeRaw`
+          UPDATE "character_templates"
+          SET "template_manifest" = NULL,
+              "manifest_version" = 0
+          WHERE "slug" = ${slug}
+        `
+        .catch(() => null);
 
       invalidateTemplateVisualSpecCache(slug);
       invalidateTemplateManifestCache(slug);
       invalidateProductsCache();
       revalidateStorefrontCatalog(slug);
+
+      // Re-extraer en segundo plano el TemplateManifest v2 de la imagen recién renovada
+      runInBackground(
+        (async () => {
+          const [gCred, oCred] = await Promise.all([
+            resolveIntegrationCredential("gemini").catch(() => null),
+            resolveIntegrationCredential("openai").catch(() => null),
+          ]);
+          const gKey = (
+            gCred && gCred.isEnabled ? gCred.apiKey : process.env.GEMINI_API_KEY || ""
+          ).trim();
+          const oKey = (
+            oCred && oCred.isEnabled ? oCred.apiKey : process.env.OPENAI_API_KEY || ""
+          ).trim();
+          const manifest = await extractTemplateManifestFromImage({
+            imageBuffer: webpBuffer,
+            mimeType: "image/webp",
+            geminiKey: gKey && !gKey.includes("your_") ? gKey : undefined,
+            openaiKey: oKey && !oKey.includes("your_") ? oKey : undefined,
+          }).catch(() => null);
+          if (manifest) {
+            await persistTemplateManifest(slug, manifest).catch(() => null);
+          }
+        })(),
+      );
 
       return NextResponse.json({
         success: true,
@@ -464,9 +343,10 @@ export async function POST(req: Request) {
       );
     }
 
-    const [openaiCred, geminiCred] = await Promise.all([
+    const [openaiCred, geminiCred, modelConfig] = await Promise.all([
       resolveIntegrationCredential("openai").catch(() => null),
       resolveIntegrationCredential("gemini").catch(() => null),
+      getAiModelConfig().catch(() => null),
     ]);
 
     const openaiKey = (
@@ -491,18 +371,32 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           error:
-            "No hay credenciales activas de OpenAI ni Gemini configuradas para regenerar la imagen.",
+            "No hay credenciales activas de Gemini ni OpenAI configuradas para regenerar la imagen.",
         },
         { status: 503 },
       );
     }
 
+    const pinnedGeminiModel =
+      (geminiCred?.modelMode === "pinned" && geminiCred.pinnedModel) ||
+      (modelConfig?.geminiImageModel !== "auto"
+        ? modelConfig?.geminiImageModel
+        : null);
+    const pinnedOpenAIModel =
+      (openaiCred?.modelMode === "pinned" && openaiCred.pinnedModel) ||
+      (modelConfig?.openaiImageModel !== "auto"
+        ? modelConfig?.openaiImageModel
+        : null);
+
     const sourceImg = await loadImageBuffer(sourceImageUrl);
+    const sourceMeta = await sharp(sourceImg.buffer).metadata().catch(() => null);
+    const matchedAspectRatio = resolveAspectRatioFromDimensions(
+      sourceMeta?.width,
+      sourceMeta?.height,
+      "4:5",
+    );
+
     const prompt = buildSubtleRegenerationPrompt({
-      name:
-        (typeof body.name === "string" && body.name.trim()) ||
-        existingRow?.name ||
-        slug,
       category:
         (typeof body.category === "string" && body.category.trim()) ||
         existingRow?.category ||
@@ -512,39 +406,39 @@ export async function POST(req: Request) {
         existingRow?.description ||
         null,
       customNote: typeof body.customNote === "string" ? body.customNote : null,
+      aspectRatio: matchedAspectRatio,
     });
 
-    let generated: { dataUrl: string; modelUsed: string } | null = null;
-    let providerUsed: "openai" | "gemini" = "openai";
+    // Motor Universal v2.0: Model Router (Gemini Nano Banana 3 2K primario -> 2.1 -> 2 -> failover OpenAI)
+    const routed = await executeRoutedGeneration({
+      complexityTier: 2,
+      prompt,
+      aspectRatio: matchedAspectRatio,
+      imageSize: "2K",
+      templateLabel:
+        `IMAGE 1 — REFERENCE ARTWORK (${matchedAspectRatio}) TO REFRESH INTO A BRAND-NEW ORIGINAL VERSION (KEEP THIS EXACT ASPECT RATIO, NATURAL UNSTRETCHED BODY/FACE PROPORTIONS, ARTISTIC MEDIUM, BRUSHWORK, CAMERA LENS, LAYOUT/PANELS, LIGHTING, BACKGROUND, DECORATIVE FIGURES, FIXED THEME SLOGAN, AND SUBJECT COUNT — INTRODUCE TASTEFUL NATURAL MICRO-VARIATIONS SO IT IS UNMISTAKABLY A FRESH NEW ORIGINAL ARTWORK):`,
+      templateImage: {
+        buffer: sourceImg.buffer,
+        mimeType: sourceImg.mimeType,
+        base64: sourceImg.buffer.toString("base64"),
+        ext: sourceImg.ext,
+      },
+      customerImages: [],
+      includeCustomerPhotos: false,
+      geminiKey: hasGemini ? geminiKey : undefined,
+      openaiKey: hasOpenAI ? openaiKey : undefined,
+      preferredProvider: hasGemini ? "gemini" : "openai",
+      pinnedGeminiModel,
+      pinnedOpenAIModel,
+      maxBudgetMs: 52000,
+    });
 
-    if (hasOpenAI) {
-      try {
-        generated = await generateWithOpenAI(sourceImg, prompt, openaiKey);
-        providerUsed = "openai";
-      } catch (err) {
-        console.warn("[regenerate-image] OpenAI error, trying fallback:", err);
-        if (!hasGemini) throw err;
-      }
-    }
-
-    if (!generated && hasGemini) {
-      generated = await generateWithGeminiFallback(sourceImg, prompt, geminiKey);
-      providerUsed = "gemini";
-    }
-
-    if (!generated) {
-      return NextResponse.json(
-        { error: "No se pudo generar la nueva versión en este momento." },
-        { status: 502 },
-      );
-    }
-
-    // Comprimir preview para respuesta JSON rápida manteniendo nitidez (1080px WebP)
-    const rawOutBuf = (await loadImageBuffer(generated.dataUrl)).buffer;
+    // Comprimir preview para respuesta JSON rápida preservando nitidez 2K (1440×2160 WebP)
+    const rawOutBuf = (await loadImageBuffer(routed.imageUrl)).buffer;
     const optimizedWebp = await sharp(rawOutBuf)
       .rotate()
-      .resize(1080, 1440, { fit: "inside", withoutEnlargement: true })
-      .webp({ quality: 88 })
+      .resize(1440, 2160, { fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 90 })
       .toBuffer();
 
     const executionSeconds = Number(((Date.now() - startTime) / 1000).toFixed(1));
@@ -552,8 +446,10 @@ export async function POST(req: Request) {
     return NextResponse.json({
       success: true,
       previewDataUrl: `data:image/webp;base64,${optimizedWebp.toString("base64")}`,
-      providerUsed,
-      modelUsed: generated.modelUsed,
+      providerUsed: routed.provider,
+      modelUsed: routed.modelId,
+      estimatedCostUsd: routed.estimatedCostUsd,
+      usedFailover: routed.usedFailover,
       executionSeconds,
     });
   } catch (error: any) {

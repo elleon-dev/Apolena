@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import type { FamousCharacter } from "@/data/characters";
 import type { GeneratedVariant, RandomPetFallbackNotice } from "@/lib/types";
 import { resolveTemplateMeta, subjectModeUsesDualSlots } from "@/lib/studio-templates";
@@ -5,6 +6,7 @@ import { getAiModelConfig } from "@/lib/ai-model-registry";
 import { resolveIntegrationCredential } from "@/lib/integrations-service";
 import { getLearnedCharacterPromptHints } from "@/lib/ai-quality-judge";
 import { recordDesignGenerationSignal } from "@/lib/design-learning-engine";
+import { runInBackground } from "@/lib/vercel-wait-until";
 import { resolveOrExtractTemplateManifest } from "@/lib/ai-engine/manifest-extractor";
 import { TEMPLATE_MANIFEST_VERSION } from "@/lib/ai-engine/manifest-schema";
 import { analyzeCustomerSubjects } from "@/lib/ai-engine/subject-intelligence";
@@ -126,10 +128,17 @@ export async function executeUniversalPortraitEngine(
   const isDualSlotVertical = subjectModeUsesDualSlots(templateMeta.subjectMode);
   const isDualSlotHorizontal = hasExplicitSecondSlot && !isDualSlotVertical;
 
-  // 1. Pre-análisis paralelo: TemplateManifest v2 + Subject Intelligence + Learned Directives
+  // 1. Pre-análisis paralelo: dimensiones exactas de IMAGE 1 + TemplateManifest v2 + Subject Intelligence + Learned Directives
   const analysisStartMs = Date.now();
-  const [manifest, subjectAnalysis, learnedDirectives] = await Promise.all([
-    resolveOrExtractTemplateManifest({
+  const [templateMetaDims, manifest, subjectAnalysis, learnedDirectives] =
+    await Promise.all([
+      sharp(templateImage.buffer)
+        .metadata()
+        .then((m) =>
+          m.width && m.height ? { width: m.width, height: m.height } : null,
+        )
+        .catch(() => null),
+      resolveOrExtractTemplateManifest({
       templateSlug: character.id,
       templateName: character.name,
       existingManifest: character.templateManifest,
@@ -209,6 +218,7 @@ export async function executeUniversalPortraitEngine(
     customerPhotoCount: customerImages.length,
     hasExplicitSecondSlot,
     isDualSlotHorizontal,
+    templateDimensions: templateMetaDims,
     customPrompt,
     learnedDirectives: combinedDirectives || null,
     variationIndex,
@@ -285,6 +295,7 @@ export async function executeUniversalPortraitEngine(
       customerPhotoCount: customerImages.length,
       hasExplicitSecondSlot,
       isDualSlotHorizontal,
+      templateDimensions: templateMetaDims,
       customPrompt,
       learnedDirectives: combinedDirectives || null,
       qualityCorrectionNote: evaluation.correctionNote,
@@ -358,7 +369,7 @@ export async function executeUniversalPortraitEngine(
     if (learningSource === "admin_test") {
       await learningPromise.catch(() => null);
     } else {
-      void learningPromise;
+      runInBackground(learningPromise.catch(() => null));
     }
   }
 
