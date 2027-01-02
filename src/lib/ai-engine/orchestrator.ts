@@ -168,7 +168,13 @@ export async function executeUniversalPortraitEngine(
   ]);
   const analysisMs = Date.now() - analysisStartMs;
 
-  // 2. Detección de foto inválida -> Random Pet Engine (Opción B)
+  // 2. Guardia de contenido prohibido (fail-closed) + Detección de foto sin mascota -> Random Pet Engine (Opción B)
+  if (subjectAnalysis.status === "unsafe_blocked") {
+    throw new Error(
+      subjectAnalysis.invalidReasonEs ||
+        "Esta imagen contiene contenido no permitido por nuestras políticas de seguridad. Por favor sube una fotografía apropiada de tu mascota.",
+    );
+  }
   let randomPetFallback = null;
   let randomPetNotice: RandomPetFallbackNotice | null = null;
   if (subjectAnalysis.status === "invalid_no_pet") {

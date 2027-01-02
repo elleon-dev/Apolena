@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import sharp from "sharp";
 import { uploadBufferToStorage } from "@/lib/image-storage";
+import { moderateUploadedContent } from "@/lib/ai-engine/content-moderation";
 
 export const dynamic = "force-dynamic";
 
@@ -88,6 +89,21 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error: `La fotografía tiene muy baja resolución (${origW} × ${origH} px). Para una impresión nítida en lienzo canvas te recomendamos mínimo ${MIN_SHORT_SIDE_PX} × ${MIN_LONG_SIDE_PX} px (ideal 1500 px o más).`,
+        },
+        { status: 400 },
+      );
+    }
+
+    // Escudo de Moderación Pre-Upload: bloquea contenido explícito/prohibido antes de subir a Storage
+    const moderation = await moderateUploadedContent({
+      images: [rotatedBuffer],
+    });
+    if (!moderation.allowed) {
+      return NextResponse.json(
+        {
+          code: "UNSAFE_CONTENT",
+          category: moderation.category,
+          error: moderation.reasonEs,
         },
         { status: 400 },
       );

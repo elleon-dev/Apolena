@@ -8,6 +8,7 @@ import { prisma, isDatabaseConfigured } from "@/lib/prisma";
 import { AIProviderId, ApiKeysOverride } from "@/lib/types";
 import { getSessionUser } from "@/lib/auth";
 import { resolveAutoDesignForPhotos } from "@/lib/auto-design-selector";
+import { moderateUploadedContent } from "@/lib/ai-engine/content-moderation";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -65,6 +66,11 @@ export async function POST(req: NextRequest) {
     let apiKeys: ApiKeysOverride | undefined;
     let fallbackCharacterId: string | null = null;
     let excludeTemplateIds: string[] = [];
+    let pendingMultipartFile: {
+      buffer: Buffer;
+      fileName: string;
+      contentType: string;
+    } | null = null;
 
     if (contentType.includes("multipart/form-data")) {
       const formData = await req.formData();
@@ -82,30 +88,12 @@ export async function POST(req: NextRequest) {
       if (file) {
         const bytes = await file.arrayBuffer();
         const buffer = Buffer.from(bytes);
-
-        if (isSupabaseConfigured && supabase) {
-          const fileName = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, "_")}`;
-          const objectPath = `pets/${fileName}`;
-          const { data: uploadData, error: uploadError } =
-            await supabase.storage
-              .from("apolena-media")
-              .upload(objectPath, buffer, {
-                contentType: file.type,
-                upsert: true,
-              });
-
-          if (!uploadError && uploadData) {
-            const { data: publicUrlData } = supabase.storage
-              .from("apolena-media")
-              .getPublicUrl(objectPath);
-            petImageUrl = publicUrlData.publicUrl;
-          }
-        }
-
-        if (!petImageUrl) {
-          const base64 = buffer.toString("base64");
-          petImageUrl = `data:${file.type};base64,${base64}`;
-        }
+        pendingMultipartFile = {
+          buffer,
+          fileName: `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, "_")}`,
+          contentType: file.type || "image/jpeg",
+        };
+        petImageUrl = `data:${pendingMultipartFile.contentType};base64,${buffer.toString("base64")}`;
       }
     } else {
       const body = await req.json();
@@ -155,6 +143,50 @@ export async function POST(req: NextRequest) {
         },
         { status: 400 },
       );
+    }
+
+    // Escudo de Moderación Pre-Upload (en memoria, ANTES de subir a Storage o crear el job):
+    // Bloquea pornografía, desnudez explícita, violencia/gore o prompts prohibidos sin almacenar nada.
+    const moderation = await moderateUploadedContent({
+      images: [
+        pendingMultipartFile ? pendingMultipartFile.buffer : petImageUrl,
+        secondPetImageUrl,
+        ...extraPetImageUrls,
+        customThemeImageUrl,
+      ],
+      text: customPrompt,
+      geminiKey: apiKeys?.geminiKey,
+      openaiKey: apiKeys?.openaiKey,
+    });
+    if (!moderation.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "UNSAFE_CONTENT",
+          category: moderation.category,
+          error: moderation.reasonEs,
+        },
+        { status: 400 },
+      );
+    }
+
+    // Solo tras aprobar moderación se externaliza el archivo multipart a Storage
+    if (pendingMultipartFile && isSupabaseConfigured && supabase) {
+      const objectPath = `pets/${pendingMultipartFile.fileName}`;
+      const { data: uploadData, error: uploadError } = await supabase.storage
+        .from("apolena-media")
+        .upload(objectPath, pendingMultipartFile.buffer, {
+          contentType: pendingMultipartFile.contentType,
+          upsert: true,
+        });
+      if (!uploadError && uploadData) {
+        const { data: publicUrlData } = supabase.storage
+          .from("apolena-media")
+          .getPublicUrl(objectPath);
+        if (publicUrlData?.publicUrl) {
+          petImageUrl = publicUrlData.publicUrl;
+        }
+      }
     }
 
     // UUID so the job can be persisted in `generation_jobs` and linked to `order_items.generation_job_id`

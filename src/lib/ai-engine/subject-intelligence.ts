@@ -1,6 +1,7 @@
 import { createHash } from "crypto";
 import sharp from "sharp";
 import { z } from "zod";
+import { detectGeminiSafetyBlock } from "@/lib/ai-engine/content-moderation";
 import type { SubjectBiologicalProfile } from "@/lib/ai-engine/random-pet-engine";
 
 export interface SubjectImageInput {
@@ -17,7 +18,7 @@ export interface HumanBiologicalProfile {
 }
 
 export interface SubjectAnalysisResult {
-  status: "valid" | "uncertain" | "invalid_no_pet";
+  status: "valid" | "uncertain" | "invalid_no_pet" | "unsafe_blocked";
   confidence: number;
   uniquePetsCount: number;
   uniqueHumansCount: number;
@@ -241,7 +242,11 @@ async function runVisionPass(params: {
   detail: "low" | "auto";
   openaiKey?: string;
   geminiKey?: string;
-}): Promise<{ raw: unknown; provider: "openai" | "gemini" } | null> {
+}): Promise<
+  | { raw: unknown; provider: "openai" | "gemini"; unsafeBlocked?: false }
+  | { raw: null; provider: "openai" | "gemini"; unsafeBlocked: true }
+  | null
+> {
   const { images, prompt, detail, openaiKey = "", geminiKey = "" } = params;
   const hasGemini = Boolean(geminiKey && !geminiKey.includes("your_"));
   const hasOpenAI = Boolean(openaiKey && !openaiKey.includes("your_"));
@@ -275,6 +280,10 @@ async function runVisionPass(params: {
         });
         if (!res.ok) continue;
         const json = await res.json();
+        // FAIL-CLOSED: jamás hacer fail-open cuando Gemini bloquea una imagen por SAFETY / PROHIBITED_CONTENT
+        if (detectGeminiSafetyBlock(json)) {
+          return { raw: null, provider: "gemini", unsafeBlocked: true };
+        }
         const text = json?.candidates?.[0]?.content?.parts
           ?.map((p: any) => p.text || "")
           .join("")
@@ -325,13 +334,20 @@ async function runVisionPass(params: {
       });
       if (res.ok) {
         const json = await res.json();
-        const text = json?.choices?.[0]?.message?.content?.trim();
+        const choice = json?.choices?.[0];
+        if (
+          choice?.finish_reason === "content_filter" ||
+          Boolean(choice?.message?.refusal)
+        ) {
+          return { raw: null, provider: "openai", unsafeBlocked: true };
+        }
+        const text = choice?.message?.content?.trim();
         if (text) {
           return { raw: JSON.parse(text), provider: "openai" };
         }
       }
     } catch {
-      // Fail-open below
+      // Fail-open below only for transient network outages
     } finally {
       clearTimeout(timer);
     }
@@ -376,6 +392,28 @@ export async function analyzeCustomerSubjects(params: {
     geminiKey: params.geminiKey,
   });
 
+  if (pass1?.unsafeBlocked) {
+    const blocked: SubjectAnalysisResult = {
+      status: "unsafe_blocked",
+      confidence: 0.99,
+      uniquePetsCount: 0,
+      uniqueHumansCount: 0,
+      primarySpecies: "other",
+      pets: [],
+      humans: [],
+      invalidReasonEs:
+        "Esta imagen contiene contenido no permitido por nuestras políticas de seguridad. Por favor sube una fotografía apropiada de tu mascota.",
+      compactSwatch: "",
+      doubleChecked: false,
+      providerUsed: pass1.provider,
+    };
+    subjectCache.set(cacheKey, {
+      value: blocked,
+      expiresAt: Date.now() + SUBJECT_CACHE_TTL_MS,
+    });
+    return blocked;
+  }
+
   let result = pass1
     ? normalizeVisionPayload(pass1.raw, allowsHumans, false, pass1.provider)
     : null;
@@ -400,6 +438,22 @@ export async function analyzeCustomerSubjects(params: {
       openaiKey: params.openaiKey,
       geminiKey: params.geminiKey,
     });
+    if (pass2?.unsafeBlocked) {
+      return {
+        status: "unsafe_blocked",
+        confidence: 0.99,
+        uniquePetsCount: 0,
+        uniqueHumansCount: 0,
+        primarySpecies: "other",
+        pets: [],
+        humans: [],
+        invalidReasonEs:
+          "Esta imagen contiene contenido no permitido por nuestras políticas de seguridad. Por favor sube una fotografía apropiada de tu mascota.",
+        compactSwatch: "",
+        doubleChecked: true,
+        providerUsed: pass2.provider,
+      };
+    }
     const verified = pass2
       ? normalizeVisionPayload(pass2.raw, allowsHumans, true, pass2.provider)
       : null;

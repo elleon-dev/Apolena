@@ -29,6 +29,7 @@ Este skill documenta el proceso completo de inicio a fin del producto **Fotolien
   - Verifica dimensiones reales en cliente y servidor: mínimo `lado menor >= 600 px` y `lado mayor >= 800 px`. Si es inferior, muestra alerta inline clara sin usar diálogos nativos.
   - Si el archivo excede `3.8 MB` o `4800 px`, el cliente lo prepara en `<canvas>` hasta `4800 px` (JPEG 0.92 con ajuste adaptativo si supera `3.8 MB`, hasta `4096 px` JPEG 0.86) para aceptar originales de hasta `50 MB` sin exceder el límite serverless ni perder nitidez.
 - **Endpoint dedicado (`POST /api/fotolienzo/upload` — [route.ts](file:///Users/noel/Desktop/ELLEONDEV/projects/Apolena/src/app/api/fotolienzo/upload/route.ts)):**
+  - Ejecuta el **Escudo de Moderación Pre-Upload** (`moderateUploadedContent` en memoria) antes de subir a Supabase Storage para rechazar con `HTTP 400 UNSAFE_CONTENT` contenido explícito/pornográfico o violento, permitiendo siempre fotos de personas, familias, mascotas y objetos inofensivos.
   - Aplica rotación EXIF automática (`sharp(rawBuffer).rotate()`) y aplanado sobre fondo blanco (`flatten({ background: "#FFFFFF" })`) para PNGs con transparencia.
   - Genera y sube a **Supabase Storage** (`apolena-media/fotolienzo/`):
     1. Archivo Maestro HD: hasta **`4800 px`**, JPEG calidad **`94%`**, `chromaSubsampling: "4:4:4"` (`<uuid>-hd.jpg`).
