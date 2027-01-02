@@ -255,23 +255,7 @@ export async function POST(req: Request) {
         (geminiCred ? geminiCred.isEnabled : true),
     );
 
-    // 1. Primario: OpenAI Vision (gpt-4o-mini) para no depender de saldo de Gemini
-    if (hasOpenAI) {
-      try {
-        const result = await validateWithOpenAI(
-          dataUrl,
-          openaiKey,
-          validationPrompt,
-        );
-        if (result) {
-          return NextResponse.json(result);
-        }
-      } catch (err) {
-        console.warn("[validate-pet] OpenAI exception:", err);
-      }
-    }
-
-    // 2. Respaldo automático con Gemini Flash Lite
+    // 1. Primario: Gemini Flash Lite (thinkingBudget: 0, rápido y unificado con el saldo de Gemini)
     if (hasGemini) {
       try {
         const result = await validateWithGemini(
@@ -283,7 +267,23 @@ export async function POST(req: Request) {
           return NextResponse.json(result);
         }
       } catch (err) {
-        console.warn("[validate-pet] Gemini exception:", err);
+        console.warn("[validate-pet] Gemini exception, trying emergency OpenAI fallback:", err);
+      }
+    }
+
+    // 2. Respaldo automático de emergencia: OpenAI Vision (gpt-4o-mini)
+    if (hasOpenAI) {
+      try {
+        const result = await validateWithOpenAI(
+          dataUrl,
+          openaiKey,
+          validationPrompt,
+        );
+        if (result) {
+          return NextResponse.json(result);
+        }
+      } catch (err) {
+        console.warn("[validate-pet] OpenAI emergency fallback exception:", err);
       }
     }
 

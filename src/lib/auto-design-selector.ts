@@ -467,7 +467,57 @@ Rules:
       });
     };
 
-    // 1. Primario: OpenAI gpt-4o-mini Vision (detail: "low", respuesta JSON estricta)
+    // 1. Primario: Gemini Flash Lite (unificado con el saldo de Gemini, thinkingBudget: 0)
+    if (hasGemini) {
+      for (const model of AUTO_VISION_MODELS) {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), VISION_TIMEOUT_MS);
+        try {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiKey)}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              signal: controller.signal,
+              body: JSON.stringify({
+                contents: [
+                  {
+                    parts: [
+                      { text: promptText },
+                      ...parts.map((p) => ({
+                        inlineData: { mimeType: p.mimeType, data: p.data },
+                      })),
+                    ],
+                  },
+                ],
+                generationConfig: {
+                  temperature: 0.1,
+                  maxOutputTokens: 180,
+                  responseMimeType: "application/json",
+                  thinkingConfig: { thinkingBudget: 0 },
+                },
+              }),
+            },
+          );
+          clearTimeout(timeout);
+
+          if (!res.ok) continue;
+          const json = await res.json();
+          const rawText =
+            json?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+          if (!rawText) continue;
+
+          return {
+            analysis: parseDetectionJson(rawText),
+            usedVisionModel: true,
+          };
+        } catch {
+          clearTimeout(timeout);
+        }
+      }
+    }
+
+    // 2. Respaldo automático de emergencia: OpenAI gpt-4o-mini Vision
     if (hasOpenAI) {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), VISION_TIMEOUT_MS);
@@ -515,55 +565,6 @@ Rules:
         }
       } catch {
         clearTimeout(timeout);
-      }
-    }
-
-    // 2. Respaldo automático: Gemini Flash Lite
-    if (hasGemini) {
-      for (const model of AUTO_VISION_MODELS) {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), VISION_TIMEOUT_MS);
-        try {
-          const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiKey)}`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              signal: controller.signal,
-              body: JSON.stringify({
-                contents: [
-                  {
-                    parts: [
-                      { text: promptText },
-                      ...parts.map((p) => ({
-                        inlineData: { mimeType: p.mimeType, data: p.data },
-                      })),
-                    ],
-                  },
-                ],
-                generationConfig: {
-                  temperature: 0.1,
-                  maxOutputTokens: 180,
-                  responseMimeType: "application/json",
-                },
-              }),
-            },
-          );
-          clearTimeout(timeout);
-
-          if (!res.ok) continue;
-          const json = await res.json();
-          const rawText =
-            json?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
-          if (!rawText) continue;
-
-          return {
-            analysis: parseDetectionJson(rawText),
-            usedVisionModel: true,
-          };
-        } catch {
-          clearTimeout(timeout);
-        }
       }
     }
   } catch (err) {

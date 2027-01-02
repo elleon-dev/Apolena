@@ -516,11 +516,27 @@ async function distillRulesWithOpenAI(params: {
   existingRules: string[];
 }): Promise<string[] | null> {
   try {
-    const cred = await resolveIntegrationCredential("openai").catch(() => null);
-    const apiKey = (
-      cred ? cred.apiKey : process.env.OPENAI_API_KEY?.trim() || ""
+    const [geminiCred, openaiCred] = await Promise.all([
+      resolveIntegrationCredential("gemini").catch(() => null),
+      resolveIntegrationCredential("openai").catch(() => null),
+    ]);
+    const geminiKey = (
+      geminiCred ? geminiCred.apiKey : process.env.GEMINI_API_KEY?.trim() || ""
     ).trim();
-    if (!apiKey || apiKey.includes("your_") || (cred && !cred.isEnabled)) {
+    const openaiKey = (
+      openaiCred ? openaiCred.apiKey : process.env.OPENAI_API_KEY?.trim() || ""
+    ).trim();
+    const hasGemini = Boolean(
+      geminiKey &&
+        !geminiKey.includes("your_") &&
+        (geminiCred ? geminiCred.isEnabled : true),
+    );
+    const hasOpenAI = Boolean(
+      openaiKey &&
+        !openaiKey.includes("your_") &&
+        (openaiCred ? openaiCred.isEnabled : true),
+    );
+    if (!hasGemini && !hasOpenAI) {
       return null;
     }
 
@@ -555,40 +571,88 @@ Whenever an explicit admin improvement note (admin="...") or admin tag is presen
 Only return {"rules": []} if performance is already consistently >= 8.4 across all metrics AND no admin improvement feedback exists.
 Return STRICT JSON: { "rules": ["...", "..."] }`;
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 9000);
-    let res: Response;
-    try {
-      res = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
-        },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model: "gpt-4o-mini",
-          temperature: 0.15,
-          max_tokens: 220,
-          response_format: { type: "json_object" },
-          messages: [{ role: "user", content: prompt }],
-        }),
-      });
-    } finally {
-      clearTimeout(timer);
+    const parseRules = (rawContent: string): string[] | null => {
+      const cleaned = rawContent
+        .replace(/^```json\s*/i, "")
+        .replace(/^```\s*/i, "")
+        .replace(/\s*```$/i, "")
+        .trim();
+      const parsed = JSON.parse(cleaned);
+      if (!Array.isArray(parsed.rules)) return null;
+      return parsed.rules
+        .map((r: unknown) => sanitizeLearnedDirective(String(r || "")))
+        .filter((r: string) => r.length >= 12 && r.length <= 220)
+        .slice(0, MAX_ACTIVE_RULES);
+    };
+
+    // 1. Primario: Gemini Flash Lite (mismo proveedor principal que el motor v2)
+    if (hasGemini) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 9000);
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${encodeURIComponent(geminiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: prompt }] }],
+              generationConfig: {
+                temperature: 0.15,
+                maxOutputTokens: 260,
+                responseMimeType: "application/json",
+                thinkingConfig: { thinkingBudget: 0 },
+              },
+            }),
+          },
+        );
+        if (res.ok) {
+          const json = await res.json();
+          const content = json?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+          if (content) {
+            const rules = parseRules(content);
+            if (rules) return rules;
+          }
+        }
+      } catch {
+        // Fall through cleanly to emergency OpenAI backup
+      } finally {
+        clearTimeout(timer);
+      }
     }
-    if (!res.ok) return null;
 
-    const json = await res.json();
-    const content = json?.choices?.[0]?.message?.content?.trim();
-    if (!content) return null;
-    const parsed = JSON.parse(content);
-    if (!Array.isArray(parsed.rules)) return null;
+    // 2. Respaldo de emergencia: OpenAI gpt-4o-mini
+    if (hasOpenAI) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 9000);
+      try {
+        const res = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${openaiKey}`,
+          },
+          signal: controller.signal,
+          body: JSON.stringify({
+            model: "gpt-4o-mini",
+            temperature: 0.15,
+            max_tokens: 220,
+            response_format: { type: "json_object" },
+            messages: [{ role: "user", content: prompt }],
+          }),
+        });
+        if (!res.ok) return null;
+        const json = await res.json();
+        const content = json?.choices?.[0]?.message?.content?.trim();
+        if (!content) return null;
+        return parseRules(content);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
 
-    return parsed.rules
-      .map((r: unknown) => sanitizeLearnedDirective(String(r || "")))
-      .filter((r: string) => r.length >= 12 && r.length <= 220)
-      .slice(0, MAX_ACTIVE_RULES);
+    return null;
   } catch {
     return null;
   }
