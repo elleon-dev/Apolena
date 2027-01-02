@@ -234,7 +234,7 @@ export default function personalizedWallArt() {
 
   // Multi-Model Provider selection (credenciales gestionadas exclusivamente en el servidor .env)
   const [selectedProvider, setSelectedProvider] =
-    useState<AIProviderId>("openai");
+    useState<AIProviderId>("gemini");
 
   const handleSendQuotaAlert = useCallback(async () => {
     if (isSendingQuotaAlert || quotaAlertSent) return;
@@ -1209,15 +1209,7 @@ export default function personalizedWallArt() {
   useEffect(() => {
     try {
       localStorage.removeItem("apolena_api_keys");
-      const savedProvider = localStorage.getItem(
-        "apolena_provider",
-      ) as AIProviderId | null;
-      if (
-        savedProvider &&
-        ["openai", "gemini", "fal"].includes(savedProvider)
-      ) {
-        setSelectedProvider(savedProvider);
-      }
+      localStorage.removeItem("apolena_provider");
     } catch (e) {}
 
     fetch("/api/providers")

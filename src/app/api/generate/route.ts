@@ -80,8 +80,8 @@ export async function POST(req: NextRequest) {
         "";
       petName = (formData.get("petName") as string) || "Mi Mascota";
       species = ((formData.get("species") as string) || "dog") as any;
-      provider = ((formData.get("provider") as string) ||
-        "gemini") as AIProviderId;
+      // Motor Universal v2.0 en tienda: siempre prioriza Gemini Nano Banana 3 (OpenAI solo en emergencia)
+      provider = "gemini";
       customPrompt = (formData.get("customPrompt") as string) || null;
 
       const file = formData.get("file") as File | null;
@@ -117,7 +117,8 @@ export async function POST(req: NextRequest) {
         typeof body.guestEmail === "string" && body.guestEmail.includes("@")
           ? body.guestEmail.trim().toLowerCase()
           : null;
-      provider = body.provider || "gemini";
+      // Motor Universal v2.0 en tienda: siempre prioriza Gemini Nano Banana 3 (OpenAI queda solo como failover de emergencia)
+      provider = "gemini";
       apiKeys = body.apiKeys;
       if (typeof body.fallbackCharacterId === "string" && body.fallbackCharacterId.trim()) {
         fallbackCharacterId = body.fallbackCharacterId.trim();

@@ -39,7 +39,7 @@ export async function startAndTrackPortraitGeneration(
     photos,
     petName = "Mi Mascota",
     species = "dog",
-    provider = "openai",
+    provider = "gemini",
     customPrompt = null,
     fallbackCharacterId,
     excludeTemplateIds,
