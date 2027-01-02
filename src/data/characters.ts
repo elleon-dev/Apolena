@@ -5,6 +5,7 @@ import type {
   SubjectMode,
   TemplatePublishStatus,
 } from "@/lib/studio-templates";
+import type { TemplateManifestV2 } from "@/lib/ai-engine/manifest-schema";
 
 export interface FamousCharacter {
   id: string;
@@ -39,6 +40,8 @@ export interface FamousCharacter {
   supportsDedication?: boolean;
   priceTier?: PriceTier;
   styleBlueprint?: string;
+  templateManifest?: TemplateManifestV2 | null;
+  manifestVersion?: number;
   isFeatured?: boolean;
   isNew?: boolean;
   status?: TemplatePublishStatus;

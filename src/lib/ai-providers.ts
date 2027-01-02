@@ -8,7 +8,13 @@ import {
   getCharacterById,
   FAMOUS_CHARACTERS,
 } from "@/data/characters";
-import { AIProviderId, ApiKeysOverride, GeneratedVariant } from "./types";
+import {
+  AIProviderId,
+  ApiKeysOverride,
+  GeneratedVariant,
+  RandomPetFallbackNotice,
+} from "./types";
+import { executeUniversalPortraitEngine } from "@/lib/ai-engine/orchestrator";
 import {
   evaluatePortraitQuality,
   getLearnedCharacterPromptHints,
@@ -53,6 +59,7 @@ export interface PipelineProgressCallback {
 export type GenerationSpeedMode = "fast_single" | "dual";
 
 export interface MultiModelFusionInput {
+  jobId?: string;
   petImageUrl: string;
   extraPetImageUrls?: string[];
   secondPetImageUrl?: string | null;
@@ -79,6 +86,7 @@ export interface MultiModelFusionOutput {
   providerUsed: AIProviderId;
   modelUsed: string;
   variants: GeneratedVariant[];
+  randomPetFallback?: RandomPetFallbackNotice | null;
   isSimulation?: boolean;
   simulationReason?: string;
 }
@@ -1924,6 +1932,44 @@ export async function runMultiModelFusionPipeline(
         (img): img is ResolvedImageData => Boolean(img),
       );
       sharedAssets = { pet1Data, extraPetImages, pet2Data, themeData };
+
+      // ═══════════════════════════════════════════════════════════════════════
+      // UNIVERSAL AI TEMPLATE & GENERATION ENGINE v2.0 (Gemini Nano Banana Pro/2
+      // + TemplateManifest v2 + Subject Intelligence + Random Pet Engine + OpenAI Failover)
+      // ═══════════════════════════════════════════════════════════════════════
+      if (generationMode === "fast_single" && usesReferenceScene && themeData) {
+        const customerImages = pet2Data
+          ? [pet1Data, pet2Data]
+          : [pet1Data, ...extraPetImages];
+        const v2Out = await executeUniversalPortraitEngine({
+          jobId: input.jobId,
+          character,
+          templateImage: themeData,
+          customerImages,
+          hasExplicitSecondSlot: Boolean(pet2Data),
+          isCustomReference: isCustomRef,
+          customPrompt: input.customPrompt,
+          internalArtDirection: input.internalArtDirection,
+          species: input.species,
+          preferredProvider: input.preferredProvider || "gemini",
+          variationIndex: input.variationIndex || 1,
+          learningSource: input.learningSource || "storefront",
+          geminiKey: hasValidGemini ? geminiKey : undefined,
+          openaiKey: hasValidOpenAI ? openaiKey : undefined,
+          onProgress: onProgress
+            ? (p, label, stage) => onProgress(p, label, stage)
+            : undefined,
+        });
+        return {
+          outputImageUrl: v2Out.variant.imageUrl,
+          hdOutputImageUrl: v2Out.variant.imageUrl,
+          executionSeconds: v2Out.executionSeconds,
+          providerUsed: v2Out.providerUsed,
+          modelUsed: v2Out.variant.modelUsed,
+          variants: [v2Out.variant],
+          randomPetFallback: v2Out.randomPetFallback,
+        };
+      }
 
       const [fpResult, visualSpecResult, learnedHintsResult] =
         await Promise.all([

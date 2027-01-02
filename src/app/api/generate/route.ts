@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
     let customThemeImageUrl: string | null = null;
     let customPrompt: string | null = null;
     let guestEmail: string | null = null;
-    let provider: AIProviderId = "openai";
+    let provider: AIProviderId = "gemini";
     let apiKeys: ApiKeysOverride | undefined;
     let fallbackCharacterId: string | null = null;
     let excludeTemplateIds: string[] = [];
@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
       petName = (formData.get("petName") as string) || "Mi Mascota";
       species = ((formData.get("species") as string) || "dog") as any;
       provider = ((formData.get("provider") as string) ||
-        "openai") as AIProviderId;
+        "gemini") as AIProviderId;
       customPrompt = (formData.get("customPrompt") as string) || null;
 
       const file = formData.get("file") as File | null;
@@ -129,7 +129,7 @@ export async function POST(req: NextRequest) {
         typeof body.guestEmail === "string" && body.guestEmail.includes("@")
           ? body.guestEmail.trim().toLowerCase()
           : null;
-      provider = body.provider || "openai";
+      provider = body.provider || "gemini";
       apiKeys = body.apiKeys;
       if (typeof body.fallbackCharacterId === "string" && body.fallbackCharacterId.trim()) {
         fallbackCharacterId = body.fallbackCharacterId.trim();

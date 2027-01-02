@@ -7,6 +7,11 @@ import {
   formatTemplateVisualSpec,
   type TemplateVisualSpec,
 } from "@/lib/template-visual-spec";
+import {
+  buildManifestFromVisualSpecV3,
+  TEMPLATE_MANIFEST_VERSION,
+  type TemplateManifestV2,
+} from "@/lib/ai-engine/manifest-schema";
 import fs from "fs";
 import path from "path";
 
@@ -52,6 +57,8 @@ interface CharacterAnalysisResult {
   supportsPetName?: boolean;
   priceTier?: PriceTier;
   styleBlueprint?: string;
+  templateManifest?: TemplateManifestV2;
+  manifestVersion?: number;
   visualSpec?: Partial<TemplateVisualSpec>;
   slotLabels?: { left: string; right: string };
 }
@@ -73,6 +80,34 @@ function normalizeAnalyzedResult(
   const allowsHumans = subjectModeAllowsHumans(meta.subjectMode);
   const rawDesc = raw.description || "";
   const rawPrompt = raw.prompt || "";
+  const resolvedStyleBlueprint =
+    raw.visualSpec &&
+    (raw.visualSpec.layout ||
+      raw.visualSpec.medium ||
+      raw.visualSpec.wardrobeAccessories)
+      ? formatTemplateVisualSpec({
+          layout: String(raw.visualSpec.layout || ""),
+          cameraPose: String(raw.visualSpec.cameraPose || ""),
+          medium: String(raw.visualSpec.medium || ""),
+          background: String(raw.visualSpec.background || ""),
+          wardrobeAccessories: String(raw.visualSpec.wardrobeAccessories || ""),
+          sampleText: String(raw.visualSpec.sampleText || "None."),
+        })
+      : (raw.styleBlueprint || "").trim() ||
+        (allowsHumans
+          ? rawPrompt
+          : sanitizeCharacterPromptToSpeciesNeutral(
+              rawPrompt,
+              meta.subjectMode === "duo_pets",
+            ));
+
+  const resolvedManifest = buildManifestFromVisualSpecV3({
+    name: raw.name?.trim() || "Diseño de Colección",
+    styleBlueprint: resolvedStyleBlueprint,
+    prompt: rawPrompt,
+    subjectMode: meta.subjectMode,
+  });
+
   return {
     name: raw.name?.trim() || "Diseño de Colección",
     characterTitle: raw.characterTitle?.trim() || "Retrato de Galería",
@@ -95,26 +130,9 @@ function normalizeAnalyzedResult(
     supportsDedication: meta.supportsDedication,
     supportsPetName: meta.supportsPetName,
     priceTier: meta.priceTier,
-    styleBlueprint:
-      raw.visualSpec &&
-      (raw.visualSpec.layout ||
-        raw.visualSpec.medium ||
-        raw.visualSpec.wardrobeAccessories)
-        ? formatTemplateVisualSpec({
-            layout: String(raw.visualSpec.layout || ""),
-            cameraPose: String(raw.visualSpec.cameraPose || ""),
-            medium: String(raw.visualSpec.medium || ""),
-            background: String(raw.visualSpec.background || ""),
-            wardrobeAccessories: String(raw.visualSpec.wardrobeAccessories || ""),
-            sampleText: String(raw.visualSpec.sampleText || "None."),
-          })
-        : (raw.styleBlueprint || "").trim() ||
-          (allowsHumans
-            ? rawPrompt
-            : sanitizeCharacterPromptToSpeciesNeutral(
-                rawPrompt,
-                meta.subjectMode === "duo_pets",
-              )),
+    styleBlueprint: resolvedStyleBlueprint,
+    templateManifest: resolvedManifest,
+    manifestVersion: TEMPLATE_MANIFEST_VERSION,
     slotLabels: meta.slotLabels,
   };
 }

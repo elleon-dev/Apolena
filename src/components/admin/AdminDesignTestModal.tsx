@@ -29,6 +29,7 @@ interface QualityTestResult {
   previewImageUrl: string;
   provider: string;
   modelUsed: string;
+  providerModelId?: string | null;
   executionSeconds: number;
   qualityScore: number | null;
   qualityBreakdown: {
@@ -36,6 +37,22 @@ interface QualityTestResult {
     proportions: number;
     characterMatch: number;
     framing: number;
+    composition?: number;
+    style?: number;
+    technical?: number;
+  } | null;
+  telemetry?: {
+    engineVersion?: string;
+    manifestVersion?: number;
+    complexityTier?: 1 | 2 | 3;
+    usedFailover?: boolean;
+    randomPetFallback?: boolean;
+    estimatedCostUsd?: number;
+  } | null;
+  randomPetFallback?: {
+    triggered: boolean;
+    reason: string;
+    speciesSummary?: string;
   } | null;
   wasAutoRetried: boolean;
   isSimulation?: boolean;
@@ -638,31 +655,55 @@ export function AdminDesignTestModal({
 
                 {result.qualityBreakdown && (
                   <div className="rounded-2xl bg-[#F6F8F7] border border-[#E6ECE9] p-3.5 space-y-2.5">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-bold text-[#111816]">
-                        Calidad IA
-                      </span>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <div className="inline-flex items-center gap-1.5">
+                        <span className="font-bold text-[#111816]">
+                          Calidad IA
+                        </span>
+                        {result.telemetry?.complexityTier && (
+                          <span className="px-1.5 py-0.5 rounded-md bg-white border border-[#E6ECE9] text-[10px] font-semibold text-stone-700">
+                            Nivel {result.telemetry.complexityTier}
+                          </span>
+                        )}
+                        {typeof result.telemetry?.estimatedCostUsd === "number" && (
+                          <span className="text-[10px] text-stone-500 tabular-nums">
+                            ~${result.telemetry.estimatedCostUsd.toFixed(3)}
+                          </span>
+                        )}
+                      </div>
                       <span className="text-stone-500 font-medium">
-                        {result.provider.toUpperCase()}
+                        {result.providerModelId || result.provider.toUpperCase()}
+                        {result.telemetry?.usedFailover ? " · Failover" : ""}
                         {result.wasAutoRetried ? " · Auto-corregido" : ""}
                       </span>
                     </div>
+                    {result.randomPetFallback?.triggered && (
+                      <div className="rounded-xl bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-[10.5px] text-amber-900">
+                        <span className="font-semibold">Random Pet Engine:</span>{" "}
+                        {result.randomPetFallback.reason}
+                        {result.randomPetFallback.speciesSummary
+                          ? ` (${result.randomPetFallback.speciesSummary})`
+                          : ""}
+                      </div>
+                    )}
                     <div className="grid grid-cols-2 gap-3">
                       {renderScoreBar(
-                        "Fidelidad",
+                        "Identidad",
                         result.qualityBreakdown.petFidelity,
                       )}
                       {renderScoreBar(
-                        "Proporciones",
+                        "Composición",
+                        result.qualityBreakdown.composition ??
+                          result.qualityBreakdown.characterMatch,
+                      )}
+                      {renderScoreBar(
+                        "Estilo / Pincelada",
+                        result.qualityBreakdown.style ??
+                          result.qualityBreakdown.characterMatch,
+                      )}
+                      {renderScoreBar(
+                        "Anatomía",
                         result.qualityBreakdown.proportions,
-                      )}
-                      {renderScoreBar(
-                        "Escena",
-                        result.qualityBreakdown.characterMatch,
-                      )}
-                      {renderScoreBar(
-                        "Encuadre",
-                        result.qualityBreakdown.framing,
                       )}
                     </div>
                   </div>

@@ -85,6 +85,7 @@ export async function processGenerationJob(jobId: string): Promise<void> {
     // 2. Execute multi-model pipeline with callbacks
     const extraPetImageUrls = jobExtraPetImagesMap.get(jobId) || [];
     const result = await runMultiModelFusionPipeline({
+      jobId: job.id,
       petImageUrl: job.petImageUrl,
       extraPetImageUrls,
       secondPetImageUrl: job.secondPetImageUrl,
@@ -92,6 +93,7 @@ export async function processGenerationJob(jobId: string): Promise<void> {
       customThemeImageUrl: job.customThemeImageUrl,
       customPrompt: job.customPrompt,
       provider: job.provider,
+      preferredProvider: job.provider === "openai" ? "openai" : "gemini",
       species: job.species,
       apiKeys,
       generationMode: "fast_single",
@@ -150,6 +152,9 @@ export async function processGenerationJob(jobId: string): Promise<void> {
     const mergedSettings = {
       ...(currentJob.settings || {}),
       master_variants: protectedArt.masterVariants,
+      ...(result.randomPetFallback?.triggered
+        ? { random_pet_fallback: result.randomPetFallback }
+        : {}),
     };
     await saveJob({
       ...currentJob,
@@ -202,7 +207,7 @@ export async function enqueueJob(
     secondPetImageUrl: params.secondPetImageUrl || null,
     customThemeImageUrl: params.customThemeImageUrl || null,
     customPrompt: params.customPrompt || null,
-    provider: params.provider || "openai",
+    provider: params.provider || "gemini",
     status: "pending",
     progress: 5,
     currentStep: "Encolando fusión multimodal de imágenes...",

@@ -66,6 +66,7 @@ export interface GeneratedVariant {
   provider: AIProviderId;
   providerTitle: string;
   modelUsed: string;
+  providerModelId?: string;
   imageUrl: string;
   executionSeconds: number;
   qualityScore?: number;
@@ -74,8 +75,32 @@ export interface GeneratedVariant {
     proportions: number;
     characterMatch: number;
     framing: number;
+    composition?: number;
+    style?: number;
+    technical?: number;
   };
   wasAutoRetried?: boolean;
+  telemetry?: {
+    engineVersion?: string;
+    manifestVersion?: number;
+    complexityTier?: 1 | 2 | 3;
+    usedFailover?: boolean;
+    randomPetFallback?: boolean;
+    estimatedCostUsd?: number;
+    timingsMs?: {
+      analysisMs?: number;
+      generationMs?: number;
+      qualityMs?: number;
+      totalMs?: number;
+    };
+  };
+}
+
+export interface RandomPetFallbackNotice {
+  triggered: boolean;
+  seed: string;
+  reason: string;
+  speciesSummary?: string;
 }
 
 export interface GenerationJobFeedback {
@@ -99,6 +124,7 @@ export interface GenerationJobSettings {
   petInscriptionName?: string;
   dedicationNote?: string;
   feedback?: GenerationJobFeedback | null;
+  random_pet_fallback?: RandomPetFallbackNotice | null;
   dismissed_from_studio?: boolean;
   client_ip_hash?: string;
   updatedAt?: string;

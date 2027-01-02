@@ -68,9 +68,9 @@ export async function POST(
       );
     }
 
-    // Priorizamos OpenAI también en Reintentar para mantener el estándar artístico más alto
-    // (runMultiModelFusionPipeline aplica dirección visual fresca según variationIndex y failover automático a Gemini si falla)
-    const nextPreferredProvider: "openai" = "openai";
+    // Motor Universal v2.0: prioriza Gemini Nano Banana (Pro/2 según complejidad)
+    // con failover resiliente automático a OpenAI (gpt-image-2.6-sunburst / flare)
+    const nextPreferredProvider: "gemini" = "gemini";
     const nextIndex = existingVariants.length + 1;
 
     const isPencil = isPencilPortraitTemplate(job.templateId);
@@ -109,6 +109,7 @@ export async function POST(
       : [];
 
     const variationResult = await runMultiModelFusionPipeline({
+      jobId: job.id,
       petImageUrl: job.petImageUrl,
       secondPetImageUrl: job.secondPetImageUrl,
       extraPetImageUrls: savedExtraPetUrls,
@@ -150,6 +151,9 @@ export async function POST(
       ...(job.settings || {}),
       selectedVariantId: protectedAppend.watermarkedVariant.id,
       updatedAt: new Date().toISOString(),
+      ...(variationResult.randomPetFallback?.triggered
+        ? { random_pet_fallback: variationResult.randomPetFallback }
+        : {}),
     };
     const settingsWithVault = {
       ...nextSettings,

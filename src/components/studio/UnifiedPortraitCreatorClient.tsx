@@ -653,6 +653,7 @@ export function UnifiedPortraitCreatorClient({
   const [activeVariantId, setActiveVariantId] = useState<string | null>(null);
   const [activeImageUrl, setActiveImageUrl] = useState<string | null>(null);
   const [activePetPhotoUrl, setActivePetPhotoUrl] = useState<string | null>(null);
+  const [randomPetNotice, setRandomPetNotice] = useState<string | null>(null);
   const [isHydratingJob, setIsHydratingJob] = useState(Boolean(urlJobId));
 
   // Historial de versiones locales
@@ -791,6 +792,12 @@ export function UnifiedPortraitCreatorClient({
       setActiveVariantId(chosenVariantId);
       setActiveImageUrl(outputUrl);
       setActivePetPhotoUrl(job.petImageUrl || null);
+      setRandomPetNotice(
+        job.settings?.random_pet_fallback?.triggered
+          ? job.settings.random_pet_fallback.reason ||
+              "No detectamos una mascota en tu foto, así que creamos una muestra aleatoria para que veas este estilo."
+          : null,
+      );
 
       const saved = mapJobToSavedCreation(job, () => matchedDesign.name);
       if (saved) {
@@ -1102,6 +1109,7 @@ export function UnifiedPortraitCreatorClient({
     setActiveVariants(tile.variants);
     setActiveVariantId(tile.variantId);
     setActiveImageUrl(tile.imageUrl);
+    setRandomPetNotice(null);
     if (tile.petImageUrl) {
       setActivePetPhotoUrl(tile.petImageUrl);
     }
@@ -1445,6 +1453,25 @@ export function UnifiedPortraitCreatorClient({
                       )}
                     </div>
                   </div>
+
+                  {randomPetNotice && !isInlineRegenerating && (
+                    <div
+                      role="status"
+                      className="rounded-xl border border-amber-200/90 bg-amber-50/90 px-3.5 py-2.5 flex items-center justify-between gap-3 text-left"
+                    >
+                      <p className="text-[12px] sm:text-[12.5px] leading-snug text-amber-950">
+                        <span className="font-semibold">Muestra aleatoria: </span>
+                        {randomPetNotice}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setIsEditModalOpen(true)}
+                        className="shrink-0 rounded-full bg-[#111816] hover:bg-[#1e2a26] text-white text-[11.5px] font-semibold px-3 py-1.5 transition-colors cursor-pointer"
+                      >
+                        Subir foto real
+                      </button>
+                    </div>
+                  )}
 
                   {/* TUS VERSIONES + VER TODOS */}
                   {(versionTiles.length > 0 || isInlineRegenerating) && (

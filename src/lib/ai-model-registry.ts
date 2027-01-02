@@ -50,8 +50,9 @@ export const FALLBACK_OPENAI_IMAGE_MODELS: string[] = [
 ];
 
 export const FALLBACK_GEMINI_IMAGE_MODELS: string[] = [
+  "gemini-nano-banana-3",
+  "gemini-nano-banana-2.1",
   "gemini-3.1-flash-image",
-  "gemini-3.1-flash-image-preview",
   "gemini-3-pro-image",
   "gemini-2.5-flash-image",
 ];
@@ -166,8 +167,11 @@ function scoreGeminiImageModel(m: DiscoveredAiModel): number {
   const version = parseModelVersion(id);
   let score = version * 1000;
 
-  // Preferir flash-image (óptimo costo/velocidad/calidad multi-imagen) > pro-image > lite
-  if (id.includes("flash-lite")) score -= 80;
+  // Familia Nano Banana dedicada (v3 flagship > v2.1 > 3.1-flash-image > 3-pro-image > lite)
+  if (id.includes("nano-banana-3")) score += 2500;
+  else if (id.includes("nano-banana-2.1")) score += 2200;
+  else if (id.includes("nano-banana")) score += 1600;
+  else if (id.includes("flash-lite")) score -= 80;
   else if (id.includes("flash-image")) score += 80;
   else if (id.includes("pro-image")) score += 60;
 
@@ -306,8 +310,10 @@ export async function discoverGeminiImageModels(
       .filter((m) => {
         const cleanId = String(m.name || "").replace(/^models\//, "");
         const lower = cleanId.toLowerCase();
-        if (!lower.startsWith("gemini-")) return false;
-        if (!lower.includes("image")) return false;
+        const isGeminiFamily =
+          lower.startsWith("gemini-") || lower.startsWith("nano-banana");
+        if (!isGeminiFamily) return false;
+        if (!lower.includes("image") && !lower.includes("nano-banana")) return false;
         const methods = Array.isArray(m.supportedGenerationMethods)
           ? m.supportedGenerationMethods
           : [];

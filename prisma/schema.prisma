@@ -322,6 +322,8 @@ model CharacterTemplate {
   supports_dedication   Boolean  @default(false)
   slot_labels           Json?
   style_blueprint       String?
+  template_manifest     Json?
+  manifest_version      Int      @default(0)
   is_featured           Boolean  @default(false)
   is_new                Boolean  @default(false)
   is_available          Boolean  @default(true)

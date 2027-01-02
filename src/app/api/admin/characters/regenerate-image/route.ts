@@ -8,6 +8,8 @@ import {
   invalidateProductsCache,
 } from "@/lib/db-service";
 import { invalidateTemplateVisualSpecCache } from "@/lib/template-visual-spec";
+import { invalidateTemplateManifestCache } from "@/lib/ai-engine/manifest-extractor";
+import { Prisma } from "@prisma/client";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
 import {
   resolveIntegrationCredential,
@@ -415,10 +417,13 @@ export async function POST(req: Request) {
           fusion_sample_url: publicUrl,
           lifestyle_preview_url: nextLifestyleUrl,
           style_blueprint: null,
+          template_manifest: Prisma.DbNull,
+          manifest_version: 0,
         },
       });
 
       invalidateTemplateVisualSpecCache(slug);
+      invalidateTemplateManifestCache(slug);
       invalidateProductsCache();
       revalidateStorefrontCatalog(slug);
 

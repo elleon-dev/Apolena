@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { isAdminRole } from "@/lib/auth";
-import { getAuthoritativeSessionUser } from "@/lib/db-service";
+import {
+  getAuthoritativeSessionUser,
+  getWallArtCharacterById,
+} from "@/lib/db-service";
 import { runMultiModelFusionPipeline } from "@/lib/ai-providers";
 import { getLearnedDesignProfile } from "@/lib/design-learning-engine";
 import type { FamousCharacter } from "@/data/characters";
@@ -136,17 +139,33 @@ export async function POST(request: Request) {
         ? (body.preferredProvider as "openai" | "gemini")
         : undefined;
 
+    // Hidratar templateManifest persistido en BD si el formulario del Dashboard no lo envió
+    let hydratedCharacter = character;
+    if (character.id && !character.templateManifest) {
+      const dbChar = await getWallArtCharacterById(character.id).catch(
+        () => null,
+      );
+      if (dbChar?.templateManifest) {
+        hydratedCharacter = {
+          ...character,
+          templateManifest: dbChar.templateManifest,
+          manifestVersion: dbChar.manifestVersion,
+        };
+      }
+    }
+
     const result = await runMultiModelFusionPipeline({
+      jobId: `admin-test-${character.id}-${Date.now()}`,
       petImageUrl,
       secondPetImageUrl,
       extraPetImageUrls,
       characterInput: {
-        ...character,
+        ...hydratedCharacter,
         ...meta,
       },
       customPrompt: finalCustomPrompt,
-      provider: preferredProvider || "openai",
-      preferredProvider: preferredProvider || "openai",
+      provider: preferredProvider || "gemini",
+      preferredProvider: preferredProvider || "gemini",
       generationMode: "fast_single",
       learningSource: "admin_test",
       species: incomingPhotos.length > 0 ? undefined : fallbackSample.species,
@@ -172,9 +191,12 @@ export async function POST(request: Request) {
       previewImageUrl: variant.imageUrl,
       provider: variant.provider,
       modelUsed: variant.modelUsed,
+      providerModelId: variant.providerModelId || null,
       executionSeconds: result.executionSeconds,
       qualityScore: variant.qualityScore ?? null,
       qualityBreakdown: variant.qualityBreakdown ?? null,
+      telemetry: variant.telemetry ?? null,
+      randomPetFallback: result.randomPetFallback ?? null,
       wasAutoRetried: Boolean(variant.wasAutoRetried),
       isSimulation: Boolean(result.isSimulation),
       simulationReason: result.simulationReason || null,

@@ -152,8 +152,8 @@ export async function externalizeBase64Image(
 
     const maxDim =
       options?.maxDimension ??
-      (subdir === "artworks" ? 2048 : subdir === "characters" ? 900 : 1200);
-    const quality = options?.quality ?? (subdir === "artworks" ? 88 : 82);
+      (subdir === "artworks" ? 2600 : subdir === "characters" ? 900 : 1200);
+    const quality = options?.quality ?? (subdir === "artworks" ? 92 : 82);
 
     const optimizedBuffer = await sharp(rawBuffer)
       .resize(maxDim, maxDim, {
@@ -205,8 +205,8 @@ export async function isolateOrderAsset(
       if (commaIdx === -1) return trimmed;
       const rawBuffer = Buffer.from(trimmed.substring(commaIdx + 1), "base64");
       const maxDim =
-        options?.maxDimension ?? (role === "master" ? 2048 : 1200);
-      const quality = options?.quality ?? (role === "master" ? 88 : 82);
+        options?.maxDimension ?? (role === "master" ? 2600 : 1200);
+      const quality = options?.quality ?? (role === "master" ? 92 : 82);
       const optimizedBuffer = await sharp(rawBuffer)
         .resize(maxDim, maxDim, {
           fit: "inside",

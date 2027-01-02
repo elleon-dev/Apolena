@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
 import {
   getSessionUser,
@@ -37,6 +37,11 @@ import {
   invalidateTemplateVisualSpecCache,
   isStructuredVisualSpec,
 } from "@/lib/template-visual-spec";
+import {
+  parseTemplateManifest,
+  TEMPLATE_MANIFEST_VERSION,
+} from "@/lib/ai-engine/manifest-schema";
+import { invalidateTemplateManifestCache } from "@/lib/ai-engine/manifest-extractor";
 import {
   resolveTemplateMeta,
   subjectModeUsesDualSlots,
@@ -1487,6 +1492,44 @@ function roundCurrency2(val: number): number {
   return Math.round((Number(val) + Number.EPSILON) * 100) / 100;
 }
 
+// Proyección ligera para listados de catálogo (674+ diseños): omite `template_manifest` (~1 MB JSONB)
+// para evitar transferencia innecesaria desde PostgreSQL y sobrepeso en SSR/API de tienda.
+// El manifiesto completo se carga únicamente en lecturas puntuales (`getWallArtCharacterById`).
+const CHARACTER_TEMPLATE_LIST_SELECT = {
+  id: true,
+  slug: true,
+  name: true,
+  character_title: true,
+  category: true,
+  collection_id: true,
+  universe: true,
+  description: true,
+  character_image_url: true,
+  mask_url: true,
+  fusion_sample_url: true,
+  lifestyle_preview_url: true,
+  accent_color: true,
+  tag_color: true,
+  prompt: true,
+  negative_prompt: true,
+  subject_mode: true,
+  art_mode: true,
+  audience_tags: true,
+  compatible_categories: true,
+  price_tier: true,
+  supports_pet_name: true,
+  supports_dedication: true,
+  slot_labels: true,
+  style_blueprint: true,
+  manifest_version: true,
+  is_featured: true,
+  is_new: true,
+  is_available: true,
+  position: true,
+  created_at: true,
+  updated_at: true,
+} as const;
+
 function mapCharacterTemplateRowToCharacter(
   row: {
     slug: string;
@@ -1512,6 +1555,8 @@ function mapCharacterTemplateRowToCharacter(
     supports_dedication?: boolean | null;
     slot_labels?: unknown;
     style_blueprint?: string | null;
+    template_manifest?: unknown;
+    manifest_version?: number | null;
     is_featured?: boolean | null;
     is_new?: boolean | null;
     is_available: boolean;
@@ -1590,6 +1635,12 @@ function mapCharacterTemplateRowToCharacter(
         }
       : {}),
     ...(row.style_blueprint ? { styleBlueprint: row.style_blueprint } : {}),
+    ...(row.template_manifest
+      ? { templateManifest: parseTemplateManifest(row.template_manifest) }
+      : {}),
+    ...(typeof row.manifest_version === "number"
+      ? { manifestVersion: row.manifest_version }
+      : {}),
     ...(typeof row.is_featured === "boolean"
       ? { isFeatured: row.is_featured }
       : {}),
@@ -1651,6 +1702,16 @@ function buildCharacterTemplateDbPayload(
       ? (meta.slotLabels as any)
       : null,
     style_blueprint: meta.styleBlueprint || null,
+    ...(ch.templateManifest !== undefined
+      ? {
+          template_manifest: ch.templateManifest
+            ? (ch.templateManifest as Prisma.InputJsonValue)
+            : Prisma.DbNull,
+          manifest_version: ch.templateManifest
+            ? ch.manifestVersion || TEMPLATE_MANIFEST_VERSION
+            : 0,
+        }
+      : {}),
     is_featured: meta.isFeatured,
     is_new: meta.isNew,
     is_available: ch.isAvailable !== false,
@@ -2112,6 +2173,7 @@ export async function getProducts(onlyActive = true): Promise<ProductRecord[]> {
         prisma.characterTemplate
           .findMany({
             where: onlyActive ? { is_available: true } : undefined,
+            select: CHARACTER_TEMPLATE_LIST_SELECT,
             orderBy: [{ position: "asc" }, { created_at: "desc" }],
           })
           .catch(() => []),
@@ -2459,6 +2521,7 @@ export async function getWallArtCharacters(
       const [rows, engagementMap, pinnedSlugs] = await Promise.all([
         prisma.characterTemplate.findMany({
           where: onlyActive ? { is_available: true } : undefined,
+          select: CHARACTER_TEMPLATE_LIST_SELECT,
           orderBy: [{ position: "asc" }, { created_at: "desc" }],
         }),
         getCharacterEngagementStats(),
@@ -2621,6 +2684,10 @@ export async function upsertSingleCharacterTemplate(
     ) {
       dbUpdatePayload.style_blueprint = null;
     }
+    if (imageChanged && !preparedChar.templateManifest) {
+      (dbUpdatePayload as any).template_manifest = Prisma.DbNull;
+      (dbUpdatePayload as any).manifest_version = 0;
+    }
 
     await prisma.characterTemplate.upsert({
       where: { slug },
@@ -2631,6 +2698,7 @@ export async function upsertSingleCharacterTemplate(
       },
     });
     invalidateTemplateVisualSpecCache(slug);
+    invalidateTemplateManifestCache(slug);
   }
 
   invalidateProductsCache();
